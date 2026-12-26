@@ -1,0 +1,71 @@
+import pytest
+
+from lobby.secrets_filter import hide_secrets
+from lobby.storage import read_events, save_event
+
+
+def make_event(**changes):
+    event = {
+        "agent": "claude",
+        "session_id": "s1",
+        "kind": "command",
+        "text": "pytest",
+        "output": "",
+        "passed": None,
+        "code_version": "",
+    }
+    event.update(changes)
+    return event
+
+
+def test_events_come_back_in_order(tmp_path):
+    save_event(tmp_path, make_event(text="first"))
+    save_event(tmp_path, make_event(text="second"))
+
+    assert [event["text"] for event in read_events(tmp_path)] == ["first", "second"]
+
+
+@pytest.mark.parametrize("passed", [True, False, None])
+def test_passed_keeps_its_exact_value(tmp_path, passed):
+    save_event(tmp_path, make_event(passed=passed))
+
+    assert read_events(tmp_path)[0]["passed"] is passed
+
+
+def test_reading_an_unused_project_gives_no_events(tmp_path):
+    assert read_events(tmp_path) == []
+
+
+def test_only_the_end_of_long_output_is_kept(tmp_path):
+    save_event(tmp_path, make_event(output="start" + "x" * 5000 + "the real error"))
+
+    output = read_events(tmp_path)[0]["output"]
+    assert len(output) == 2000
+    assert output.endswith("the real error")
+
+
+def test_secrets_are_hidden_before_saving(tmp_path):
+    save_event(tmp_path, make_event(text="API_KEY=abc123secret npm test", output="password: hunter2"))
+
+    event = read_events(tmp_path)[0]
+    assert "abc123secret" not in event["text"]
+    assert "npm test" in event["text"]
+    assert "hunter2" not in event["output"]
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "sk-proj-abcdefghijklmnop1234567890",
+        "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "AKIAIOSFODNN7EXAMPLE",
+        "Bearer abcdefghijklmnopqrstuvwxyz",
+    ],
+)
+def test_known_key_formats_are_hidden(secret):
+    assert hide_secrets(f"using {secret} now") == "using [hidden] now"
+
+
+def test_normal_text_is_not_changed():
+    text = "The token expires after 15 minutes. Run pytest tests/test_token.py"
+    assert hide_secrets(text) == text
