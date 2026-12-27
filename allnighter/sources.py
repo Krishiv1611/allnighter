@@ -12,6 +12,8 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 HELPFUL = re.compile(r"rule|judg|criteria|faq|prize|resource|schedule|track|timeline|requirement|detail|theme|challenge", re.I)
+MOST_HELPFUL = re.compile(r"rule|judg|criteria|requirement|prize|track", re.I)
+READ_AT_MOST = 100_000  # characters that an agent reads in full, about 25,000 tokens. It only searches the rest
 MAX_LINKS = 8  # more pages from the same site
 MAX_TEXT = 60_000  # characters of one page
 TOO_SHORT = 400  # characters. Such a page is probably filled in by JavaScript
@@ -58,14 +60,14 @@ def find_helpful_links(address, links):
     found = []
     for link in links:
         full = urljoin(address, link).split("#")[0]
-        same_site = urlparse(full).netloc == urlparse(address).netloc
+        same_site = urlparse(full).netloc.removeprefix("www.") == urlparse(address).netloc.removeprefix("www.")
         if same_site and full != address and HELPFUL.search(urlparse(full).path) and full not in found:
             found.append(full)
-    return found[:MAX_LINKS]
+    return sorted(found, key=lambda link: not MOST_HELPFUL.search(urlparse(link).path))[:MAX_LINKS]
 
 
 def download(address):
-    """Return the page's HTML. A blocked or missing page becomes a ValueError that says what to do."""
+    """Return the answer. A blocked or missing page becomes a ValueError that says what to do."""
     save_it = "Open it in your browser, save it as HTML, PDF or text, then run: allnighter read <that file>"
     try:
         answer = httpx.get(address, timeout=30, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; Allnighter)"})
@@ -75,7 +77,12 @@ def download(address):
         raise ValueError(f"doesn't let programs read it. {save_it}")
     if answer.status_code >= 400:
         raise ValueError(f"answered {answer.status_code}. Check the link.")
-    return answer.text
+    return answer
+
+
+def is_page(answer):
+    kind = answer.headers.get("content-type", "text/html")
+    return kind.startswith("text/") or "html" in kind
 
 
 def sources_folder(project):
@@ -100,7 +107,7 @@ def save_text(project, name, origin, lines, seen):
 def read_sources(project, places):
     """Read links and files. Prints one line for each, and returns how many worked."""
     sources_folder(project).mkdir(parents=True, exist_ok=True)
-    seen, worked = set(), 0
+    seen, worked, total = set(), 0, 0
     waiting = [(place, True) for place in places]  # True: also follow this page's helpful links
     done = set()
     while waiting:
@@ -110,17 +117,25 @@ def read_sources(project, places):
         done.add(place)
         try:
             if re.match(r"https?://", place):
-                lines, links = read_html(download(place))
+                answer = download(place)
+                if not is_page(answer):  # often a PDF with the rules
+                    copy = sources_folder(project) / (re.sub(r"[^\w.-]+", "-", urlparse(place).path.split("/")[-1])[-60:] or "file")
+                    copy.write_bytes(answer.content)
+                    print(f"  {copy}  (READ: open this file yourself)")
+                    worked += 1
+                    continue
+                address = str(answer.url)  # a page can send us on, for example to www
+                lines, links = read_html(answer.text)
                 if follow:
-                    waiting += [(link, False) for link in find_helpful_links(place, links)]
-                name = urlparse(place).netloc + urlparse(place).path
+                    waiting += [(link, False) for link in find_helpful_links(address, links)]
+                name = urlparse(address).netloc + urlparse(address).path
             else:
                 path = Path(place)
                 if not path.is_file():
                     raise ValueError("isn't a file or a link")
                 if path.suffix.lower() not in (".html", ".htm", ".txt", ".md"):
                     copy = shutil.copy(path, sources_folder(project) / path.name)
-                    print(f"  {copy}  (open this file yourself)")
+                    print(f"  {copy}  (READ: open this file yourself)")
                     worked += 1
                     continue
                 text = path.read_text(encoding="utf-8", errors="replace")
@@ -128,20 +143,23 @@ def read_sources(project, places):
                 name = path.name
             saved, size = save_text(project, name, place, lines, seen)
             worked += 1
-            note = "  almost empty: open this page in a browser instead" if size < TOO_SHORT and follow else ""
-            print(f"  {saved}  about {size // 4} tokens{note}")
+            total += size
+            note = "READ" if total <= READ_AT_MOST or worked == 1 else "ONLY SEARCH"
+            if size < TOO_SHORT and follow and place.startswith("http"):
+                note += ", but almost empty: open this page in a browser instead"
+            print(f"  {saved}  about {size // 4} tokens  {note}")
         except ValueError as error:
             print(f"  {place} {error}")
     return worked
 
 
 def find_missing_quotes(project, brief):
-    """Quotes in the brief that no source contains. An agent may have made them up."""
+    """What the brief says without a source that contains it. An agent may have made it up."""
     texts = [path.read_text(encoding="utf-8") for path in sources_folder(project).glob("*.txt")]
 
     def simplify(text):
         return re.sub(r"\W+", " ", text).lower().strip()
 
     everything = simplify(" ".join(texts))
-    quotes = [brief.get("deadline_quote", "")] + [criterion.get("quote", "") for criterion in brief["criteria"]]
-    return [quote for quote in quotes if not quote or simplify(quote) not in everything]
+    quotes = [("the deadline", brief.get("deadline_quote"))] + [(criterion["name"], criterion.get("quote")) for criterion in brief["criteria"]]
+    return [f'{name}: "{quote}"' if quote else f"{name} (no quote given)" for name, quote in quotes if not quote or simplify(quote) not in everything]

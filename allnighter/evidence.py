@@ -2,6 +2,7 @@
 
 - add: a merged pull request, a public page or a file
 - run: keep a program running for hours and record what really happened
+- confirm: a person read a page or file, and it really shows the claim
 """
 import hashlib
 import os
@@ -14,12 +15,13 @@ from pathlib import Path
 
 import httpx
 
-from allnighter.board import list_values, put, read_board
+from allnighter.board import get, list_values, put, read_board
 from allnighter.git_tools import stop
 from allnighter.github import ask
 
 PULL_REQUEST = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
 SAVE_EVERY = 60  # seconds
+HANGS = 60  # seconds that a repeated command may always take
 
 
 def check_pull_request(project, repository, number):
@@ -33,7 +35,7 @@ def check_pull_request(project, repository, number):
 
 
 def check_proof(project, proof):
-    """Return (is it verified?, what exactly we checked)."""
+    """Return (what we know, what exactly we checked). None means: it is there, but a person must say if it shows the claim."""
     pull_request = PULL_REQUEST.match(proof)
     if pull_request:
         return check_pull_request(project, pull_request[1], pull_request[2])
@@ -42,20 +44,35 @@ def check_proof(project, proof):
             answer = httpx.get(proof, timeout=20, follow_redirects=True)
         except httpx.HTTPError as error:
             return False, f"the page can't be reached ({type(error).__name__})"
-        works = answer.status_code < 400
-        return works, f"the page answered {answer.status_code}. Only the link was checked, not what it says"
-    path = Path(project) / proof
-    if path.is_file():
-        code = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
-        return True, f"the file exists (sha256 {code}). Only that was checked, not what it says"
-    return False, "there is no such link or file"
+        return None if answer.status_code < 400 else False, f"the page answered {answer.status_code}"
+    root, path = Path(project).resolve(), (Path(project) / proof).resolve()
+    if not path.is_file():
+        return False, "there is no such link or file"
+    if not path.is_relative_to(root) or ".allnighter" in path.relative_to(root).parts:
+        raise ValueError("Judges can't open this file. Put it into the project, for example into an evidence folder.")
+    return None, f"the file exists (sha256 {hashlib.sha256(path.read_bytes()).hexdigest()[:12]})"
 
 
 def add(project, claim, proof):
-    verified, how = check_proof(project, proof)
+    known, how = check_proof(project, proof)
     evidence_id = secrets.token_hex(3)
-    put(project, f"evidence/{evidence_id}", {"claim": claim, "proof": proof, "verified": verified, "how": how, "time": time.time()})
-    return evidence_id, verified, how
+    put(project, f"evidence/{evidence_id}", {"claim": claim, "proof": proof, "verified": known is True, "attached": known is None, "how": how, "time": time.time()})
+    return evidence_id, known, how
+
+
+def confirm(project, evidence_id, person):
+    """A person says that this page or file really shows the claim."""
+    item = get(project, f"evidence/{evidence_id}")
+    if not item or not item.get("attached"):
+        raise ValueError(f"There is nothing to confirm with the ID {evidence_id}.")
+    who = "a person" if person == "me" else person
+    put(project, f"evidence/{evidence_id}", {**item, "verified": True, "how": f"{item['how']}, and {who} confirmed that it shows the claim"})
+
+
+def describe_state(item):
+    if item["verified"]:
+        return "VERIFIED"
+    return "RUNNING" if item.get("running") else "ATTACHED, nobody confirmed it yet" if item.get("attached") else "NOT VERIFIED"
 
 
 # ---------- Long runs ----------
@@ -75,7 +92,7 @@ def save_run(project, evidence_id, claim, run, log, finished):
     fine = run["failed"] == 0 and run["passed"] > 0 if run["every"] else run["exit_code"] in (None, 0)
     put(project, f"evidence/{evidence_id}", {
         "claim": claim, "proof": log.relative_to(project).as_posix(), "verified": finished and lasted and fine,
-        "how": describe_run(run) + ("" if finished else " (still running)"), "time": time.time(), "run": run,
+        "how": describe_run(run) + ("" if finished else " (still running)"), "time": time.time(), "run": run, "running": not finished,
     })
 
 
@@ -101,13 +118,15 @@ def run_long(project, claim, command, hours, every=0):
     print(f"Evidence {evidence_id}: running for {hours} hours. Keep this window open and the laptop awake.\nLog: {log_path}", flush=True)
 
     with open(log_path, "ab") as log:
-        process, next_start, last_save, before = start(command, project, log), 0, 0, time.time()
+        process, next_start, last_save, before, started = start(command, project, log), 0, 0, time.time(), time.time()
         try:
             while run["active"] < run["planned"]:
                 time.sleep(min(tick, max(0.05, run["planned"] - run["active"])))
                 now = time.time()
                 run["active"] += min(now - before, 3 * tick)  # a longer gap means that the laptop slept
                 before = now
+                if every and process and process.poll() is None and now - started > max(every, HANGS):
+                    stop(process)  # it hangs, and that counts as a failure
                 if process and process.poll() is not None:
                     if not every:
                         run["exit_code"] = process.returncode
@@ -115,7 +134,7 @@ def run_long(project, claim, command, hours, every=0):
                     run["passed" if process.returncode == 0 else "failed"] += 1
                     process, next_start = None, now + every
                 if every and process is None and now >= next_start:
-                    process = start(command, project, log)
+                    process, started = start(command, project, log), now
                 if now - last_save > SAVE_EVERY:
                     save_run(project, evidence_id, claim, run, log_path, finished=False)
                     last_save = now
@@ -130,4 +149,4 @@ def describe_evidence(project):
     items = list_values(read_board(project), "evidence")
     if not items:
         return "No evidence yet."
-    return "\n".join(f"{key}  {'VERIFIED' if item['verified'] else 'NOT VERIFIED'}  {item['claim']}: {item['how']} ({item['proof']})" for key, item in items.items())
+    return "\n".join(f"{key}  {describe_state(item)}  {item['claim']}: {item['how']} ({item['proof']})" for key, item in items.items())

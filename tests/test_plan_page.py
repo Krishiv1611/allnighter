@@ -14,10 +14,10 @@ from allnighter.hackathon import save
 from allnighter.jobs import Worker
 from allnighter.setup_project import turn_on
 from allnighter.web import create_app
-from tests.test_hackathon import BRIEF, IDEA, TASK, prepare
+from tests.test_hackathon import BRIEF, PROPOSED, TASK, prepare
 from tests.test_team import api, both_in_team, sync  # noqa: F401 (fixtures)
 
-IDEAS = [IDEA, {**IDEA, "name": "NightNurse"}]
+IDEAS = [PROPOSED, {**PROPOSED, "name": "NightNurse"}]
 
 
 @pytest.fixture
@@ -112,7 +112,55 @@ def test_tasks_can_be_added_given_finished_and_dropped(project):
     assert see(app)["tasks"] == []
 
 
+def test_a_person_can_take_a_task_from_the_agents_and_give_it_back(project):
+    prepare(project, TASK)
+    app = open_app(project)
+    task_id = see(app)["tasks"][0]["id"]
+    press(app, "task/change", id=task_id, by_hand=True)
+    assert see(app)["waiting"][0].startswith("Main path")
+    press(app, "task/change", id=task_id, by_hand=False)
+    assert see(app)["waiting"] == []
+
+
+def test_a_person_can_free_what_a_crashed_agent_holds(project):
+    prepare(project, TASK)
+    app = open_app(project)
+    task_id = see(app)["tasks"][0]["id"]
+    claim(project, f"claim/{task_id}", "krish/codex", 60)
+    press(app, "free", name=task_id)
+    assert see(app)["tasks"][0]["holder"] == ""
+    assert claim(project, f"claim/{task_id}", "me/claude", 60) == "me/claude"
+
+
+def test_a_step_can_be_skipped_on_the_page(project):
+    save(project, "brief", BRIEF)
+    app = open_app(project)
+    assert (see(app)["step"], see(app)["can_skip"]) == ("research", True)
+    press(app, "skip", step="research")
+    assert (see(app)["step"], see(app)["can_skip"]) == ("idea", False)
+
+
+def test_a_person_confirms_a_claim_that_python_cannot_check(project):
+    prepare(project)
+    app = open_app(project)
+    (project / "parents.md").write_text("Two parents used it at dinner.")
+    press(app, "evidence", claim="Two parents used it", proof="parents.md")
+    item = see(app)["evidence"][0]
+    assert not item["verified"] and any("Two parents used it" in line for line in see(app)["waiting"])
+    press(app, "evidence/confirm", id=item["id"])
+    assert see(app)["evidence"][0]["verified"] and see(app)["waiting"] == []
+
+
+def test_the_deadline_can_move(project):
+    save(project, "brief", BRIEF)
+    app = open_app(project)
+    press(app, "deadline", deadline="2099-02-01T17:00:00+05:30")
+    assert see(app)["brief"]["deadline"] == "2099-02-01T17:00:00+05:30"
+
+
 @pytest.mark.parametrize("action, data", [
+    ("free", {"name": "nothing"}), ("skip", {"step": "read"}), ("skip", {}), ("evidence/confirm", {"id": "nothing"}),
+    ("deadline", {"deadline": "tomorrow"}), ("deadline", {"deadline": "2001-01-01T00:00:00+00:00"}),
     ("task", {"title": "Login", "kind": "feature"}), ("task", {"title": "Login", "done_when": "x", "kind": "magic"}),
     ("task/change", {"id": "nothing", "status": "done"}), ("note", {"text": "  "}), ("note", {"text": 5}), ("note", {"text": "x" * 501}),
     ("role", {"name": "two words", "text": "x"}), ("start", {"what": "rm -rf"}), ("start", {}),
@@ -227,7 +275,7 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
     save(project, "brief", BRIEF)
     save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
     put(project, "rivals", [])
-    save(project, "ideas", [{**IDEA, "one_line": "<img src=x onerror=alert(1)>"}, IDEAS[1]])
+    save(project, "ideas", [{**PROPOSED, "one_line": "<img src=x onerror=alert(1)>"}, IDEAS[1]])
     port = web.find_free_port(8970)
     server = uvicorn.Server(uvicorn.Config(create_app(project), port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()

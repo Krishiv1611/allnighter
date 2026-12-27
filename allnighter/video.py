@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 from allnighter.board import list_values, put, read_board
@@ -20,6 +21,7 @@ from allnighter.browser import INSTALL, do_step, open_browser
 from allnighter.code_version import get_code_version
 from allnighter.look import LOOKS, look_folder
 from allnighter.music import find_problems as find_music_problems, make_filter, make_music
+from allnighter.own_app import running
 
 SIZE = [1920, 1080]
 FPS = 30
@@ -57,7 +59,7 @@ def find_errors(project, story, board):
         proof = scene.get("evidence")
         if (scene.get("number") or scene.get("part") == "evidence") and not proof:
             errors.append(f'Scene {number} shows a result, so it needs "evidence": "<id>". See: allnighter evidence list')
-        if proof and not evidence.get(proof, {}).get("verified"):
+        if proof and not (evidence.get(proof, {}).get("verified") or evidence.get(proof, {}).get("attached")):
             errors.append(f"Scene {number}: evidence {proof} isn't verified. See: allnighter evidence list")
     if "music" in story:
         errors += find_music_problems(project, story["music"])
@@ -78,10 +80,11 @@ def find_weak_points(story, board):
     if scenes[-1]["part"] != "close":
         weak.append('End with a scene whose part is "close".')
     first_real = next((number for number, scene in enumerate(scenes) if scene["show"] in REAL), None)
-    if first_real is None or count_words(scenes[:first_real]) > 50:
-        weak.append("Show the real product (demo, clip or image) within the first 50 words.")
-    if not any(scene["show"] in ("demo", "clip") for scene in scenes):
-        weak.append("Show the product working: at least one scene must be a demo or a clip.")
+    if first_real is None or count_words(scenes[:first_real]) > 25:
+        weak.append("Show the real product (demo, clip or image) within the first 25 words.")
+    working = sum(estimate_seconds(scene) for scene in scenes if scene["show"] in ("demo", "clip"))
+    if working < 0.4 * sum(estimate_seconds(scene) for scene in scenes):
+        weak.append("Show the product working (demo or clip) for at least 40% of the time.")
     limits = [scene for scene in scenes if scene["part"] == "limits"]
     if len(limits) != 1 or count_words(limits) > 0.12 * count_words(scenes):
         weak.append("Use exactly one limits scene with at most 12% of all words: one honest limit and what comes next.")
@@ -89,7 +92,7 @@ def find_weak_points(story, board):
     forgotten = [name for name in (board.get("idea") or {}).get("features", []) if name.lower() not in covered]
     if forgotten:
         weak.append(f'No scene covers: {", ".join(forgotten)}. List them in a scene as "covers": ["..."]')
-    has_proof = any(item["verified"] for item in list_values(board, "evidence").values())
+    has_proof = any(item["verified"] for item in list_values(board, "evidence").values())  # one that nobody confirmed is no must
     if has_proof and not any(scene.get("evidence") for scene in scenes):
         weak.append('There is verified evidence, but no scene shows it. Add "evidence": "<id>" to one.')
     return weak
@@ -367,7 +370,8 @@ def make_preview(project, story):
     folder = project / ".allnighter" / "video"
     folder.mkdir(parents=True, exist_ok=True)
     hints = []
-    with open_browser() as browser:
+    has_demo = any(job["scene"]["show"] == "demo" for job in jobs)
+    with running(project, address) if has_demo else nullcontext(), open_browser() as browser:
         for number, job in enumerate(jobs):
             scene, job["folder"] = job["scene"], folder
             job["words"] = guess_words(scene.get("say", ""))
@@ -413,7 +417,7 @@ def make_video(project, story, silent=False):
             read_clip(job, project / job["scene"]["file"])
     demos = [job for job in new if job["scene"]["show"] == "demo"]
     if demos:  # one after another, because they use the same running project
-        with open_browser() as browser:
+        with running(project, address), open_browser() as browser:
             for job in demos:
                 print(f"  Recording: {job['scene'].get('say', '')[:60]}", flush=True)
                 add_recording(job, *record_demo(browser, address, job["scene"], job["folder"], story.get("pointer", "rgba(255, 200, 61, .85)")))

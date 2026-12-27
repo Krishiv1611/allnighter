@@ -24,7 +24,7 @@ Python knows three kinds: "demo" records the product, "clip" and "image" use a "
 
 What holds a judge's attention:
 - Hook, under 8 seconds: a real person's moment and what changes. No greeting, team or market size.
-- Then the product itself. More than half of the video shows it working, on the main path, with realistic data.
+- Then the product itself, within the first 25 words. More than half of the video shows it working, on the main path, with realistic data.
 - AI judges read the words, so name each feature, the sponsor's tools and each criterion plainly once.
 - Evidence with exact numbers, and what was measured. Copy numbers, never round them up.
 - Limits: one honest sentence and what comes next. Then end strongly with the name and address.

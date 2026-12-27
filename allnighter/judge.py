@@ -16,10 +16,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.board import list_values, put, read_board
 from allnighter.code_version import get_code_version
-from allnighter.competitors import CARDS, count_signals, fetch_cards, make_own_card
+from allnighter.competitors import CARDS, count_signals, fetch_cards, make_own_card, scan
+from allnighter.hackathon import HOUR, get_needed_rank
 
 BATCH = 8  # cards in one question
 RIVALS_EACH_TIME = 4  # strong rivals we send along again, so that our new score is comparable
+SURE = 3  # answers about us, before one lucky score may end the improving
 
 QUESTION = """You are a strict hackathon judge. Score each project from 0 to 10 on each criterion.
 5 is an average entry and 9 or more is rare. Judge only what is shown. Lower the score when a claim has no proof.
@@ -42,7 +44,7 @@ def make_question(cards, criteria):
     projects = []
     for letter, card in zip(letters, order):
         # Hide the names, so that a judge can't recognise anybody.
-        words = [re.escape(word) for word in card["name"].split("/") if len(word) > 3]
+        words = [re.escape(word) for word in (card.get("hide") or card["name"]).split("/") if len(word) > 3]
         readme = re.sub("|".join(words), "[name]", card["readme"], flags=re.IGNORECASE) if words else card["readme"]
         shown = ", ".join(name for name, there in card["signals"].items() if there) or "nothing"
         projects.append(f"Project {letter}. {card['files']} files. Found in it: {shown}.\n{mark}\n{readme}\n{mark}")
@@ -54,7 +56,7 @@ def make_question(cards, criteria):
     return question, letters
 
 
-def read_answer(text, letters, criteria):
+def read_answer(text, letters, criteria, words=("best", "gap")):
     """Return {project: {"scores", "best", "gap"}}. An incomplete answer is an error, never a guess."""
     match = re.search(r"\{.*\}", text, re.DOTALL)
     try:
@@ -62,7 +64,7 @@ def read_answer(text, letters, criteria):
         return {
             name: {
                 "scores": {item["name"]: min(10, max(0, float(answer[letter]["scores"][item["name"]]))) for item in criteria},
-                "best": str(answer[letter].get("best", ""))[:200], "gap": str(answer[letter].get("gap", ""))[:200],
+                **{word: str(answer[letter].get(word) or "")[:200] for word in words},
             }
             for letter, name in letters.items()
         }
@@ -87,6 +89,7 @@ def get_total(scores, criteria):
 
 
 def fingerprint(card, criteria):
+    """Changes with the project or the criteria, so that only then the rival is scored again."""
     return hashlib.sha256(json.dumps([card, criteria], sort_keys=True).encode()).hexdigest()[:12]
 
 
@@ -99,6 +102,9 @@ def rank(project, judges, count=CARDS):
     ours = make_own_card(project)
     if not ours["readme"]:
         raise ValueError("Write a README first. Judges, and many AI judges, start there.")
+    if "ranking" not in board and time.time() - board.get("scanned", {}).get("time", time.time()) > 3 * HOUR:
+        print("  Many teams published their code only now, so I look for rivals once more...", flush=True)
+        board["rivals"] = scan(project, board["scanned"]["words"])
     cards = {card["name"]: card for card in fetch_cards(project, board["rivals"], count)}
     if not cards:
         raise ValueError('No rival has a README yet. Search for similar projects: allnighter scan "what your idea does"')
@@ -116,22 +122,51 @@ def rank(project, judges, count=CARDS):
 
     questions = [(judge, group) for judge in judges for group in groups]
     print(f"  {', '.join(judges)}: {len(new)} new rivals and ours, in {len(questions)} short questions...", flush=True)
-    with ThreadPoolExecutor(3) as workers:
-        answers = list(workers.map(lambda question: ask_judge(question[0], [ours, *question[1]], criteria), questions))
+    our_results, failures = [], []
 
-    our_results = []
-    for results in answers:
+    def try_question(question):
+        try:
+            return ask_judge(question[0], [ours, *question[1]], criteria)
+        except (RuntimeError, ValueError) as error:
+            return error
+
+    def add(results):
+        """Save each answer when it arrives, so that a later failure can't waste the ones we already have."""
+        if isinstance(results, Exception):
+            failures.append(results)
+            return
         our_results.append(results.pop("us"))
         for name, result in results.items():
             every = [*known.get(name, {}).get("all", []), result["scores"]][-6:]
             average = {item["name"]: sum(scores[item["name"]] for scores in every) / len(every) for item in criteria}
             known[name] = {**result, "scores": average, "all": every, "card": marks[name]}
             put(project, f"score/{name}", known[name])
+
+    with ThreadPoolExecutor(3) as workers:
+        for results in workers.map(try_question, questions):
+            add(results)
+    if not our_results:
+        raise failures[0]
+    while len(our_results) < SURE and not failures and get_place(our_results, known, criteria) <= get_needed_rank(board["brief"], len(known) + 1):
+        print("  We reached the target. I ask again, because one score can be luck...", flush=True)
+        strongest = sorted(known, key=lambda name: get_total(known[name]["scores"], criteria), reverse=True)
+        add(try_question((judges[0], [cards[name] for name in strongest[:RIVALS_EACH_TIME]])))
+    if failures:
+        print(f"  {len(failures)} questions got no answer, so some rivals may be missing this time. {failures[0]}")
     return save_ranking(project, board, criteria, ours, our_results, known, cards)
 
 
+def get_average(results, criteria):
+    return {item["name"]: sum(result["scores"][item["name"]] for result in results) / len(results) for item in criteria}
+
+
+def get_place(our_results, known, criteria):
+    ours = get_total(get_average(our_results, criteria), criteria)
+    return 1 + sum(get_total(result["scores"], criteria) > ours for result in known.values())
+
+
 def save_ranking(project, board, criteria, ours, our_results, known, cards):
-    scores = {item["name"]: sum(result["scores"][item["name"]] for result in our_results) / len(our_results) for item in criteria}
+    scores = get_average(our_results, criteria)
     totals = [get_total(result["scores"], criteria) for result in our_results]
     total = get_total(scores, criteria)
     table = [{"name": name, "total": get_total(result["scores"], criteria), "scores": result["scores"], "best": result["best"]} for name, result in known.items()]
@@ -178,9 +213,9 @@ def describe_ranking(ranking, rows=10):
     return "\n".join(lines)
 
 
-def choose_judge(project, agents):
-    """Prefer an agent that didn't write most of the code, because authors like their own work."""
+def sort_judges(project, agents):
+    """Agents that wrote little of the code come first, because authors like their own work."""
     from allnighter.storage import read_events
 
     edits = [event["agent"] for event in read_events(project) if event["kind"] == "edit"]
-    return min(agents, key=edits.count) if agents else None
+    return sorted(agents, key=edits.count)

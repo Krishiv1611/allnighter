@@ -15,8 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from allnighter.agents import make_answer, make_event, make_refusal, read_message
+from allnighter.board import renew
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
+from allnighter.hackathon import WORK_LASTS
 from allnighter.notes import get_role, make_activity_note, make_note
 from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
@@ -101,7 +103,9 @@ def handle(agent, event_name, message):
     if event["kind"] == "command" and is_test_command(event["text"], get_test_commands(project)):
         event["code_version"] = get_code_version(project)
     save_event(project, event)
-    if read_team(project):
+    team = read_team(project)
+    renew(project, f"{team['me'] if team else 'me'}/{agent}", after=10 * 60, lasts=WORK_LASTS)  # still busy with its step
+    if team:
         start_saving(project, now=event["kind"] == "stopped")
     return make_answer(agent, event_name, "")
 

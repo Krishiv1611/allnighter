@@ -175,6 +175,9 @@ summary { width: fit-content; padding: 6px 0; color: var(--accent); font-weight:
 .now h2 { font-size: 1.75rem; }
 .now > p { max-width: 65ch; margin-top: 6px; }
 .start { margin-top: 14px; }
+.waiting li { overflow-wrap: anywhere; }
+#start-final, #copy-submission { margin-top: 12px; }
+.answers { max-height: 420px; margin-top: 12px; padding: 14px 16px; overflow: auto; background: var(--card); }
 .agent-choice { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 20px; }
 .agent-choice legend { padding: 0; font-weight: 600; }
 .agent-choice label { display: flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 400; }
@@ -187,6 +190,7 @@ summary { width: fit-content; padding: 6px 0; color: var(--accent); font-weight:
 .idea .voters { margin-top: auto; padding-top: 8px; font-weight: 700; }
 
 .tasks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.tasks li:has(.inline > :nth-child(5)) { grid-template-columns: minmax(0, 1fr); } /* many buttons go below the title */
 .tasks .about { min-width: 0; overflow-wrap: anywhere; }
 .tasks .done b { font-weight: 400; }
 .tasks .holder { display: inline-block; margin-top: 4px; padding: 1px 10px; border-radius: 4px; background: var(--lamp); color: var(--on-lamp); font-size: 0.9375rem; font-weight: 700; }

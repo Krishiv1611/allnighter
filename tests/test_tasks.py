@@ -1,6 +1,7 @@
 import pytest
 
 from allnighter import tasks
+from allnighter.notes import find_news
 from allnighter.storage import read_events
 from allnighter.tasks import CONTINUE_PROMPT, find_choices, find_tasks, get_task, make_continue_prompt
 from tests.helpers import record
@@ -88,3 +89,11 @@ def test_an_unknown_task_is_explained(tmp_path):
     record(tmp_path, "prompt", "Add login")
     with pytest.raises(ValueError, match="no task 99"):
         get_task(read_events(tmp_path), 99)
+
+
+def test_steps_of_the_loop_are_not_told_as_news(tmp_path):
+    record(tmp_path, "prompt", tasks.RUN_PROMPT + ": allnighter next claude", session="a")
+    record(tmp_path, "edit", "app.py", session="a")
+    record(tmp_path, "prompt", "Add login", session="c")
+    record(tmp_path, "edit", "login.py", session="c")
+    assert goals(find_news("b", {"id": 0, "time": 0}, read_events(tmp_path))) == ["Add login"]

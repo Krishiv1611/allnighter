@@ -8,23 +8,27 @@ const STEPS = {
   read: ["Read the hackathon's page", "An agent saves how judges decide, the deadline and what you must hand in."],
   research: ["Find out what wins here", "An agent studies past winners and scans GitHub for rival projects."],
   idea: ["Choose what to build", "An agent suggests three ideas that fit the criteria, the time and the gaps between rivals."],
+  council: ["Let the agents attack the ideas", "Every agent on this laptop judges the ideas once, in a fresh session, and says why each could lose."],
+  choose: ["Choose what to build", "The ideas are below. Vote, talk about them, and choose one."],
   plan: ["Split the work", "An agent makes tasks that don't touch the same files, so all of you can work at once."],
   build: ["Build", "The agent takes the next free task, and starts with yours."],
   check: ["Check that everything works", "Builds the project, runs its tests, tries the demo and looks for leaked keys. This needs no AI."],
   fix: ["Fix what the check found", "An agent repairs these problems."],
   rank: ["Compare us with the rivals", "An agent scores every project with the hackathon's own criteria, without knowing which one is ours."],
   improve: ["Improve our weakest point", "An agent works on the gap that costs the most points."],
-  evidence: ["Collect real proof", "This part needs you, because it often involves other people or a long run. Ideas for this project:"],
+  evidence: ["Collect real proof", "This part needs you, because it often involves other people or a long run. It can go on while your agents work. Ideas for this project:"],
   video: ["Make the video", "An agent writes the story and designs a look for it. Python records the product and builds the file."],
   submit: ["Write the submission", "An agent prepares the README and every answer of the form. You submit it yourself."],
-  done: ["Ready to submit", "Watch the video once more, check the answers, and submit it yourself. An hour early is best."],
-  over: ["The deadline has passed", "Nothing is left to do. Get some sleep."],
+  final: ["Look at it as a judge would", "Opens the public repository and every link, and installs a fresh copy. This needs no AI."],
+  done: ["Ready to submit", "Watch the video once more, copy the answers below, and submit it yourself. An hour early is best."],
+  over: ["The deadline has passed", "Judges may still open your links, so keep the project online. Then get some sleep."],
 };
 const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", preview: "Making preview pictures", video: "Making the video",
+  council: "The agents judge the ideas", final: "Looking at it as a judge would",
 };
-const WITHOUT_AGENT = { check: "Run the check", rank: "Compare us now" }; // Python starts these itself
+const WITHOUT_AGENT = { check: "Run the check", rank: "Compare us now", council: "Ask the council", final: "Look as a judge would" }; // Python starts these itself
 
 let plan = null;
 
@@ -142,13 +146,12 @@ function showAgentChoice() {
 }
 
 function describeNow() {
-  const { step, tasks, brief, ideas } = plan;
+  const { step, tasks, brief } = plan;
   const [title, text] = STEPS[step];
-  if (plan.holder && !plan.holder.startsWith(`${plan.me}/`)) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
+  if (plan.holder && !isJobRunning()) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
   if (step === "read" && plan.has_sources) return [title, "The page is saved. Now an agent has to write down what it asks for."];
-  if (step === "idea" && ideas.length) return [title, "The ideas are below. Vote, talk about them, and choose one."];
   if (step === "build") {
-    const open = tasks.filter((task) => task.status === "open").length;
+    const open = tasks.filter((task) => task.status === "open" && !task.by_hand).length;
     const frozen = brief.phase === "build" ? "" : " Only fixes and proof are left, because the deadline is near.";
     return [title, `${open} of ${tasks.length} tasks are open. ${text}${frozen}`];
   }
@@ -163,19 +166,34 @@ function showNow() {
   const list = { evidence: plan.idea?.evidence, fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`) }[step] || [];
   redraw("now-list", list, () => makeItems(list));
 
-  const canStart = !["evidence", "done", "over"].includes(step) && !(step === "read" && !plan.has_sources) && !(step === "idea" && plan.ideas.length);
-  const isBusy = isJobRunning() || (plan.holder && !plan.holder.startsWith(`${plan.me}/`));
+  const canStart = !["choose", "evidence", "done", "over"].includes(step) && !(step === "read" && !plan.has_sources);
+  const isBusy = isJobRunning() || Boolean(plan.holder);
   find("read-form").hidden = step !== "read";
   find("read-button").disabled = isBusy || !getChosenAgent();
-  find("about-form").hidden = step !== "idea" || plan.ideas.length > 0;
+  find("about-form").hidden = step !== "idea";
   const known = Object.entries(plan.about).map(([person, text]) => `${person === "me" ? "You" : person}: ${text}`);
-  if (step === "idea" && !plan.ideas.length) redraw("now-list", known, () => makeItems(known));
-  find("start").hidden = !canStart;
+  if (step === "idea") redraw("now-list", known, () => makeItems(known));
+  find("start").hidden = !canStart && step !== "evidence";
+  find("start-step").hidden = !canStart;
+  find("free-step").hidden = !plan.holder || isJobRunning();
+  find("skip-step").hidden = !plan.can_skip || isBusy;
   find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
   find("start-step").textContent = WITHOUT_AGENT[step] || "Do this step";
   find("start-step").disabled = isBusy || !getChosenAgent();
-  find("alone").hidden = !canStart || step === "read";
+  find("alone").hidden = (!canStart && step !== "evidence") || step === "read";
   showAgentChoice();
+  find("waiting-block").hidden = plan.waiting.length === 0;
+  redraw("waiting", plan.waiting, () => makeItems(plan.waiting));
+}
+
+// Everybody sees the answers, so any of you can submit them.
+function showSubmission() {
+  const { submission, video, pictures } = plan;
+  find("submission-block").hidden = !submission?.text;
+  if (!submission?.text) return;
+  if (find("submission").textContent !== submission.text) find("submission").textContent = submission.text;
+  find("submission-video").textContent = !video ? "There is no video yet."
+    : pictures.video ? "The video is on this laptop: .allnighter/video/final.mp4" : `The video is on ${video.person}'s laptop.`;
 }
 
 // ---------- Ideas ----------
@@ -191,6 +209,12 @@ function makeIdea(idea) {
   add("Proof we can get", idea.evidence.join("; "));
   add("Time to a working version", idea.hours && `${idea.hours} hours`);
   add("Biggest risk", idea.risk);
+  const council = plan.council[idea.name];
+  add("The council's score", council && `${council.total} of 100, an estimate`);
+  const join = (word) => [...new Set((council?.said || []).map((said) => said[word]).filter(Boolean))].join("; ");
+  add("Why it could lose", join("loses"));
+  add("Exists already", join("exists"));
+  add("Test this first", join("test_first"));
   const buttons = makeElement("div", "inline");
   buttons.append(
     makeButton(voters.includes(plan.me) ? "Your vote" : "Vote", () => act("vote", { name: idea.name })),
@@ -207,8 +231,8 @@ function makeIdea(idea) {
 }
 
 function showIdeas() {
-  find("ideas-block").hidden = plan.step !== "idea" || plan.ideas.length === 0;
-  redraw("ideas", [plan.ideas, plan.votes], () => plan.ideas.map(makeIdea));
+  find("ideas-block").hidden = Boolean(plan.idea) || plan.ideas.length === 0;
+  redraw("ideas", [plan.ideas, plan.votes, plan.council], () => plan.ideas.map(makeIdea));
 }
 
 // ---------- Tasks ----------
@@ -242,6 +266,7 @@ function makeTask(task) {
   }
   about.append(makeElement("span", "detail", `Done when: ${task.done_when}`));
   if (task.holder) about.append(makeElement("span", "holder", `${describeHolder(task.holder)} is on it`));
+  if (task.by_hand && task.notes) about.append(makeElement("span", "detail", task.notes));
   const change = (name) => (value) => act("task/change", { id: task.id, [name]: value });
   const people = [...new Set([...plan.people.map((person) => person.name), task.person].filter(Boolean))];
   const controls = makeElement("div", "inline");
@@ -249,6 +274,8 @@ function makeTask(task) {
     makeMenu(`Who does "${task.title}"`, [["", "Anyone"], ...people.map((name) => [name, name])], task.person, change("person")),
     makeMenu(`Which agent does "${task.title}"`, [["", "Any agent"], ...plan.agents.map((agent) => [agent.id, agent.name])], task.agent, change("agent")),
     makeButton("Done", () => act("task/change", { id: task.id, status: "done", result: `Marked as done by ${plan.me}` })),
+    ...(task.by_hand ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }))] : []),
+    ...(task.holder ? [makeButton("Free this task", () => { if (confirm("Has this agent stopped? Then others may take the task.")) act("free", { name: task.id }); })] : []),
     makeButton("Drop", () => { if (confirm(`Drop the task "${task.title}"?`)) act("task/change", { id: task.id, status: "dropped" }); }),
   );
   item.append(about, controls);
@@ -260,7 +287,8 @@ function showPlanTasks() {
   find("tasks-block").hidden = !plan.idea;
   const groups = [
     ["Being done now", tasks.filter((task) => task.holder)],
-    ["Free to take", tasks.filter((task) => task.status === "open" && !task.holder)],
+    ["Only a person can do these", tasks.filter((task) => task.status === "open" && !task.holder && task.by_hand)],
+    ["Free to take", tasks.filter((task) => task.status === "open" && !task.holder && !task.by_hand)],
     ["Done", tasks.filter((task) => task.status === "done")],
   ].filter(([, group]) => group.length);
   redraw("task-list", [groups, plan.people.map((person) => person.name)], () => groups.flatMap(([title, group]) => {
@@ -300,7 +328,7 @@ function showRules() {
   if (!brief) return;
   const missing = brief.unconfirmed || [];
   find("unconfirmed").hidden = missing.length === 0;
-  find("unconfirmed").textContent = `Check these yourself, because the saved page doesn't contain them: ${missing.join("; ")}`;
+  find("unconfirmed").textContent = `Check these yourself, because no saved page confirms them: ${missing.join("; ")}`;
   redraw("criteria", brief.criteria, () => brief.criteria.map((item) => {
     const row = makeElement("li");
     row.append(makeElement("b", "", item.name), makeElement("span", "weight", `Weight ${item.weight}`));
@@ -426,8 +454,10 @@ function showProofPage() {
   const { evidence, check, video, pictures, idea } = plan;
   redraw("evidence", evidence, () => (evidence.length
     ? evidence.map((item) => {
-      const [status, text] = item.verified ? ["Proven", "Verified"] : item.how.includes("still running") ? ["Outdated", "Running"] : ["Failed", "Not verified"];
-      return makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
+      const [status, text] = item.verified ? ["Proven", "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
+      const row = makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
+      if (item.attached && !item.verified) row.append(makeButton("I read it, and it shows this", () => act("evidence/confirm", { id: item.id })));
+      return row;
     })
     : [makeElement("li", "detail", "Nothing yet. One strong proof beats ten claims.")]));
   find("wanted-block").hidden = !idea;
@@ -435,8 +465,14 @@ function showProofPage() {
 
   find("start-check").disabled = isJobRunning();
   find("check-text").textContent = !check ? "Not checked yet." : check.is_old ? "The code changed since the last check." : check.problems.length ? "" : "Everything passed on the current code.";
+  const { final } = plan;
+  find("start-final").disabled = isJobRunning();
+  find("final-text").textContent = !final ? "Not done yet. It opens your public repository and every link, and installs a fresh copy."
+    : final.is_old ? "The code changed since the last look." : final.problems.length ? "" : "A stranger can open, install and test everything.";
+  redraw("final-list", final, () => (final?.problems || []).map((text) => makeChecked("Failed", "Problem", text)));
   redraw("check-list", check, () => (check ? [
     ...check.problems.map((text) => makeChecked("Failed", "Problem", text)),
+    ...(check.person || []).map((text) => makeChecked("Outdated", "For you", text)),
     ...check.passed.map((text) => makeChecked("Proven", "Passed", text)),
     ...check.skipped.map((text) => makeElement("li", "detail", `Skipped: ${text}`)),
   ] : []));
@@ -450,7 +486,7 @@ function showProofPage() {
   const address = pictures.video ? `/api/file/video?${pictures.video}` : "";
   if (address && find("video").getAttribute("src") !== address) find("video").src = address;
   find("video-text").textContent = pictures.video ? [`${video?.seconds} seconds.`, video?.music && `Music: ${video.music}.`].filter(Boolean).join(" ")
-    : video ? "The video was made on a teammate's laptop. Ask them for the file." : "An agent writes the story first. That's the step Video on the Plan page.";
+    : video ? `The video is on ${video.person}'s laptop. Ask them for the file.` : "An agent writes the story first. That's the step Video on the Plan page.";
   find("overview-link").hidden = !pictures.overview;
   if (pictures.overview) find("overview").src = `/api/file/overview?${pictures.overview}`;
 }
@@ -516,6 +552,7 @@ function showPlan(newPlan) {
   showNight();
   showPath();
   showNow();
+  showSubmission();
   showIdeas();
   showPlanTasks();
   showPeople();
@@ -529,7 +566,8 @@ function showPlan(newPlan) {
 connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }), "Reading it now.");
 connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Now let an agent suggest ideas.");
 connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: fields.tokens.value }), "Started.");
-connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value }), "Added.");
+connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
+connectForm("deadline-form", "plan/deadline", (fields) => ({ deadline: new Date(fields.deadline.value).toISOString() }), "Saved. Every agent works towards the new deadline.");
 connectForm("note-form", "plan/note", (fields) => ({ text: fields.text.value }), "Saved.");
 connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value }), "Checked and saved. See the result above.");
 connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Now give it to an agent above.");
@@ -537,6 +575,18 @@ connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_A
 connectStart("start-rank", "rank-result", () => ({ what: "rank" }));
 connectStart("start-scan", "rank-result", () => ({ what: "scan" }));
 connectStart("start-check", "check-result", () => ({ what: "check" }));
+connectStart("start-final", "check-result", () => ({ what: "final" }));
 connectStart("start-preview", "video-result", () => ({ what: "preview" }));
 connectStart("start-video", "video-result", () => ({ what: "video" }));
 find("job-stop").addEventListener("click", () => act("stop", {}));
+find("free-step").addEventListener("click", () => {
+  const name = plan.holder && plan.step;
+  if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { name });
+});
+find("skip-step").addEventListener("click", () => {
+  if (confirm(`Go on without the step "${PATH_NAMES[plan.part]}"? The whole team goes on without it.`)) act("skip", { step: plan.step });
+});
+find("copy-submission").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(plan.submission.text);
+  find("copy-result").textContent = "Copied.";
+});

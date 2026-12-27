@@ -12,23 +12,25 @@ from fastapi.responses import FileResponse
 
 from allnighter import evidence
 from allnighter.agents import AGENTS
-from allnighter.board import list_values, put, read_board, read_rows
+from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.hack_commands import get_person, list_installed_agents, share
 from allnighter.hackathon import (
-    STEP_LASTS, TASK_LASTS, add_note, choose_idea, choose_step, get_freeze_time, get_phase, is_stuck, is_target_reached, save_tasks,
+    SKIPPABLE, WORK_LASTS, add_note, change_deadline, choose_idea, choose_step, get_freeze_time, get_phase, is_stuck, is_target_reached,
+    list_waiting, read_tasks, save_tasks,
 )
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
 from allnighter.team_sync import read_team
 
-PATH = ("read", "research", "idea", "plan", "build", "check", "rank", "evidence", "video", "submit")
-PART_OF = {"fix": "check", "improve": "rank"}  # these two repeat until the check and the rank are good
+PATH = ("read", "research", "idea", "plan", "build", "check", "evidence", "rank", "video", "submit")
+PART_OF = {"council": "idea", "choose": "idea", "fix": "check", "improve": "rank", "final": "submit"}  # small steps inside a big one
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
 }
 JOBS = {
     "check": ["check"], "rank": ["rank"], "scan": ["scan"], "preview": ["video", "--preview"], "video": ["video"],
+    "council": ["council"], "final": ["check", "--final"],
 }
 
 
@@ -53,9 +55,9 @@ def describe_people(project, rows, board):
 
 def describe_tasks(rows, board):
     tasks = [
-        {**task, "id": task_id, "holder": find_holder(rows, task_id, TASK_LASTS) if task["status"] == "open" else "",
-         "changed": rows[f"task/{task_id}"]["time"]}
-        for task_id, task in list_values(board, "task").items() if task["status"] != "dropped"
+        {**task, "id": task_id, "holder": find_holder(rows, task_id, WORK_LASTS) if task["status"] == "open" else "",
+         "changed": rows.get(f"result/{task_id}", rows[f"task/{task_id}"])["time"]}
+        for task_id, task in read_tasks(board).items() if task["status"] != "dropped"
     ]
     return sorted(tasks, key=lambda task: task["order"])
 
@@ -82,11 +84,14 @@ def describe_plan(project, worker):
         "path": PATH,
         "step": step,
         "part": PART_OF.get(step, step),
-        "holder": find_holder(rows, step, STEP_LASTS),
+        "holder": find_holder(rows, step, WORK_LASTS),
+        "can_skip": step in SKIPPABLE,
+        "waiting": list_waiting(board, version),
         "has_sources": has_sources(project),
         "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief)},
         "about": list_values(board, "about"),
         "ideas": board.get("ideas", []),
+        "council": board.get("council", {}),
         "votes": list_values(board, "vote"),
         "idea": board.get("idea"),
         "tasks": describe_tasks(rows, board),
@@ -100,9 +105,10 @@ def describe_plan(project, worker):
         "evidence": [{**item, "id": item_id} for item_id, item in list_values(board, "evidence").items()],
         "check": check and {**check, "is_old": check["code_version"] != version},
         "has_demo": "demo" in board,
-        "video": board.get("video"),
+        "video": board.get("video") and {**board["video"], "person": rows["video"]["person"]},
         "pictures": find_pictures(project),
         "submission": board.get("submission"),
+        "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
     }
 
@@ -154,18 +160,40 @@ def start_reading(project, worker, data):
 
 
 def change_task(project, data):
-    task = read_board(project).get(f"task/{data.get('id')}")
+    board = read_board(project)
+    task, result = board.get(f"task/{data.get('id')}"), board.get(f"result/{data.get('id')}", {})
     if task is None:
         raise ValueError("This task doesn't exist any more.")
     changes = {name: get_text(data, name, 300) for name in ("person", "agent", "status", "result") if name in data}
     if changes.get("status", "open") not in ("open", "done", "dropped") or changes.get("agent", "") not in ("", *AGENTS):
         raise ValueError("A task can't have this value.")
-    put(project, f"task/{data['id']}", {**task, **changes})
+    if "by_hand" in data:
+        changes["by_hand"] = bool(data["by_hand"])
+    # What became of a task has its own key, so two people who change it at the same moment don't undo each other.
+    became = {name: changes.pop(name) for name in ("status", "result") if name in changes}
+    if became:
+        put(project, f"result/{data['id']}", {**result, **became, "time": time.time()})
+    if changes:
+        put(project, f"task/{data['id']}", {**task, **changes})
+
+
+def free(project, data):
+    """The person says that this agent has stopped, so others may take its step or task."""
+    name = get_text(data, "name", 40)
+    if get(project, f"claim/{name}") is None:
+        raise ValueError("Nobody is doing this.")
+    put(project, f"claim/{name}", "")
+
+
+def skip_step(project, data):
+    if data.get("step") not in SKIPPABLE:
+        raise ValueError("This step can't be skipped.")
+    put(project, "skipped", sorted({*get(project, "skipped", []), data["step"]}))
 
 
 def add_task(project, data):
     task = {name: get_text(data, name, 500) for name in ("title", "done_when", "kind", "person", "agent")}
-    save_tasks(project, [task])
+    save_tasks(project, [{**task, "by_hand": bool(data.get("by_hand"))}])
 
 
 def add_plan(app, project, worker, our_page_only):
@@ -181,6 +209,10 @@ def add_plan(app, project, worker, our_page_only):
         "task/change": lambda data: change_task(project, data),
         "note": lambda data: add_note(project, get_text(data, "text", 500)),
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500)),
+        "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
+        "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
+        "free": lambda data: free(project, data),
+        "skip": lambda data: skip_step(project, data),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),
     }

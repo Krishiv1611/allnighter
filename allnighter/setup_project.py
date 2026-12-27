@@ -96,7 +96,7 @@ def add_skill(project, agents):
     return names
 
 
-def turn_on(project, test_commands, agents, roles=None):
+def turn_on(project, test_commands, agents, roles=None, start_command=None):
     """Connect the agents. Running it again keeps earlier choices unless new ones are given."""
     project = Path(project)
 
@@ -114,5 +114,7 @@ def turn_on(project, test_commands, agents, roles=None):
     settings = read_settings(project)
     settings["test_commands"] = test_commands or settings["test_commands"]
     settings["roles"].update(roles or {})
+    settings["start_command"] = start_command or settings["start_command"]
     write_settings(project, settings)
+    (project / ".allnighter" / ".gitignore").write_text("*\n", encoding="utf-8")  # works even before git init
     keep_out_of_git(project, [".allnighter/"] + [AGENTS[agent]["hook_file"] for agent in agents] + add_skill(project, agents))

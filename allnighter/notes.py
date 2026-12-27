@@ -17,7 +17,7 @@ from allnighter.roles import describe_role
 from allnighter.room_state import list_friend_handoffs, make_room_note
 from allnighter.settings import get_saved_role, get_test_commands
 from allnighter.team_notes import make_team_changes_note, make_team_note
-from allnighter.tasks import OUR_PROMPT, find_tasks, get_requests, group_by_session
+from allnighter.tasks import OUR_PROMPT, RUN_PROMPT, find_tasks, get_requests
 
 ONE_WEEK = 7 * 24 * 60 * 60
 TEN_MINUTES = 10 * 60
@@ -69,7 +69,8 @@ def find_news(session_id, last_message, events):
             and event["kind"] not in ("role", "joined") and time.time() - event["time"] < ONE_WEEK
         )
 
-    tasks = [task for task in find_tasks(events) if any(is_news(event) for event in task["events"])]
+    # The steps of `allnighter run` are on the board already, so nobody has to hear about them again.
+    tasks = [task for task in find_tasks(events) if not task["goal"].startswith(RUN_PROMPT) and any(is_news(event) for event in task["events"])]
     with_work = [task for task in tasks if task["has_work"]]
     return (with_work or tasks)[:MAX_TASKS]
 
@@ -100,17 +101,14 @@ def make_task_note(project, session, session_id, events):
 
 def make_agents_note(session_id, events):
     """What other agents on this computer changed in the last few minutes."""
-    lines = []
-    for session in group_by_session(events):
-        recent = [event for event in session if time.time() - event["time"] < TEN_MINUTES]
-        files = [event["text"] for event in recent if event["kind"] == "edit"]
-        if session[0]["session_id"] != session_id and files:
-            names = ", ".join(dict.fromkeys(Path(name).name for name in files[-5:]))
-            lines.append(
-                f"{AGENTS[session[0]['agent']]['name']} also worked in this folder in the last "
-                f"10 minutes. It edited: {one_line(names, 200)}."
-            )
-    return "\n".join(lines)
+    files = {}  # one line for each agent, even if it had several sessions
+    for event in events:
+        if event["kind"] == "edit" and event["session_id"] != session_id and time.time() - event["time"] < TEN_MINUTES:
+            files.setdefault(event["agent"], []).append(Path(event["text"]).name)
+    return "\n".join(
+        f"{AGENTS[agent]['name']} also worked in this folder in the last 10 minutes. It edited: {one_line(', '.join(dict.fromkeys(names[-5:])), 200)}."
+        for agent, names in files.items()
+    )
 
 
 def is_new(project, session_id, note):
@@ -142,7 +140,8 @@ def make_note(project, agent, session_id, prompt, events):
         role = get_saved_role(project, agent)
         if not session and role != "builder":  # every agent already works like a Builder
             notes.append(describe_role(project, role))
-        notes.append(make_task_note(project, session, session_id, events))
+        if not prompt.startswith(RUN_PROMPT):  # its step says everything it needs
+            notes.append(make_task_note(project, session, session_id, events))
     notes.append(make_activity_note(project, session_id, events))
     team_note = make_team_note(project)
     if is_new(project, f"{session_id} team", team_note):

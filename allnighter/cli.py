@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from allnighter.agents import AGENTS
+from allnighter.code_version import run_git
 from allnighter.hack_commands import add_commands
 from allnighter.roles import add_role, can_edit, check_role, describe_role, read_roles, remove_role
 from allnighter.settings import find_project, get_saved_role, get_test_commands, read_settings
@@ -45,13 +46,13 @@ def read_choices(project, choices):
 
 
 def run_on(options):
-    connect_agents(Path.cwd(), options.test, read_choices(Path.cwd(), options.role))
+    connect_agents(Path.cwd(), options.test, read_choices(Path.cwd(), options.role), options.start)
     return 0
 
 
-def connect_agents(project, test=None, new_roles=None):
+def connect_agents(project, test=None, new_roles=None, start_command=None):
     agents = [agent for agent in AGENTS if is_installed(agent)]
-    turn_on(project, test, agents, new_roles)
+    turn_on(project, test, agents, new_roles, start_command)
     roles = read_settings(project)["roles"]
     test_commands = get_test_commands(project)
 
@@ -65,6 +66,8 @@ def connect_agents(project, test=None, new_roles=None):
         print("\nTests that count as proof:", ", ".join(test_commands))
     else:
         print('\nAllnighter hasn\'t recognised a test yet. Set yours with: allnighter on --test "..."')
+    if run_git(project, "rev-parse", "--git-dir") is None:
+        print("\nThis folder isn't a Git project yet. Run git init, then allnighter on again. That keeps your agents' settings out of your commits.")
     print("\nRestart any agent that is already open. Then use your agents as usual.")
     if "codex" in agents:
         print("Codex needs one approval: open it here, trust the folder, type /hooks and approve Allnighter.")
@@ -259,6 +262,7 @@ def main(arguments=None):
     on = commands.add_parser("on", help="connect the agents to this project")
     on.add_argument("--role", action="append", metavar="AGENT=ROLE", help="for example: codex=reviewer")
     on.add_argument("--test", action="append", metavar="COMMAND", help="a command that tests this project")
+    on.add_argument("--start", metavar="COMMAND", help="the command that starts your app, so that checks and recordings can start it")
     on.set_defaults(run=run_on)
 
     open_command = commands.add_parser("open", help="open the app: the plan, rivals, proof, video and agents")
@@ -289,7 +293,7 @@ def main(arguments=None):
     options.command = arguments[split + 1:]
     try:
         return options.run(options)
-    except ValueError as error:
+    except (ValueError, OSError, RuntimeError) as error:
         print(error)
         return 1
 

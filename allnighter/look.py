@@ -10,6 +10,7 @@ from pathlib import Path
 
 from allnighter.board import get
 from allnighter.browser import open_browser
+from allnighter.own_app import NoAnswer, running
 
 LOOKS = Path(__file__).parent / "looks"
 WORLDS = (
@@ -112,8 +113,14 @@ def start_look(project, different):
     lines = [f"Design this file. Its comment explains everything you need: {page}"]
 
     address = (get(project, "demo") or {}).get("url")
-    if address:
-        design = read_design(address)
+    design = None
+    try:
+        if address:
+            with running(project, address):
+                design = read_design(address)
+    except NoAnswer as error:
+        lines.append(f"I couldn't read the project's design, because {error}")
+    if design:
         write_design(folder, design)
         lines.append("The project's design is in design.css as CSS variables. Don't open that file, it can hold whole fonts: " + json.dumps(design["values"]))
     if different:

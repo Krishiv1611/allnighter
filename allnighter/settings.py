@@ -25,7 +25,10 @@ def find_project(folder):
 def read_settings(project):
     path = settings_path(project)
     settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    return {"test_commands": settings.get("test_commands", []), "roles": settings.get("roles", {})}
+    return {
+        "test_commands": settings.get("test_commands", []), "roles": settings.get("roles", {}),
+        "start_command": settings.get("start_command", ""),
+    }
 
 
 def write_settings(project, settings):
@@ -67,6 +70,14 @@ def read_package(folder):
         return json.loads((folder / "package.json").read_text(encoding="utf-8-sig"))
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
+
+
+LOCKS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "bun.lock": "bun", "bun.lockb": "bun"}
+
+
+def find_manager(project, folder):
+    """The program that this part of the project uses for its packages."""
+    return next((LOCKS[lock] for place in (folder, Path(project)) for lock in LOCKS if (place / lock).exists()), "npm")
 
 
 def find_test_commands(project):

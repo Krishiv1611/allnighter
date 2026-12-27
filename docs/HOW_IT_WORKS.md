@@ -77,10 +77,13 @@ These files run a hackathon:
 | `hack_commands.py` | The hackathon commands, and the facts that each step needs |
 | `steps/` | The instructions for each step, and the skill that all agents read |
 | `sources.py` | `allnighter read`: turns the hackathon's pages into short text |
+| `council.py` | `allnighter council`: every agent attacks the proposed ideas once |
 | `competitors.py` | `allnighter scan`: finds rivals on GitHub and makes a small card for each |
 | `judge.py` | `allnighter rank`: scores all cards with the hackathon's own criteria |
 | `checks.py`, `browser.py` | `allnighter check`: build, tests, leaked keys, and the demo in a real browser |
-| `evidence.py` | `allnighter evidence`: verifies pull requests, pages and long runs |
+| `own_app.py` | Starts the project's own app for a check or a recording, if it isn't running |
+| `final_check.py` | `allnighter check --final`: looks at the public project as a judge would |
+| `evidence.py` | `allnighter evidence`: verifies pull requests and long runs, and lets a person confirm the rest |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
 | `plan_page.py` | The hackathon's plan in the app: its data and its buttons |
 | `jobs.py` | Runs the work that a button starts, one job at a time |
@@ -174,18 +177,22 @@ Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: 
 ## How a hackathon runs
 
 ```text
-read -> research -> idea -> plan -> build -> check -> rank -> evidence -> video -> submit
-                                      ^        |       |
-                                      |       fix    improve
-                                      +--------+-------+
+read -> research -> idea -> council -> choose -> plan -> build -> check -> evidence -> rank -> video -> submit -> final
+                                                          ^         |                    |
+                                                          |        fix                improve
+                                                          +---------+--------------------+
 ```
 
-`choose_step` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
+`list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
 
-- **How do agents share the work?** A task or step is claimed for a while. If its agent stops, the claim ends and the next one takes it.
+- **How do agents share the work?** A task or step is claimed for 45 minutes. The hook renews the claim while its agent works. If the agent stops, the claim ends and the next one takes it. You can also free it in the app at once.
+- **How does finished code reach the others?** `allnighter done` saves the commit. If your copy doesn't contain a teammate's commit, your agent gets the exact `git merge` command, and asks you first.
+- **What if something can't be fixed?** Every problem gets one or two repair steps, and `allnighter run` gives each task two tries. After that it goes on the list for a person, and the project still reaches its video and submission. A missing submission loses more than any bug.
+- **What is only a person's work?** Tasks marked `by_hand`, links that only work on one laptop, evidence that nobody confirmed, and problems that stay. `list_waiting` collects them, and no agent waits for them.
+- **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. Each agent is asked only once, because the idea matters more than anything else and one question is cheap.
 - **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
 - **Why is it cheap?** A rival's score is saved with a fingerprint of its card and the criteria. Only new rivals and our own project are scored again. The judge also runs without tools or plugins. In one test, that lowered one question from about 77,500 tokens to about 1,000.
-- **When does the loop stop?** At the target rank, when the last improvements didn't raise the score, at the token or time limit, or when a person must decide.
+- **When does the loop stop?** At the target rank, when the last improvements didn't raise the score, at the token or time limit, or when a person must choose the idea. One lucky score isn't enough: at the target, the judge is asked up to three times.
 
 ## How the app works
 
@@ -212,7 +219,7 @@ story.json (what is said and shown)   look/index.html (how it is drawn)
 
 - **Why is a look a web page?** All three agents are good at HTML and CSS, and a browser can draw anything. Captions and the recorded product are ordinary elements in it (`data-caption` and `data-product`), so nothing about the picture is fixed.
 - **Why random directions?** Agents that choose freely tend to choose the same few styles. Python draws the subject's world, layout, motion and captions by chance, and the agent fits them to the project.
-- **Which rules can't be broken?** Results need verified evidence, files must exist, and the time limit counts. Rules about storytelling can be broken with a written reason.
+- **Which rules can't be broken?** Results need evidence that was verified or attached, files must exist, and the time limit counts. Rules about storytelling can be broken with a written reason.
 - **Why does Python play the music?** Downloaded music can belong to somebody and get a video blocked. Python adds up sine waves for the chords, and ffmpeg repeats the result and lowers it under the voice.
 - **Why is it quick?** Pictures are only taken when something moves, scenes are drawn at the same time, and a scene is reused until its words, look or code change.
 
@@ -294,6 +301,8 @@ The test messages were captured from real Claude Code, Codex and Antigravity ses
 **How did you decide what to build?**
 Three different AI models reviewed the product and debated it, and a fourth acted as product manager. They found that a test could be called Proven when nothing had run, and that a question could replace a task. Each fix then got a test.
 
+For the hackathon part, a council of four Claude sessions reviewed every stage: a hackathon judge, a tired first-time user, someone who tries to break things, and an accountant who counts tokens. They scored each stage, then voted on 26 proposals without knowing whose each one was. The weakest point was robustness: one problem that couldn't be fixed kept the project from ever reaching its video and submission. One proposal was refused, because it would have made our own ranking look better than it is.
+
 ## Known limits
 
 - The hook takes about 0.2 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up.
@@ -310,6 +319,10 @@ Three different AI models reviewed the product and debated it, and a fourth acte
 - The rank is an estimate from READMEs and file lists. Real judges see more, and private or late rivals are missing.
 - Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
 - The board trusts each laptop's clock. Two laptops that claim a task in the same few seconds may both get it.
+- Two windows of the same agent on one laptop count as one, so they can get the same task.
+- Tokens that the judge and the council use aren't counted in `--max-tokens`.
+- If another program already uses the demo's address, a check looks at that program.
+- The check for leaked keys can't tell a real key from a made-up one in a test. It names the line, so you can decide.
 - The board travels only through team mode, not through rooms.
 - The app doesn't know about work that was started in a terminal, except that a step or task is taken.
 - A look that defines `window.frame` needs a picture for every frame, so it renders more slowly. A preview checks for text that is cut off or covered, but not for weak contrast.

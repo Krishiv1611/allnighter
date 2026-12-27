@@ -1,0 +1,92 @@
+"""`allnighter council`: every agent on this laptop attacks the proposed ideas before the team chooses one.
+
+The agent that has an idea likes it. So Claude, Codex and Antigravity each get one
+short question in an empty folder, and don't see the scores that the idea gave itself.
+The idea decides more than any other step, so this is the best use of a few thousand tokens.
+"""
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+from allnighter.agents import AGENTS
+from allnighter.board import put, read_board
+from allnighter.competitors import mark_as_data
+from allnighter.hackathon import describe_time
+from allnighter.judge import get_total, read_answer
+
+WORDS = ("loses", "exists", "test_first")
+SHOWN = ("one_line", "user", "main_path", "different", "ai_role", "evidence", "stack", "hours", "risk")
+
+QUESTION = """Judge these hackathon ideas as three people at once: a strict judge of this hackathon, the user that an idea names, and an engineer who must build it in the time left.
+Score each idea from 0 to 10 on each criterion. 5 is an average entry and 9 or more is rare. Don't be polite: a weak idea costs the team its whole weekend.
+
+Time left: {time}
+Criteria:
+{criteria}
+
+Rivals that exist already:
+{rivals}
+
+{ideas}
+
+Answer with only this JSON, one entry for each idea:
+{{"A": {{"scores": {{{names}}}, "loses": "the most likely reason why it doesn't win, at most 20 words", "exists": "the closest thing that exists already, or empty", "test_first": "the riskiest part to try in the first hour, at most 15 words"}}, ...}}"""
+
+
+def make_council_question(board):
+    """Returns the question, and which letter is which idea."""
+    criteria = board["brief"]["criteria"]
+    letters = {chr(65 + number): idea["name"] for number, idea in enumerate(board["ideas"])}
+    rivals = [f"- {rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", [])[:20] if rival.get("description")]
+    ideas = [
+        f"Idea {letter}: " + json.dumps({name: idea[name] for name in SHOWN if idea.get(name)}, ensure_ascii=False)
+        for letter, idea in zip(letters, board["ideas"])
+    ]
+    return QUESTION.format(
+        time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria),
+        rivals=mark_as_data("\n".join(rivals) or "none found"), ideas="\n".join(ideas),
+        names=", ".join(f"{json.dumps(item['name'])}: 0" for item in criteria),
+    ), letters
+
+
+def ask_council(project, agents):
+    """Ask every agent once. Saves {idea: {"total", "said"}}. An agent that can't answer is left out."""
+    from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
+
+    board = read_board(project)
+    if not board.get("ideas"):
+        raise ValueError("There are no ideas yet. Run: allnighter next <agent>")
+    criteria = board["brief"]["criteria"]
+    question, letters = make_council_question(board)
+
+    def ask_one(agent):
+        try:
+            return agent, read_answer(ask_agent(agent, question), letters, criteria, WORDS)
+        except (RuntimeError, ValueError) as error:
+            print(f"  {AGENTS[agent]['name']} couldn't judge: {error}")
+            return agent, None
+
+    print(f"  asking {', '.join(AGENTS[agent]['name'] for agent in agents)}...", flush=True)
+    with ThreadPoolExecutor(3) as workers:
+        answers = [(agent, answer) for agent, answer in workers.map(ask_one, agents) if answer]
+    if not answers:
+        raise RuntimeError("No agent could judge the ideas right now.")
+    council = {
+        name: {
+            "total": round(sum(get_total(answer[name]["scores"], criteria) for _, answer in answers) / len(answers), 1),
+            "said": [{"agent": agent, **{word: answer[name][word] for word in WORDS}} for agent, answer in answers],
+        }
+        for name in letters.values()
+    }
+    put(project, "council", council)
+    return council
+
+
+def describe_council(council):
+    lines = []
+    for name, result in sorted(council.items(), key=lambda item: item[1]["total"], reverse=True):
+        lines.append(f"{result['total']:5}/100  {name}")
+        for said in result["said"]:
+            lines.append(f"  {AGENTS[said['agent']]['name']}: loses because {said['loses']}")
+            lines += [f"    exists already: {said['exists']}"] if said["exists"] else []
+            lines.append(f"    test first: {said['test_first']}")
+    return "\n".join(lines)

@@ -8,6 +8,7 @@ import re
 import time
 
 CONTINUE_PROMPT = "Read .allnighter/handoff.md and continue the task described there."
+RUN_PROMPT = "Run this command and do exactly the one step that it describes, then stop"  # how `allnighter run` starts an agent
 OUR_PROMPT = re.compile(
     re.escape(CONTINUE_PROMPT) + r"(?: This is Allnighter task (?P<task>\d+)\.)?(?: Your role is (?P<role>\w+)\.)?\s*"
 )

@@ -31,11 +31,16 @@ def has_secret_name(name):
     return bool(SECRET_NAME.fullmatch(file_name)) and not file_name.endswith(EXAMPLE_ENDINGS)
 
 
-def contains_secret(text):
-    """Only clear secrets count. A line like password = form["password"] is normal code."""
+def find_secret(text):
+    """Return the line of the first secret, or 0. Only clear ones count: password = form["password"] is normal code."""
     text = text.replace("\0", "")  # some Windows programs put an invisible character between letters
     text = PRACTICE_ADDRESS.sub("", text)
-    return any(pattern.search(text) for pattern in (KNOWN_KEYS, PRIVATE_KEY, PASSWORD_IN_ADDRESS, NPM_LOGIN))
+    found = [pattern.search(text) for pattern in (KNOWN_KEYS, PRIVATE_KEY, PASSWORD_IN_ADDRESS, NPM_LOGIN)]
+    return min((text.count("\n", 0, match.start()) + 1 for match in found if match), default=0)
+
+
+def contains_secret(text):
+    return find_secret(text) > 0
 
 
 def find_secret_in_commits(project, commits):

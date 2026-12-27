@@ -7,9 +7,9 @@ Choose the strongest proof that fits this project and the time left. Suggest 2 o
 - A model or tool: a public benchmark, or 20 real examples, against the simple alternative. Report the failures too.
 - A service: keep it running and test it every minute.
 
-Anything that contacts other people or publishes something needs the user's clear yes first.
+Anything that contacts other people or publishes something needs the user's clear yes first. If the user has no time for evidence, go on: allnighter skip evidence
 
-Python checks the proof, so your word isn't needed:
+Python checks merged pull requests and runs. For a page or a file, ask the user to read it and to confirm that it shows the claim, in the app or with: allnighter evidence confirm <id>. Never confirm it yourself.
   allnighter evidence add "Merged into <project>" https://github.com/owner/name/pull/12
   allnighter evidence add "5 vets tried it" evidence/interviews.md
   allnighter evidence run "Ran alone for 6 hours" --hours 6 -- python agent.py

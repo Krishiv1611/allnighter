@@ -85,7 +85,11 @@
             </form>
 
             <div id="start" class="start">
-              <button id="start-step" class="main" type="button"></button>
+              <div class="inline">
+                <button id="start-step" class="main" type="button"></button>
+                <button id="free-step" type="button">This agent has stopped</button>
+                <button id="skip-step" type="button">Go on without this</button>
+              </div>
               <p id="start-result" class="result" role="status"></p>
               <details id="alone">
                 <summary>Let the agents go on alone</summary>
@@ -97,6 +101,19 @@
                 <p class="hint">Step after step, with every agent on this laptop. They stop at your limits, and when a decision is yours. They never push or publish.</p>
               </details>
             </div>
+          </section>
+
+          <section id="waiting-block" class="waiting" aria-labelledby="waiting-title" hidden>
+            <h2 id="waiting-title">Waiting for one of you</h2>
+            <p class="hint">Agents can't do these. They go on with the rest meanwhile.</p>
+            <ul id="waiting" class="plain-list"></ul>
+          </section>
+
+          <section id="submission-block" aria-labelledby="submission-title" hidden>
+            <h2 id="submission-title">Answers for the form</h2>
+            <p id="submission-video"></p>
+            <div class="inline"><button id="copy-submission" type="button">Copy all answers</button><span id="copy-result" class="result" role="status"></span></div>
+            <pre id="submission" class="answers" tabindex="0"></pre>
           </section>
 
           <section id="ideas-block" aria-labelledby="ideas-title" hidden>
@@ -124,6 +141,7 @@
                       <option value="evidence">Evidence</option>
                     </select>
                   </label>
+                  <label class="check"><input name="by_hand" type="checkbox"> Only a person can do this</label>
                   <button>Add task</button>
                 </div>
               </form>
@@ -155,6 +173,14 @@
             <ul id="criteria" class="criteria"></ul>
             <h3>What we must hand in</h3>
             <ul id="must" class="plain-list"></ul>
+            <details>
+              <summary>Did the deadline change?</summary>
+              <form id="deadline-form">
+                <label for="deadline">New deadline, in this laptop's time</label>
+                <input id="deadline" name="deadline" type="datetime-local" required>
+                <button>Save deadline</button>
+              </form>
+            </details>
           </section>
         </aside>
       </div>
@@ -206,7 +232,7 @@
     <div id="page-proof" hidden>
       <header class="title">
         <h1>What we can prove</h1>
-        <p class="lead">Judges believe results that someone checked. The video shows only verified ones.</p>
+        <p class="lead">Judges believe results that someone checked. A pull request or a run is checked by Python, and a file or page by one of you.</p>
       </header>
       <div class="columns even">
         <section aria-labelledby="evidence-title">
@@ -233,6 +259,10 @@
           <button id="start-check" type="button">Check everything now</button>
           <p id="check-result" class="result" role="status"></p>
           <div id="shots" class="shots"></div>
+          <h3>What a judge gets</h3>
+          <p id="final-text"></p>
+          <ul id="final-list" class="checks"></ul>
+          <button id="start-final" type="button">Look as a judge would</button>
         </section>
       </div>
 

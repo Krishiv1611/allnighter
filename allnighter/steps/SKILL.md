@@ -8,7 +8,7 @@ description: Run a hackathon from its web page to the submitted project and vide
 Python plans the work and does everything that needs no AI. You get one step at a time.
 
 1. Run `allnighter next <you>`, where `<you>` is `claude`, `codex` or `antigravity`. If the user gave you a hackathon link first run `allnighter read <link>`.
-2. Do only the step it prints. It contains all you need, so don't explore the project first.
+2. Do only the step it prints. It contains the facts you need, so don't explore the whole project first.
 3. When the step is saved, tell the user the result in one or two sentences and ask if you should go on.
 
 The user can see and steer the whole plan on a page: `allnighter open`. Mention it once when a hackathon starts.

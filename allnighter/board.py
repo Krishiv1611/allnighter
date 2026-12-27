@@ -25,6 +25,8 @@ SAVE_IF_NEWER = """
 INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
 SET value = excluded.value, person = excluded.person, time = excluded.time WHERE excluded.time > board.time
 """
+# Each value of a teammate counts once. Otherwise one from a clock that runs ahead would win again with every fetch.
+CREATE_RECEIVED = "CREATE TABLE IF NOT EXISTS received (place TEXT, key TEXT, time REAL, PRIMARY KEY (place, key))"
 
 
 def clean(value):
@@ -41,6 +43,7 @@ def clean(value):
 def open_board(project):
     connection = connect(project)
     connection.execute(CREATE_BOARD)
+    connection.execute(CREATE_RECEIVED)
     return connection
 
 
@@ -88,11 +91,22 @@ def claim(project, key, holder, lasts):
     return holder
 
 
-def release(project, holder, since):
-    """Give back what this holder claimed after `since`. "krish/" means any of krish's agents."""
+def release(project, holder, since=0):
+    """Give back what this holder claimed after `since`. "krish/" means any of krish's agents. Returns the names."""
+    names = [
+        key.removeprefix("claim/") for key, row in read_rows(project).items()
+        if key.startswith("claim/") and row["value"] and row["value"].startswith(holder) and row["time"] >= since
+    ]
+    for name in names:
+        put(project, f"claim/{name}", "")
+    return names
+
+
+def renew(project, holder, after, lasts):
+    """Say "I'm still doing this". The hook calls it often, so it writes only when the claim is older than `after`."""
     for key, row in read_rows(project).items():
-        if key.startswith("claim/") and row["value"].startswith(holder) and row["time"] >= since:
-            put(project, key, "")
+        if key.startswith("claim/") and row["value"] == holder and after < time.time() - row["time"] < lasts:
+            put(project, key, holder)
 
 
 # ---------- Sharing it with the team ----------
@@ -121,7 +135,9 @@ def send_board(project, team_url, me, sent):
 def receive_board(project, me):
     """Add what teammates wrote, after a fetch."""
     names = git(project, "for-each-ref", "--format=%(refname)", "refs/allnighter-team-board").splitlines()
-    rows = []
+    rows, seen = [], []
+    with closing(open_board(project)) as connection:
+        known = {(row["place"], row["key"]): row["time"] for row in connection.execute("SELECT * FROM received")}
     for name in names:
         place = name.removeprefix("refs/allnighter-team-board/")
         if place == my_place(project, me):
@@ -129,11 +145,14 @@ def receive_board(project, me):
         person = place.partition("/")[0]
         try:
             values = json.loads(git(project, "log", "-1", "--format=%b", name))
+            new = [row for row in values if row["time"] > known.get((place, row["key"]), 0)]
             # A clock that runs ahead must not make a value impossible to replace.
-            rows += [(row["key"], json.dumps(clean(row["value"])), person, min(row["time"], time.time())) for row in values]
+            rows += [(row["key"], json.dumps(clean(row["value"])), person, min(row["time"], time.time())) for row in new]
+            seen += [(place, row["key"], row["time"]) for row in new]
         except (ValueError, TypeError, KeyError):
             continue  # not something Allnighter wrote
     if rows:
         with closing(open_board(project)) as connection:
             connection.executemany(SAVE_IF_NEWER, rows)
+            connection.executemany("INSERT OR REPLACE INTO received VALUES (?, ?, ?)", seen)
             connection.commit()

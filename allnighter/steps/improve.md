@@ -7,4 +7,5 @@ STEP: Choose the 1 to 3 changes that would raise our rank the most.
    - README: is every claim true in the code, and is the first screen enough to understand it?
 2. Improve the real thing. Never add a claim, badge or number just to please a judge, because judges check the code.
 3. Improve the main path before adding anything new. Drop ideas that take more than a quarter of the time left.
-4. Save them as tasks in .allnighter/tasks.json with title, done_when and kind (feature, design, fix or evidence), and run: allnighter save tasks .allnighter/tasks.json
+4. Look at the two pictures in .allnighter/check, if they exist. Judges see the screen before they read anything.
+5. Save them as tasks in .allnighter/tasks.json with title, done_when and kind (feature, design, fix or evidence), and run: allnighter save tasks .allnighter/tasks.json

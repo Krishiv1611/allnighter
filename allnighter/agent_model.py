@@ -26,14 +26,18 @@ def ask_agent(agent, question):
         if agent == "antigravity":  # it takes the question as an argument
             command.append(question)
             question = ""
-        result = subprocess.run(
-            command, input=question, cwd=empty_folder, timeout=ANSWER_TIMEOUT,
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
+        try:
+            result = subprocess.run(
+                command, input=question, cwd=empty_folder, timeout=ANSWER_TIMEOUT,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {ANSWER_TIMEOUT // 60} minutes.")
 
     answer = result.stdout.strip()
     if result.returncode != 0 or not answer:
-        raise RuntimeError(f"{AGENTS[agent]['name']} did not give an answer.")
+        reason = " ".join((result.stderr or answer).split())[-200:]
+        raise RuntimeError(f"{AGENTS[agent]['name']} did not give an answer. {reason}".strip())
     return answer
 
 
