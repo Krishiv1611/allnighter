@@ -4,21 +4,25 @@ It runs only on this computer. The page asks for /api/project every few seconds.
 """
 import socket
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from lobby.agents import AGENTS
 from lobby.handoff import CONTINUE_PROMPT, preview_handoff
+from lobby.room_client import call_room, settings_path, share_handoff, sync_room
+from lobby.room_state import read_room
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 THIS_COMPUTER = "127.0.0.1"
 MAX_TIMELINE = 200
+SYNC_EVERY = 4  # seconds
 
 
 def make_timeline(events):
@@ -37,6 +41,16 @@ def make_timeline(events):
     return timeline
 
 
+def describe_room(project):
+    room = read_room(project)
+    if room is None:
+        return None
+    for member in room["members"]:
+        member["active"] = time.time() - member.pop("last_seen") < 30
+    room.pop("time")  # it changes every time, which would redraw the page for nothing
+    return room
+
+
 def describe_project(project):
     try:
         state = preview_handoff(project)
@@ -50,7 +64,14 @@ def describe_project(project):
         "tests": state["tests"],
         "timeline": make_timeline(state["events"]),
         "handoff": state["text"],
+        "room": describe_room(project),
     }
+
+
+def check_our_page(x_lobby: str = Header(default="")):
+    """Browsers don't let other websites add this header, so they can't press our buttons."""
+    if x_lobby != "1":
+        raise HTTPException(403, "This request didn't come from the Lobby page.")
 
 
 def create_app(project):
@@ -67,7 +88,38 @@ def create_app(project):
     def show_project():
         return describe_project(project)
 
+    def do_in_room(action):
+        try:
+            answer = action()
+            sync_room(project)  # show the change straight away
+            return answer
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+
+    @app.post("/api/room/approve", dependencies=[Depends(check_our_page)])
+    def approve(data: dict = Body()):
+        return do_in_room(lambda: call_room(project, "POST", "/approve", data))
+
+    @app.post("/api/room/remove", dependencies=[Depends(check_our_page)])
+    def remove(data: dict = Body()):
+        return do_in_room(lambda: call_room(project, "POST", "/remove", data))
+
+    @app.post("/api/room/share", dependencies=[Depends(check_our_page)])
+    def share():
+        return do_in_room(lambda: {"id": share_handoff(project)})
+
     return app
+
+
+def keep_in_sync(project):
+    """Runs in the background while the page is open."""
+    while True:
+        if settings_path(project).exists():
+            try:
+                sync_room(project)
+            except Exception as error:
+                print(f"Couldn't sync with the room: {error}")
+        time.sleep(SYNC_EVERY)
 
 
 def port_is_used(port):
@@ -85,5 +137,6 @@ def open_page(project, port, no_browser):
     if not no_browser:
         # Give the server a second to start before the browser asks for the page.
         threading.Timer(1, webbrowser.open, [address]).start()
+    threading.Thread(target=keep_in_sync, args=[project], daemon=True).start()
     uvicorn.run(create_app(project), host=THIS_COMPUTER, port=port, log_level="warning")
     return 0

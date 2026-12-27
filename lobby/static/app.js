@@ -126,10 +126,100 @@ function showAgents(agents) {
   showCommand();
 }
 
+// ---------- The room ----------
+
+async function pressRoomButton(action, data) {
+  const response = await fetch(`/api/room/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Lobby": "1" },
+    body: JSON.stringify(data),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.detail);
+  return answer;
+}
+
+function makeRow(title, detail, buttonText, onClick) {
+  const row = makeElement("li");
+  const detailText = makeElement("span", "detail", detail);
+  row.append(makeElement("b", "", title), detailText);
+  if (buttonText) {
+    const button = makeElement("button", "", buttonText);
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await onClick(button);
+        refresh();
+      } catch (error) {
+        detailText.textContent = error.message;
+      }
+      button.disabled = false;
+    });
+    row.append(button);
+  }
+  return row;
+}
+
+function describeMember(member) {
+  if (!member.active) return "Not connected right now";
+  const branch = member.branch ? `On ${member.branch}` : "Connected";
+  if (member.files.length === 0) return `${branch}, nothing uncommitted`;
+  const names = member.files.slice(0, 4).join(", ");
+  const more = member.files.length > 4 ? ` and ${member.files.length - 4} more` : "";
+  return `${branch}, changing ${names}${more}`;
+}
+
+function showRoom(room) {
+  find("room").hidden = room === null;
+  find("share").hidden = room === null;
+  if (room === null) return;
+
+  find("room-title").textContent = room.members.length === 1 ? "Room: just you so far" : `Room: ${room.members.length} people`;
+  find("room-problem").hidden = room.online;
+  find("room-problem").textContent = room.problem;
+
+  find("overlaps").replaceChildren(...room.overlaps.map((overlap) =>
+    makeElement("li", "", `You and ${overlap.name} are both changing ${overlap.files.join(", ")}`)));
+
+  find("join-requests").replaceChildren(...room.requests.map((person) =>
+    makeRow(`${person.name} wants to join`, `Approve only if they tell you this number: ${person.number}`,
+      "Approve", () => pressRoomButton("approve", { number: person.number }))));
+
+  find("members").replaceChildren(...room.members.map((member) => {
+    const isMe = member.name === room.me;
+    const canRemove = room.is_host && !isMe;
+    return makeRow(isMe ? `${member.name} (you)` : member.name, describeMember(member),
+      canRemove ? "Remove" : "", async () => {
+        if (confirm(`Remove ${member.name} from the room?`)) await pressRoomButton("remove", { name: member.name });
+      });
+  }));
+
+  const fromFriends = room.handoffs.filter((handoff) => handoff.from !== room.me);
+  find("shared-title").hidden = fromFriends.length === 0;
+  find("shared-handoffs").replaceChildren(...fromFriends.map((handoff) =>
+    makeRow(`${handoff.from}, #${handoff.id}`, `${handoff.goal.slice(0, 160)} (branch: ${handoff.branch || "unknown"})`,
+      "Copy command", async (button) => {
+        await navigator.clipboard.writeText(`lobby room take ${handoff.id} ${chosenAgent}`);
+        button.textContent = "Copied";
+      })));
+}
+
+async function shareHandoff() {
+  if (!confirm("Everyone in the room will see this handoff. Share it?")) return;
+  try {
+    const answer = await pressRoomButton("share", {});
+    find("share-result").textContent = `Shared as handoff #${answer.id}.`;
+  } catch (error) {
+    find("share-result").textContent = error.message;
+  }
+}
+
 function showProject(project) {
   const isEmpty = project.timeline.length === 0;
   document.title = `${project.name} - Lobby`;
   find("project-name").textContent = project.name;
+  showRoom(project.room);
   find("empty").hidden = !isEmpty;
   find("content").hidden = isEmpty;
   if (isEmpty) return;
@@ -175,5 +265,6 @@ async function keepRefreshing() {
 }
 
 find("copy").addEventListener("click", copyCommand);
+find("share").addEventListener("click", shareHandoff);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 keepRefreshing();

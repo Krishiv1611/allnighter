@@ -1,4 +1,4 @@
-"""The commands a person types: `lobby on`, `lobby continue` and `lobby open`."""
+"""The commands a person types. The `lobby room` commands are in room_commands.py."""
 import argparse
 import shutil
 import subprocess
@@ -32,20 +32,26 @@ def run_on(options):
     return 0
 
 
-def run_continue(options):
+def get_project():
     project = find_project(Path.cwd())
     if project is None:
-        print("Lobby isn't on for this project yet. Run: lobby on")
-        return 1
+        raise ValueError("Lobby isn't on for this project yet. Run: lobby on")
+    return project
 
-    from lobby.handoff import CONTINUE_PROMPT, create_handoff  # LangGraph is slow to load
 
+def run_continue(options):
+    from lobby.handoff import create_handoff  # LangGraph is slow to load, so wait until we need it
+
+    project = get_project()
     print(create_handoff(project, options.agent, options.ai_summary))
-    if options.no_open:
-        return 0
+    return 0 if options.no_open else open_agent(project, options.agent)
 
-    agent = AGENTS[options.agent]
-    if not is_installed(options.agent):
+
+def open_agent(project, agent_id):
+    from lobby.handoff import CONTINUE_PROMPT
+
+    agent = AGENTS[agent_id]
+    if not is_installed(agent_id):
         print(f"{agent['name']} is not installed. The handoff is saved in .lobby/handoff.md")
         return 1
 
@@ -55,14 +61,41 @@ def run_continue(options):
 
 
 def run_open(options):
-    project = find_project(Path.cwd())
-    if project is None:
-        print("Lobby isn't on for this project yet. Run: lobby on")
-        return 1
-
     from lobby.web import open_page
 
-    return open_page(project, options.port, options.no_browser)
+    return open_page(get_project(), options.port, options.no_browser)
+
+
+def run_room(options):
+    from lobby.room_commands import ACTIONS  # loads the web server, so wait until we need it
+
+    return ACTIONS[options.action](get_project(), options) or 0
+
+
+def add_room_commands(commands):
+    room = commands.add_parser("room", help="work on this project with friends")
+    room.set_defaults(run=run_room)
+    actions = room.add_subparsers(dest="action", required=True, metavar="action")
+
+    create = actions.add_parser("create", help="open a room on this computer")
+    create.add_argument("--name", help="the name your friends will see")
+    create.add_argument("--port", type=int, default=8766)
+
+    join = actions.add_parser("join", help="join a friend's room")
+    join.add_argument("link")
+    join.add_argument("--name", help="the name your friends will see")
+
+    actions.add_parser("approve", help="let a friend in").add_argument("number")
+    actions.add_parser("remove", help="remove someone from the room").add_argument("name")
+    actions.add_parser("list", help="see people and shared handoffs")
+    actions.add_parser("share", help="share your current handoff")
+
+    take = actions.add_parser("take", help="continue a friend's work")
+    take.add_argument("handoff", type=int, help="the handoff's number")
+    take.add_argument("agent", choices=AGENTS)
+    take.add_argument("--no-open", action="store_true", help="only save the handoff")
+
+    actions.add_parser("leave", help="leave the room")
 
 
 def main(arguments=None):
@@ -83,6 +116,8 @@ def main(arguments=None):
     open_command.add_argument("--port", type=int, default=8765)
     open_command.add_argument("--no-browser", action="store_true", help="start the page without opening it")
     open_command.set_defaults(run=run_open)
+
+    add_room_commands(commands)
 
     # Agents often print symbols that the default Windows terminal can't show.
     if hasattr(sys.stdout, "reconfigure"):
