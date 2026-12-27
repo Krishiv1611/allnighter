@@ -60,8 +60,8 @@ def make_received_text(project, handoff, place, how_to_get_code):
     return "\n".join(notes) + "\n\n" + handoff["text"]
 
 
-def save_received_handoff(project, handoff, text):
+def save_received_handoff(project, handoff, text, session_id=None):
     """Save a friend's handoff as a new task here. Returns the task's ID."""
     (Path(project) / ".lobby" / "handoff.md").write_text(text, encoding="utf-8")
     agent = handoff["agent"] if handoff["agent"] in AGENTS else "claude"
-    return save_event(project, make_event(agent, f"received-{time.time()}", "received", handoff["goal"], text))
+    return save_event(project, make_event(agent, session_id or f"received-{time.time()}", "received", handoff["goal"], text))

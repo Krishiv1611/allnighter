@@ -22,6 +22,7 @@ from lobby.proof import is_test_command
 from lobby.settings import find_project, get_test_commands
 from lobby.storage import read_events, save_event
 from lobby.tasks import split_into_turns
+from lobby.team_sync import fetch_if_old, read_team, start_saving
 
 LOBBY_FILE = re.compile(r"\.lobby[\\/]+(tasks|room)[\\/]+(\d+)\.md")
 
@@ -61,6 +62,7 @@ def record_opened_task(project, agent, data):
 
 
 def handle_prompt(project, event):
+    fetch_if_old(project)
     events = read_events(project)
     session = get_session(events, event["session_id"])
     if is_repeated_prompt(session, event):
@@ -96,6 +98,8 @@ def handle(agent, event_name, message):
     if event["kind"] == "command" and is_test_command(event["text"], get_test_commands(project)):
         event["code_version"] = get_code_version(project)
     save_event(project, event)
+    if read_team(project):
+        start_saving(project, now=event["kind"] == "stopped")
     return make_answer(agent, event_name, "")
 
 

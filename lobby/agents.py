@@ -34,6 +34,10 @@ def read_claude(event_name, data):
     if event_name == "Stop" and data.get("last_assistant_message"):
         return make_event("claude", session, "claim", data["last_assistant_message"])
 
+    if event_name == "StopFailure":  # an error ended the turn, so there is no final reply
+        reason = "its usage limit" if data.get("error") == "rate_limit" else "an error"
+        return make_event("claude", session, "stopped", reason)
+
     if tool in ("Bash", "PowerShell"):
         # Claude Code uses a different event for commands that fail.
         if event_name == "PostToolUseFailure":
@@ -49,6 +53,11 @@ def read_claude(event_name, data):
             return make_event("claude", session, "command", tool_input["command"], output, passed)
 
     if event_name == "PostToolUse" and tool in ("Write", "Edit"):
+        path = Path(tool_input["file_path"])
+        if path.parent.name == "plans" and path.parent.parent.name == ".claude":
+            # Claude keeps its plan in a file outside the project.
+            plan = tool_input.get("content") or path.read_text(encoding="utf-8")
+            return make_event("claude", session, "plan", plan)
         return make_event("claude", session, "edit", tool_input["file_path"])
 
     return None
@@ -146,7 +155,7 @@ AGENTS = {
         "ask_options": ["-p", "--tools", ""],  # no tools: it can only answer
         "read": read_claude,
         "hook_file": ".claude/settings.local.json",
-        "hook_events": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"],
+        "hook_events": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure"],
         "edit_tools": "Edit|Write|MultiEdit|NotebookEdit",
         "reviewer_options": ["--disallowedTools=Edit,Write,NotebookEdit"],
     },

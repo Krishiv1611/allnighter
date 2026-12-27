@@ -1,7 +1,7 @@
 """The commands a person types.
 
 After `lobby on`, the agents share context by themselves. Everything else is optional.
-The `lobby room` commands are in room_commands.py, and `lobby pr` is in pull_request.py.
+`lobby team` is in team.py, `lobby room` in room_commands.py and `lobby pr` in pull_request.py.
 """
 import argparse
 import shutil
@@ -43,9 +43,13 @@ def read_roles(choices):
 
 
 def run_on(options):
-    project = Path.cwd()
+    connect_agents(Path.cwd(), options.test, read_roles(options.role))
+    return 0
+
+
+def connect_agents(project, test=None, new_roles=None):
     agents = [agent for agent in AGENTS if is_installed(agent)]
-    turn_on(project, options.test, agents, read_roles(options.role))
+    turn_on(project, test, agents, new_roles)
     roles = read_settings(project)["roles"]
     test_commands = get_test_commands(project)
 
@@ -62,7 +66,6 @@ def run_on(options):
     print("\nRestart any agent that is already open. Then use your agents as usual.")
     if "codex" in agents:
         print("Codex needs one approval: open it here, trust the folder, type /hooks and approve Lobby.")
-    return 0
 
 
 # ---------- lobby continue ----------
@@ -137,6 +140,12 @@ def run_pr(options):
     return ACTIONS[options.action](get_project(), options) or 0
 
 
+def run_team(options):
+    from lobby import team
+
+    return team.run_on(options) if options.action == "on" else team.ACTIONS[options.action](get_project(), options)
+
+
 def run_room(options):
     from lobby.room_commands import ACTIONS  # loads the web server, so wait until we need it
 
@@ -169,6 +178,20 @@ def add_pr_commands(commands):
     take = actions.add_parser("take", help="continue the work on a pull request")
     take.add_argument("number", type=int, help="the pull request's number")
     add_agent_options(take)
+
+
+def add_team_commands(commands):
+    team = commands.add_parser("team", help="finish each other's work, from anywhere (experimental)")
+    team.set_defaults(run=run_team)
+    actions = team.add_subparsers(dest="action", required=True, metavar="action")
+
+    actions.add_parser("on", help="connect this project's GitHub collaborators")
+    actions.add_parser("off", help="stop saving, and delete your saves")
+
+    take = actions.add_parser("take", help="for agents: continue a teammate's work")
+    take.add_argument("person", help="the teammate's GitHub name")
+    take.add_argument("task", type=int, nargs="?", help="the task's number; their newest one if left out")
+    take.add_argument("--anyway", action="store_true", help="even if somebody else has it")
 
 
 def add_room_commands(commands):
@@ -218,6 +241,7 @@ def main(arguments=None):
     continue_command.add_argument("--ai-summary", action="store_true", help="ask the agent for a short summary")
     continue_command.set_defaults(run=run_continue)
 
+    add_team_commands(commands)
     add_room_commands(commands)
     add_pr_commands(commands)
 

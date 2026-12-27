@@ -1,0 +1,174 @@
+"""`lobby team on`, `off` and `take`: finish each other's work from anywhere.
+
+The project's collaborators on GitHub are the team, so there is nobody to invite
+by hand and no code to share. Everyone runs the same command once.
+"""
+import shutil
+from pathlib import Path
+
+from lobby import github
+from lobby.agents import AGENTS
+from lobby.git_tools import git
+from lobby.room_client import settings_path as room_settings_path
+from lobby.settings import read_settings
+from lobby.setup_project import keep_out_of_git, turn_on
+from lobby.shared_handoff import make_received_text, save_received_handoff
+from lobby.tasks import make_team_session
+from lobby.team_save import claim_work, delete_my_saves, fetch_team, list_saves, take_work
+from lobby.team_sync import lobby_file, read_team, start_saving, write_json
+
+SCREEN = """
+Team: {repository} (private on GitHub)
+People: {people}
+
+While your agents work, Lobby will save there about once a minute:
+  - your unfinished code and commits
+  - your requests, plans, commands and their output
+These people can read it. So can the AI companies behind their agents.
+
+Left out: files Git ignores, .env and key files, and files with
+a key Lobby recognises. It can't recognise every secret.
+
+Stop any time: lobby team off
+It deletes your saves, but teammates may already have copies.
+"""
+
+
+def said_yes(question):
+    return input(f"{question} (y/n) ").strip().lower() == "y"
+
+
+def find_team_repository(project, name):
+    """Return (the team repository's name, whether we still have to create it)."""
+    team_name = f"{name}-lobby"
+    repository = github.find_repository(project, team_name)
+    if repository is None and github.accept_invitation(project, team_name):
+        repository = github.find_repository(project, team_name)
+    if repository is None:
+        owner = name.split("/")[0]
+        if not github.find_repository(project, name)["permissions"]["admin"]:
+            raise ValueError(f"The team isn't ready yet. Ask {owner} to run: lobby team on")
+        return team_name, True
+    if not repository["private"]:
+        raise ValueError(f"{team_name} is public, so Lobby won't use it. Make it private first.")
+    return team_name, False
+
+
+def invite_missing_people(project, team_name, people, me):
+    already_in = {person.lower() for person in github.find_people(project, team_name)}
+    for person in people:
+        if person.lower() not in already_in and person.lower() != me.lower():
+            github.invite(project, team_name, person)
+            print(f"Invited {person}.")
+
+
+def run_on(options):
+    from lobby.cli import connect_agents
+
+    project = Path.cwd()
+    if not (project / ".git").exists():
+        raise ValueError("Run this in the main folder of your Git project.")
+    if room_settings_path(project).exists():
+        raise ValueError("This project is in a room. To use a team instead, first run: lobby room leave")
+
+    me = github.sign_in(project)
+    name = github.find_project_name(project)
+    people = github.find_people(project, name)
+    team_name, is_new = find_team_repository(project, name)
+
+    print(SCREEN.format(repository=team_name, people=", ".join(people)))
+    if is_new:
+        print("Lobby will create this private repository now and invite these people.")
+    if not said_yes("Agree?"):
+        print("Nothing was created or saved.")
+        return 0
+
+    if is_new:
+        github.create_private_repository(project, team_name)
+    if github.find_repository(project, team_name)["permissions"]["admin"]:
+        invite_missing_people(project, team_name, people, me)
+
+    connect_agents(project)
+    write_json(lobby_file(project, "team.json"), {
+        "repository": team_name, "url": f"https://github.com/{team_name}.git", "me": me,
+    })
+    fetch_team(project, f"https://github.com/{team_name}.git")
+    start_saving(project, now=True)
+    print(f"\nYou're in the team as {me}. Your teammates run the same command: lobby team on")
+    return 0
+
+
+def get_team(project):
+    team = read_team(project)
+    if team is None:
+        raise ValueError("This project has no team yet. Run: lobby team on")
+    return team
+
+
+def run_off(project, options):
+    team = get_team(project)
+    lobby_file(project, "team.json").unlink()  # first of all, stop saving
+    lobby_file(project, "team_state.json").unlink(missing_ok=True)
+    print("Lobby stopped saving your work for the team.")
+    try:
+        delete_my_saves(project, team["url"], team["me"])
+        print("Your saves were deleted. Teammates may already have copies.")
+    except ValueError as error:
+        print(f"Your saves are still on GitHub, because deleting them failed: {error}")
+        return 1
+    return 0
+
+
+def find_save(project, person, task_id):
+    for save in list_saves(project):
+        if save["person"].lower() == person.lower() and task_id in (None, save["task"]):
+            return save
+    raise ValueError(f"There is no saved work from {person}" + (f" with task number {task_id}." if task_id else "."))
+
+
+def prepare_new_folder(project, folder):
+    """The work went into its own folder, so connect the agents and the team there too."""
+    settings = read_settings(project)
+    agents = [agent for agent in AGENTS if (Path(project) / AGENTS[agent]["hook_file"]).exists()]
+    turn_on(folder, settings["test_commands"], agents, settings["roles"])
+    shutil.copy(lobby_file(project, "team.json"), lobby_file(folder, "team.json"))
+
+
+def make_taken_text(project, folder, save):
+    """What the agent reads after it took the work."""
+    text = make_received_text(
+        folder, {**save, "from": save["person"], "unpushed": False}, "in your team", "Some files were left out.",
+    )
+    branch = git(folder, "branch", "--show-current")
+    where = f"Their unfinished code is now on the new branch {branch}, not committed yet."
+    if Path(folder) != Path(project):
+        where += (
+            f"\nThe user has unfinished work here, so it is in a separate folder: {folder}\n"
+            "Work only in that folder. If you can't, ask the user to open it and start you there."
+        )
+    if save.get("left_out"):
+        files = ", ".join(f"{file['name']} ({file['why']})" for file in save["left_out"])
+        where += f"\nThese files were not sent: {files}. Ask {save['person']} if you need them."
+    return f"{where}\n\n{text}"
+
+
+def run_take(project, options):
+    team = get_team(project)
+    fetch_team(project, team["url"])
+    save = find_save(project, options.person, options.task)
+
+    owner = claim_work(project, team["url"], save["person"], save["task"], team["me"])
+    if owner.lower() != team["me"].lower() and not options.anyway:
+        raise ValueError(f"{owner} already has this task. Talk to them first. To take it anyway, add --anyway")
+
+    folder = take_work(project, save["person"], save["task"])
+    if Path(folder) != Path(project):
+        prepare_new_folder(project, folder)
+    keep_out_of_git(folder, [".lobby/"])
+    text = make_taken_text(project, folder, save)
+    save_received_handoff(folder, save, text, make_team_session(save["person"], save["task"]))
+    print(text)
+    return 0
+
+
+ACTIONS = {"off": run_off, "take": run_take}

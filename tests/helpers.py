@@ -1,9 +1,11 @@
 """Small helpers that several tests use."""
+import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+from lobby.git_tools import git
 from lobby.storage import save_event
 
 HOOK_FILE = Path(__file__).parent.parent / "lobby" / "hook.py"
@@ -38,3 +40,31 @@ def run_hook(project, agent, event_name, message):
 def read_note(answer):
     """The text that Claude Code or Codex receives."""
     return json.loads(answer)["hookSpecificOutput"]["additionalContext"] if answer else ""
+
+
+def run_git(folder, *arguments):
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", *identity, *arguments], cwd=folder, check=True, capture_output=True)
+
+
+def work_halfway(folder):
+    """Edited, new, staged and deleted files, and a commit that was never pushed."""
+    (folder / "committed.py").write_text("done = True\n")
+    run_git(folder, "add", "committed.py")
+    run_git(folder, "commit", "-qm", "not pushed yet")
+    (folder / "app.py").write_text("def login():\n    return 'half'\n")
+    (folder / "new folder").mkdir()
+    (folder / "new folder" / "new é.py").write_text("new = 1\n", encoding="utf-8")
+    (folder / "staged.py").write_text("staged = 1\n")
+    run_git(folder, "add", "staged.py")
+    (folder / "old.py").unlink()
+
+
+def look_at(folder):
+    """Everything about a folder that Lobby must not change."""
+    files = {
+        str(path.relative_to(folder)): path.read_bytes() for path in folder.rglob("*")
+        if path.is_file() and ".git" not in path.parts and ".lobby" not in path.parts
+    }
+    index = hashlib.sha256((folder / ".git" / "index").read_bytes()).hexdigest()
+    return git(folder, "rev-parse", "HEAD"), git(folder, "branch", "--show-current"), index, git(folder, "stash", "list"), files

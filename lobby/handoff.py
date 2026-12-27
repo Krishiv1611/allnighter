@@ -36,6 +36,8 @@ class HandoffState(TypedDict, total=False):
     requests: list
     claim: str
     review: dict
+    plan: str
+    stopped: str
     received: list
     changed_files: list
     tests: list

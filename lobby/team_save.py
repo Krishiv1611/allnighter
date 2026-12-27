@@ -9,46 +9,12 @@ doesn't show such places as branches, so nobody's normal work is disturbed.
 """
 import json
 import os
-import re
 import shutil
-import subprocess
 import time
 from pathlib import Path
 
+from lobby.git_tools import EMPTY_FOLDER, check_name, git
 from lobby.safe_files import contains_secret, find_unsafe_files, has_secret_name
-
-# Nobody may be watching, so Git must fail instead of waiting for a password.
-QUIET = {
-    "GIT_TERMINAL_PROMPT": "0",
-    "GCM_INTERACTIVE": "0",
-    "GIT_SSH_COMMAND": "ssh -o BatchMode=yes",
-    "GIT_OPTIONAL_LOCKS": "0",
-}
-EMPTY_FOLDER = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # Git's fixed ID for a folder without files
-
-
-def git(project, *arguments, text=None, index=None, timeout=120):
-    """Run Git and return its output. A problem becomes a ValueError with Git's own words."""
-    environment = {**os.environ, **QUIET}
-    if index:
-        environment["GIT_INDEX_FILE"] = str(index)
-    try:
-        result = subprocess.run(
-            ["git", "-c", "core.quotepath=false", *arguments], cwd=project, env=environment, timeout=timeout,
-            input=None if text is None else text.encode("utf-8"), capture_output=True,
-        )
-    except subprocess.TimeoutExpired:
-        raise ValueError("GitHub didn't answer in time.")
-    if result.returncode != 0:
-        raise ValueError(result.stderr.decode("utf-8", errors="replace").strip())
-    return result.stdout.decode("utf-8", errors="replace").strip()
-
-
-def check_name(person):
-    """GitHub names contain only letters, numbers and dashes, so they are safe in a path."""
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", person):
-        raise ValueError(f'"{person}" isn\'t a GitHub name.')
-
 
 def make_commit(project, person, files, message, parent=None):
     """Make a commit without touching any branch. The address hides the person's real email."""
@@ -99,7 +65,7 @@ def send_work(project, team_url, me, task_id):
 
 
 def delete_my_saves(project, team_url, me):
-    found = git(project, "ls-remote", team_url, f"refs/lobby/{me}/*")
+    found = git(project, "ls-remote", team_url, f"refs/lobby/{me}/*", f"refs/lobby-claims/{me}/*")
     places = [line.split("\t")[1] for line in found.splitlines()]
     if places:
         git(project, "push", "--no-verify", team_url, *[f":{place}" for place in places])

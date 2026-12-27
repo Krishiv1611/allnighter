@@ -1,0 +1,49 @@
+"""Laptops for the team tests. A bare Git repository stands in for GitHub."""
+import shutil
+import subprocess
+
+import pytest
+
+from lobby.setup_project import turn_on
+from tests.helpers import run_git
+
+
+@pytest.fixture(scope="session")
+def team_template(tmp_path_factory):
+    """Build everything once. Each test then gets its own copy, which is much faster."""
+    folder = tmp_path_factory.mktemp("team")
+    for name in ("project.git", "team.git"):
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(folder / name)], check=True)
+
+    krish = folder / "krish"
+    run_git(folder, "clone", "-q", "project.git", "krish")
+    run_git(krish, "switch", "-q", "-c", "main")
+    (krish / "app.py").write_text("def login():\n    return None\n")
+    (krish / "old.py").write_text("x = 1\n")
+    (krish / ".gitignore").write_text("ignored.txt\n")
+    run_git(krish, "add", "-A")
+    run_git(krish, "commit", "-qm", "first")
+    run_git(krish, "push", "-q", "-u", "origin", "main")
+    run_git(folder, "clone", "-q", "project.git", "asha")
+    for person in ("krish", "asha"):
+        turn_on(folder / person, ["pytest"], [])
+    return folder
+
+
+@pytest.fixture
+def repositories(tmp_path, team_template):
+    """The project's repository and the team's private one, plus both laptops."""
+    shutil.copytree(team_template, tmp_path, dirs_exist_ok=True)
+    for person in ("krish", "asha"):
+        run_git(tmp_path / person, "remote", "set-url", "origin", str(tmp_path / "project.git"))
+    return {"project": str(tmp_path / "project.git"), "team": str(tmp_path / "team.git")}
+
+
+@pytest.fixture
+def krish(tmp_path, repositories):
+    return tmp_path / "krish"
+
+
+@pytest.fixture
+def asha(tmp_path, repositories):
+    return tmp_path / "asha"

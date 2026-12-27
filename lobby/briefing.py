@@ -23,6 +23,7 @@ ROLES = {
 MAX_FIRST_REQUEST = 2000
 MAX_LATER_REQUEST = 500
 MAX_LATER_REQUESTS = 10
+MAX_PLAN = 6000
 
 
 # ---------- Step 1: collect the work ----------
@@ -59,6 +60,8 @@ def collect_work(state):
         "requests": get_requests(events),
         "claim": claims[-1]["text"] if claims else "",
         "review": reviews[-1] if reviews else None,
+        "plan": ([event["text"] for event in events if event["kind"] == "plan"] or [""])[-1],
+        "stopped": events[-1]["text"] if events[-1]["kind"] == "stopped" else "",
         "received": [event["output"] for event in events if event["kind"] == "received"],
         "changed_files": find_changed_files(state["project"]),
     }
@@ -118,6 +121,7 @@ def split_sections(text):
 def make_earlier_sections(received):
     """Keep what earlier people found, but never as proof for this copy of the code."""
     kept = {
+        "PLAN": "PLAN",
         "PROVEN": "PASSED FOR THE SENDER", "OUTDATED": "OUTDATED FOR THE SENDER",
         "ONLY CLAIMED": "ONLY CLAIMED", "FAILED ATTEMPTS": "FAILED ATTEMPTS",
     }
@@ -166,6 +170,7 @@ def make_text(state):
 
     sections = [
         ("GOAL", make_goal(state["requests"])),
+        ("PLAN", [shorten(state["plan"], MAX_PLAN)]),
         ("AI SUMMARY", [shorten(state.get("summary", ""), 600)]),
         ("PROVEN", tests_with("Proven")),
         ("OUTDATED", tests_with("Outdated")),
@@ -183,9 +188,10 @@ def make_text(state):
     ]
 
     last_agent = AGENTS[state["task"]["events"][-1]["agent"]]["name"]
+    stopped = f", stopped by {state['stopped']}" if state["stopped"] else ""
     role = ROLES[state["role"]] + "\n" if state.get("role") else ""
     parts = [
-        f"CONTINUE TASK {state['task']['id']} (last agent: {last_agent})",
+        f"CONTINUE TASK {state['task']['id']} (last agent: {last_agent}{stopped})",
         f"{role}"
         "The code in this folder is the source of truth.\n"
         "The user's limits still apply. If the goal says where to stop and that part is done, ask before going further.\n"

@@ -1,0 +1,294 @@
+"""`lobby team`. Only GitHub's API is replaced; Git really pushes to local repositories."""
+import json
+import os
+import time
+
+import pytest
+
+from lobby import github, team, team_sync
+from lobby.agents import read_message
+from lobby.briefing import describe_task
+from lobby.cli import main
+from lobby.git_tools import git
+from lobby.storage import read_events
+from lobby.tasks import find_tasks
+from lobby.team_notes import make_team_note
+from lobby.team_save import fetch_team, list_saves
+from lobby.team_sync import lobby_file, read_state, save_for_team, write_json
+from tests.helpers import look_at, read_note, record, run_hook, work_halfway
+
+
+class GitHub:
+    """Answers like GitHub's API for one person."""
+
+    def __init__(self):
+        self.people = ["krish", "asha", "ravi"]
+        self.me, self.is_owner = "krish", True
+        self.team = None  # the private repository, once it exists
+        self.invitations, self.calls = [], []
+
+    def answer(self, project, *arguments, text=None):
+        command = " ".join(arguments)
+        self.calls.append(command)
+        if command == "auth status":
+            return ""
+        if command == "api user":
+            return json.dumps({"login": self.me})
+        if command.startswith("repo view"):
+            return json.dumps({"nameWithOwner": "krish/shop"})
+        if command.startswith("repo create krish/shop-lobby --private"):
+            self.team = {"private": True, "permissions": {"admin": True}}
+            return ""
+        if "invitations" in command:
+            if "PATCH" in command:
+                self.team, self.invitations = {"private": True, "permissions": {"admin": False}}, []
+                return ""
+            return json.dumps(self.invitations)
+        if "shop-lobby/collaborators?" in command:
+            return json.dumps([{"login": "krish", "permissions": {"push": True}}])
+        if "shop/collaborators?" in command:
+            return json.dumps([{"login": name, "permissions": {"push": True}} for name in self.people])
+        if command == "api repos/krish/shop-lobby":
+            if self.team is None:
+                raise ValueError("GitHub said: Not Found (HTTP 404)")
+            return json.dumps(self.team)
+        if command == "api repos/krish/shop":
+            return json.dumps({"private": False, "permissions": {"admin": self.is_owner}})
+        return ""
+
+
+@pytest.fixture
+def api(monkeypatch):
+    fake = GitHub()
+    monkeypatch.setattr(github, "run_gh", fake.answer)
+    return fake
+
+
+@pytest.fixture
+def no_background(monkeypatch):
+    monkeypatch.setattr(team, "start_saving", lambda project, now=False: None)
+    monkeypatch.setattr(team, "fetch_team", lambda project, url: None)
+
+
+def join(folder, repositories, me):
+    write_json(lobby_file(folder, "team.json"), {"repository": "krish/shop-lobby", "url": repositories["team"], "me": me})
+
+
+@pytest.fixture
+def both_in_team(krish, asha, repositories, api):
+    api.team = {"private": True, "permissions": {"admin": True}}
+    join(krish, repositories, "krish")
+    join(asha, repositories, "asha")
+    return krish, asha
+
+
+def add_login(krish):
+    task = record(krish, "prompt", "Add email login", session="k1")
+    record(krish, "plan", "1. hash\n2. route\n3. logout", session="k1")
+    record(krish, "edit", "app.py", session="k1")
+    record(krish, "command", "pytest", session="k1", passed=False, output="AssertionError: None")
+    work_halfway(krish)
+    return task
+
+
+# ---------- Joining ----------
+
+def test_the_owner_creates_the_team_after_agreeing(krish, api, no_background, monkeypatch, capsys):
+    monkeypatch.chdir(krish)
+    monkeypatch.setattr("builtins.input", lambda question: "y")
+
+    assert main(["team", "on"]) == 0
+
+    output = capsys.readouterr().out
+    assert "krish/shop-lobby (private on GitHub)" in output and "People: krish, asha, ravi" in output
+    assert any("actions/permissions" in call and "enabled=false" in call for call in api.calls)
+    invited = [call for call in api.calls if "shop-lobby/collaborators/" in call]
+    assert len(invited) == 2 and not any("collaborators/krish" in call for call in invited)
+    assert json.loads(lobby_file(krish, "team.json").read_text())["me"] == "krish"
+
+
+def test_saying_no_changes_nothing(krish, api, no_background, monkeypatch, capsys):
+    monkeypatch.chdir(krish)
+    monkeypatch.setattr("builtins.input", lambda question: "n")
+    assert main(["team", "on"]) == 0
+    assert api.team is None and not lobby_file(krish, "team.json").exists()
+
+
+def test_a_teammate_only_runs_the_same_command(asha, api, no_background, monkeypatch):
+    api.me, api.is_owner = "asha", False
+    api.invitations = [{"id": 7, "repository": {"full_name": "krish/shop-lobby"}}]
+    monkeypatch.chdir(asha)
+    monkeypatch.setattr("builtins.input", lambda question: "y")
+
+    assert main(["team", "on"]) == 0
+    assert json.loads(lobby_file(asha, "team.json").read_text())["me"] == "asha"
+    assert not any("repo create" in call for call in api.calls)
+
+
+def test_a_teammate_who_is_too_early_is_told_who_to_ask(asha, api, no_background, monkeypatch, capsys):
+    api.me, api.is_owner = "asha", False
+    monkeypatch.chdir(asha)
+    assert main(["team", "on"]) == 1
+    assert "Ask krish to run: lobby team on" in capsys.readouterr().out
+
+
+def test_a_public_team_repository_is_refused(krish, api, no_background, monkeypatch, capsys):
+    api.team = {"private": False, "permissions": {"admin": True}}
+    monkeypatch.chdir(krish)
+    assert main(["team", "on"]) == 1
+    assert "public" in capsys.readouterr().out
+
+
+# ---------- Saving and taking ----------
+
+def test_a_teammates_agent_can_finish_my_work(both_in_team, repositories, monkeypatch, capsys):
+    krish, asha = both_in_team
+    task = add_login(krish)
+    save_for_team(krish)
+    assert read_state(krish)["problem"] == ""
+    fetch_team(asha, repositories["team"])
+
+    note = make_team_note(asha)
+    assert 'krish: "Add email login"' in note and f"team take krish {task}" in note
+
+    monkeypatch.chdir(asha)
+    assert main(["team", "take", "Krish"]) == 0  # GitHub names ignore capital letters
+    text = capsys.readouterr().out
+    assert f"new branch lobby/krish-{task}" in text
+    assert "PLAN\n  1. hash\n  2. route\n  3. logout" in text
+    assert "AssertionError: None" in text
+    assert "Your code is different" not in text
+    assert (asha / "app.py").read_text() == "def login():\n    return 'half'\n"
+
+
+def test_the_session_that_took_the_work_joins_it(both_in_team, repositories, monkeypatch):
+    krish, asha = both_in_team
+    task = add_login(krish)
+    save_for_team(krish)
+    record(asha, "prompt", "finish the login", session="a1", agent="codex")
+    monkeypatch.chdir(asha)
+    main(["team", "take", "krish"])
+    record(asha, "command", f'"C:/my tools/lobby.exe" team take krish {task}', session="a1", agent="codex", passed=True)
+    record(asha, "edit", "app.py", session="a1", agent="codex")
+
+    newest = find_tasks(read_events(asha))[0]
+    assert "Add email login" in [request for request in describe_task(asha, newest)["requests"]]
+    assert "3. logout" in describe_task(asha, newest)["text"]
+
+    save_for_team(asha)  # her progress goes back, and names the task it continues
+    fetch_team(krish, repositories["team"])
+    assert next(save for save in list_saves(krish) if save["person"] == "asha")["continues"] == f"krish/{task}"
+    note = make_team_note(krish)
+    assert "asha took your task" in note and "team take asha" in note
+
+
+def test_unfinished_work_stays_untouched_and_the_agent_is_told_where_to_go(both_in_team, monkeypatch, capsys):
+    krish, asha = both_in_team
+    add_login(krish)
+    save_for_team(krish)
+    (asha / "app.py").write_text("ASHA IS WORKING")
+    before = look_at(asha)
+    monkeypatch.chdir(asha)
+
+    assert main(["team", "take", "krish"]) == 0
+
+    assert look_at(asha) == before
+    text = capsys.readouterr().out
+    folder = next(path for path in asha.parent.iterdir() if path.name.startswith("asha-krish-"))
+    assert str(folder) in text and "Work only in that folder" in text
+    assert (folder / ".lobby" / "team.json").exists()
+    assert find_tasks(read_events(folder))[0]["goal"] == "Add email login"
+
+
+def test_the_third_person_hears_who_has_it(both_in_team, repositories, monkeypatch, capsys):
+    krish, asha = both_in_team
+    add_login(krish)
+    save_for_team(krish)
+    monkeypatch.chdir(asha)
+    main(["team", "take", "krish"])
+
+    join(krish, repositories, "ravi")  # now look at it as Ravi
+    fetch_team(krish, repositories["team"])
+    assert "asha has already taken it" in make_team_note(krish)
+    monkeypatch.chdir(krish)
+    assert main(["team", "take", "krish"]) == 1
+    assert "asha already has this task" in capsys.readouterr().out
+
+
+def test_files_that_stayed_behind_are_named(both_in_team, monkeypatch, capsys):
+    krish, asha = both_in_team
+    add_login(krish)
+    (krish / ".env").write_text("SECRET=1")
+    save_for_team(krish)
+    monkeypatch.chdir(asha)
+    main(["team", "take", "krish"])
+    assert ".env (secret file)" in capsys.readouterr().out
+
+
+# ---------- Control and problems ----------
+
+def test_nothing_is_sent_if_the_repository_became_public(both_in_team, repositories, api):
+    krish, _ = both_in_team
+    add_login(krish)
+    api.team["private"] = False
+    save_for_team(krish)
+    assert git(repositories["team"], "for-each-ref") == ""
+    assert "isn't private" in read_state(krish)["problem"]
+    assert "couldn't save this project's work" in make_team_note(krish)
+
+
+def test_a_failed_save_is_tried_again(both_in_team, repositories):
+    krish, _ = both_in_team
+    add_login(krish)
+    join(krish, {"team": str(krish / "nowhere.git")}, "krish")
+    save_for_team(krish)
+    assert read_state(krish)["problem"] != ""
+
+    join(krish, repositories, "krish")
+    save_for_team(krish)
+    assert read_state(krish)["problem"] == "" and "refs/lobby/krish" in git(repositories["team"], "for-each-ref")
+
+
+def test_nothing_is_sent_twice(both_in_team, monkeypatch):
+    krish, _ = both_in_team
+    add_login(krish)
+    save_for_team(krish)
+    monkeypatch.setattr(team_sync, "send_work", lambda *arguments: pytest.fail("sent again"))
+    save_for_team(krish)
+
+
+def test_after_off_nothing_is_saved_and_my_saves_are_gone(both_in_team, repositories, monkeypatch):
+    krish, _ = both_in_team
+    add_login(krish)
+    save_for_team(krish)
+    monkeypatch.chdir(krish)
+
+    assert main(["team", "off"]) == 0
+    record(krish, "edit", "app.py", session="k1")
+    save_for_team(krish)
+    assert git(repositories["team"], "for-each-ref") == ""
+
+
+# ---------- What Claude Code reports ----------
+
+def test_claudes_real_plan_message_is_understood():
+    message = json.loads(open(os.path.join(os.path.dirname(__file__), "real_messages", "claude_plan.json"), encoding="utf-8").read())
+    event = read_message("claude", "PostToolUse", message)
+    assert event["kind"] == "plan" and "count_words" in event["text"]
+
+
+def test_a_limit_is_recorded_and_is_not_a_claim(krish):
+    record(krish, "prompt", "Add login", session="k1")
+    run_hook(krish, "claude", "StopFailure", {
+        "session_id": "k1", "error": "rate_limit", "last_assistant_message": "API Error: Rate limit reached",
+    })
+    text = describe_task(krish, find_tasks(read_events(krish))[0])["text"]
+    assert "stopped by its usage limit" in text
+    assert "API Error" not in text
+
+
+def test_a_message_is_never_late_because_of_the_team(krish, repositories):
+    join(krish, {"team": "https://127.0.0.1:9/nowhere.git"}, "krish")
+    start = time.time()
+    answer = run_hook(krish, "claude", "UserPromptSubmit", {"session_id": "k1", "prompt": "hello"})
+    assert time.time() - start < 8 and read_note(answer) == ""

@@ -14,6 +14,7 @@ from lobby.briefing import ROLES, write_task_file
 from lobby.proof import is_test_command
 from lobby.room_state import list_friend_handoffs, make_room_note
 from lobby.settings import get_saved_role, get_test_commands
+from lobby.team_notes import make_team_note
 from lobby.tasks import OUR_PROMPT, find_tasks, get_requests, group_by_session
 
 ONE_WEEK = 7 * 24 * 60 * 60
@@ -139,4 +140,7 @@ def make_note(project, agent, session_id, prompt, events):
             notes.append(ROLES["reviewer"])
         notes.append(make_task_note(project, session, session_id, events))
     notes.append(make_activity_note(project, session_id, events))
+    team_note = make_team_note(project)
+    if is_new(project, f"{session_id} team", team_note):
+        notes.append(team_note)
     return "\n\n".join(note for note in notes if note)

@@ -22,6 +22,7 @@ from lobby.settings import get_test_commands, read_settings, set_role
 from lobby.shared_handoff import has_unshared_code
 from lobby.storage import read_events
 from lobby.tasks import OUR_PROMPT, find_tasks, get_task
+from lobby.team_sync import read_state, read_team
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 THIS_COMPUTER = "127.0.0.1"
@@ -73,6 +74,13 @@ def describe_room(project):
     return room
 
 
+def describe_team(project):
+    team, state = read_team(project), read_state(project)
+    if team is None:
+        return None
+    return {"repository": team["repository"], "last_saved": state["last_saved"], "problem": state["problem"]}
+
+
 def describe_project(project, task_id=None):
     events = read_events(project)
     tasks = [
@@ -87,6 +95,7 @@ def describe_project(project, task_id=None):
         "task": None,
         "knows_tests": bool(get_test_commands(project)),
         "room": describe_room(project),
+        "team": describe_team(project),
     }
     if tasks:
         task = get_task(events, task_id)

@@ -8,33 +8,14 @@ everything the agent receives is visible in the comment: nothing is hidden.
 """
 import json
 import re
-import shutil
-import subprocess
 
 from lobby.agents import AGENTS
 from lobby.briefing import split_sections
+from lobby.github import run_gh
 from lobby.shared_handoff import make_received_text, make_shared_handoff, save_received_handoff
 
 TITLE = "### Lobby handoff"
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # how GitHub describes people in the project
-GITHUB_TIMEOUT = 30  # seconds
-
-
-def run_gh(project, *arguments, text=None):
-    """Run GitHub's command-line tool and return what it prints."""
-    program = shutil.which("gh")
-    if program is None:
-        raise ValueError("This needs GitHub's tool. Install it from https://cli.github.com, then run: gh auth login")
-    try:
-        result = subprocess.run(
-            [program, *arguments], cwd=project, input=text, timeout=GITHUB_TIMEOUT,
-            capture_output=True, text=True, encoding="utf-8",
-        )
-    except subprocess.TimeoutExpired:
-        raise ValueError("GitHub didn't answer in time. Please try again.")
-    if result.returncode != 0:
-        raise ValueError(f"GitHub said: {result.stderr.strip()}")
-    return result.stdout
 
 
 # ---------- Turning a handoff into a comment, and back ----------

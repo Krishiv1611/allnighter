@@ -11,7 +11,8 @@ CONTINUE_PROMPT = "Read .lobby/handoff.md and continue the task described there.
 OUR_PROMPT = re.compile(
     re.escape(CONTINUE_PROMPT) + r"(?: This is Lobby task (?P<task>\d+)\.)?(?: Your role is (?P<role>\w+)\.)?\s*"
 )
-TASK_COMMAND = re.compile(r"\blobby(?:\.exe)? continue\b.*--task[ =](\d+)")
+TASK_COMMAND = re.compile(r"\blobby(?:\.exe)?[\"']?\s+continue\b.*--task[ =](\d+)")
+TAKE_COMMAND = re.compile(r"\blobby(?:\.exe)?[\"']?\s+team take (\S+) (\d+)")
 
 WORK = {"command", "edit", "received"}  # a session with none of these was only a question
 ONE_DAY = 24 * 60 * 60
@@ -27,6 +28,11 @@ def group_by_session(events):
     for event in events:
         sessions.setdefault(event["session_id"], []).append(event)
     return list(sessions.values())
+
+
+def make_team_session(person, task_id):
+    """Work taken from a teammate is recorded under this name."""
+    return f"team-{person.lower()}-{task_id}"
 
 
 def split_into_turns(session):
@@ -48,6 +54,7 @@ def find_link(turn):
     link = None
     for event in turn:
         command = TASK_COMMAND.search(event["text"]) if event["kind"] == "command" else None
+        taken = TAKE_COMMAND.search(event["text"]) if event["kind"] == "command" else None
         ours = OUR_PROMPT.match(event["text"]) if event["kind"] == "prompt" else None
         if event["kind"] == "edit":
             break
@@ -55,6 +62,8 @@ def find_link(turn):
             link = int(event["text"])
         elif command:
             link = int(command[1])
+        elif taken:
+            link = make_team_session(taken[1], taken[2])
         elif ours:
             link = int(ours["task"]) if ours["task"] else PREVIOUS
     return link
@@ -103,8 +112,10 @@ def get_requests(events):
 def find_tasks(events):
     """Return every task, the most recently active one first."""
     pieces = {}
+    sessions = {session[0]["session_id"]: session[0]["id"] for session in group_by_session(events)}
     for session in group_by_session(events):
         for piece in split_into_pieces(session):
+            piece["link"] = sessions.get(piece["link"], piece["link"])  # a name becomes an ID
             pieces[piece["id"]] = piece
 
     tasks = {}

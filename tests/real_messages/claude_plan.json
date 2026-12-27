@@ -1,0 +1,30 @@
+{
+ "session_id": "test-session",
+ "transcript_path": "C:\\Users\\someone\\.claude\\projects\\D--projects-lobby-playground\\test-session.jsonl",
+ "cwd": "D:\\projects\\lobby\\playground",
+ "prompt_id": "test-session",
+ "permission_mode": "plan",
+ "effort": {
+  "level": "medium"
+ },
+ "model": "claude-sonnet-5-6",
+ "context_window": {
+  "context_window_size": 1000000
+ },
+ "hook_event_name": "PostToolUse",
+ "tool_name": "Write",
+ "tool_input": {
+  "file_path": "C:\\Users\\someone\\.claude\\plans\\plan-how-to-add-spicy-spark.md",
+  "content": "# Plan: add `count_words(text)` in `words.py`\n\n## Context\nYou asked for a word-counting function in a new file. No `words.py` exists in the project.\nAssumption: a \"word\" is any run of non-whitespace characters, so `\"don't\"` and `\"well-known\"` each count as one.\n\n## Steps\n1. Create `D:\\projects\\lobby\\playground\\words.py` with `count_words(text)`, returning `len(text.split())`.\n2. Add `test_words.py` beside it, covering an empty string (0), whitespace only (0), a normal sentence, and repeated spaces, tabs and newlines.\n3. Run `python -m pytest test_words.py` (or plain `python` on the asserts if pytest isn't installed) and confirm it passes.\n"
+ },
+ "tool_response": {
+  "type": "create",
+  "filePath": "C:\\Users\\someone\\.claude\\plans\\plan-how-to-add-spicy-spark.md",
+  "content": "# Plan: add `count_words(text)` in `words.py`\n\n## Context\nYou asked for a word-counting function in a new file. No `words.py` exists in the project.\nAssumption: a \"word\" is any run of non-whitespace characters, so `\"don't\"` and `\"well-known\"` each count as one.\n\n## Steps\n1. Create `D:\\projects\\lobby\\playground\\words.py` with `count_words(text)`, returning `len(text.split())`.\n2. Add `test_words.py` beside it, covering an empty string (0), whitespace only (0), a normal sentence, and repeated spaces, tabs and newlines.\n3. Run `python -m pytest test_words.py` (or plain `python` on the asserts if pytest isn't installed) and confirm it passes.\n",
+  "structuredPatch": [],
+  "originalFile": null,
+  "userModified": false
+ },
+ "tool_use_id": "toolu_test",
+ "duration_ms": 60
+}

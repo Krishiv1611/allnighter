@@ -6,6 +6,7 @@ This can't recognise every secret, so the person is told that before they agree.
 import re
 from pathlib import Path
 
+from lobby.git_tools import git
 from lobby.secrets_filter import KNOWN_KEYS, PASSWORD_IN_ADDRESS, PRIVATE_KEY
 
 MAX_SIZE = 5 * 1024 * 1024
@@ -24,8 +25,6 @@ def contains_secret(text):
 
 
 def list_changed_files(project):
-    from lobby.team_save import git
-
     changed = git(project, "diff", "--name-only", "-z", "HEAD")
     new = git(project, "ls-files", "-z", "--others", "--exclude-standard")
     return sorted({name for name in (changed + "\0" + new).split("\0") if name})

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from lobby.code_version import get_code_version
 from lobby.room_state import write_room
 from lobby.setup_project import turn_on
+from lobby.team_sync import lobby_file, write_json
 from lobby.web import create_app
 from tests.helpers import record
 
@@ -69,6 +70,14 @@ def test_the_page_shows_which_agents_really_connected(project, browser):
     assert agents["codex"]["last_heard"] is not None
     assert agents["claude"]["last_heard"] is None
     assert agents["antigravity"]["last_heard"] is None  # a friend's agent doesn't count
+
+
+def test_the_page_shows_whether_the_team_is_up_to_date(project, browser):
+    assert browser.get("/api/project").json()["team"] is None
+    write_json(lobby_file(project, "team.json"), {"repository": "krish/shop-lobby", "url": "x", "me": "krish"})
+    write_json(lobby_file(project, "team_state.json"), {"last_saved": 5, "problem": "No internet", "sent": {}})
+    team = browser.get("/api/project").json()["team"]
+    assert team == {"repository": "krish/shop-lobby", "last_saved": 5, "problem": "No internet"}
 
 
 def test_a_role_can_be_set_on_the_page(browser):

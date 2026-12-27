@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS events (
     time REAL,
     agent TEXT,
     session_id TEXT,
-    kind TEXT,          -- prompt, command, edit, claim, received, joined or role
+    kind TEXT,          -- prompt, command, edit, claim, received, joined, role, plan or stopped
     text TEXT,          -- the request, command, file name or final message
     output TEXT,
     passed INTEGER,     -- 1 = passed, 0 = failed, NULL = we don't know

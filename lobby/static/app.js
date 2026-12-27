@@ -168,6 +168,15 @@ function showAgents(agents) {
   }));
 }
 
+function showTeam(team) {
+  find("team").hidden = team === null;
+  if (team === null) return;
+  const time = team.last_saved ? new Date(team.last_saved * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
+  const saved = time ? `last saved ${time}` : "nothing saved yet";
+  find("team").textContent = team.problem ? `Team: not up to date. ${team.problem}` : `Team ${team.repository}: ${saved}`;
+  find("team").className = team.problem ? "notice" : "hint";
+}
+
 function showTasks(tasks, currentId) {
   if (document.activeElement === find("tasks")) return;
   find("task-choice").hidden = tasks.length < 2;
@@ -278,6 +287,7 @@ function showProject(project) {
   find("project-name").title = project.folder;
   showAgents(project.agents);
   showRoom(project.room);
+  showTeam(project.team);
 
   const task = project.task;
   find("empty").hidden = task !== null;
