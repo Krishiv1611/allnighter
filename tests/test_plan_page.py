@@ -185,9 +185,11 @@ def test_only_one_job_runs_and_it_can_be_stopped(project):
     wait_for(alive.exists)
     with pytest.raises(ValueError, match="already running"):
         worker.start("check", [["check"]])
+    claim(project, "claim/build", "me/claude", 60)
     worker.stop()
     wait_for(lambda: worker.describe()["ended"])
     assert worker.describe()["result"] == "stopped"
+    assert get(project, "claim/build") == ""  # nobody waits for a stopped agent
     size = alive.stat().st_size
     time.sleep(0.4)
     assert alive.stat().st_size == size  # also the program that our program had started

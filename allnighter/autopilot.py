@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from allnighter.agents import AGENTS
-from allnighter.board import get, put, read_board, read_rows
+from allnighter.board import get, put, read_board, read_rows, release
 from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version
 from allnighter.git_tools import stop
@@ -153,10 +153,11 @@ def run(project, agents, person, rounds, hours, max_tokens):
             continue
         before, started = look(project), time.time()
         result = run_agent(project, agent)
+        release(project, f"{person}/{agent}", started)  # finished or not, someone else may go on now
         used += result["tokens"]
         add_usage(project, person, agent, result["tokens"])
         rounds_done[agent] = rounds_done.get(agent, 0) + 1
-        print(f"{AGENTS[agent]['name']}, {(time.time() - started) / 60:.0f} minutes, {result['tokens']:,} new tokens: {one_line(result['answer'], 300)}")
+        print(f"{AGENTS[agent]['name']}, {(time.time() - started) / 60:.1f} minutes, {result['tokens']:,} new tokens: {one_line(result['answer'], 300)}")
         if result["out_of_usage"]:
             resting[agent] = time.time() + REST
             continue

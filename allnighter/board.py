@@ -81,11 +81,18 @@ def claim(project, key, holder, lasts):
     with closing(open_board(project)) as connection:
         connection.execute("BEGIN IMMEDIATE")  # two agents on this laptop can't both get it
         row = connection.execute("SELECT value, time FROM board WHERE key = ?", (key,)).fetchone()
-        if row and now - row["time"] < lasts and json.loads(row["value"]) != holder:
+        if row and now - row["time"] < lasts and json.loads(row["value"]) not in (holder, ""):
             return json.loads(row["value"])
         connection.execute(SAVE_IF_NEWER, (key, json.dumps(holder), ME, now))
         connection.commit()
     return holder
+
+
+def release(project, holder, since):
+    """Give back what this holder claimed after `since`. "krish/" means any of krish's agents."""
+    for key, row in read_rows(project).items():
+        if key.startswith("claim/") and row["value"].startswith(holder) and row["time"] >= since:
+            put(project, key, "")
 
 
 # ---------- Sharing it with the team ----------

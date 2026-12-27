@@ -8,10 +8,10 @@ import sys
 import pytest
 
 from allnighter import autopilot, checks, evidence, video
-from allnighter.board import get, list_values, put, read_board
+from allnighter.board import claim, get, list_values, put, read_board
 from allnighter.browser import make_address
 from allnighter.cli import main
-from allnighter.hackathon import choose_idea, save
+from allnighter.hackathon import choose_idea, save, take_next
 from allnighter.look import look_folder, pick_directions, start_look
 from allnighter.music import play, read_chord
 from allnighter.settings import set_role
@@ -323,6 +323,15 @@ def test_an_agent_that_reached_its_limit_rests(project, loop):
         put(project, "note/x", len(loop["names"])) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
     loop["run"](rounds=4)
     assert loop["names"] == ["claude", "codex", "codex", "codex"]
+
+
+def test_a_step_is_free_again_when_its_agent_ends(project, loop):
+    claim(project, "claim/other", "krish/codex", 60)
+    loop["agent"] = lambda name: take_next(project, "me", name) and {"tokens": 1, "answer": "ok", "out_of_usage": False}
+    loop["run"](rounds=1)
+    claims = {key: value for key, value in read_board(project).items() if key.startswith("claim/")}
+    assert len(claims) == 2 and claims.pop("claim/other") == "krish/codex" and set(claims.values()) == {""}
+    assert take_next(project, "krish", "codex")[1]["title"] == TASK["title"]
 
 
 def test_an_agent_that_may_not_edit_gets_no_steps(project, loop):

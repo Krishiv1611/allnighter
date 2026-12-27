@@ -6,7 +6,9 @@ import threading
 import time
 from pathlib import Path
 
+from allnighter.board import release
 from allnighter.git_tools import stop
+from allnighter.hack_commands import get_person
 
 SHOWN_LINES = 80
 
@@ -55,6 +57,7 @@ class Worker:
                 self.job["result"] = "stopped"
                 if self.process and self.process.poll() is None:
                     stop(self.process)
+                release(self.project, f"{get_person(self.project)}/", self.job["started"])  # the stopped agent can't do it
 
     def describe(self):
         if self.job is None:
