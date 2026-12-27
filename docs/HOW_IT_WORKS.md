@@ -41,6 +41,10 @@ Antigravity opens and reads the handoff
 | `handoff.py` | The LangGraph workflow that builds the handoff |
 | `agent_model.py` | Uses an installed agent as a LangChain model |
 | `web.py` | `lobby open`: a small FastAPI server for the page |
+| `room_server.py` | The room: joining, approving and shared handoffs |
+| `room_client.py` | Talks to the room and finds overlapping files |
+| `room_state.py` | The newest view of the room, saved as a file for the hook |
+| `room_commands.py` | The `lobby room` commands |
 | `static/` | The page: plain HTML, CSS and JavaScript |
 
 A good order for reading the code is `agents.py`, `hook.py`, `proof.py`, then `handoff.py`.
@@ -92,6 +96,19 @@ The model is the agent you already installed, so Lobby needs no API key.
 - **Private:** it listens on `127.0.0.1`, so other computers can't reach it. It also refuses requests that arrive through another website's address.
 - **Safe text:** the page uses `textContent`, never `innerHTML`, so recorded text can't run as code.
 
+## How rooms work
+
+```text
+Friend sends the code  ->  server creates an access key, status "waiting"
+Friend tells the host their 4-digit number
+Host approves that number  ->  the same key now opens the room
+```
+
+- **The code isn't the password.** It only lets someone ask. Each person has a random access key, and the server stores only its SHA-256 hash.
+- **Guessing is hard.** A code has 8 characters, lasts one day and stops working after 20 wrong tries.
+- **Agents stay fast.** `lobby open` syncs with the room every 4 seconds and saves the result in a file. The hook reads that file and never uses the network.
+- **Proof travels safely.** A handoff includes the sender's code fingerprint. If the receiver's code is different, Lobby tells the agent not to trust the Proven label yet.
+
 ## Questions an interviewer may ask
 
 **Why not use LangGraph in the hook?**
@@ -99,6 +116,12 @@ The hook runs after every action, so it must start quickly. Saving one row doesn
 
 **Do you really need LangGraph here?**
 The basic handoff could be plain function calls. LangGraph makes the steps and the optional AI step easy to see. It becomes more useful for `lobby review`, where agents review, fix and test in a loop.
+
+**Why is there a 4-digit number as well as a code?**
+The code could leak, for example in a group chat. The number shows the host that the person asking is really their friend.
+
+**What changed after testing with a real agent?**
+At first, Lobby warned only when two people had already changed the same file. In a real trial that was too late, so agents now hear what teammates are changing before they start.
 
 **Why no React?**
 There is one page with one source of data. Plain JavaScript is easier to read and needs no build step.
@@ -126,4 +149,6 @@ The test messages were captured from real Claude Code, Codex and Antigravity ses
 - The hook takes about 0.3 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up. The goal was 0.1 seconds.
 - Lobby reads every project file when a test runs, so very large projects will be slower.
 - Codex's session file isn't an official interface. If its format changes, Codex results become Unknown, never falsely Proven.
+- Rooms work on one Wi-Fi network and use plain HTTP, so messages aren't encrypted. An online version would need HTTPS.
+- Overlap checks compare file names, not lines, and only cover changes that aren't committed yet.
 - If two agents work on different tasks in the same folder at the same time, Lobby continues the one that started last.

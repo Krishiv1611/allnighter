@@ -45,8 +45,6 @@ def describe_room(project):
     room = read_room(project)
     if room is None:
         return None
-    for member in room["members"]:
-        member["active"] = time.time() - member.pop("last_seen") < 30
     room.pop("time")  # it changes every time, which would redraw the page for nothing
     return room
 

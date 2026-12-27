@@ -74,7 +74,7 @@ def test_looking_at_the_page_does_not_write_a_handoff(project, browser):
 
 ROOM = {
     "me": "Aman", "is_host": True, "online": True, "problem": "", "time": 0,
-    "members": [{"name": "Riya", "is_host": False, "branch": "login", "files": ["login.py"], "last_seen": 0}],
+    "members": [{"name": "Riya", "is_host": False, "branch": "login", "files": ["login.py"], "active": False}],
     "requests": [{"name": "Sam", "number": "4821"}],
     "handoffs": [], "overlaps": [],
 }
@@ -86,7 +86,7 @@ def test_the_page_shows_the_room_even_before_work_starts(project, browser):
 
     room = browser.get("/api/project").json()["room"]
     assert room["requests"][0]["name"] == "Sam"
-    assert room["members"][0]["active"] is False  # last seen a long time ago
+    assert room["members"][0]["files"] == ["login.py"]
 
 
 def test_buttons_explain_problems(browser):

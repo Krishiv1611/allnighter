@@ -132,6 +132,8 @@ def test_everyone_sees_who_is_changing_what(room):
     members = {member["name"]: member for member in room["host"].get("/room").json()["members"]}
     assert members["Riya"]["files"] == ["app.py"]
     assert members["Riya"]["branch"] == "login"
+    assert members["Riya"]["active"] is True
+    assert members["Aman"]["active"] is False  # hasn't told the room anything yet
     assert members["Aman"]["is_host"] is True
 
 

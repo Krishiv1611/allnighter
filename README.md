@@ -72,6 +72,29 @@ lobby continue antigravity  # move the task to another agent
 | `... --ai-summary` | Also asks that agent for a short summary, using your own account |
 | `... --no-open` | Only writes `.lobby/handoff.md` |
 
+## Work with friends
+
+Everyone needs their own copy of the same Git project, with Lobby turned on, and the same Wi-Fi.
+
+```bash
+# The host
+lobby room create           # shows a link to send to your friend
+lobby room approve 4821     # after your friend tells you their number
+
+# The friend
+lobby room join http://192.168.1.5:8766/7K4M-Q2XD
+
+# Everyone
+lobby open                  # keep this running to stay in sync
+lobby room share            # shows your handoff, then asks before sharing it
+lobby room take 3 codex     # continue handoff number 3 in Codex
+```
+
+- While `lobby open` is running, each agent is told which files your teammates are changing.
+- Code still travels through Git. Push your branch before a friend takes your handoff.
+- Others: `lobby room list`, `lobby room remove <name>` and `lobby room leave`.
+- If a friend can't connect, allow Python through the host's firewall. Some college Wi-Fi networks block connections between laptops; a phone hotspot usually works.
+
 ## Agents
 
 | Agent | Status |
@@ -90,14 +113,15 @@ Lobby hasn't been tested on macOS or Linux yet.
 - The record includes your requests, commands and command output.
 - Common password and key formats are hidden before saving. This can't catch every secret.
 - To delete the record, delete `.lobby/lobby.db`.
-- `--ai-summary` sends the handoff text to the agent you choose. Nothing else leaves your computer.
+- `--ai-summary` sends the handoff text to the agent you choose. In a room, Lobby also shares your name, branch and the names of files you are changing. Handoffs are shared only after you say yes.
+- Room messages aren't encrypted yet, so use a Wi-Fi network you trust.
 
 ## Coming next
 
 - `lobby review`: a second agent checks the work but can't edit it
 - `lobby note`: save decisions, with a warning when the related code changes
 - `lobby back`: return to the last version that passed its tests
-- `lobby room`: friends join with a code and share handoffs. One person hosts the room, approves each friend, and code still travels through Git
+- Rooms for friends who aren't on the same Wi-Fi
 
 ## For developers
 

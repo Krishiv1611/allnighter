@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # without 0, 1, O, I and L
 CODE_LIFETIME = 24 * 60 * 60  # one day, in seconds
 MAX_WRONG_CODES = 20
+ACTIVE_FOR = 30  # seconds since we last heard from someone
 
 CREATE_TABLES = """
 CREATE TABLE IF NOT EXISTS room (code TEXT, code_created REAL, wrong_codes INTEGER);
@@ -229,7 +230,7 @@ def create_room_app(database):
                     "is_host": bool(person["is_host"]),
                     "branch": person["branch"],
                     "files": json.loads(person["files"]),
-                    "last_seen": person["last_seen"],
+                    "active": time.time() - person["last_seen"] < ACTIVE_FOR,
                 }
                 for person in members
             ],

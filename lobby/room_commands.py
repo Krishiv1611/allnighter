@@ -71,7 +71,7 @@ def run_create(project, options):
 
 def run_join(project, options):
     def show_number(number):
-        print(f"\nTell the host this number: {number}\nWaiting for them to approve you...")
+        print(f"\nTell the host this number: {number}\nWaiting for them to approve you...", flush=True)
 
     if settings_path(project).exists():
         raise ValueError("You are already in a room. To join another one, first run: lobby room leave")

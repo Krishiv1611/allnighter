@@ -33,31 +33,38 @@ def one_line(text):
     return " ".join(text.split())[:120]
 
 
-def make_overlap_warning(project):
+def make_room_note(project):
+    """Tell the agent what teammates are changing, before the work clashes."""
     room = read_room(project)
     if room is None or time.time() - room["time"] > TOO_OLD:
         return ""
 
-    warnings = []
-    for overlap in room["overlaps"]:
-        files = ", ".join(one_line(name) for name in overlap["files"][:5])
-        warnings.append(
-            f"{one_line(overlap['name'])}, a teammate, is also changing: {files} "
-            f"(branch: {one_line(overlap['branch'])})."
-        )
-    if warnings:
-        warnings.append("The user may want to agree with them before these files change more.")
-    return "\n".join(warnings)
+    def list_files(files):
+        return ", ".join(one_line(name) for name in files[:5])
+
+    notes = [
+        f"{one_line(member['name'])}, a teammate, is changing: {list_files(member['files'])} "
+        f"(branch: {one_line(member['branch'])})."
+        for member in room["members"]
+        if member["name"] != room["me"] and member["active"] and member["files"]
+    ]
+    notes += [
+        f"This project and {one_line(overlap['name'])}'s copy have both already changed: {list_files(overlap['files'])}."
+        for overlap in room["overlaps"]
+    ]
+    if notes:
+        notes.append("If this task needs one of these files, the user may want to agree with the teammate first.")
+    return "\n".join(notes)
 
 
-def get_new_warning(project, session_id):
-    """Return the warning only if this session hasn't seen it yet."""
-    warning = make_overlap_warning(project)
-    path = Path(project) / ".lobby" / "last_warnings.json"
-    last_warnings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+def get_new_note(project, session_id):
+    """Return the note only if this session hasn't seen it yet."""
+    note = make_room_note(project)
+    path = Path(project) / ".lobby" / "last_notes.json"
+    last_notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
-    if last_warnings.get(session_id, "") == warning:
+    if last_notes.get(session_id, "") == note:
         return ""
-    last_warnings[session_id] = warning
-    path.write_text(json.dumps(last_warnings), encoding="utf-8")
-    return warning
+    last_notes[session_id] = note
+    path.write_text(json.dumps(last_notes), encoding="utf-8")
+    return note

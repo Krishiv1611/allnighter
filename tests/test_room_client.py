@@ -209,6 +209,18 @@ def test_the_agent_is_warned_once_about_an_overlap(aman, riya_in_room):
     assert second == ""
 
 
+def test_the_agent_hears_about_a_teammate_before_a_clash(aman, riya_in_room):
+    # Only Riya has changed app.py so far. Aman's agent should know before it starts.
+    (riya_in_room / "app.py").write_text("print('riya')\n")
+    sync_room(riya_in_room)
+    sync_room(aman)
+
+    answer = json.loads(send_prompt(aman, "claude", "UserPromptSubmit", {"session_id": "s1", "prompt": "hi"}))
+    note = answer["hookSpecificOutput"]["additionalContext"]
+    assert "Riya, a teammate, is changing: app.py" in note
+    assert "already changed" not in note
+
+
 def test_antigravity_gets_the_warning_in_its_own_format(aman, riya_in_room):
     make_overlap(aman, riya_in_room)
     message = {"conversationId": "s1", "invocationNum": 0, "lastUserInput": "Change app.py"}
