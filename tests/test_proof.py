@@ -125,6 +125,36 @@ def test_a_piped_test_is_never_proven():
     assert check_tests(events, TEST_COMMANDS, "now")[0]["status"] == "Unknown"
 
 
+@pytest.mark.parametrize("command", [
+    "uv run pytest", "poetry run pytest -q", "pipenv run pytest", "CI=1 DEBUG=0 uv run pytest",
+    ".venv/Scripts/pytest", ".venv\\Scripts\\pytest.exe -v", '"C:/my env/bin/pytest" tests',
+    ".venv/Scripts/python -m pytest", "python3 -m pytest", "py -m pytest", "python3.12 -m pytest",
+    "cd app && pytest", "npm run test", "npm run test -- login", "pytest 2>&1",
+])
+def test_common_ways_to_run_tests_are_proof(command):
+    known = ["pytest", "python -m pytest", "npm test"]
+    assert check_tests([test_run(True, "now", command=command)], known, "now")[0]["status"] == "Proven"
+
+
+@pytest.mark.parametrize("option", ["--version", "-V", "--help", "-h", "--collect-only", "--co", "--fixtures", "--markers"])
+def test_showing_information_is_not_a_test(option):
+    assert check_tests([test_run(True, "now", command=f"pytest {option}")], TEST_COMMANDS, "now") == []
+
+
+@pytest.mark.parametrize("command", [
+    "pytest && echo x", "pytest && python change_code.py", "pytest | tail", "pytest || true",
+    "pytest &", "pytest; pytest --version", "true || pytest", "cat x | pytest",
+])
+def test_a_test_that_is_not_last_is_never_proven(command):
+    assert check_tests([test_run(True, "now", command=command)], TEST_COMMANDS, "now")[0]["status"] == "Unknown"
+
+
+@pytest.mark.parametrize("output", ["Ran 0 tests in 0.000s\n\nOK", "collected 0 items", "no tests ran in 0.01s"])
+def test_running_zero_tests_proves_nothing(output):
+    event = {**test_run(True, "now"), "output": output}
+    assert check_tests([event], TEST_COMMANDS, "now")[0]["status"] == "Unknown"
+
+
 def test_only_the_newest_run_of_a_command_counts():
     events = [test_run(True, "now"), test_run(False, "now")]
     results = check_tests(events, TEST_COMMANDS, "now")

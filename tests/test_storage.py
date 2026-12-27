@@ -60,10 +60,27 @@ def test_secrets_are_hidden_before_saving(tmp_path):
         "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
         "AKIAIOSFODNN7EXAMPLE",
         "Bearer abcdefghijklmnopqrstuvwxyz",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27u",  # JWT
+        "AIza" + "SyA1234567890abcdefghijklmnopqrstuv",  # Google
+        "xoxb-" + "123456789012-abcdefghijkl",  # Slack
     ],
 )
 def test_known_key_formats_are_hidden(secret):
     assert hide_secrets(f"using {secret} now") == "using [hidden] now"
+
+
+@pytest.mark.parametrize("text, secret", [
+    ("postgres://aman:hunter2@db.example.com/shop", "hunter2"),
+    ("DATABASE_URL=mysql://db/shop?key=hunter2", "hunter2"),
+    ("export GITHUB_TOKEN=hunter2", "hunter2"),
+    ("TOKEN=hunter2 npm test", "hunter2"),
+])
+def test_secrets_in_addresses_and_settings_are_hidden(text, secret):
+    assert secret not in hide_secrets(text)
+
+
+def test_code_about_tokens_is_not_changed():
+    assert hide_secrets("token = token.upper()") == "token = token.upper()"
 
 
 def test_normal_text_is_not_changed():
