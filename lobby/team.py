@@ -77,6 +77,8 @@ def run_on(options):
     team_name, is_new = find_team_repository(project, name)
 
     print(SCREEN.format(repository=team_name, people=", ".join(people)))
+    if len(people) == 1:
+        print("You're the only one here. Add your teammates as collaborators on GitHub, then run this again.")
     if is_new:
         print("Lobby will create this private repository now and invite these people.")
     if not said_yes("Agree?"):

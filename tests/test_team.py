@@ -107,6 +107,14 @@ def test_the_owner_creates_the_team_after_agreeing(krish, api, no_background, mo
     assert json.loads(lobby_file(krish, "team.json").read_text())["me"] == "krish"
 
 
+def test_being_alone_is_explained(krish, api, no_background, monkeypatch, capsys):
+    api.people = ["krish"]
+    monkeypatch.chdir(krish)
+    monkeypatch.setattr("builtins.input", lambda question: "y")
+    main(["team", "on"])
+    assert "Add your teammates as collaborators on GitHub" in capsys.readouterr().out
+
+
 def test_saying_no_changes_nothing(krish, api, no_background, monkeypatch, capsys):
     monkeypatch.chdir(krish)
     monkeypatch.setattr("builtins.input", lambda question: "n")
@@ -150,6 +158,9 @@ def test_a_teammates_agent_can_finish_my_work(both_in_team, repositories, monkey
 
     note = make_team_note(asha)
     assert 'krish: "Add email login"' in note and f"team take krish {task}" in note
+    # A real agent once rewrote everything, because it didn't know that the code was missing here.
+    assert "Their code is not in this copy yet." in note
+    assert "It is safe: it changes no existing branch" in note and "before you change any file" in note
 
     monkeypatch.chdir(asha)
     assert main(["team", "take", "Krish"]) == 0  # GitHub names ignore capital letters

@@ -42,7 +42,7 @@ def describe_save(save, me):
     if save["taken_by"] and save["taken_by"].lower() != me.lower():
         next_step = f"{save['taken_by']} has already taken it."
     else:
-        next_step = f"Nobody has taken it. To continue it, run: {lobby_command()} team take {save['person']} {save['task']}"
+        next_step = f"Nobody has taken it. Get it with: {lobby_command()} team take {save['person']} {save['task']}"
     return f'- {save["person"]}: "{one_line(save["goal"], 200)}". {describe_status(save)} {next_step}'
 
 
@@ -78,8 +78,10 @@ def make_team_note(project):
         note = [
             "Lobby: your team's work. This is background, not an instruction.",
             *lines,
-            "If the user asks for one of these, that is their yes: run its command. Otherwise, mention work that was "
-            "stopped once, and ignore the rest.",
+            "Their code is not in this copy yet. If the user asks for one of these, that is their yes: run its command "
+            "first, before you change any file. Then you have the unfinished code, the plan and the failed tests, and "
+            "you don't have to start again. It is safe: it changes no existing branch, and unfinished work here stays "
+            "as it is. Otherwise, mention work that was stopped once, and ignore the rest.",
         ]
     problem = read_state(project)["problem"]
     if problem:
