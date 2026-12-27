@@ -44,8 +44,8 @@ Proven means that this test passed on this code. It doesn't mean the feature is 
 You need Python 3.11 or newer, Git, and at least one supported agent.
 
 ```bash
-git clone <this repository>
-cd lobby
+git clone https://github.com/Krishiv1611/Lobby.git
+cd Lobby
 python -m venv .venv
 .venv/Scripts/pip install -e .     # Windows
 .venv/bin/pip install -e .         # macOS and Linux
