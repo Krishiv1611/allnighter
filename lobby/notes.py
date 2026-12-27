@@ -113,7 +113,10 @@ def make_agents_note(session_id, events):
 def is_new(project, session_id, note):
     """True if this session hasn't seen this note yet. Remembers it for next time."""
     path = Path(project) / ".lobby" / "last_notes.json"
-    last_notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    try:
+        last_notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except json.JSONDecodeError:  # damaged: start again
+        last_notes = {}
     if last_notes.get(session_id, "") == note:
         return False
     last_notes[session_id] = note

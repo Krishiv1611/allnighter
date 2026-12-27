@@ -15,6 +15,7 @@ TASK_COMMAND = re.compile(r"\blobby(?:\.exe)? continue\b.*--task[ =](\d+)")
 
 WORK = {"command", "edit", "received"}  # a session with none of these was only a question
 ONE_DAY = 24 * 60 * 60
+PREVIOUS = -1  # a link to whatever came just before
 
 
 def make_continue_prompt(task_id, role):
@@ -28,27 +29,66 @@ def group_by_session(events):
     return list(sessions.values())
 
 
-def find_joined_task(session, tasks):
-    """Return the ID of the earlier task that this session continued, or None.
-
-    Once a session has edited a file, it keeps its own task. After that, opening
-    another task's file only means that the agent looked something up.
-    """
-    joined = None
-    first_prompt = next((event["text"] for event in session if event["kind"] == "prompt"), "")
-    ours = OUR_PROMPT.match(first_prompt)
-    if ours:
-        newest = max(tasks, key=lambda task_id: tasks[task_id][-1]["id"], default=None)
-        joined = int(ours["task"]) if ours["task"] else newest
-
+def split_into_turns(session):
+    """A turn is one message from the person, and everything the agent did for it."""
+    turns = []
     for event in session:
+        if event["kind"] == "prompt" or not turns:
+            turns.append([])
+        turns[-1].append(event)
+    return turns
+
+
+def find_link(turn):
+    """Return the ID of the task that the agent picked up in this turn, or None.
+
+    Only the time before its first edit counts. After that, opening another
+    task's file only means that the agent looked something up.
+    """
+    link = None
+    for event in turn:
+        command = TASK_COMMAND.search(event["text"]) if event["kind"] == "command" else None
+        ours = OUR_PROMPT.match(event["text"]) if event["kind"] == "prompt" else None
         if event["kind"] == "edit":
             break
         if event["kind"] == "joined":  # the agent read .lobby/tasks/<id>.md
-            joined = int(event["text"])
-        elif event["kind"] == "command" and TASK_COMMAND.search(event["text"]):
-            joined = int(TASK_COMMAND.search(event["text"])[1])
-    return joined
+            link = int(event["text"])
+        elif command:
+            link = int(command[1])
+        elif ours:
+            link = int(ours["task"]) if ours["task"] else PREVIOUS
+    return link
+
+
+def split_into_pieces(session):
+    """Cut a session wherever its agent moved on to another task.
+
+    An agent can stay open all day and help with several tasks. Each piece
+    belongs to one task, and later messages stay in the newest piece.
+    """
+    pieces = []
+    for turn in split_into_turns(session):
+        link = find_link(turn)
+        from_friend = any(event["kind"] == "received" for event in turn)
+        moved_on = from_friend or link is not None and pieces and link != pieces[-1]["link"]
+        if moved_on or not pieces:
+            pieces.append({"id": turn[0]["id"], "link": link, "events": []})
+        pieces[-1]["events"] += turn
+    return pieces
+
+
+def follow_links(piece, pieces):
+    """Follow the links from piece to piece until we reach the task itself."""
+    visited = []
+    while piece["id"] not in visited:
+        visited.append(piece["id"])
+        link = piece["link"]
+        if link == PREVIOUS:  # records from older versions: the work just before this one
+            link = max((other for other in pieces if other < piece["id"]), default=None)
+        if link not in pieces:
+            return piece["id"]
+        piece = pieces[link]
+    return min(visited)  # two pieces point at each other
 
 
 def get_requests(events):
@@ -62,17 +102,18 @@ def get_requests(events):
 
 def find_tasks(events):
     """Return every task, the most recently active one first."""
-    tasks = {}
-    belongs_to = {}  # a session's own ID -> the task it ended up in
+    pieces = {}
     for session in group_by_session(events):
-        own_id = session[0]["id"]
-        task_id = belongs_to.get(find_joined_task(session, tasks), own_id)
-        belongs_to[own_id] = task_id
-        tasks.setdefault(task_id, []).extend(session)
-        tasks[task_id].sort(key=lambda event: event["id"])
+        for piece in split_into_pieces(session):
+            pieces[piece["id"]] = piece
+
+    tasks = {}
+    for piece in pieces.values():
+        tasks.setdefault(follow_links(piece, pieces), []).extend(piece["events"])
 
     found = []
     for task_id, task_events in tasks.items():
+        task_events.sort(key=lambda event: event["id"])
         requests = get_requests(task_events)
         found.append({
             "id": task_id,

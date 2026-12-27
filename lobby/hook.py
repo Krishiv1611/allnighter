@@ -21,6 +21,7 @@ from lobby.notes import get_role, make_activity_note, make_note
 from lobby.proof import is_test_command
 from lobby.settings import find_project, get_test_commands
 from lobby.storage import read_events, save_event
+from lobby.tasks import split_into_turns
 
 LOBBY_FILE = re.compile(r"\.lobby[\\/]+(tasks|room)[\\/]+(\d+)\.md")
 
@@ -51,7 +52,8 @@ def record_opened_task(project, agent, data):
         return
 
     path = project / ".lobby" / "room" / f"{number}.md"
-    has_edited = any(event["kind"] == "edit" for event in get_session(read_events(project), session_id))
+    turns = split_into_turns(get_session(read_events(project), session_id))
+    has_edited = bool(turns) and any(event["kind"] == "edit" for event in turns[-1])
     if path.exists() and not has_edited:
         text = path.read_text(encoding="utf-8")
         goal = split_sections(text).get("GOAL", "")
@@ -64,11 +66,10 @@ def handle_prompt(project, event):
     if is_repeated_prompt(session, event):
         return make_activity_note(project, event["session_id"], events)
 
-    note = make_note(project, event["agent"], event["session_id"], event["text"], events)
-    save_event(project, event)
-    if not session and get_role(project, event["agent"], [event]) == "reviewer":
+    save_event(project, event)  # first, so a problem with the note can't lose the request
+    if get_role(project, event["agent"], [*session, event]) == "reviewer":
         save_event(project, make_event(event["agent"], event["session_id"], "role", "reviewer"))
-    return note
+    return make_note(project, event["agent"], event["session_id"], event["text"], events)
 
 
 def handle(agent, event_name, message):

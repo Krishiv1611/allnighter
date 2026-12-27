@@ -129,7 +129,7 @@ def test_a_piped_test_is_never_proven():
     "uv run pytest", "poetry run pytest -q", "pipenv run pytest", "CI=1 DEBUG=0 uv run pytest",
     ".venv/Scripts/pytest", ".venv\\Scripts\\pytest.exe -v", '"C:/my env/bin/pytest" tests',
     ".venv/Scripts/python -m pytest", "python3 -m pytest", "py -m pytest", "python3.12 -m pytest",
-    "python -B -m pytest", "python -X dev -m pytest", "cd app && pytest", "npm run test", "npm run test -- login", "pytest 2>&1",
+    "python -B -m pytest", "python -X dev -m pytest", "cd app && pytest", "pytest --cov=app", "npm run test", "npm run test -- login", "pytest 2>&1",
 ])
 def test_common_ways_to_run_tests_are_proof(command):
     known = ["pytest", "python -m pytest", "npm test"]
@@ -142,7 +142,7 @@ def test_showing_information_is_not_a_test(option):
 
 
 @pytest.mark.parametrize("command", [
-    "pytest --collectonly", "pytest --setup-plan", "cargo test --no-run", "go test -list .", "npm test -- --listTests",
+    "pytest --collectonly", "pytest --coll", "pytest --setup-plan", "cargo test --no-run", "go test -list .", "npm test -- --listTests",
 ])
 def test_commands_that_only_prepare_or_list_tests_are_not_proof(command):
     known = ["pytest", "cargo test", "go test", "npm test"]

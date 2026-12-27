@@ -35,22 +35,26 @@ def find_changed_files(project):
     ]
 
 
-def find_reviewer_sessions(events):
-    """Sessions that Lobby opened as a Reviewer, or that Lobby told to review."""
-    reviewers = set()
+def split_claims(events):
+    """Separate what builders said from what reviewers said."""
+    claims, reviews, reviewing = [], [], set()
     for event in events:
-        ours = OUR_PROMPT.match(event["text"]) if event["kind"] == "prompt" else None
-        if event["kind"] == "role" and event["text"] == "reviewer" or ours and ours["role"] == "Reviewer":
-            reviewers.add(event["session_id"])
-    return reviewers
+        session_id = event["session_id"]
+        if event["kind"] == "prompt":  # the hook says again for every message if it is a review
+            ours = OUR_PROMPT.match(event["text"])
+            reviewing.discard(session_id)
+            if ours and ours["role"] == "Reviewer":
+                reviewing.add(session_id)
+        elif event["kind"] == "role" and event["text"] == "reviewer":
+            reviewing.add(session_id)
+        elif event["kind"] == "claim":
+            (reviews if session_id in reviewing else claims).append(event)
+    return claims, reviews
 
 
 def collect_work(state):
     events = state["task"]["events"]
-    reviewers = find_reviewer_sessions(events)
-    claims = [event for event in events if event["kind"] == "claim"]
-    reviews = [event for event in claims if event["session_id"] in reviewers]
-    claims = [event for event in claims if event["session_id"] not in reviewers]
+    claims, reviews = split_claims(events)
     return {
         "requests": get_requests(events),
         "claim": claims[-1]["text"] if claims else "",

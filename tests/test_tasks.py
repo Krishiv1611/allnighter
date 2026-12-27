@@ -70,6 +70,14 @@ def test_joining_a_session_that_itself_joined_another_task(tmp_path):
     assert [task["id"] for task in find_tasks(read_events(tmp_path))] == [first]
 
 
+def test_two_tasks_that_point_at_each_other_do_not_hang(tmp_path):
+    first = record(tmp_path, "prompt", "Add login", session="a")
+    second = record(tmp_path, "prompt", "Add billing", session="b")
+    record(tmp_path, "joined", str(second), session="a")
+    record(tmp_path, "joined", str(first), session="b")
+    assert [task["id"] for task in find_tasks(read_events(tmp_path))] == [first]
+
+
 def test_records_from_older_versions_still_join(tmp_path):
     record(tmp_path, "prompt", "Add login", session="a")
     record(tmp_path, "prompt", CONTINUE_PROMPT, session="b")

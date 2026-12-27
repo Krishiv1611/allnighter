@@ -73,7 +73,7 @@ A hook is a command that an agent runs at a certain moment. The agent sends deta
 ## How Lobby finds the right task
 
 - A task starts when you ask an agent for something.
-- Another session joins it when its agent opens the task's file, or when Lobby opened it for that task. After a session has edited a file, it keeps its own task.
+- Another session joins it when its agent opens the task's file, or when Lobby opened it for that task. An agent can stay open and help with several tasks: Lobby splits its session at the message where it moved on. If it has already edited something for your message, opening another task's file is only looking something up.
 - A session with no command and no edit was only a question, so it never replaces real work.
 - Lobby lists up to three recent tasks and never guesses. The agent has your message, so it is in the best place to choose.
 - The manual `lobby continue` asks you if several tasks are open.

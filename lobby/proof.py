@@ -40,7 +40,8 @@ def simplify(command):
 def is_test(part, test_commands):
     """True if this one command runs tests."""
     part = simplify(part)
-    if INFORMATION_OPTIONS.intersection(part.split()):
+    words = part.split()
+    if INFORMATION_OPTIONS.intersection(words) or any(word.startswith("--coll") for word in words):
         return False
     known = [simplify(test_command) for test_command in test_commands]
     return any(part == test or part.startswith(test + " ") for test in known)

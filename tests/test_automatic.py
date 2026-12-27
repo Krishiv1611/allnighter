@@ -3,10 +3,11 @@ import json
 
 import pytest
 
+from lobby.briefing import describe_task
 from lobby.settings import set_role
 from lobby.setup_project import turn_on
 from lobby.storage import read_events
-from lobby.tasks import find_tasks, make_continue_prompt
+from lobby.tasks import find_tasks, get_requests, make_continue_prompt
 from tests.helpers import read_note, record, run_hook
 
 
@@ -101,6 +102,65 @@ def test_reading_another_task_does_not_erase_your_own(project):
     found = {task["id"]: task for task in find_tasks(read_events(project))}
     assert set(found) == {login, billing}
     assert {event["session_id"] for event in found[billing]["events"]} == {"b", "c"}
+
+
+def find_task(project, goal):
+    return next(task for task in find_tasks(read_events(project)) if task["goal"] == goal)
+
+
+def finish(project, agent, session, message):
+    run_hook(project, agent, "Stop", {"session_id": session, "last_assistant_message": message})
+
+
+def test_one_open_reviewer_can_review_two_tasks(project):
+    set_role(project, "codex", "reviewer")
+    work(project, "claude", "a", "Add login")
+    ask(project, "codex", "c", "check the login")
+    read_task_file(project, "codex", "c", find_task(project, "Add login")["id"])
+    finish(project, "codex", "c", "BUG ONE")
+
+    work(project, "claude", "b", "Add billing", "billing.py")
+    ask(project, "codex", "c", "now check the billing")
+    read_task_file(project, "codex", "c", find_task(project, "Add billing")["id"])
+    finish(project, "codex", "c", "BUG TWO")
+
+    login = describe_task(project, find_task(project, "Add login"))["text"]
+    billing = describe_task(project, find_task(project, "Add billing"))["text"]
+    assert "REVIEW BY Codex\n  BUG ONE" in login and "BUG TWO" not in login
+    assert "REVIEW BY Codex\n  BUG TWO" in billing and "BUG ONE" not in billing
+
+
+def test_an_agent_opened_first_can_still_finish_a_later_task(project):
+    ask(project, "codex", "c", "hello")
+    work(project, "claude", "a", "Add login")
+    ask(project, "codex", "c", "finish the login")
+    read_task_file(project, "codex", "c", find_task(project, "Add login")["id"])
+    run_hook(project, "codex", "PostToolUse", {
+        "session_id": "c", "tool_name": "apply_patch", "tool_response": "",
+        "tool_input": {"command": "*** Begin Patch\n*** Update File: login.py\n"},
+    })
+    ask(project, "codex", "c", "use shorter names")  # the same task goes on
+
+    requests = get_requests(find_task(project, "Add login")["events"])
+    assert requests == ["Add login", "finish the login", "use shorter names"]
+
+
+def test_a_role_changed_in_the_middle_counts_from_then_on(project):
+    work(project, "claude", "a", "Add login")
+    finish(project, "claude", "a", "Login is written.")
+    set_role(project, "claude", "reviewer")
+    ask(project, "claude", "a", "now check it")
+    finish(project, "claude", "a", "It has a bug.")
+
+    text = describe_task(project, find_task(project, "Add login"))["text"]
+    assert "ONLY CLAIMED\n  Login is written." in text
+    assert "REVIEW BY Claude Code\n  It has a bug." in text
+
+
+def test_a_damaged_notes_file_does_not_lose_a_request(project):
+    (project / ".lobby" / "last_notes.json").write_text("{ broken")
+    ask(project, "claude", "a", "Add login")
+    assert read_events(project)[0]["text"] == "Add login"
 
 
 def test_writing_about_a_task_file_does_not_join_it(project, task):
