@@ -62,6 +62,14 @@ def test_ways_a_session_joins_a_task(tmp_path, kind, text):
     assert len(find_tasks(read_events(tmp_path))) == 2
 
 
+def test_joining_a_session_that_itself_joined_another_task(tmp_path):
+    first = record(tmp_path, "prompt", "Add login", session="a")
+    second = record(tmp_path, "prompt", "Finish the login", session="b")
+    record(tmp_path, "joined", str(second), session="c")
+    record(tmp_path, "joined", str(first), session="b")
+    assert [task["id"] for task in find_tasks(read_events(tmp_path))] == [first]
+
+
 def test_records_from_older_versions_still_join(tmp_path):
     record(tmp_path, "prompt", "Add login", session="a")
     record(tmp_path, "prompt", CONTINUE_PROMPT, session="b")

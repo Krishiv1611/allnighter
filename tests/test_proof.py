@@ -142,6 +142,14 @@ def test_showing_information_is_not_a_test(option):
 
 
 @pytest.mark.parametrize("command", [
+    "pytest --collectonly", "pytest --setup-plan", "cargo test --no-run", "go test -list .", "npm test -- --listTests",
+])
+def test_commands_that_only_prepare_or_list_tests_are_not_proof(command):
+    known = ["pytest", "cargo test", "go test", "npm test"]
+    assert check_tests([test_run(True, "now", command=command)], known, "now") == []
+
+
+@pytest.mark.parametrize("command", [
     "pytest && echo x", "pytest && python change_code.py", "pytest | tail", "pytest || true",
     "pytest &", "pytest; pytest --version", "true || pytest", "cat x | pytest",
 ])

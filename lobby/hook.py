@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from lobby.agents import make_answer, make_event, make_refusal, read_message
 from lobby.briefing import split_sections
 from lobby.code_version import get_code_version
-from lobby.notes import get_role, make_note
+from lobby.notes import get_role, make_activity_note, make_note
 from lobby.proof import is_test_command
 from lobby.settings import find_project, get_test_commands
 from lobby.storage import read_events, save_event
@@ -31,6 +31,8 @@ def get_session(events, session_id):
 
 def is_repeated_prompt(session, event):
     """Antigravity repeats the request before every model call. We save it once."""
+    if event["agent"] != "antigravity":
+        return False
     prompts = [earlier["text"] for earlier in session if earlier["kind"] == "prompt"]
     return bool(prompts) and prompts[-1] == event["text"]
 
@@ -49,7 +51,8 @@ def record_opened_task(project, agent, data):
         return
 
     path = project / ".lobby" / "room" / f"{number}.md"
-    if path.exists():
+    has_edited = any(event["kind"] == "edit" for event in get_session(read_events(project), session_id))
+    if path.exists() and not has_edited:
         text = path.read_text(encoding="utf-8")
         goal = split_sections(text).get("GOAL", "")
         save_event(project, make_event(agent, session_id, "received", goal, text))
@@ -58,9 +61,11 @@ def record_opened_task(project, agent, data):
 def handle_prompt(project, event):
     events = read_events(project)
     session = get_session(events, event["session_id"])
+    if is_repeated_prompt(session, event):
+        return make_activity_note(project, event["session_id"], events)
+
     note = make_note(project, event["agent"], event["session_id"], event["text"], events)
-    if not is_repeated_prompt(session, event):
-        save_event(project, event)
+    save_event(project, event)
     if not session and get_role(project, event["agent"], [event]) == "reviewer":
         save_event(project, make_event(event["agent"], event["session_id"], "role", "reviewer"))
     return note
@@ -78,10 +83,10 @@ def handle(agent, event_name, message):
         role = get_role(project, agent, get_session(read_events(project), session_id))
         return make_refusal(agent) if role == "reviewer" else make_answer(agent, event_name, "")
 
-    if event_name == "PostToolUse":
-        record_opened_task(project, agent, data)
-
     event = read_message(agent, event_name, data)
+    is_edit = event is not None and event["kind"] == "edit"
+    if event_name == "PostToolUse" and not is_edit:
+        record_opened_task(project, agent, data)
     if event is None:
         return make_answer(agent, event_name, "")
     if event["kind"] == "prompt":

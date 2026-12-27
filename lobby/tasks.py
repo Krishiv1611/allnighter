@@ -29,7 +29,11 @@ def group_by_session(events):
 
 
 def find_joined_task(session, tasks):
-    """Return the ID of the earlier task that this session continued, or None."""
+    """Return the ID of the earlier task that this session continued, or None.
+
+    Once a session has edited a file, it keeps its own task. After that, opening
+    another task's file only means that the agent looked something up.
+    """
     joined = None
     first_prompt = next((event["text"] for event in session if event["kind"] == "prompt"), "")
     ours = OUR_PROMPT.match(first_prompt)
@@ -38,11 +42,13 @@ def find_joined_task(session, tasks):
         joined = int(ours["task"]) if ours["task"] else newest
 
     for event in session:
+        if event["kind"] == "edit":
+            break
         if event["kind"] == "joined":  # the agent read .lobby/tasks/<id>.md
             joined = int(event["text"])
         elif event["kind"] == "command" and TASK_COMMAND.search(event["text"]):
             joined = int(TASK_COMMAND.search(event["text"])[1])
-    return joined if joined in tasks else None
+    return joined
 
 
 def get_requests(events):
@@ -57,8 +63,11 @@ def get_requests(events):
 def find_tasks(events):
     """Return every task, the most recently active one first."""
     tasks = {}
+    belongs_to = {}  # a session's own ID -> the task it ended up in
     for session in group_by_session(events):
-        task_id = find_joined_task(session, tasks) or session[0]["id"]
+        own_id = session[0]["id"]
+        task_id = belongs_to.get(find_joined_task(session, tasks), own_id)
+        belongs_to[own_id] = task_id
         tasks.setdefault(task_id, []).extend(session)
         tasks[task_id].sort(key=lambda event: event["id"])
 

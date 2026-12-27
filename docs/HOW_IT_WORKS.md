@@ -17,7 +17,7 @@ agents.py turns the message into one common event  ->  storage.py saves it
         :
         :  later, you open Codex and type "finish the login"
         v
-hook.py sees a first message, and asks notes.py what this agent should know
+hook.py asks notes.py what other agents did since this agent's last message
         |
         |  tasks.py groups the record into tasks
         |  briefing.py writes .lobby/tasks/12.md
@@ -73,7 +73,7 @@ A hook is a command that an agent runs at a certain moment. The agent sends deta
 ## How Lobby finds the right task
 
 - A task starts when you ask an agent for something.
-- Another session joins it when its agent opens the task's file, or when Lobby opened it for that task.
+- Another session joins it when its agent opens the task's file, or when Lobby opened it for that task. After a session has edited a file, it keeps its own task.
 - A session with no command and no edit was only a question, so it never replaces real work.
 - Lobby lists up to three recent tasks and never guesses. The agent has your message, so it is in the best place to choose.
 - The manual `lobby continue` asks you if several tasks are open.
@@ -125,7 +125,7 @@ Host approves that number  ->  the same key now opens the room
 - **Guessing is hard.** A code has 8 characters, lasts one day and stops working after 20 wrong tries.
 - **One room, one project.** Every copy of a Git project has the same first commit, so the room can refuse a different project.
 - **Agents stay fast.** The page syncs with the room every 4 seconds and saves files. The hook reads those files and never uses the network.
-- **Proof doesn't travel.** A friend's Proven test becomes "Passed for the sender" until it runs on your copy.
+- **Proof doesn't travel blindly.** If your code is different from your friend's, Lobby tells the agent to treat Proven as Outdated. When you pass the work on, it becomes "Passed for the sender".
 
 ## How the page stays safe
 
@@ -161,6 +161,9 @@ Codex's hook sends a command's output but not whether it failed, so a failing sc
 **How do you stop recorded text from fooling an agent?**
 Notes say they are background, not instructions. A goal is shortened to one line. In a task file, everything recorded is indented, so a claim can't pretend to be a "PROVEN" section. This lowers the risk but doesn't remove it.
 
+**Can the agents' companies see each other's work?**
+Yes, in one way. When an agent reads a task file, its own company receives that text, including what another company's agent said. The README tells users this, and they choose which agents to connect.
+
 **Why SQLite?**
 It needs no server, it is part of Python and it copes with two agents writing at nearly the same time.
 
@@ -187,7 +190,7 @@ Three different AI models reviewed the product and debated it, and a fourth acte
 - The hook takes about 0.2 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up.
 - If code changes while a test is running, Lobby doesn't notice.
 - Files that Git ignores aren't part of the fingerprint, so changing a setting there doesn't make a test Outdated.
-- Lobby reads every project file when a test runs, so very large projects will be slower.
+- Lobby reads every project file when a test runs and when it writes a task file. With 3,000 files, a message with news took about 0.9 seconds.
 - Codex's session file isn't an official interface. If its format changes, Codex results become Unknown, never falsely Proven.
 - A reviewer's terminal can still change files, unless `lobby continue codex --role reviewer` opened it in Codex's read-only mode.
 - Rooms work on one Wi-Fi network without encryption. Overlap checks compare file names and only cover uncommitted changes.

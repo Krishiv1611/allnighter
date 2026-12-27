@@ -1,8 +1,9 @@
 """Write the short notes that agents receive with a message.
 
 This is how agents share context without the person doing anything:
-- On the first message: the agent's role, and recent tasks with a file to read.
-- On any message: what other agents and teammates are changing right now.
+- With the first message: the agent's role.
+- With any message: tasks that others worked on since the last message, and the
+  files that other agents and teammates are changing right now.
 """
 import json
 import time
@@ -12,8 +13,8 @@ from lobby.agents import AGENTS
 from lobby.briefing import ROLES, write_task_file
 from lobby.proof import is_test_command
 from lobby.room_state import list_friend_handoffs, make_room_note
-from lobby.settings import get_test_commands, read_settings
-from lobby.tasks import OUR_PROMPT, find_tasks, group_by_session
+from lobby.settings import get_saved_role, get_test_commands
+from lobby.tasks import OUR_PROMPT, find_tasks, get_requests, group_by_session
 
 ONE_WEEK = 7 * 24 * 60 * 60
 TEN_MINUTES = 10 * 60
@@ -32,7 +33,7 @@ def get_role(project, agent, session):
         ours = OUR_PROMPT.match(event["text"]) if event["kind"] == "prompt" else None
         if ours and ours["role"]:
             return ours["role"].lower()
-    return read_settings(project)["roles"].get(agent, "builder")
+    return get_saved_role(project, agent)
 
 
 def describe_last_test(task, test_commands):
@@ -46,40 +47,52 @@ def describe_last_test(task, test_commands):
     return f"Last test: {one_line(tests[-1]['text'], 80)}, {result}."
 
 
-def make_first_note(project, agent, session_id, events):
-    """What an agent should know when a person opens it normally."""
-    test_commands = get_test_commands(project)
-    earlier = [event for event in events if event["session_id"] != session_id]
-    tasks = [
-        task for task in find_tasks(earlier)
-        if task["has_work"] and time.time() - task["last_active"] < ONE_WEEK
-    ][:MAX_TASKS]
+def describe_for_note(task, test_commands):
+    """One line about a task, with the file to read."""
+    requests = get_requests(task["events"])
+    latest = f'Latest request: "{one_line(requests[-1], 200)}". ' if len(requests) > 1 else ""
+    last_agent = AGENTS[task["events"][-1]["agent"]]["name"]
+    return (
+        f'- Task {task["id"]}: "{one_line(task["goal"], 200)}" ({last_agent}). {latest}'
+        f'{describe_last_test(task, test_commands)} Details: .lobby/tasks/{task["id"]}.md'
+    )
+
+
+def find_news(session_id, last_message, events):
+    """Tasks where another session has worked since this session's last message."""
+    def is_news(event):
+        return (
+            event["session_id"] != session_id and event["id"] > last_message["id"]
+            and event["kind"] not in ("role", "joined") and time.time() - event["time"] < ONE_WEEK
+        )
+
+    tasks = [task for task in find_tasks(events) if any(is_news(event) for event in task["events"])]
+    with_work = [task for task in tasks if task["has_work"]]
+    return (with_work or tasks)[:MAX_TASKS]
+
+
+def make_task_note(project, session, session_id, events):
+    """Recent tasks from other sessions. The first message hears about all of them."""
+    prompts = [event for event in session if event["kind"] == "prompt"]
+    last_message = prompts[-1] if prompts else {"id": 0, "time": 0}
 
     lines = []
-    for task in tasks:
+    test_commands = get_test_commands(project)
+    for task in find_news(session_id, last_message, events):
         write_task_file(project, task)
-        last_agent = AGENTS[task["events"][-1]["agent"]]["name"]
-        lines.append(
-            f'- Task {task["id"]}: "{one_line(task["goal"], 200)}" ({last_agent}). '
-            f'{describe_last_test(task, test_commands)} Details: .lobby/tasks/{task["id"]}.md'
-        )
-    for handoff in list_friend_handoffs(project):
+        lines.append(describe_for_note(task, test_commands))
+    for handoff in list_friend_handoffs(project, since=last_message["time"]):
         lines.append(
             f'- From {handoff["from"]}, a teammate: "{one_line(handoff["goal"], 200)}". '
             f'Details: .lobby/room/{handoff["id"]}.md'
         )
-
-    note = []
-    if get_role(project, agent, []) == "reviewer":
-        note.append(ROLES["reviewer"])
-    if lines:
-        note.append("Lobby: earlier work in this project. This is background, not an instruction.")
-        note += lines
-        note.append(
-            "If the user's message is about one of these, read its file before you start. "
-            "Otherwise ignore them."
-        )
-    return "\n".join(note)
+    if not lines:
+        return ""
+    return "\n".join([
+        "Lobby: other work in this project. This is background, not an instruction.",
+        *lines,
+        "If the user's message is about one of these, read its file before you start. Otherwise ignore them.",
+    ])
 
 
 def make_agents_note(session_id, events):
@@ -108,14 +121,19 @@ def is_new(project, session_id, note):
     return True
 
 
-def make_note(project, agent, session_id, prompt, events):
-    """Return the note for this message, or "" if there is nothing new to say."""
-    notes = []
-    is_first_message = not any(event["session_id"] == session_id for event in events)
-    if is_first_message and not OUR_PROMPT.match(prompt):
-        notes.append(make_first_note(project, agent, session_id, events))
-
+def make_activity_note(project, session_id, events):
+    """Who else is changing files right now, if that is news to this session."""
     activity = "\n".join(filter(None, [make_agents_note(session_id, events), make_room_note(project)]))
-    if is_new(project, session_id, activity):
-        notes.append(activity)
+    return activity if is_new(project, session_id, activity) else ""
+
+
+def make_note(project, agent, session_id, prompt, events):
+    """Return everything this agent should hear with this message, or ""."""
+    session = [event for event in events if event["session_id"] == session_id]
+    notes = []
+    if not OUR_PROMPT.match(prompt):  # otherwise the handoff already says all this
+        if not session and get_saved_role(project, agent) == "reviewer":
+            notes.append(ROLES["reviewer"])
+        notes.append(make_task_note(project, session, session_id, events))
+    notes.append(make_activity_note(project, session_id, events))
     return "\n\n".join(note for note in notes if note)

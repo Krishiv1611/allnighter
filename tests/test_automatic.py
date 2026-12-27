@@ -45,6 +45,73 @@ def test_only_the_first_message_gets_the_note(project, task):
     assert ask(project, "codex", "codex-1", "Use short names") == ""
 
 
+def work(project, agent, session, request, file_name="login.py"):
+    """An agent gets a request and edits a file."""
+    ask(project, agent, session, request)
+    run_hook(project, agent, "PostToolUse", {
+        "session_id": session, "tool_name": "Edit",
+        "tool_input": {"file_path": str(project / file_name)}, "tool_response": {},
+    })
+
+
+def test_an_agent_that_is_already_open_hears_about_new_work(project):
+    ask(project, "codex", "codex-1", "hello")
+    work(project, "claude", "claude-1", "Add email login")
+
+    note = read_note(ask(project, "codex", "codex-1", "finish the login"))
+    assert '"Add email login" (Claude Code)' in note
+    assert ".lobby/tasks/" in note
+    assert ask(project, "codex", "codex-1", "thanks") == ""  # nothing new since then
+
+
+def test_the_same_message_twice_is_two_messages(project):
+    ask(project, "claude", "claude-1", "continue")
+    ask(project, "claude", "claude-1", "continue")
+    assert [event["text"] for event in read_events(project)] == ["continue", "continue"]
+
+
+def test_the_note_shows_the_latest_request_too(project):
+    ask(project, "claude", "claude-1", "hi")
+    work(project, "claude", "claude-1", "Add email login")
+
+    note = read_note(ask(project, "codex", "codex-1", "finish the login"))
+    assert '"hi" (Claude Code). Latest request: "Add email login".' in note
+
+
+def test_a_plan_without_any_edits_is_still_shared(project):
+    ask(project, "claude", "claude-1", "Plan an email login")
+    assert "Plan an email login" in read_note(ask(project, "codex", "codex-1", "build the login"))
+
+
+def read_task_file(project, agent, session, task_id):
+    run_hook(project, agent, "PostToolUse", {
+        "session_id": session, "tool_name": "Read", "tool_input": {"file_path": f".lobby/tasks/{task_id}.md"},
+    })
+
+
+def test_reading_another_task_does_not_erase_your_own(project):
+    work(project, "claude", "a", "Add login")
+    work(project, "claude", "b", "Add billing", "billing.py")
+    login, billing = sorted(task["id"] for task in find_tasks(read_events(project)))
+    ask(project, "codex", "c", "help with billing")
+    read_task_file(project, "codex", "c", billing)
+
+    read_task_file(project, "claude", "b", login)  # only to look something up
+
+    found = {task["id"]: task for task in find_tasks(read_events(project))}
+    assert set(found) == {login, billing}
+    assert {event["session_id"] for event in found[billing]["events"]} == {"b", "c"}
+
+
+def test_writing_about_a_task_file_does_not_join_it(project, task):
+    ask(project, "claude", "claude-2", "Write the docs")
+    run_hook(project, "claude", "PostToolUse", {
+        "session_id": "claude-2", "tool_name": "Write", "tool_response": {},
+        "tool_input": {"file_path": "docs.md", "content": f"See .lobby/tasks/{task}.md"},
+    })
+    assert "Write the docs" in [found["goal"] for found in find_tasks(read_events(project))]
+
+
 def test_the_first_message_in_a_new_project_gets_no_note(project):
     assert ask(project, "claude", "claude-1", "Add login") == ""
 

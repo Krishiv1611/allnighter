@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from lobby.agents import AGENTS
-from lobby.settings import find_project, get_test_commands, read_settings
+from lobby.settings import find_project, get_saved_role, get_test_commands, read_settings
 from lobby.setup_project import turn_on
 from lobby.storage import read_events
 from lobby.tasks import find_choices, find_tasks, make_continue_prompt
@@ -50,7 +50,7 @@ def run_on(options):
     test_commands = get_test_commands(project)
 
     print(f"Lobby is set up in {project}. Recording starts when an agent sends its first message.")
-    print("Everything stays on this computer.\n")
+    print("Lobby keeps its record on this computer.\n")
     for agent in agents:
         print(f"  {AGENTS[agent]['name']}: {roles.get(agent, 'builder')}")
     if not agents:
@@ -100,8 +100,9 @@ def run_continue(options):
 
     project = get_project()
     task_id = choose_task(project, options.task)
-    print(create_handoff(project, options.agent, options.ai_summary, task_id, options.role))
-    return 0 if options.no_open else open_agent(project, options.agent, task_id, options.role)
+    role = options.role or get_saved_role(project, options.agent)
+    print(create_handoff(project, options.agent, options.ai_summary, task_id, role))
+    return 0 if options.no_open else open_agent(project, options.agent, task_id, role)
 
 
 def make_open_command(program, agent_id, task_id, role):
@@ -110,7 +111,8 @@ def make_open_command(program, agent_id, task_id, role):
     return [program, *role_options, *agent["open_options"], make_continue_prompt(task_id, role)]
 
 
-def open_agent(project, agent_id, task_id, role):
+def open_agent(project, agent_id, task_id, role=None):
+    role = role or get_saved_role(project, agent_id)
     name = AGENTS[agent_id]["name"]
     program = shutil.which(AGENTS[agent_id]["program"])
     if program is None:
@@ -145,7 +147,7 @@ def run_room(options):
 
 def add_agent_options(command):
     command.add_argument("agent", choices=AGENTS)
-    command.add_argument("--role", choices=ROLE_NAMES, default="builder")
+    command.add_argument("--role", choices=ROLE_NAMES, help="only for this time; the saved role is the default")
     command.add_argument("--no-open", action="store_true", help="only save the handoff")
 
 

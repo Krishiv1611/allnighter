@@ -5,9 +5,12 @@ false one makes the next agent trust broken code. So when in doubt: Unknown.
 """
 import re
 
-# These only show information. They don't run any tests.
+# These only show information or prepare something. They don't run any tests.
 INFORMATION_OPTIONS = {
-    "--version", "-V", "--help", "-h", "--collect-only", "--co", "--fixtures", "--markers",
+    "--version", "-V", "--help", "-h",
+    "--collect-only", "--collectonly", "--co", "--fixtures", "--fixtures-per-test", "--markers",  # pytest
+    "--setup-plan", "--setup-only", "--cache-show",  # pytest
+    "--no-run", "--list", "-list", "--listTests",  # cargo, go and jest
 }
 NO_TESTS_RAN = ("ran 0 tests", "no tests ran", "collected 0 items", "no tests found")
 

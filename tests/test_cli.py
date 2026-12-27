@@ -130,6 +130,17 @@ def test_continue_says_that_it_skipped_a_question(project, capsys):
     assert "Skipped a newer question: What does enumerate do?" in output
 
 
+def test_continue_keeps_the_role_you_saved(project):
+    main(["on", "--test", "pytest", "--role", "codex=reviewer"])
+    record_prompt(project)
+
+    main(["continue", "codex", "--no-open"])
+    assert "Your role is Reviewer" in (project / ".lobby" / "handoff.md").read_text()
+
+    main(["continue", "codex", "--no-open", "--role", "builder"])
+    assert "Your role is Builder" in (project / ".lobby" / "handoff.md").read_text()
+
+
 @pytest.mark.parametrize("agent, role, expected", [
     ("claude", "builder", ["claude"]),
     ("claude", "reviewer", ["claude", "--disallowedTools=Edit,Write,NotebookEdit"]),

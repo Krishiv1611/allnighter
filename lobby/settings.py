@@ -40,6 +40,10 @@ def set_role(project, agent, role):
     write_settings(project, settings)
 
 
+def get_saved_role(project, agent):
+    return read_settings(project)["roles"].get(agent, "builder")
+
+
 def get_test_commands(project):
     """Use the commands the person chose. Otherwise look again every time,
     because tests are often added after Lobby was turned on."""

@@ -19,8 +19,9 @@ const ACTIONS = {
 };
 
 let chosenAgent = "codex"; // for the optional command
-let chosenTask = null; // null means the newest task
+let chosenTask = null; // the page keeps showing this task until you choose another one
 let shownTask = null;
+let shownGoal = "";
 let codeIsUnpushed = false;
 let lastAnswer = "";
 const openOutputs = new Set(); // remembers which outputs the person opened
@@ -142,13 +143,20 @@ function makeRoleMenu(agent) {
     menu.append(option);
   }
   menu.addEventListener("change", async () => {
+    menu.blur();
     await sendToLobby("role", { agent: agent.id, role: menu.value });
     refresh();
   });
   return menu;
 }
 
+// Don't replace a menu while someone is using it.
+function isInUse(id) {
+  return find(id).contains(document.activeElement);
+}
+
 function showAgents(agents) {
+  if (isInUse("agents")) return;
   find("agents").replaceChildren(...agents.map((agent) => {
     const row = makeElement("li");
     row.append(
@@ -161,6 +169,7 @@ function showAgents(agents) {
 }
 
 function showTasks(tasks, currentId) {
+  if (document.activeElement === find("tasks")) return;
   find("task-choice").hidden = tasks.length < 2;
   find("tasks").replaceChildren(...tasks.map((task) => {
     const option = makeElement("option", "", `${task.is_question ? "Question: " : ""}${task.goal.slice(0, 90)}`);
@@ -254,7 +263,7 @@ function showRoom(room) {
 
 async function shareHandoff() {
   const missing = codeIsUnpushed ? "Some of your code isn't on GitHub yet, so friends may be missing it.\n\n" : "";
-  if (!confirm(`${missing}Everyone in the room will see this task. Share it?`)) return;
+  if (!confirm(`${missing}Everyone in the room will see this task:\n\n"${shownGoal.slice(0, 200)}"\n\nShare it?`)) return;
   try {
     const answer = await sendToLobby("room/share", { task: shownTask });
     find("share-result").textContent = `Shared as handoff #${answer.id}.`;
@@ -275,7 +284,8 @@ function showProject(project) {
   find("content").hidden = task === null;
   if (task === null) return;
 
-  shownTask = task.id;
+  chosenTask = shownTask = task.id;
+  shownGoal = task.requests[0] || "this task";
   showTasks(project.tasks, task.id);
   showGoal(task.requests);
   showProof(task.tests, project.knows_tests);
@@ -287,6 +297,7 @@ function showProject(project) {
 async function refresh() {
   try {
     const response = await fetch(chosenTask ? `/api/project?task=${chosenTask}` : "/api/project");
+    if (response.status === 404) chosenTask = null; // this task was deleted
     if (!response.ok) throw new Error(`The server answered ${response.status}`);
     const answer = await response.text();
     if (answer !== lastAnswer) { // only redraw when something changed
@@ -321,6 +332,7 @@ find("copy").addEventListener("click", copyCommand);
 find("share").addEventListener("click", shareHandoff);
 find("tasks").addEventListener("change", (event) => {
   chosenTask = event.target.value;
+  event.target.blur();
   refresh();
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

@@ -25,8 +25,8 @@ That's all. Restart any agent that is already open, then use your agents as usua
 
 ## What your agents do now
 
-- **They know about earlier work.** On your first message, an agent hears about recent tasks and opens the right one by itself.
-- **They hear about each other.** If two agents work at the same time, each one hears which files the other edited.
+- **They know about other work.** With your next message, an agent hears about tasks that other agents worked on, and opens the right one by itself. This also works for an agent that is already open.
+- **They hear about each other.** If two agents work at the same time, each one hears with your next message which files the other edited. Edits made through a terminal aren't noticed.
 - **They don't trust "done".** Lobby remembers which exact version of the code each test ran on.
 
 | Label | Meaning |
@@ -107,7 +107,8 @@ These were real sessions on Windows. macOS and Linux haven't been tested, and po
 ## Your data
 
 - The record stays in your project's `.lobby` folder, and Git ignores it. It includes your requests, commands and their output.
-- Nothing leaves your computer unless you share it. In a room, friends also see your name, branch and changed file names.
+- Lobby itself sends nothing anywhere unless you share it. In a room, friends also see your name, branch and changed file names.
+- **Your agents do send what they read to their own companies.** When Codex reads a task that Claude Code worked on, that text goes to OpenAI. Antigravity sends it to Google, and Claude Code to Anthropic. Only connect agents that you trust with the project.
 - Room messages aren't encrypted, so use a Wi-Fi network you trust.
 - Common password and key formats are hidden before saving. This can't catch every secret.
 - To delete the record, delete `.lobby/lobby.db` and `.lobby/tasks`.

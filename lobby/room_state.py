@@ -66,12 +66,13 @@ def room_folder(project):
     return Path(project) / ".lobby" / "room"
 
 
-def list_friend_handoffs(project):
-    """Prepare the newest shared handoffs as files that an agent can read."""
+def list_friend_handoffs(project, since=0):
+    """Prepare handoffs that arrived after a certain time as files an agent can read."""
     if read_room(project) is None or not room_folder(project).exists():
         return []
 
-    saved = sorted(room_folder(project).glob("*.json"), key=lambda path: int(path.stem), reverse=True)
+    saved = [path for path in room_folder(project).glob("*.json") if path.stat().st_mtime > since]
+    saved.sort(key=lambda path: int(path.stem), reverse=True)
     handoffs = [json.loads(path.read_text(encoding="utf-8")) for path in saved[:MAX_HANDOFFS]]
     for handoff in handoffs:
         text = make_received_text(project, handoff, "in your room", "Get their branch from GitHub first.")
