@@ -134,6 +134,16 @@ def test_a_very_long_task_still_gives_a_short_handoff(project):
     assert "request 0" in text  # the original goal is never dropped
 
 
+def test_the_next_agent_knows_it_should_finish_the_goal(project):
+    # Without this, a real Codex session obeyed "leave part 2 for the next agent"
+    # and stopped, because it didn't know that it was the next agent.
+    record(project, "prompt", "Do part 1 and leave part 2 for the next agent")
+
+    text = create_handoff(project, "codex")
+    assert "You are the next agent" in text
+    assert "Finish every part of the goal" in section(text, "START HERE")
+
+
 def test_the_handoff_is_saved_as_a_file(project):
     record(project, "prompt", "Add login")
     text = create_handoff(project, "codex")
