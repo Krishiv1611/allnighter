@@ -51,7 +51,7 @@ A hook is a command that an agent runs at a certain moment, such as after each t
 | --- | --- | --- | --- |
 | You sent a request | `UserPromptSubmit` | `UserPromptSubmit` | `PreInvocation` |
 | A command ran | `PostToolUse` | `PostToolUse` | `PostToolUse` |
-| A command failed | `PostToolUseFailure` | `PostToolUse` | `PostToolUse` with an exit code |
+| A command failed | `PostToolUseFailure` | `PostToolUse`, with the exit code in its session file | `PostToolUse` with an exit code |
 | The agent finished | `Stop` | `Stop` | `Stop`, with the reply in its transcript |
 
 ## How proof works
@@ -100,15 +100,18 @@ An agent that has reached its limit can't answer. It may also say that something
 **How do you know which work belongs to one task?**
 A session that starts with Lobby's own continue prompt is part of earlier work. Lobby goes back through those sessions until it finds the one where you typed the original request.
 
+**What was the hardest bug?**
+Codex's hook sends a command's output but not whether it failed, so a failing script looked the same as a passing one. Guessing from words like "OK" would be unsafe. Codex also writes a session file with the exact exit code for each command ID. Lobby looks up that ID, and if it isn't there, the result stays Unknown.
+
 **What if Lobby crashes?**
 The hook catches every error, writes it to `.lobby/errors.log` and exits normally, so the agent continues.
 
 **How did you test it without fake agents?**
-The test messages were captured from real Claude Code and Antigravity sessions. Only personal paths and IDs were replaced. The hook tests also start it as a separate program, as an agent does.
+The test messages were captured from real Claude Code, Codex and Antigravity sessions. Only personal paths and IDs were replaced. The hook tests also start it as a separate program, as an agent does.
 
 ## Known limits
 
 - The hook takes about 0.3 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up. The goal was 0.1 seconds.
 - Lobby reads every project file when a test runs, so very large projects will be slower.
-- Codex command results show as Unknown until a real result has been captured.
+- Codex's session file isn't an official interface. If its format changes, Codex results become Unknown, never falsely Proven.
 - If two agents work on different tasks in the same folder at the same time, Lobby continues the one that started last.

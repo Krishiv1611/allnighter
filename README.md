@@ -76,9 +76,9 @@ lobby continue antigravity  # move the task to another agent
 | --- | --- |
 | Claude Code | Works; tested with real sessions on Windows |
 | Antigravity CLI | Works; tested with real sessions on Windows |
-| Codex | Connected, but not yet tested with approved hooks. Command results show as Unknown |
+| Codex | Works; tested with real sessions on Windows. You must approve its hooks first |
 
-Codex only runs hooks that you approve. Open Codex in your project once, trust the folder, then type `/hooks`.
+Codex only runs hooks that you approve. Open Codex in the same folder where you ran `lobby on`, trust the folder, then type `/hooks` and approve Lobby. A Git project inside another project needs its own approval.
 
 Lobby hasn't been tested on macOS or Linux yet.
 

@@ -11,19 +11,25 @@ def is_test_command(command, test_commands):
     return False
 
 
-def result_is_clear(command):
+def result_is_clear(command, test_commands):
     """False if the command could hide a failed test.
 
-    Example: "pytest | tail" reports whether tail worked, not whether pytest did.
+    The terminal only reports the result of the last part:
+    "pytest | tail" and "pytest; echo done" hide what pytest did.
+    "cat app.py; pytest" is fine, because the test comes last.
     """
-    without_quotes = re.sub(r"'[^']*'|\"[^\"]*\"", "", command.strip())
+    without_quotes = re.sub(r"'[^']*'|\"[^\"]*\"", "", command)
     without_redirects = re.sub(r"\d?>&\d", "", without_quotes)
-    without_and = without_redirects.replace("&&", "")  # "a && b" stops if a fails
-    return not re.search(r"[|;&\n]", without_and)
+    *earlier_parts, last_part = re.split(r"[;\n]", without_redirects.strip(" ;\n"))
+
+    if any(is_test_command(part, test_commands) for part in earlier_parts):
+        return False
+    without_and = last_part.replace("&&", "")  # "a && b" stops if a fails
+    return not re.search(r"[|&]", without_and)
 
 
-def get_status(event, current_version):
-    if event["passed"] is None or not result_is_clear(event["text"]):
+def get_status(event, test_commands, current_version):
+    if event["passed"] is None or not result_is_clear(event["text"], test_commands):
         return "Unknown"
     if not event["passed"]:
         return "Failed"
@@ -44,7 +50,7 @@ def check_tests(events, test_commands, current_version):
     return [
         {
             "command": command,
-            "status": get_status(event, current_version),
+            "status": get_status(event, test_commands, current_version),
             "output": event["output"],
         }
         for command, event in newest_runs.items()

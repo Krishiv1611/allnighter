@@ -87,6 +87,16 @@ def test_changed_files_come_from_git(project):
     assert "login.py" in section(create_handoff(project, "codex"), "CHANGED FILES")
 
 
+def test_cache_files_are_not_listed_as_changes(project):
+    (project / "__pycache__").mkdir()
+    (project / "__pycache__" / "login.pyc").write_text("cache")
+    record(project, "prompt", "Add login")
+
+    changed = section(create_handoff(project, "codex"), "CHANGED FILES")
+    assert "login.py" in changed
+    assert "__pycache__" not in changed
+
+
 def test_the_goal_survives_moving_to_another_agent_and_back(project):
     record(project, "prompt", "Old finished task", session="old")
     record(project, "prompt", "Add email login", session="s1")
@@ -100,6 +110,16 @@ def test_the_goal_survives_moving_to_another_agent_and_back(project):
     assert "Old finished task" not in goal
     assert CONTINUE_PROMPT not in goal
     assert "node build.js" in section(text, "FAILED ATTEMPTS")
+
+
+def test_the_goal_survives_when_the_user_adds_to_our_prompt(project):
+    record(project, "prompt", "Add email login", session="s1")
+    record(project, "prompt", CONTINUE_PROMPT + " Use short names.", session="s2", agent="codex")
+
+    goal = section(create_handoff(project, "claude"), "GOAL")
+    assert "Add email login" in goal
+    assert "Use short names." in goal
+    assert CONTINUE_PROMPT not in goal
 
 
 def test_a_very_long_task_still_gives_a_short_handoff(project):

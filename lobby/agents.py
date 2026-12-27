@@ -69,12 +69,29 @@ def read_codex(event_name, data):
     if event_name == "PostToolUse":
         command = data["tool_input"]["command"]
         if tool == "Bash":
-            # Codex doesn't document how it reports a failure, so we don't guess.
-            return make_event("codex", session, "command", command, str(data.get("tool_response", "")))
+            output = str(data.get("tool_response", ""))
+            passed = find_codex_result(data.get("transcript_path"), data.get("tool_use_id"))
+            return make_event("codex", session, "command", command, output, passed)
         if tool == "apply_patch":
             files = re.findall(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", command, re.MULTILINE)
             return make_event("codex", session, "edit", ", ".join(files))
 
+    return None
+
+
+def find_codex_result(session_file, tool_use_id):
+    """Codex's hook doesn't say if a command failed, but its session file does.
+
+    Each command has an ID, so we can find the exact result. If it isn't there,
+    we return None (unknown) and never guess from the output.
+    """
+    if not session_file or not tool_use_id or not Path(session_file).is_file():
+        return None
+
+    for line in reversed(Path(session_file).read_text(encoding="utf-8").splitlines()):
+        if tool_use_id in line and '"CommandExecution"' in line:
+            exit_code = json.loads(line)["payload"]["item"].get("exit_code")
+            return None if exit_code is None else exit_code == 0
     return None
 
 

@@ -80,6 +80,12 @@ def test_recognises_test_commands(command, expected):
         ("pytest | tail -5", False),
         ("pytest || true", False),
         ("pytest; echo finished", False),
+        ("pytest; npm test", False),       # the first test's result is lost
+        ("cat app.py; pytest", True),      # the test comes last, so the result is its own
+        ("cat app.py | head; pytest", True),
+        ("cat app.py; pytest | tail", False),
+        ("cat app.py\npytest", True),
+        ("pytest;", True),
         ("pytest &", False),
         ("pytest\necho finished", False),
         ("pytest 2>&1", True),
@@ -87,7 +93,7 @@ def test_recognises_test_commands(command, expected):
     ],
 )
 def test_knows_when_the_result_could_be_hidden(command, expected):
-    assert result_is_clear(command) is expected
+    assert result_is_clear(command, TEST_COMMANDS) is expected
 
 
 @pytest.mark.parametrize(

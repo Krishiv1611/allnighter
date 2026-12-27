@@ -13,7 +13,7 @@ from langgraph.graph import END, START, StateGraph
 
 from lobby.agent_model import get_agent_model
 from lobby.agents import AGENTS
-from lobby.code_version import get_code_version, run_git
+from lobby.code_version import IGNORED_FOLDERS, get_code_version, run_git
 from lobby.proof import check_tests
 from lobby.setup_project import read_settings
 from lobby.storage import read_events
@@ -60,9 +60,17 @@ def get_task_events(events):
     for session in reversed(list(sessions.values())):
         task_events = session + task_events
         prompts = [event["text"] for event in session if event["kind"] == "prompt"]
-        if prompts and prompts[0] != CONTINUE_PROMPT:
+        if prompts and not prompts[0].startswith(CONTINUE_PROMPT):
             break  # this is where the task started
     return task_events
+
+
+def find_changed_files(project):
+    git_status = run_git(project, "status", "--short", "--untracked-files=all") or ""
+    return [
+        line for line in git_status.splitlines()
+        if not any(f"{folder}/" in line for folder in IGNORED_FOLDERS)
+    ]
 
 
 def collect_work(state):
@@ -70,15 +78,15 @@ def collect_work(state):
     if not events:
         raise ValueError("Nothing has been recorded yet. Work with an agent first.")
 
-    requests = [e["text"] for e in events if e["kind"] == "prompt" and e["text"] != CONTINUE_PROMPT]
+    # Leave out our own prompt, but keep anything the person added after it.
+    prompts = [e["text"].removeprefix(CONTINUE_PROMPT).strip() for e in events if e["kind"] == "prompt"]
     claims = [e["text"] for e in events if e["kind"] == "claim"]
-    git_status = run_git(state["project"], "status", "--short", "--untracked-files=all") or ""
 
     return {
         "events": events,
-        "requests": requests,
+        "requests": [prompt for prompt in prompts if prompt],
         "claim": claims[-1] if claims else "",
-        "changed_files": git_status.splitlines(),
+        "changed_files": find_changed_files(state["project"]),
     }
 
 
