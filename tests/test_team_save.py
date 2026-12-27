@@ -28,7 +28,7 @@ def files_in_team_repository(repositories):
 # ---------- What may leave the laptop ----------
 
 @pytest.mark.parametrize("name", [".env", ".env.local", "config/.env.production", "server.pem", "private.key", "id_rsa", "id_ed25519",
-    ".envrc", ".env-prod", ".env_local", "prod.env", "id_rsa_old", ".streamlit/secrets.toml", ".npmrc", "credentials.json",
+    ".envrc", ".env-prod", ".env_local", "prod.env", "id_rsa_old", ".streamlit/secrets.toml", "credentials.json",
 ])
 def test_secret_files_stay_even_if_git_does_not_ignore_them(krish, name):
     (krish / name).parent.mkdir(exist_ok=True)
@@ -40,6 +40,7 @@ def test_secret_files_stay_even_if_git_does_not_ignore_them(krish, name):
     "KEY = 'sk-" + "a" * 30 + "'",
     "url = 'postgres://aman:hunter2@db.example.com/shop'",
     "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+    "//registry.npmjs.org/:_authToken=abc123def456",
 ])
 def test_files_that_contain_a_secret_stay(krish, text):
     (krish / "settings.py").write_text(text)
@@ -62,6 +63,10 @@ def test_very_large_files_stay(krish):
     ("login.py", 'password = form["password"]\ntoken = make_token(user)\n'),
     ("keyboard.py", "key = event.key"),
     ("id_rsa.pub", "ssh-ed25519 AAAA"),
+    (".env.local.example", "KEY=your-key-here"),
+    (".npmrc", "save-exact=true"),
+    ("package.json", '{"name": "task-management-dashboard"}'),
+    ("docker-compose.yml", "url: postgres://postgres:postgres@db:5432/shop"),
     ("database.py", "url = 'postgres://postgres:postgres@localhost:5432/shop'"),
 ])
 def test_normal_code_about_passwords_travels(krish, name, text):
@@ -94,6 +99,22 @@ def test_a_secret_in_an_unpushed_commit_stops_everything(krish, repositories, na
     with pytest.raises(ValueError, match=f"contains a secret in {name}"):
         send_work(krish, repositories["team"], "krish", 12)
     assert git(repositories["team"], "for-each-ref") == ""
+
+
+def test_a_secret_in_a_commit_message_stops_everything(krish, repositories):
+    run_git(krish, "commit", "-q", "--allow-empty", "-m", "a normal title", "-m", "try sk-" + "e" * 30)
+    save_work(krish, "krish", 12, HANDOFF)
+    with pytest.raises(ValueError, match="contains a secret in its message"):
+        send_work(krish, repositories["team"], "krish", 12)
+
+
+def test_a_secret_after_an_old_mac_line_ending_is_found(krish, repositories):
+    (krish / "notes.txt").write_bytes(b"hello\rsk-" + b"f" * 30 + b"\r")
+    run_git(krish, "add", "notes.txt")
+    run_git(krish, "commit", "-qm", "notes")
+    save_work(krish, "krish", 12, HANDOFF)
+    with pytest.raises(ValueError, match="contains a secret in notes.txt"):
+        send_work(krish, repositories["team"], "krish", 12)
 
 
 def test_a_secret_inside_a_merge_commit_stops_everything(krish, repositories):

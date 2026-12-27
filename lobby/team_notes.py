@@ -11,7 +11,7 @@ from lobby.team_save import list_saves
 from lobby.team_sync import read_state, read_team
 
 ONE_WEEK = 7 * 24 * 60 * 60
-STILL_WORKING = 10 * 60  # seconds since the last save
+STILL_WORKING = 10 * 60  # seconds since they last did something
 MAX_SAVES = 5
 
 
@@ -29,12 +29,12 @@ def lobby_command():
 
 
 def describe_status(save):
-    clock = time.strftime("%d %b %H:%M", time.localtime(save["saved"]))
+    clock = time.strftime("%d %b %H:%M", time.localtime(save["last_active"]))
     if save.get("stopped"):
         return f"Their agent was stopped by {one_line(save['stopped'], 40)} at {clock}."
-    if time.time() - save["saved"] < STILL_WORKING:
+    if time.time() - save["last_active"] < STILL_WORKING:
         return "They may still be working on it."
-    return f"Last saved {clock}."
+    return f"Last worked on {clock}."
 
 
 def describe_save(save, me):
@@ -63,7 +63,7 @@ def make_team_note(project):
         return ""
 
     me = team["me"].lower()
-    saves = [save for save in list_saves(project) if time.time() - save["saved"] < ONE_WEEK]
+    saves = [save for save in list_saves(project) if time.time() - save["last_active"] < ONE_WEEK]
     # Work that somebody took from us or from others is shown as "taken", so skip its copies.
     others = [
         save for save in saves

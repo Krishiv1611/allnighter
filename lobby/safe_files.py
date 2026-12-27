@@ -10,29 +10,32 @@ from lobby.git_tools import git
 from lobby.secrets_filter import KNOWN_KEYS, PASSWORD_IN_ADDRESS, PRIVATE_KEY
 
 MAX_SIZE = 5 * 1024 * 1024
-EXAMPLE_FILES = {".env.example", ".env.sample", ".env.template"}
+EXAMPLE_ENDINGS = (".example", ".sample", ".template", ".pub")  # these are meant to be shared
 SECRET_NAME = re.compile(
     r"\.env.*|.+\.env"                              # .env, .env.local, .envrc, prod.env
     r"|.+\.(pem|key|p12|pfx|jks|keystore)"
     r"|id_(rsa|dsa|ecdsa|ed25519).*"
-    r"|\.npmrc|\.pypirc|\.netrc"
+    r"|\.pypirc|\.netrc"
     r"|credentials\.json|service-account.*\.json|secrets\.(toml|ya?ml|json)",
     re.IGNORECASE,
 )
-OWN_COMPUTER = re.compile(r"\w+://[^\s/@]+@(localhost|127\.0\.0\.1)\b")
+NPM_LOGIN = re.compile(r"_authToken=[^\s$]+")  # in .npmrc; ${NPM_TOKEN} is fine
+# Addresses that everyone uses while developing aren't secrets: this computer, or postgres:postgres.
+PRACTICE_ADDRESS = re.compile(
+    r"\w+://(?:[^\s/@]+@(?:localhost|127\.0\.0\.1)\b|(\w+):(?:\1|postgres|password|root|admin|example)@)"
+)
 
 
 def has_secret_name(name):
     file_name = Path(name).name
-    is_public = file_name in EXAMPLE_FILES or file_name.endswith(".pub")
-    return bool(SECRET_NAME.fullmatch(file_name)) and not is_public
+    return bool(SECRET_NAME.fullmatch(file_name)) and not file_name.endswith(EXAMPLE_ENDINGS)
 
 
 def contains_secret(text):
     """Only clear secrets count. A line like password = form["password"] is normal code."""
     text = text.replace("\0", "")  # some Windows programs put an invisible character between letters
-    text = OWN_COMPUTER.sub("", text)  # a password for a database on this laptop isn't a secret
-    return any(pattern.search(text) for pattern in (KNOWN_KEYS, PRIVATE_KEY, PASSWORD_IN_ADDRESS))
+    text = PRACTICE_ADDRESS.sub("", text)
+    return any(pattern.search(text) for pattern in (KNOWN_KEYS, PRIVATE_KEY, PASSWORD_IN_ADDRESS, NPM_LOGIN))
 
 
 def find_secret_in_commits(project, commits):
@@ -40,8 +43,9 @@ def find_secret_in_commits(project, commits):
     # -m also looks inside merges, and --text also looks inside files that Git calls binary.
     changes = git(project, "log", "-p", "-m", "--text", "--no-ext-diff", "--no-textconv", "--format=", *commits)
     for change in re.split(r"^diff --git ", changes, flags=re.MULTILINE)[1:]:
-        name = change.splitlines()[0].split(" b/")[-1]
-        added = "\n".join(line[1:] for line in change.splitlines() if line.startswith("+"))
+        lines = change.split("\n")  # splitlines() would also cut at old Mac line endings
+        name = lines[0].split(" b/")[-1]
+        added = "\n".join(line[1:] for line in lines if line.startswith("+"))
         is_deleted = "\ndeleted file mode" in change
         if not is_deleted and has_secret_name(name) or contains_secret(added):
             return name

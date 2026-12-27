@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from lobby.github import is_private
 from lobby.shared_handoff import make_shared_handoff
 from lobby.storage import read_events
-from lobby.tasks import find_tasks
+from lobby.tasks import ONE_DAY, find_tasks
 from lobby.team_save import delete_save, fetch_team, save_work, send_work
 
 WAIT = 60  # seconds. GitHub advises at most 6 pushes a minute for each repository
@@ -54,9 +54,15 @@ def read_state(project):
 # ---------- Saving ----------
 
 def find_unsent_tasks(project, sent):
-    """Tasks that we worked on since we last sent them. Work we only received doesn't count."""
+    """Tasks that we worked on since we last sent them, the newest last.
+
+    Work we only received doesn't count. Tasks older than a day stay here, so turning
+    team mode on doesn't send your whole history.
+    """
     unsent = []
-    for task in find_tasks(read_events(project)):
+    for task in reversed(find_tasks(read_events(project))):
+        if time.time() - task["last_active"] > ONE_DAY:
+            continue
         ours = [event for event in task["events"] if event["kind"] not in ("received", "joined", "role")]
         if ours and task["has_work"] and ours[-1]["id"] > sent.get(str(task["id"]), 0):
             unsent.append((task, ours[-1]["id"]))
@@ -101,6 +107,7 @@ def save_for_team(project):
             newest = task["events"][-1]
             handoff["stopped"] = newest["text"] if newest["kind"] == "stopped" else ""
             handoff["continues"] = find_origin(task)
+            handoff["last_active"] = task["last_active"]
             save_work(project, team["me"], task["id"], handoff)
             send_work(project, team["url"], team["me"], task["id"])
             state["sent"][str(task["id"])] = last_event
@@ -127,7 +134,8 @@ def start_saving(project, now=False):
     else:
         options = {"start_new_session": True}
     subprocess.Popen(
-        [sys.executable, "-S", "-P", __file__, str(project), "0" if now else str(WAIT)], cwd=project,
+        [sys.executable, "-S", "-P", __file__, str(project), "0" if now else str(WAIT)],
+        cwd=Path.home(),  # Windows can't rename or delete a folder that a program is running in
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options,
     )
 
@@ -170,12 +178,22 @@ def save_with_retries(project):
 
 def main():
     project, wait = Path(sys.argv[1]), float(sys.argv[2])
+    fetch_everything(project)  # the hook gives up after 4 seconds, which is too short for large work
     time.sleep(wait)
     lobby_file(project, "team_waiting").unlink(missing_ok=True)  # later edits start a new program
     save_with_retries(project)
 
 
 # ---------- Fetching ----------
+
+def fetch_everything(project):
+    team = read_team(project)
+    if team:
+        try:
+            fetch_team(project, team["url"])
+        except ValueError:
+            pass  # offline: the saves we already have are still useful
+
 
 def fetch_if_old(project):
     """Look for teammates' work, at most once a minute, and never make the person wait long."""

@@ -1,3 +1,7 @@
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from lobby.secrets_filter import hide_secrets
@@ -85,6 +89,20 @@ def test_known_key_formats_are_hidden(secret):
 ])
 def test_secrets_in_addresses_and_settings_are_hidden(text, secret):
     assert secret not in hide_secrets(text)
+
+
+@pytest.mark.parametrize("name", ["task-management-dashboard", "risk-assessment-dashboard", "task-list-item-checkbox"])
+def test_ordinary_names_are_not_keys(name):
+    assert hide_secrets(name) == name
+
+
+def test_records_created_at_the_same_moment_all_get_their_own_number(tmp_path):
+    code = "import sys; sys.path.insert(0, sys.argv[2]); from tests.helpers import record; record(sys.argv[1], 'prompt', 'x')"
+    here = str(Path(__file__).parent.parent)
+    programs = [subprocess.Popen([sys.executable, "-c", code, str(tmp_path), here]) for _ in range(6)]
+    assert [program.wait() for program in programs] == [0] * 6
+    ids = [event["id"] for event in read_events(tmp_path)]
+    assert len(ids) == 6 and ids[0] > 1000 and ids == list(range(ids[0], ids[0] + 6))
 
 
 def test_code_about_tokens_is_not_changed():

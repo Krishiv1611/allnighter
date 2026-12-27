@@ -31,12 +31,12 @@ def database_path(project):
 def connect(project):
     path = database_path(project)
     path.parent.mkdir(exist_ok=True)
-    is_new = not path.exists()
     # Wait up to 5 seconds if another agent is writing at the same moment.
     connection = sqlite3.connect(path, timeout=5)
     connection.row_factory = sqlite3.Row
-    connection.execute(CREATE_TABLE)
-    if is_new:
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'events'").fetchone() is None:
+        connection.execute("BEGIN IMMEDIATE")  # two agents could start at the same moment: one waits
+        connection.execute(CREATE_TABLE)
         # One person can have several records, for example in two folders. Starting each one at
         # its own number keeps their tasks apart when they are saved for the team.
         connection.execute(

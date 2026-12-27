@@ -21,7 +21,8 @@ SCREEN = """
 Team: {repository} (private on GitHub)
 People: {people}
 
-While your agents work, Lobby will save there about once a minute:
+While your agents work, Lobby will save there about once a minute,
+starting with tasks from the last day:
   - your unfinished code and commits
   - your requests, plans, commands and their output
 These people can read it. So can the AI companies behind their agents.

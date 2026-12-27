@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from lobby.git_tools import EMPTY_FOLDER, check_name, git
-from lobby.safe_files import find_secret_in_commits, find_unsafe_files
+from lobby.safe_files import contains_secret, find_secret_in_commits, find_unsafe_files
 
 def make_commit(project, person, files, message, parent=None):
     """Make a commit without touching any branch. The address hides the person's real email."""
@@ -54,6 +54,9 @@ def save_work(project, me, task_id, handoff):
 def check_unpushed_commits(project, place):
     """A secret can also hide in a commit that isn't on GitHub yet."""
     name = find_secret_in_commits(project, [place, "--not", "--remotes"])
+    # The person's own messages start at the parent. The save's own message was already filtered.
+    if contains_secret(git(project, "log", "--format=%B", f"{place}^", "--not", "--remotes")):
+        name = "its message"
     if name:
         raise ValueError(
             f"A commit you haven't pushed contains a secret in {name}, so Lobby sent nothing. "
@@ -111,7 +114,9 @@ def list_saves(project):
         {**details, "person": person, "task": task_id, "taken_by": claims.get((person, task_id), {}).get("by", "")}
         for (person, task_id), details in read_messages(project, "refs/lobby-team", SAVE_KEYS).items()
     ]
-    return sorted(saves, key=lambda save: save["saved"], reverse=True)
+    for save in saves:
+        save.setdefault("last_active", save["saved"])
+    return sorted(saves, key=lambda save: save["last_active"], reverse=True)
 
 
 def claim_work(project, team_url, person, task_id, me):

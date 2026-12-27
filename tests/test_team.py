@@ -307,6 +307,32 @@ def test_a_failed_save_is_tried_again(both_in_team, repositories):
     assert read_state(krish)["problem"] == "" and "refs/lobby/krish" in git(repositories["team"], "for-each-ref")
 
 
+def test_old_tasks_stay_home_and_the_newest_comes_first(both_in_team, repositories, monkeypatch):
+    krish, asha = both_in_team
+    now = time.time()
+    for days_ago, goal in [(20, "Old work"), (0.5, "This morning"), (0, "Right now")]:
+        monkeypatch.setattr("lobby.storage.time.time", lambda: now - days_ago * 24 * 3600)
+        record(krish, "prompt", goal, session=goal)
+        record(krish, "edit", "app.py", session=goal)
+    monkeypatch.setattr("lobby.storage.time.time", lambda: now)
+    save_for_team(krish)
+    fetch_team(asha, repositories["team"])
+
+    assert [save["goal"] for save in list_saves(asha)] == ["Right now", "This morning"]
+    note = make_team_note(asha)
+    right_now, this_morning = (line for line in note.splitlines() if line.startswith("- krish"))
+    assert "may still be working" in right_now and "may still be working" not in this_morning
+
+
+def test_the_background_program_also_fetches_large_work(both_in_team, repositories, monkeypatch):
+    krish, asha = both_in_team
+    add_login(krish)
+    save_for_team(krish)
+    monkeypatch.setattr("sys.argv", ["team_sync.py", str(asha), "0"])
+    team_sync.main()
+    assert "Add email login" in make_team_note(asha)
+
+
 def test_nothing_is_sent_twice(both_in_team, monkeypatch):
     krish, _ = both_in_team
     add_login(krish)
@@ -415,6 +441,7 @@ def test_bad_wifi_never_blocks_or_loses_a_message(krish):
         start = time.time()
         run_hook(krish, "claude", "UserPromptSubmit", {"session_id": "k1", "prompt": "hello"})
         assert time.time() - start < 8
+        lobby_file(krish, "team.json").unlink()  # the background program then ends by itself
     assert read_events(krish)[0]["text"] == "hello"
 
 

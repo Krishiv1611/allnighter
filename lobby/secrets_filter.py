@@ -4,17 +4,20 @@ import re
 # Keys with a well-known shape: OpenAI, GitHub, AWS, login tokens, Google, Slack,
 # Stripe, Groq and Hugging Face.
 KNOWN_KEYS = re.compile(
+    r"(?<![A-Za-z0-9])(?:"  # a key starts a word, so "task-management" isn't one
     r"sk-[A-Za-z0-9_-]{16,}"
     r"|gh[pousr]_[A-Za-z0-9]{20,}"
+    r"|github_pat_\w{20,}"
     r"|AKIA[A-Z0-9]{16}"
     r"|Bearer\s+[A-Za-z0-9._-]{16,}"
     r"|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
     r"|AIza[\w-]{30,}"
     r"|xox[abprs]-[A-Za-z0-9-]{10,}"
     r"|[srp]k_(?:live|test)_\w{10,}"
-    r"|github_pat_\w{20,}"
     r"|gsk_\w{20,}"
     r"|hf_[A-Za-z0-9]{20,}"
+    r"|npm_[A-Za-z0-9]{30,}"
+    r")"
 )
 
 # A secret name followed by its value, such as API_KEY=abc or password: abc.
