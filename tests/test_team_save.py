@@ -27,7 +27,9 @@ def files_in_team_repository(repositories):
 
 # ---------- What may leave the laptop ----------
 
-@pytest.mark.parametrize("name", [".env", ".env.local", "config/.env.production", "server.pem", "private.key", "id_rsa", "id_ed25519"])
+@pytest.mark.parametrize("name", [".env", ".env.local", "config/.env.production", "server.pem", "private.key", "id_rsa", "id_ed25519",
+    ".envrc", ".env-prod", ".env_local", "prod.env", "id_rsa_old", ".streamlit/secrets.toml", ".npmrc", "credentials.json",
+])
 def test_secret_files_stay_even_if_git_does_not_ignore_them(krish, name):
     (krish / name).parent.mkdir(exist_ok=True)
     (krish / name).write_text("hello")
@@ -44,6 +46,12 @@ def test_files_that_contain_a_secret_stay(krish, text):
     assert find_unsafe_files(krish) == [{"name": "settings.py", "why": "contains a key or password"}]
 
 
+def test_a_key_in_a_file_from_powershell_stays(krish):
+    # PowerShell's > writes UTF-16, which has an invisible character between the letters.
+    (krish / "notes.txt").write_text("sk-" + "c" * 30, encoding="utf-16")
+    assert find_unsafe_files(krish) == [{"name": "notes.txt", "why": "contains a key or password"}]
+
+
 def test_very_large_files_stay(krish):
     (krish / "video.bin").write_bytes(b"0" * (6 * 1024 * 1024))
     assert find_unsafe_files(krish) == [{"name": "video.bin", "why": "larger than 5 MB"}]
@@ -53,6 +61,8 @@ def test_very_large_files_stay(krish):
     (".env.example", "KEY=your-key-here"),
     ("login.py", 'password = form["password"]\ntoken = make_token(user)\n'),
     ("keyboard.py", "key = event.key"),
+    ("id_rsa.pub", "ssh-ed25519 AAAA"),
+    ("database.py", "url = 'postgres://postgres:postgres@localhost:5432/shop'"),
 ])
 def test_normal_code_about_passwords_travels(krish, name, text):
     (krish / name).write_text(text)
@@ -81,9 +91,25 @@ def test_a_secret_in_an_unpushed_commit_stops_everything(krish, repositories, na
     (krish / name).unlink()
     save_work(krish, "krish", 12, HANDOFF)
 
-    with pytest.raises(ValueError, match="A commit you haven't pushed contains a secret"):
+    with pytest.raises(ValueError, match=f"contains a secret in {name}"):
         send_work(krish, repositories["team"], "krish", 12)
     assert git(repositories["team"], "for-each-ref") == ""
+
+
+def test_a_secret_inside_a_merge_commit_stops_everything(krish, repositories):
+    run_git(krish, "switch", "-q", "-c", "other")
+    (krish / "other.py").write_text("")
+    run_git(krish, "add", "other.py")
+    run_git(krish, "commit", "-qm", "other")
+    run_git(krish, "switch", "-q", "main")
+    run_git(krish, "merge", "-q", "--no-ff", "--no-commit", "other")
+    (krish / "notes.txt").write_text("sk-" + "d" * 30, encoding="utf-16")  # added while merging
+    run_git(krish, "add", "notes.txt")
+    run_git(krish, "commit", "-qm", "merge")
+    save_work(krish, "krish", 12, HANDOFF)
+
+    with pytest.raises(ValueError, match="contains a secret in notes.txt"):
+        send_work(krish, repositories["team"], "krish", 12)
 
 
 # ---------- Saving ----------
@@ -141,6 +167,26 @@ def test_her_own_unfinished_work_is_never_touched(krish, asha, repositories):
     assert look_at(asha) == before
     assert place == asha.parent / "asha-krish-12"
     assert (place / "app.py").read_text() == "def login():\n    return 'half'\n"
+
+
+def test_her_ignored_files_are_never_replaced(krish, asha, repositories):
+    (krish / ".gitignore").write_text("")  # Krish stopped ignoring this file, so it is saved
+    (krish / "ignored.txt").write_text("from krish")
+    share(krish, repositories)
+    fetch_team(asha, repositories["team"])
+    (asha / "ignored.txt").write_text("HERS")
+
+    place = take_work(asha, "krish", 12)
+
+    assert (asha / "ignored.txt").read_text() == "HERS"
+    assert place != asha and (place / "ignored.txt").read_text() == "from krish"
+
+
+def test_a_save_that_lobby_did_not_write_is_skipped(krish, repositories):
+    share(krish, repositories)
+    git(krish, "push", "-q", repositories["team"], "HEAD:refs/lobby/ravi/5")
+    fetch_team(krish, repositories["team"])
+    assert [save["person"] for save in list_saves(krish)] == ["krish"]
 
 
 def test_taking_the_same_work_twice_keeps_both_copies(krish, asha, repositories):

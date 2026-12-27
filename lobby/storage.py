@@ -1,4 +1,5 @@
 """Save what the agents do in a small SQLite database inside the project."""
+import random
 import sqlite3
 import time
 from contextlib import closing
@@ -30,10 +31,20 @@ def database_path(project):
 def connect(project):
     path = database_path(project)
     path.parent.mkdir(exist_ok=True)
+    is_new = not path.exists()
     # Wait up to 5 seconds if another agent is writing at the same moment.
     connection = sqlite3.connect(path, timeout=5)
     connection.row_factory = sqlite3.Row
     connection.execute(CREATE_TABLE)
+    if is_new:
+        # One person can have several records, for example in two folders. Starting each one at
+        # its own number keeps their tasks apart when they are saved for the team.
+        connection.execute(
+            "INSERT INTO sqlite_sequence SELECT 'events', ?"
+            " WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events')",
+            (random.randint(1, 9999) * 1000,),
+        )
+        connection.commit()
     return connection
 
 

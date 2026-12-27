@@ -11,17 +11,41 @@ from lobby.secrets_filter import KNOWN_KEYS, PASSWORD_IN_ADDRESS, PRIVATE_KEY
 
 MAX_SIZE = 5 * 1024 * 1024
 EXAMPLE_FILES = {".env.example", ".env.sample", ".env.template"}
-SECRET_NAME = re.compile(r"\.env(\..+)?|.+\.(pem|key|p12|pfx)|id_(rsa|dsa|ecdsa|ed25519)", re.IGNORECASE)
+SECRET_NAME = re.compile(
+    r"\.env.*|.+\.env"                              # .env, .env.local, .envrc, prod.env
+    r"|.+\.(pem|key|p12|pfx|jks|keystore)"
+    r"|id_(rsa|dsa|ecdsa|ed25519).*"
+    r"|\.npmrc|\.pypirc|\.netrc"
+    r"|credentials\.json|service-account.*\.json|secrets\.(toml|ya?ml|json)",
+    re.IGNORECASE,
+)
+OWN_COMPUTER = re.compile(r"\w+://[^\s/@]+@(localhost|127\.0\.0\.1)\b")
 
 
 def has_secret_name(name):
     file_name = Path(name).name
-    return bool(SECRET_NAME.fullmatch(file_name)) and file_name not in EXAMPLE_FILES
+    is_public = file_name in EXAMPLE_FILES or file_name.endswith(".pub")
+    return bool(SECRET_NAME.fullmatch(file_name)) and not is_public
 
 
 def contains_secret(text):
     """Only clear secrets count. A line like password = form["password"] is normal code."""
+    text = text.replace("\0", "")  # some Windows programs put an invisible character between letters
+    text = OWN_COMPUTER.sub("", text)  # a password for a database on this laptop isn't a secret
     return any(pattern.search(text) for pattern in (KNOWN_KEYS, PRIVATE_KEY, PASSWORD_IN_ADDRESS))
+
+
+def find_secret_in_commits(project, commits):
+    """Return the first file with a secret that these commits added, or None."""
+    # -m also looks inside merges, and --text also looks inside files that Git calls binary.
+    changes = git(project, "log", "-p", "-m", "--text", "--no-ext-diff", "--no-textconv", "--format=", *commits)
+    for change in re.split(r"^diff --git ", changes, flags=re.MULTILINE)[1:]:
+        name = change.splitlines()[0].split(" b/")[-1]
+        added = "\n".join(line[1:] for line in change.splitlines() if line.startswith("+"))
+        is_deleted = "\ndeleted file mode" in change
+        if not is_deleted and has_secret_name(name) or contains_secret(added):
+            return name
+    return None
 
 
 def list_changed_files(project):

@@ -14,13 +14,16 @@ import time
 from pathlib import Path
 
 from lobby.git_tools import EMPTY_FOLDER, check_name, git
-from lobby.safe_files import contains_secret, find_unsafe_files, has_secret_name
+from lobby.safe_files import find_secret_in_commits, find_unsafe_files
 
 def make_commit(project, person, files, message, parent=None):
     """Make a commit without touching any branch. The address hides the person's real email."""
     identity = ["-c", f"user.name={person}", "-c", f"user.email={person}@users.noreply.github.com"]
     parents = ["-p", parent] if parent else []
     return git(project, *identity, "commit-tree", files, *parents, "-F", "-", text=message)
+
+
+SAVE_KEYS = ["goal", "text", "saved"]
 
 
 # ---------- Saving and sending ----------
@@ -50,11 +53,11 @@ def save_work(project, me, task_id, handoff):
 
 def check_unpushed_commits(project, place):
     """A secret can also hide in a commit that isn't on GitHub yet."""
-    new_commits = [place, "--not", "--remotes"]
-    names = git(project, "log", "--name-only", "--format=", *new_commits).splitlines()
-    if any(has_secret_name(name) for name in names) or contains_secret(git(project, "log", "-p", *new_commits)):
+    name = find_secret_in_commits(project, [place, "--not", "--remotes"])
+    if name:
         raise ValueError(
-            "A commit you haven't pushed contains a secret, so Lobby sent nothing. Remove it from that commit first."
+            f"A commit you haven't pushed contains a secret in {name}, so Lobby sent nothing. "
+            "Remove it from that commit first."
         )
 
 
@@ -86,25 +89,27 @@ def fetch_team(project, team_url, timeout=120):
     )
 
 
-def read_messages(project, places):
+def read_messages(project, places, needed):
     """Return {(person, task): details} for every commit in one of our places."""
     found = {}
     names = git(project, "for-each-ref", "--format=%(refname)", places).splitlines()
     for name in names:
-        person, task_id = name.removeprefix(places + "/").split("/")
+        person, _, task_id = name.removeprefix(places + "/").partition("/")
         try:
-            found[person, int(task_id)] = json.loads(git(project, "log", "-1", "--format=%b", name))
-        except ValueError:
+            details = json.loads(git(project, "log", "-1", "--format=%b", name))
+            if all(key in details for key in needed):
+                found[person, int(task_id)] = details
+        except (ValueError, TypeError):
             continue  # not something Lobby wrote
     return found
 
 
 def list_saves(project):
     """Return everybody's saved work, the newest first."""
-    claims = read_messages(project, "refs/lobby-team-claims")
+    claims = read_messages(project, "refs/lobby-team-claims", ["by"])
     saves = [
         {**details, "person": person, "task": task_id, "taken_by": claims.get((person, task_id), {}).get("by", "")}
-        for (person, task_id), details in read_messages(project, "refs/lobby-team").items()
+        for (person, task_id), details in read_messages(project, "refs/lobby-team", SAVE_KEYS).items()
     ]
     return sorted(saves, key=lambda save: save["saved"], reverse=True)
 
@@ -120,7 +125,7 @@ def claim_work(project, team_url, person, task_id, me):
         return me
     except ValueError:
         fetch_team(project, team_url)
-        owner = read_messages(project, "refs/lobby-team-claims").get((person, task_id))
+        owner = read_messages(project, "refs/lobby-team-claims", ["by"]).get((person, task_id))
         if owner is None:
             raise
         return owner["by"]
@@ -136,6 +141,15 @@ def find_free_branch(project, branch):
     return free
 
 
+def switch_to(project, branch, place):
+    """Open the work right here. Returns False if that would replace one of this person's ignored files."""
+    try:
+        git(project, "switch", "--no-overwrite-ignore", "--no-track", "-c", branch, place)
+        return True
+    except ValueError:
+        return False
+
+
 def take_work(project, person, task_id):
     """Put a teammate's work on a new branch, still uncommitted. Returns the folder it is in.
 
@@ -148,11 +162,9 @@ def take_work(project, person, task_id):
         raise ValueError(f"There is no saved work from {person} with task number {task_id}.")
 
     branch = find_free_branch(project, f"lobby/{person}-{task_id}")
-    if git(project, "status", "--porcelain"):
+    folder = project
+    if git(project, "status", "--porcelain") or not switch_to(project, branch, place):
         folder = project.parent / f"{project.name}-{branch.removeprefix('lobby/')}"
         git(project, "worktree", "add", "--no-track", "-b", branch, str(folder), place)
-    else:
-        folder = project
-        git(project, "switch", "--no-track", "-c", branch, place)
     git(folder, "reset", "-q", f"{place}^")  # make it uncommitted again, as it was on their laptop
     return folder

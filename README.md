@@ -76,12 +76,12 @@ Then, while your agents work:
 
 1. About once a minute, Lobby saves your unfinished code, your requests, Claude's plan and the test results there. Your branch, commits and staged files don't change.
 2. Your teammates' agents hear about it with their next message.
-3. When a teammate asks for your task, their agent gets it on a new branch. If they have unfinished work, it goes into a separate folder instead.
+3. When a teammate asks for your task, their agent gets it on a new branch. If they have unfinished work, it goes into a separate folder instead, and their agent asks them to open an agent there.
 4. Only one person can take a task. The others, and you, hear who has it.
 
 The agent asks its user once before it takes the work, because that runs a command.
 
-**What never leaves your laptop:** files that Git ignores, `.env` and key files, files over 5 MB, and files or unpushed commits that contain a key Lobby recognises. It can't recognise every secret, so keep secrets in `.env`.
+**What never leaves your laptop:** files that Git ignores, `.env` and key files, usual secret files such as `credentials.json` and `.npmrc`, files over 5 MB, and files or unpushed commits that contain a key Lobby recognises. It can't recognise every secret, so keep secrets in `.env`.
 
 `lobby team off` stops it and deletes your saves. Teammates may already have copies.
 
@@ -129,7 +129,7 @@ One room belongs to one project, and Lobby refuses copies of other projects. Roo
 | Is blocked if it tries anyway | Yes | Yes | Not yet |
 | Hears about friends' files | Yes | Yes | Not yet |
 
-Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub 23 seconds later. A second Claude Code took that work and finished it. Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations, three people on three laptops, Codex in a team, and Claude's real usage limit.
+Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub within half a minute. A second Claude Code took that work after one plain sentence, and another one finished it after "Please continue". Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations, three people on three laptops, Codex in a team, and Claude's real usage limit.
 
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
 

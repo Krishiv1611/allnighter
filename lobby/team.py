@@ -15,7 +15,7 @@ from lobby.setup_project import keep_out_of_git, turn_on
 from lobby.shared_handoff import make_received_text, save_received_handoff
 from lobby.tasks import make_team_session
 from lobby.team_save import claim_work, delete_my_saves, fetch_team, list_saves, take_work
-from lobby.team_sync import lobby_file, read_team, start_saving, write_json
+from lobby.team_sync import free_lock, get_lock, lobby_file, read_team, start_saving, write_json
 
 SCREEN = """
 Team: {repository} (private on GitHub)
@@ -107,11 +107,24 @@ def get_team(project):
     return team
 
 
+def find_folders(project):
+    """This project's folder, and the separate folders that hold teammates' work."""
+    listed = git(project, "worktree", "list", "--porcelain").splitlines()
+    return [Path(line.removeprefix("worktree ")) for line in listed if line.startswith("worktree ")]
+
+
 def run_off(project, options):
     team = get_team(project)
-    lobby_file(project, "team.json").unlink()  # first of all, stop saving
-    lobby_file(project, "team_state.json").unlink(missing_ok=True)
+    folders = [folder for folder in find_folders(project) if read_team(folder)]
+    for folder in folders:
+        lobby_file(folder, "team.json").unlink()  # first of all, stop new saves
     print("Lobby stopped saving your work for the team.")
+
+    print("Deleting your saves...", flush=True)
+    for folder in folders:
+        get_lock(folder)  # wait until a save that is already running has finished
+        lobby_file(folder, "team_state.json").unlink(missing_ok=True)
+        free_lock(folder)
     try:
         delete_my_saves(project, team["url"], team["me"])
         print("Your saves were deleted. Teammates may already have copies.")
@@ -145,8 +158,9 @@ def make_taken_text(project, folder, save):
     where = f"Their unfinished code is now on the new branch {branch}, not committed yet."
     if Path(folder) != Path(project):
         where += (
-            f"\nThe user has unfinished work here, so it is in a separate folder: {folder}\n"
-            "Work only in that folder. If you can't, ask the user to open it and start you there."
+            f"\nThe user has other work here, so it is in a separate folder: {folder}\n"
+            "Don't edit it from this session, because then the team wouldn't get the progress. Ask the user to "
+            "open an agent in that folder. It will hear about this task by itself."
         )
     if save.get("left_out"):
         files = ", ".join(f"{file['name']} ({file['why']})" for file in save["left_out"])

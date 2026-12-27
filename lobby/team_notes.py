@@ -23,15 +23,15 @@ def one_line(text, limit):
 def lobby_command():
     """The full path of the lobby command, so it works even if the agent's terminal can't find it."""
     program = Path(sys.executable).with_name("lobby.exe" if os.name == "nt" else "lobby")
-    if not program.exists():
-        return "lobby"
-    return f'"{program.as_posix()}"' if " " in program.as_posix() else program.as_posix()
+    path = program.as_posix()
+    # A path with spaces would need quotes, and PowerShell and Bash disagree about those.
+    return path if program.exists() and " " not in path else "lobby"
 
 
 def describe_status(save):
     clock = time.strftime("%d %b %H:%M", time.localtime(save["saved"]))
     if save.get("stopped"):
-        return f"Their agent was stopped by {save['stopped']} at {clock}."
+        return f"Their agent was stopped by {one_line(save['stopped'], 40)} at {clock}."
     if time.time() - save["saved"] < STILL_WORKING:
         return "They may still be working on it."
     return f"Last saved {clock}."
@@ -40,7 +40,7 @@ def describe_status(save):
 def describe_save(save, me):
     """One line about a teammate's work, and how the agent can continue it."""
     if save["taken_by"] and save["taken_by"].lower() != me.lower():
-        next_step = f"{save['taken_by']} has already taken it."
+        next_step = f"{one_line(save['taken_by'], 40)} has already taken it."
     else:
         next_step = f"Nobody has taken it. Get it with: {lobby_command()} team take {save['person']} {save['task']}"
     return f'- {save["person"]}: "{one_line(save["goal"], 200)}". {describe_status(save)} {next_step}'
@@ -48,7 +48,7 @@ def describe_save(save, me):
 
 def describe_taken(save, saves):
     """Our own work that a teammate continued."""
-    line = f'- {save["taken_by"]} took your task {save["task"]}, "{one_line(save["goal"], 200)}".'
+    line = f'- {one_line(save["taken_by"], 40)} took your task {save["task"]}, "{one_line(save["goal"], 200)}".'
     for newer in saves:
         if newer.get("continues", "").lower() == f"{save['person']}/{save['task']}".lower():
             line += f" To get their newest work, run: {lobby_command()} team take {newer['person']} {newer['task']}"

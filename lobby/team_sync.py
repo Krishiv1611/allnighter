@@ -20,6 +20,7 @@ from lobby.team_save import delete_save, fetch_team, save_work, send_work
 
 WAIT = 60  # seconds. GitHub advises at most 6 pushes a minute for each repository
 OLD_LOCK = 5 * 60
+RETRY_AFTER = [30, 60, 120, 240, 480]  # seconds
 
 
 # ---------- Settings and state ----------
@@ -72,23 +73,30 @@ def find_origin(task):
 
 
 def remove_joined_tasks(project, team, sent):
-    """A task that has since become part of another one doesn't need its own save."""
-    current = {str(task["id"]) for task in find_tasks(read_events(project))}
-    for task_id in set(sent) - current:
+    """A task that has since become part of another one doesn't need its own save.
+
+    If the record was deleted, we don't know its old tasks any more, so their saves stay.
+    """
+    events = read_events(project)
+    known = {str(event["id"]) for event in events}
+    current = {str(task["id"]) for task in find_tasks(events)}
+    for task_id in (set(sent) & known) - current:
         delete_save(project, team["url"], team["me"], task_id)
         del sent[task_id]
 
 
 def save_for_team(project):
-    """Send every task that changed. Returns nothing; problems go into the state file."""
+    """Send every task that changed. Returns False if it failed; the reason goes into the state file."""
     team, state = read_team(project), read_state(project)
     unsent = find_unsent_tasks(project, state["sent"]) if team else []
     if not unsent:
-        return
+        return True
     try:
         if not is_private(project, team["repository"]):
             raise ValueError(f"{team['repository']} isn't private, so Lobby sent nothing.")
         for task, last_event in unsent:
+            if read_team(project) is None:  # the person has just turned it off
+                return True
             handoff = make_shared_handoff(project, task["id"])
             newest = task["events"][-1]
             handoff["stopped"] = newest["text"] if newest["kind"] == "stopped" else ""
@@ -100,7 +108,9 @@ def save_for_team(project):
         state.update(last_saved=time.time(), problem="")
     except Exception as error:
         state["problem"] = str(error) or type(error).__name__
-    write_json(lobby_file(project, "team_state.json"), state)
+    if read_team(project):
+        write_json(lobby_file(project, "team_state.json"), state)
+    return state["problem"] == ""
 
 
 # ---------- Running in the background ----------
@@ -125,26 +135,44 @@ def start_saving(project, now=False):
 def get_lock(project):
     """Only one program may save at a time. Returns False if another one is busy for too long."""
     lock = lobby_file(project, "team_saving")
-    for _ in range(60):
+    give_up = time.time() + OLD_LOCK + 60
+    while time.time() < give_up:
         try:
             lock.open("x").close()  # "x" fails if the file already exists
             return True
         except FileExistsError:
-            if time.time() - lock.stat().st_mtime > OLD_LOCK:  # that program must have been stopped
-                lock.unlink(missing_ok=True)
+            try:
+                if time.time() - lock.stat().st_mtime > OLD_LOCK:  # that program must have been stopped
+                    lock.unlink(missing_ok=True)
+            except FileNotFoundError:
+                continue  # it has just finished
             time.sleep(1)
     return False
+
+
+def free_lock(project):
+    lobby_file(project, "team_saving").unlink(missing_ok=True)
+
+
+def save_with_retries(project):
+    """Keep trying for a while, because this may be the last save before everyone goes to sleep."""
+    for wait in [*RETRY_AFTER, None]:
+        saved = False
+        if get_lock(project):
+            try:
+                saved = save_for_team(project)
+            finally:
+                free_lock(project)
+        if saved or wait is None:
+            return
+        time.sleep(wait)
 
 
 def main():
     project, wait = Path(sys.argv[1]), float(sys.argv[2])
     time.sleep(wait)
     lobby_file(project, "team_waiting").unlink(missing_ok=True)  # later edits start a new program
-    if get_lock(project):
-        try:
-            save_for_team(project)
-        finally:
-            lobby_file(project, "team_saving").unlink(missing_ok=True)
+    save_with_retries(project)
 
 
 # ---------- Fetching ----------

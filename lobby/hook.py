@@ -62,13 +62,15 @@ def record_opened_task(project, agent, data):
 
 
 def handle_prompt(project, event):
-    fetch_if_old(project)
     events = read_events(project)
     session = get_session(events, event["session_id"])
     if is_repeated_prompt(session, event):
         return make_activity_note(project, event["session_id"], events)
 
-    save_event(project, event)  # first, so a problem with the note can't lose the request
+    save_event(project, event)  # first, so a slow network or a problem can't lose the request
+    if read_team(project):
+        start_saving(project)
+        fetch_if_old(project)
     if get_role(project, event["agent"], [*session, event]) == "reviewer":
         save_event(project, make_event(event["agent"], event["session_id"], "role", "reviewer"))
     return make_note(project, event["agent"], event["session_id"], event["text"], events)
