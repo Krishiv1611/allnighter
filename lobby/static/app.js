@@ -14,10 +14,14 @@ const ACTIONS = {
   command: "ran",
   edit: "edited",
   claim: "said",
-  handoff: "picked up the handoff",
+  joined: "picked up this task",
+  received: "sent this work from a friend",
 };
 
-let chosenAgent = "codex";
+let chosenAgent = "codex"; // for the optional command
+let chosenTask = null; // null means the newest task
+let shownTask = null;
+let codeIsUnpushed = false;
 let lastAnswer = "";
 const openOutputs = new Set(); // remembers which outputs the person opened
 
@@ -41,10 +45,10 @@ function showGoal(requests) {
   find("later-requests").replaceChildren(...later);
 }
 
-function showProof(tests) {
+function showProof(tests, knowsTests) {
   const proven = tests.filter((test) => test.status === "Proven").length;
   if (tests.length === 0) {
-    find("proof-title").textContent = "No tests have run yet";
+    find("proof-title").textContent = "Nothing is proven yet";
   } else if (proven === tests.length) {
     find("proof-title").textContent = "Every recorded test is proven on the current code";
   } else {
@@ -62,7 +66,9 @@ function showProof(tests) {
     return row;
   });
   if (rows.length === 0) {
-    rows.push(makeElement("li", "none", "Until a test runs, everything an agent says is only a claim."));
+    rows.push(makeElement("li", "none", knowsTests
+      ? "Until a test runs, everything an agent says is only a claim."
+      : 'Lobby hasn\'t recognised a test yet. Set yours with: lobby on --test "..."'));
   }
   find("tests").replaceChildren(...rows);
 }
@@ -79,7 +85,7 @@ function makeOutput(event) {
 }
 
 function makeTimelineItem(event) {
-  const item = makeElement("li", event.kind === "handoff" ? "handoff-step" : "");
+  const item = makeElement("li", event.kind === "joined" ? "handoff-step" : "");
   const about = makeElement("div", "about");
   about.append(makeElement("b", "", event.agent), makeElement("span", "", ACTIONS[event.kind]));
 
@@ -93,7 +99,7 @@ function makeTimelineItem(event) {
   about.append(makeElement("time", "", time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
   item.append(about);
 
-  if (event.kind !== "handoff") {
+  if (event.kind !== "joined") {
     const isCode = event.kind === "command" || event.kind === "edit";
     const text = makeElement("div", event.text.length > 300 ? "text long" : "text");
     text.append(makeElement(isCode ? "code" : "span", "", event.text));
@@ -103,33 +109,10 @@ function makeTimelineItem(event) {
   return item;
 }
 
-function showCommand() {
-  find("command").textContent = `lobby continue ${chosenAgent}`;
-  for (const button of find("agents").children) {
-    button.setAttribute("aria-pressed", button.dataset.agent === chosenAgent);
-  }
-}
+// ---------- Agents and tasks ----------
 
-function showAgents(agents) {
-  if (find("agents").children.length === 0) {
-    for (const agent of agents) {
-      const button = makeElement("button", "", agent.name);
-      button.type = "button";
-      button.dataset.agent = agent.id;
-      button.addEventListener("click", () => {
-        chosenAgent = agent.id;
-        showCommand();
-      });
-      find("agents").append(button);
-    }
-  }
-  showCommand();
-}
-
-// ---------- The room ----------
-
-async function pressRoomButton(action, data) {
-  const response = await fetch(`/api/room/${action}`, {
+async function sendToLobby(path, data) {
+  const response = await fetch(`/api/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Lobby": "1" },
     body: JSON.stringify(data),
@@ -138,6 +121,72 @@ async function pressRoomButton(action, data) {
   if (!response.ok) throw new Error(answer.detail);
   return answer;
 }
+
+function describeAgent(agent) {
+  if (agent.last_heard) {
+    const time = new Date(agent.last_heard * 1000);
+    const day = time.toDateString() === new Date().toDateString() ? "" : `${time.toLocaleDateString()} `;
+    return `Connected, last heard ${day}${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  }
+  if (agent.id === "codex") return "Nothing received yet. Open Codex here, trust the folder, type /hooks and approve Lobby.";
+  return "Nothing received yet. Open it here and send a message.";
+}
+
+function makeRoleMenu(agent) {
+  const menu = makeElement("select");
+  menu.setAttribute("aria-label", `Role of ${agent.name}`);
+  for (const [role, text] of [["builder", "Builder: writes code"], ["reviewer", "Reviewer: checks, can't edit"]]) {
+    const option = makeElement("option", "", text);
+    option.value = role;
+    option.selected = agent.role === role;
+    menu.append(option);
+  }
+  menu.addEventListener("change", async () => {
+    await sendToLobby("role", { agent: agent.id, role: menu.value });
+    refresh();
+  });
+  return menu;
+}
+
+function showAgents(agents) {
+  find("agents").replaceChildren(...agents.map((agent) => {
+    const row = makeElement("li");
+    row.append(
+      makeElement("b", "", agent.name),
+      makeElement("span", agent.last_heard ? "detail connected" : "detail", describeAgent(agent)),
+      makeRoleMenu(agent),
+    );
+    return row;
+  }));
+}
+
+function showTasks(tasks, currentId) {
+  find("task-choice").hidden = tasks.length < 2;
+  find("tasks").replaceChildren(...tasks.map((task) => {
+    const option = makeElement("option", "", `${task.is_question ? "Question: " : ""}${task.goal.slice(0, 90)}`);
+    option.value = task.id;
+    option.selected = task.id === currentId;
+    return option;
+  }));
+}
+
+function showCommand(agents) {
+  find("next-agents").replaceChildren(...agents.map((agent) => {
+    const button = makeElement("button", "", agent.name);
+    button.type = "button";
+    button.setAttribute("aria-pressed", agent.id === chosenAgent);
+    button.addEventListener("click", () => {
+      chosenAgent = agent.id;
+      showCommand(agents);
+    });
+    return button;
+  }));
+  const role = agents.find((agent) => agent.id === chosenAgent).role;
+  const roleText = role === "reviewer" ? " --role reviewer" : "";
+  find("command").textContent = `lobby continue ${chosenAgent} --task ${shownTask}${roleText}`;
+}
+
+// ---------- The room ----------
 
 function makeRow(title, detail, buttonText, onClick) {
   const row = makeElement("li");
@@ -184,31 +233,30 @@ function showRoom(room) {
 
   find("join-requests").replaceChildren(...room.requests.map((person) =>
     makeRow(`${person.name} wants to join`, `Approve only if they tell you this number: ${person.number}`,
-      "Approve", () => pressRoomButton("approve", { number: person.number }))));
+      "Approve", () => sendToLobby("room/approve", { number: person.number }))));
 
   find("members").replaceChildren(...room.members.map((member) => {
     const isMe = member.name === room.me;
     const canRemove = room.is_host && !isMe;
     return makeRow(isMe ? `${member.name} (you)` : member.name, describeMember(member),
       canRemove ? "Remove" : "", async () => {
-        if (confirm(`Remove ${member.name} from the room?`)) await pressRoomButton("remove", { name: member.name });
+        if (confirm(`Remove ${member.name} from the room?`)) await sendToLobby("room/remove", { name: member.name });
       });
   }));
 
+  codeIsUnpushed = room.unpushed;
   const fromFriends = room.handoffs.filter((handoff) => handoff.from !== room.me);
   find("shared-title").hidden = fromFriends.length === 0;
+  find("shared-hint").hidden = fromFriends.length === 0;
   find("shared-handoffs").replaceChildren(...fromFriends.map((handoff) =>
-    makeRow(`${handoff.from}, #${handoff.id}`, `${handoff.goal.slice(0, 160)} (branch: ${handoff.branch || "unknown"})`,
-      "Copy command", async (button) => {
-        await navigator.clipboard.writeText(`lobby room take ${handoff.id} ${chosenAgent}`);
-        button.textContent = "Copied";
-      })));
+    makeRow(`${handoff.from}, #${handoff.id}`, `${handoff.goal.slice(0, 160)} (branch: ${handoff.branch || "unknown"})`)));
 }
 
 async function shareHandoff() {
-  if (!confirm("Everyone in the room will see this handoff. Share it?")) return;
+  const missing = codeIsUnpushed ? "Some of your code isn't on GitHub yet, so friends may be missing it.\n\n" : "";
+  if (!confirm(`${missing}Everyone in the room will see this task. Share it?`)) return;
   try {
-    const answer = await pressRoomButton("share", {});
+    const answer = await sendToLobby("room/share", { task: shownTask });
     find("share-result").textContent = `Shared as handoff #${answer.id}.`;
   } catch (error) {
     find("share-result").textContent = error.message;
@@ -216,24 +264,29 @@ async function shareHandoff() {
 }
 
 function showProject(project) {
-  const isEmpty = project.timeline.length === 0;
   document.title = `${project.name} - Lobby`;
   find("project-name").textContent = project.name;
-  showRoom(project.room);
-  find("empty").hidden = !isEmpty;
-  find("content").hidden = isEmpty;
-  if (isEmpty) return;
-
-  showGoal(project.requests);
-  showProof(project.tests);
-  find("timeline").replaceChildren(...project.timeline.map(makeTimelineItem));
+  find("project-name").title = project.folder;
   showAgents(project.agents);
-  find("handoff").textContent = project.handoff;
+  showRoom(project.room);
+
+  const task = project.task;
+  find("empty").hidden = task !== null;
+  find("content").hidden = task === null;
+  if (task === null) return;
+
+  shownTask = task.id;
+  showTasks(project.tasks, task.id);
+  showGoal(task.requests);
+  showProof(task.tests, project.knows_tests);
+  find("timeline").replaceChildren(...task.timeline.map(makeTimelineItem));
+  find("handoff").textContent = task.handoff;
+  showCommand(project.agents);
 }
 
 async function refresh() {
   try {
-    const response = await fetch("/api/project");
+    const response = await fetch(chosenTask ? `/api/project?task=${chosenTask}` : "/api/project");
     if (!response.ok) throw new Error(`The server answered ${response.status}`);
     const answer = await response.text();
     if (answer !== lastAnswer) { // only redraw when something changed
@@ -266,5 +319,9 @@ async function keepRefreshing() {
 
 find("copy").addEventListener("click", copyCommand);
 find("share").addEventListener("click", shareHandoff);
+find("tasks").addEventListener("change", (event) => {
+  chosenTask = event.target.value;
+  refresh();
+});
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 keepRefreshing();

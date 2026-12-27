@@ -50,7 +50,7 @@ def test_antigravity_repeats_its_prompt_but_we_save_it_once(project):
     send_real_messages("antigravity", project)
 
     kinds = [event["kind"] for event in read_events(project)]
-    assert kinds == ["prompt", "command", "command", "edit"]
+    assert kinds == ["prompt", "command", "command", "edit", "edit"]
 
 
 def test_only_test_commands_get_a_code_version(project):

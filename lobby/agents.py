@@ -117,7 +117,7 @@ def read_antigravity(event_name, data):
             passed = exit_code.group(1) == "0" if exit_code else None
             return make_event("antigravity", session, "command", tool_input["CommandLine"], output, passed)
 
-        if tool == "write_file":
+        if tool in ("write_file", "edit_file"):
             return make_event("antigravity", session, "edit", tool_input["Path"])
 
     return None

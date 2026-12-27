@@ -57,6 +57,11 @@ def test_finds_the_edited_file(agent, file_name):
     assert edits[0]["text"].endswith(file_name)
 
 
+def test_antigravitys_two_edit_tools_are_understood():
+    names = [Path(edit["text"]).name for edit in find(read_real_messages("antigravity"), "edit")]
+    assert names == ["notes_antigravity.txt", "tokens.py"]
+
+
 @pytest.mark.parametrize("agent", ["claude", "codex"])
 def test_the_final_message_is_a_claim(agent):
     assert find(read_real_messages(agent), "claim")[0]["text"] == "Done."

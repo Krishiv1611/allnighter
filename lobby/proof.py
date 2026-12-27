@@ -27,7 +27,8 @@ def simplify(command):
     rest = command[program.end():]
     name = re.split(r"[\\/]", program.group().strip("\"'"))[-1].lower().removesuffix(".exe")
     if re.fullmatch(r"python[\d.]*|py", name):
-        command = "python" + rest
+        # Options such as -B or "-X dev" don't change which tests run.
+        command = "python" + re.sub(r"^(?:\s+-(?:[A-Zbdisuv]+|[XW]\s+\S+))+(?=\s+-m\b)", "", rest)
     elif name == "pytest":
         command = "pytest" + rest
     return re.sub(r"^npm run test\b", "npm test", command)
