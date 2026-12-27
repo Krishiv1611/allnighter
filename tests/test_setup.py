@@ -1,0 +1,94 @@
+import json
+import subprocess
+
+import pytest
+
+from lobby.setup_project import find_test_commands, read_settings, turn_on
+
+ALL_AGENTS = ["claude", "codex", "antigravity"]
+
+
+@pytest.fixture
+def project(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    return tmp_path
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_every_agent_is_connected(project):
+    turn_on(project, ["pytest"], ALL_AGENTS)
+
+    claude = read_json(project / ".claude" / "settings.local.json")
+    codex = read_json(project / ".codex" / "hooks.json")
+    antigravity = read_json(project / ".agents" / "hooks.json")
+
+    assert claude["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("-m lobby.hook claude Stop")
+    assert codex["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("-m lobby.hook codex Stop")
+    # Antigravity groups its tool hooks, but lists its other hooks directly.
+    assert antigravity["lobby"]["PostToolUse"][0]["matcher"] == "*"
+    assert antigravity["lobby"]["Stop"][0]["command"].endswith("-m lobby.hook antigravity Stop")
+
+
+def test_only_the_chosen_agents_are_connected(project):
+    turn_on(project, ["pytest"], ["claude"])
+
+    assert not (project / ".codex").exists()
+    assert not (project / ".agents").exists()
+
+
+def test_settings_are_saved(project):
+    turn_on(project, ["pytest", "npm test"], ["claude"])
+    assert read_settings(project)["test_commands"] == ["pytest", "npm test"]
+
+
+def test_the_users_own_hooks_survive_running_twice(project):
+    my_hook = {"hooks": [{"type": "command", "command": "my-own-hook"}]}
+    path = project / ".claude" / "settings.local.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"model": "sonnet", "hooks": {"Stop": [my_hook]}}))
+
+    turn_on(project, ["pytest"], ["claude"])
+    turn_on(project, ["pytest"], ["claude"])
+
+    settings = read_json(path)
+    assert settings["model"] == "sonnet"
+    assert settings["hooks"]["Stop"][0] == my_hook
+    assert len(settings["hooks"]["Stop"]) == 2  # mine, and one from Lobby
+
+
+def test_a_broken_settings_file_is_left_alone(project):
+    path = project / ".codex" / "hooks.json"
+    path.parent.mkdir()
+    path.write_text("{ broken")
+
+    with pytest.raises(ValueError, match="hooks.json"):
+        turn_on(project, ["pytest"], ALL_AGENTS)
+
+    assert path.read_text() == "{ broken"
+    assert not (project / ".claude").exists()  # nothing was half-finished
+
+
+def test_lobby_files_stay_out_of_git(project):
+    turn_on(project, ["pytest"], ALL_AGENTS)
+
+    status = subprocess.run(["git", "status", "--short"], cwd=project, capture_output=True, text=True)
+    assert status.stdout == ""
+
+
+@pytest.mark.parametrize(
+    "file_name, content, expected",
+    [
+        ("package.json", '{"scripts": {"test": "jest"}}', "npm test"),
+        ("package.json", '{"scripts": {}}', None),
+        ("pyproject.toml", "[tool.pytest.ini_options]", "pytest"),
+        ("test_app.py", "import unittest", "python -m unittest"),
+        ("go.mod", "module app", "go test"),
+    ],
+)
+def test_finds_the_projects_test_commands(tmp_path, file_name, content, expected):
+    (tmp_path / file_name).write_text(content)
+    commands = find_test_commands(tmp_path)
+    assert (expected in commands) if expected else (commands == [])
