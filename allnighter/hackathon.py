@@ -47,6 +47,15 @@ def check_brief(brief):
     return {**brief, "deadline_time": deadline.timestamp(), "started": brief.get("started") or time.time()}
 
 
+def check_ideas(ideas):
+    if not isinstance(ideas, list) or not 2 <= len(ideas) <= 5:
+        raise ValueError("This must be a JSON list of 2 to 5 ideas, so that the team can choose.")
+    names = [check_idea({**idea, "approved_by": "nobody yet"})["name"] for idea in ideas]
+    if len(set(names)) < len(names):
+        raise ValueError("Give each idea its own name.")
+    return ideas
+
+
 def check_idea(idea):
     need(idea, "name", "one_line", "user", "main_path", "features", "different", "evidence", "approved_by")
     if len(idea["one_line"]) > 140:
@@ -91,6 +100,8 @@ def save(project, kind, value):
         value = check_brief(value)
     elif kind == "idea":
         value = check_idea(value)
+    elif kind == "ideas":
+        value = check_ideas(value)
     elif kind == "winners":
         value = check_winners(value)
     elif kind == "submission":
@@ -101,7 +112,15 @@ def save(project, kind, value):
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "winners", "idea", "tasks", "demo", "submission")
+SAVE_KINDS = ("brief", "winners", "ideas", "idea", "tasks", "demo", "submission")
+
+
+def choose_idea(project, name, person):
+    """The team decided for one of the proposed ideas."""
+    for idea in get(project, "ideas", []):
+        if idea["name"].lower() == name.strip().lower():
+            return save(project, "idea", {**idea, "approved_by": person})
+    raise ValueError(f'No proposed idea is called "{name}".')
 
 
 def finish_task(project, task_id, result):
@@ -112,19 +131,25 @@ def finish_task(project, task_id, result):
 
 
 def add_note(project, text):
+    if not text.strip():
+        raise ValueError("Write the decision first.")
     put(project, f"note/{secrets.token_hex(3)}", {"text": text, "time": time.time()})
 
 
 # ---------- Time ----------
 
+def get_freeze_time(brief):
+    """New features stop here. The last 15% of the time is for fixing, the video and the submission."""
+    total = brief["deadline_time"] - brief["started"]
+    return brief["deadline_time"] - min(max(0.15 * total, HOUR), 24 * HOUR)
+
+
 def get_phase(brief, now=None):
     """build, then finish (no new features), then over."""
     now = now or time.time()
-    total = brief["deadline_time"] - brief["started"]
-    finishing = min(max(0.15 * total, HOUR), 24 * HOUR)
     if now >= brief["deadline_time"]:
         return "over"
-    return "finish" if now >= brief["deadline_time"] - finishing else "build"
+    return "finish" if now >= get_freeze_time(brief) else "build"
 
 
 def describe_time(brief, now=None):
@@ -149,6 +174,8 @@ def is_stuck(board):
 
 def list_open_tasks(board, person="", agent=""):
     """Open tasks, ours first. Afterwards anybody's, so that no account's usage is wasted."""
+    if "brief" not in board:
+        return []
     finishing = get_phase(board["brief"]) != "build"
     tasks = [
         {**task, "id": task_id} for task_id, task in list_values(board, "task").items()
@@ -249,7 +276,7 @@ def describe_status(board):
     brief = board.get("brief")
     if brief is None:
         return "No hackathon yet. Start with: allnighter read <link to its page>"
-    tasks = list_values(board, "task").values()
+    tasks = [task for task in list_values(board, "task").values() if task["status"] != "dropped"]
     done = sum(task["status"] == "done" for task in tasks)
     evidence = list_values(board, "evidence").values()
     ranking = board.get("ranking")

@@ -19,6 +19,7 @@ from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
 from allnighter.notes import get_role, make_activity_note, make_note
 from allnighter.proof import is_test_command
+from allnighter.roles import can_edit
 from allnighter.settings import find_project, get_test_commands
 from allnighter.storage import read_events, save_event
 from allnighter.tasks import split_into_turns
@@ -71,7 +72,7 @@ def handle_prompt(project, event):
     if read_team(project):
         start_saving(project)
         fetch_if_old(project)
-    if get_role(project, event["agent"], [*session, event]) == "reviewer":
+    if not can_edit(project, get_role(project, event["agent"], [*session, event])):  # then its answer is a review
         save_event(project, make_event(event["agent"], event["session_id"], "role", "reviewer"))
     return make_note(project, event["agent"], event["session_id"], event["text"], events)
 
@@ -86,7 +87,7 @@ def handle(agent, event_name, message):
     if event_name == "PreToolUse":  # we only receive this for tools that edit files
         session_id = data.get("session_id") or data.get("conversationId", "")
         role = get_role(project, agent, get_session(read_events(project), session_id))
-        return make_refusal(agent) if role == "reviewer" else make_answer(agent, event_name, "")
+        return make_answer(agent, event_name, "") if can_edit(project, role) else make_refusal(agent, role)
 
     event = read_message(agent, event_name, data)
     is_edit = event is not None and event["kind"] == "edit"

@@ -27,15 +27,40 @@ That's all. Restart any agent that is already open, then use your agents as usua
 
 **Codex needs one approval in each project:** open it there, trust the folder, type `/hooks` and approve Allnighter.
 
+## The app
+
+```bash
+allnighter open
+```
+
+![The plan of a sample hackathon: a night sky with the time left, the steps, the tasks and the team](docs/app.png)
+
+This is where your team steers a hackathon. The night sky runs from the start to the deadline, the lamp is now, and each finished task becomes a star.
+
+- **Plan:** paste the hackathon's link, vote on the ideas, give tasks to people and agents, and save decisions that every agent hears. One button lets an agent do the next step. Another lets your agents go on alone, within your limits.
+- **Rivals:** our place, how our score changed, where points are missing, and every rival.
+- **Proof and video:** verified evidence, what works, and the finished video.
+- **Agents:** what each agent did, what is proven, and each agent's role.
+
+### For all three of you
+
+The app runs on each person's own laptop, because only there it can start that person's agents. You still see one shared plan:
+
+1. Everyone installs Allnighter and has their own copy of the project from GitHub.
+2. Everyone runs `allnighter team on` once in it. The project's owner goes first.
+3. Everyone runs `allnighter open`.
+
+Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
+
 ## Run a hackathon
 
-Open any of your agents and say: **"Here is our hackathon: <link>. What's next?"** After that, "what's next?" is enough. Allnighter gives the agent one step at a time:
+You can also do everything by talking to an agent. Open any of them and say: **"Here is our hackathon: <link>. What's next?"** After that, "what's next?" is enough. Allnighter gives the agent one step at a time:
 
 | Step | What happens |
 | --- | --- |
 | Read | The rules, judging criteria, deadline and requirements are saved. You are told about each one that isn't found in the source. |
 | Research | Past winners show what these judges like. A scan finds rival projects on GitHub. |
-| Idea | You get ideas that fit the criteria, the time and the gaps between rivals. **You choose.** Each comes with the real evidence it could collect. |
+| Idea | You get three ideas that fit the criteria, the time and the gaps between rivals. Each comes with the real evidence it could collect. The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files. Every agent of every teammate takes the next free one. |
 | Check and fix | Python builds the project, runs its tests, clicks through the demo on a desktop and a phone, and looks for leaked keys. |
 | Rank and improve | Our project is scored against its rivals, and the weakest points are fixed. This repeats until we reach the target rank, or until the score stops rising. |
@@ -83,7 +108,7 @@ allnighter video --preview    # one picture of each scene, in seconds
 allnighter video              # the finished file, with captions
 ```
 
-A look is one web page that draws everything: layout, type, motion, captions, and the frame around the product. So it can be anything a browser can draw. The size, the voice and phone recordings can be chosen for each video. After a change, only the changed scenes are made again.
+A look is one web page that draws everything: layout, type, motion, captions, and the frame around the product. So it can be anything a browser can draw. The music can differ as well: Python plays the chords, tempo and sounds that the story asks for, so nobody else owns it. It gets quieter while the voice speaks. Your own music file works too, if you say who allows it. The size, the voice and phone recordings can be chosen for each video. After a change, only the changed scenes are made again.
 
 ### How it saves tokens
 
@@ -116,15 +141,14 @@ allnighter on --role codex=reviewer
 - **Builder** (the default) writes the code and runs the tests.
 - **Reviewer** runs the tests and reports problems. Allnighter refuses its edit tools, and the next builder sees the review.
 
-A reviewer can still change files through its terminal, so this stops mistakes, not attacks.
-
-## See everything on one page
+You can also make your own roles, here or in the app. The whole team can use them:
 
 ```bash
-allnighter open
+allnighter role add tester "try to break new code, and report how." --no-edit
+allnighter on --role codex=tester
 ```
 
-It shows which agents are connected, their roles, your tasks, and what is proven. You can change roles there too.
+With `--no-edit`, a role only checks and reports, like the Reviewer. Such an agent can still change files through its terminal, so this stops mistakes, not attacks.
 
 ## Finish each other's work from anywhere (experimental)
 
@@ -162,6 +186,7 @@ You don't need these every day.
 | Command | What it does |
 | --- | --- |
 | `allnighter on --test "npm test"` | Sets your test command, if Allnighter didn't find it |
+| `allnighter role list` | Shows all roles, also your own |
 | `allnighter continue codex` | Opens an agent on a task straight away |
 | `allnighter continue codex --task 12 --role reviewer` | Chooses the task and the role |
 | `allnighter continue codex --ai-summary` | Also asks that agent for a short summary, using your own account |
@@ -201,7 +226,7 @@ One room belongs to one project, and Allnighter refuses copies of other projects
 
 Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub within half a minute. A second Claude Code took that work after one plain sentence, and another one finished it after "Please continue". Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations, three people on three laptops, Codex in a team, and Claude's real usage limit.
 
-The hackathon steps were tested with one small web app and Claude Code. The scan found 334 rivals in 25 seconds without AI. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks were made from one story. Not tested yet: a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
+The hackathon steps were tested with one small web app and Claude Code. The scan found 334 rivals in 25 seconds without AI. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
 
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
 
@@ -228,3 +253,7 @@ uv run pytest
 ```
 
 [How it works](docs/HOW_IT_WORKS.md) explains every file.
+
+## License
+
+[MIT](LICENSE). The app's typeface is Atkinson Hyperlegible, under the [SIL Open Font License](allnighter/static/fonts/LICENSE).

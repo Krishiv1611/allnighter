@@ -52,7 +52,8 @@ A good order for reading the code is the order of this table.
 | `cli.py` | Reads the command you type |
 | `handoff.py` | The LangGraph workflow behind `allnighter continue` |
 | `agent_model.py` | Uses an installed agent as a LangChain model |
-| `web.py`, `static/` | `allnighter open`: a small FastAPI server and its page |
+| `roles.py` | Builder, Reviewer and the team's own roles |
+| `web.py`, `static/` | `allnighter open`: the app's small FastAPI server and its pages |
 | `shared_handoff.py` | Sending and receiving work, for rooms and pull requests |
 | `team.py` | `allnighter team on`, `off` and `take` |
 | `github.py` | Asks GitHub who the team is, through `gh` |
@@ -81,9 +82,12 @@ These files run a hackathon:
 | `checks.py`, `browser.py` | `allnighter check`: build, tests, leaked keys, and the demo in a real browser |
 | `evidence.py` | `allnighter evidence`: verifies pull requests, pages and long runs |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
+| `plan_page.py` | The hackathon's plan in the app: its data and its buttons |
+| `jobs.py` | Runs the work that a button starts, one job at a time |
 | `starter.py` | `allnighter new`: a web app to start from |
 | `look.py`, `looks/` | `allnighter look`: starts the design of a video |
 | `video.py` | `allnighter video`: records, speaks, draws and joins the scenes |
+| `music.py` | Plays the music under a video, from chords, tempo and sounds |
 
 ## What is a hook?
 
@@ -121,6 +125,8 @@ A false Proven is worse than a missed one, so Allnighter is strict:
 ## How roles work
 
 You set a role once with `allnighter on --role codex=reviewer`, or on the page. The agent hears its role with your first message. Before a reviewer uses an edit tool, the hook answers "deny". A reviewer's last message is saved as `REVIEW BY Codex`, so the next builder sees it.
+
+A role of your own is one entry on the board: a name, a text and whether it may edit. So the team shares its roles, while each laptop decides which agent has which one. A role that can't edit works like the Reviewer. `allnighter run` gives steps only to agents that may edit, because the others would use tokens and change nothing.
 
 ## Where LangGraph and LangChain are used
 
@@ -181,6 +187,14 @@ read -> research -> idea -> plan -> build -> check -> rank -> evidence -> video 
 - **Why is it cheap?** A rival's score is saved with a fingerprint of its card and the criteria. Only new rivals and our own project are scored again. The judge also runs without tools or plugins. In one test, that lowered one question from about 77,500 tokens to about 1,000.
 - **When does the loop stop?** At the target rank, when the last improvements didn't raise the score, at the token or time limit, or when a person must decide.
 
+## How the app works
+
+- **Why does it run on each laptop and not on a website?** Agents and their usage limits belong to a person's laptop, and a website can't start them. A website would also need sign-in and a server that holds the team's private plan.
+- **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
+- **What can a button start?** Only a short list of fixed commands. A page can't send a command of its own, and long runs of your own programs start in a terminal.
+- **What happens to a running job?** It is a separate program with its own log. "Stop" ends it and everything it started. Closing the app does the same.
+- **Why does the page not jump while I type?** Each part is drawn again only if its own data changed and nobody is using a field in it.
+
 ## How the video is made
 
 ```text
@@ -199,6 +213,7 @@ story.json (what is said and shown)   look/index.html (how it is drawn)
 - **Why is a look a web page?** All three agents are good at HTML and CSS, and a browser can draw anything. Captions and the recorded product are ordinary elements in it (`data-caption` and `data-product`), so nothing about the picture is fixed.
 - **Why random directions?** Agents that choose freely tend to choose the same few styles. Python draws the subject's world, layout, motion and captions by chance, and the agent fits them to the project.
 - **Which rules can't be broken?** Results need verified evidence, files must exist, and the time limit counts. Rules about storytelling can be broken with a written reason.
+- **Why does Python play the music?** Downloaded music can belong to somebody and get a video blocked. Python adds up sine waves for the chords, and ffmpeg repeats the result and lowers it under the voice.
 - **Why is it quick?** Pictures are only taken when something moves, scenes are drawn at the same time, and a scene is reused until its words, look or code change.
 
 ## How rooms work
@@ -295,7 +310,8 @@ Three different AI models reviewed the product and debated it, and a fourth acte
 - The rank is an estimate from READMEs and file lists. Real judges see more, and private or late rivals are missing.
 - Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
 - The board trusts each laptop's clock. Two laptops that claim a task in the same few seconds may both get it.
-- The board travels only through team mode, not through rooms, and `allnighter open` doesn't show it yet.
+- The board travels only through team mode, not through rooms.
+- The app doesn't know about work that was started in a terminal, except that a step or task is taken.
 - A look that defines `window.frame` needs a picture for every frame, so it renders more slowly. A preview checks for text that is cut off or covered, but not for weak contrast.
 - Rooms work on one Wi-Fi network without encryption. Overlap checks compare file names and only cover uncommitted changes.
 - If you move or delete the Python that Allnighter was installed with, run `allnighter on` again in each project.

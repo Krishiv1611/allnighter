@@ -6,7 +6,7 @@ from pathlib import Path
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board
 from allnighter.hackathon import (
-    SAVE_KINDS, add_note, describe_status, describe_time, finish_task, get_phase, save, take_next,
+    SAVE_KINDS, add_note, choose_idea, describe_status, describe_time, finish_task, get_phase, save, take_next,
 )
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
@@ -50,6 +50,7 @@ def describe_research(project, board):
 def describe_idea(project, board):
     rivals = [f"{rival['name']}: {rival['description'][:100]}" for rival in board["rivals"][:25] if rival["description"]]
     return "\n".join([
+        "The team says about itself: " + to_text(list_values(board, "about") or "nothing yet"),
         "Brief: " + to_text(pick(board["brief"], "criteria", "must", "tracks", "sponsor_tools", "frontend", "old_code")),
         "Winners taught: " + to_text(pick(board["winners"], "lessons", "crowded", "open")),
         "Closest rivals:", *rivals,
@@ -166,13 +167,21 @@ def run_save(project, options):
         value = json.loads(text)
     except json.JSONDecodeError as error:
         raise ValueError(f"This isn't valid JSON: {error}")
-    print(save(project, options.kind, value))
-    if options.kind == "brief":
+    missing = []
+    if options.kind == "brief" and isinstance(value, dict) and value.get("criteria"):
         from allnighter.sources import find_missing_quotes
 
         missing = [quote or "(no quote given)" for quote in find_missing_quotes(project, value)]
+        value["unconfirmed"] = missing
+    print(save(project, options.kind, value))
+    if options.kind == "brief":
         if missing:
             print("Check these with the user, because no saved source contains them:\n- " + "\n- ".join(missing))
+    share(project)
+
+
+def run_choose(project, options):
+    print(choose_idea(project, options.name, get_person(project)))
     share(project)
 
 
@@ -302,6 +311,7 @@ def add_commands(commands, get_project):
     saving.add_argument("kind", choices=SAVE_KINDS)
     saving.add_argument("file", help="the JSON file, or - to read it from the input")
 
+    add("choose", run_choose, "build this one of the proposed ideas").add_argument("name")
     add("scan", run_scan, "find rival projects on GitHub").add_argument("words", nargs="*", help="searches, each in quotes")
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")

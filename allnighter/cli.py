@@ -11,12 +11,12 @@ from pathlib import Path
 
 from allnighter.agents import AGENTS
 from allnighter.hack_commands import add_commands
+from allnighter.roles import add_role, can_edit, check_role, describe_role, read_roles, remove_role
 from allnighter.settings import find_project, get_saved_role, get_test_commands, read_settings
 from allnighter.setup_project import turn_on
 from allnighter.storage import read_events
 from allnighter.tasks import find_choices, find_tasks, make_continue_prompt
-
-ROLE_NAMES = ["builder", "reviewer"]
+from allnighter.team_sync import read_team, start_saving
 
 
 def is_installed(agent):
@@ -32,19 +32,20 @@ def get_project():
 
 # ---------- allnighter on ----------
 
-def read_roles(choices):
+def read_choices(project, choices):
     """Turn ["codex=reviewer"] into {"codex": "reviewer"}."""
     roles = {}
     for choice in choices or []:
         agent, _, role = choice.partition("=")
-        if agent not in AGENTS or role not in ROLE_NAMES:
+        if agent not in AGENTS or not role:
             raise ValueError(f"Write a role like this: --role codex=reviewer. Agents: {', '.join(AGENTS)}")
+        check_role(project, role)
         roles[agent] = role
     return roles
 
 
 def run_on(options):
-    connect_agents(Path.cwd(), options.test, read_roles(options.role))
+    connect_agents(Path.cwd(), options.test, read_choices(Path.cwd(), options.role))
     return 0
 
 
@@ -105,18 +106,20 @@ def run_continue(options):
     project = get_project()
     task_id = choose_task(project, options.task)
     role = options.role or get_saved_role(project, options.agent)
+    check_role(project, role)
     print(create_handoff(project, options.agent, options.ai_summary, task_id, role))
     return 0 if options.no_open else open_agent(project, options.agent, task_id, role)
 
 
-def make_open_command(program, agent_id, task_id, role):
+def make_open_command(program, agent_id, task_id, role, may_edit):
     agent = AGENTS[agent_id]
-    role_options = agent["reviewer_options"] if role == "reviewer" else []
+    role_options = [] if may_edit else agent["reviewer_options"]
     return [program, *role_options, *agent["open_options"], make_continue_prompt(task_id, role)]
 
 
 def open_agent(project, agent_id, task_id, role=None):
     role = role or get_saved_role(project, agent_id)
+    check_role(project, role)
     name = AGENTS[agent_id]["name"]
     program = shutil.which(AGENTS[agent_id]["program"])
     if program is None:
@@ -124,7 +127,7 @@ def open_agent(project, agent_id, task_id, role=None):
         return 1
 
     print(f"Opening {name}...")
-    return subprocess.run(make_open_command(program, agent_id, task_id, role), cwd=project).returncode
+    return subprocess.run(make_open_command(program, agent_id, task_id, role, can_edit(project, role)), cwd=project).returncode
 
 
 # ---------- The other commands ----------
@@ -133,6 +136,21 @@ def run_open(options):
     from allnighter.web import open_page
 
     return open_page(get_project(), options.port, options.no_browser)
+
+
+def run_role(options):
+    project = get_project()
+    if options.action == "add":
+        name = add_role(project, options.name, options.text, not options.no_edit)
+        print(f"Saved. Give it to an agent with: allnighter on --role codex={name}")
+    elif options.action == "remove":
+        remove_role(project, options.name)
+        print("Removed. Agents that had this role are Builders again.")
+    else:
+        print("\n".join(describe_role(project, name).removeprefix("Your role is ") for name in read_roles(project)))
+    if options.action != "list" and read_team(project):
+        start_saving(project, now=True)
+    return 0
 
 
 def run_pr(options):
@@ -157,7 +175,7 @@ def run_room(options):
 
 def add_agent_options(command):
     command.add_argument("agent", choices=AGENTS)
-    command.add_argument("--role", choices=ROLE_NAMES, help="only for this time; the saved role is the default")
+    command.add_argument("--role", help="only for this time; the saved role is the default")
     command.add_argument("--no-open", action="store_true", help="only save the handoff")
 
 
@@ -179,6 +197,18 @@ def add_pr_commands(commands):
     take = actions.add_parser("take", help="continue the work on a pull request")
     take.add_argument("number", type=int, help="the pull request's number")
     add_agent_options(take)
+
+
+def add_role_commands(commands):
+    role = commands.add_parser("role", help="make a role of your own, such as tester")
+    role.set_defaults(run=run_role)
+    actions = role.add_subparsers(dest="action", required=True, metavar="action")
+    add = actions.add_parser("add", help="for example: tester \"write tests for new code, and run them\"")
+    add.add_argument("name")
+    add.add_argument("text", help="what an agent with this role does")
+    add.add_argument("--no-edit", action="store_true", help="it only checks and reports, so its edit tools are refused")
+    actions.add_parser("remove", help="delete a role that you made").add_argument("name")
+    actions.add_parser("list", help="see all roles")
 
 
 def add_team_commands(commands):
@@ -231,7 +261,7 @@ def main(arguments=None):
     on.add_argument("--test", action="append", metavar="COMMAND", help="a command that tests this project")
     on.set_defaults(run=run_on)
 
-    open_command = commands.add_parser("open", help="see the agents, tasks and proof in your browser")
+    open_command = commands.add_parser("open", help="open the app: the plan, rivals, proof, video and agents")
     open_command.add_argument("--port", type=int, default=8765)
     add_page_options(open_command)
     open_command.set_defaults(run=run_open)
@@ -243,6 +273,7 @@ def main(arguments=None):
     continue_command.set_defaults(run=run_continue)
 
     add_commands(commands, get_project)
+    add_role_commands(commands)
     add_team_commands(commands)
     add_room_commands(commands)
     add_pr_commands(commands)

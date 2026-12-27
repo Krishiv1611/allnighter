@@ -82,6 +82,10 @@ def sources_folder(project):
     return Path(project) / ".allnighter" / "sources"
 
 
+def has_sources(project):
+    return any(sources_folder(project).glob("*"))
+
+
 def save_text(project, name, origin, lines, seen):
     """Save the lines that no earlier page had. Returns the file and its size."""
     new = [line for line in lines if line not in seen]

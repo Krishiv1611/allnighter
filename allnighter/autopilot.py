@@ -18,6 +18,9 @@ from allnighter.code_version import get_code_version
 from allnighter.git_tools import stop
 from allnighter.hackathon import choose_step, list_open_tasks, one_line
 from allnighter.judge import choose_judge, describe_ranking, rank
+from allnighter.roles import can_edit
+from allnighter.settings import get_saved_role
+from allnighter.sources import has_sources
 from allnighter.team_notes import allnighter_command
 
 STEP_TIMEOUT = 45 * 60  # seconds
@@ -25,7 +28,7 @@ REST = 30 * 60  # seconds before we try an agent again that reached its limit
 OUT_OF_USAGE = re.compile(r"usage limit|rate.?limit|hit your limit|limit reached|quota|too many requests|resource.?exhausted", re.IGNORECASE)
 NEEDS_A_PERSON = {
     "read": "Give me the hackathon's page first: allnighter read <link>",
-    "idea": "Choosing the idea is your decision. Open an agent and ask: what's our next hackathon step?",
+    "idea": "Choosing the idea is your decision. Compare them with: allnighter open. Then choose one there, or with: allnighter choose \"<name>\"",
     "evidence": "Evidence often needs you, for example to post something or to leave a laptop running. "
                 "Open an agent and ask: what evidence should we collect?",
 }
@@ -84,6 +87,14 @@ def run_agent(project, agent):
     return {"tokens": tokens, "answer": answer or one_line(output[-300:]), "out_of_usage": failed and bool(OUT_OF_USAGE.search(output))}
 
 
+def needs_a_person(project, step):
+    if step == "read":
+        return not has_sources(project)
+    if step == "idea":
+        return bool(get(project, "ideas"))  # an agent proposes, and the team chooses
+    return step in NEEDS_A_PERSON
+
+
 def pick_agent(project, agents, resting, rounds_done):
     """The task's own agent if it can work now, or else the one that worked least."""
     ready = [agent for agent in agents if resting.get(agent, 0) <= time.time()]
@@ -107,6 +118,9 @@ def add_usage(project, person, agent, tokens):
 
 def run(project, agents, person, rounds, hours, max_tokens):
     """Returns why it stopped."""
+    builders = [agent for agent in agents if can_edit(project, get_saved_role(project, agent))]
+    if not builders:
+        raise ValueError("Every step writes files, but none of these agents may edit. Give one a role that can: allnighter on --role claude=builder")
     give_up, resting, rounds_done, used, idle = time.time() + hours * 3600, {}, {}, 0, 0
     for number in range(1, rounds + 1):
         step = choose_step(read_board(project), get_code_version(project))
@@ -114,7 +128,7 @@ def run(project, agents, person, rounds, hours, max_tokens):
             return "Everything is ready. Check the submission yourself, then submit it."
         if step == "over":
             return "The deadline has passed."
-        if step in NEEDS_A_PERSON:
+        if needs_a_person(project, step):
             return NEEDS_A_PERSON[step]
         if time.time() > give_up:
             return f"{hours} hours are over."
@@ -129,7 +143,7 @@ def run(project, agents, person, rounds, hours, max_tokens):
             print(describe_ranking(rank(project, [choose_judge(project, agents)])))
             continue
 
-        agent = pick_agent(project, agents, resting, rounds_done)
+        agent = pick_agent(project, builders, resting, rounds_done)
         if agent is None:
             wake = min(resting.values())
             if wake > give_up:
@@ -149,4 +163,4 @@ def run(project, agents, person, rounds, hours, max_tokens):
         idle = idle + 1 if look(project) == before else 0
         if idle == 2:
             return "Two steps in a row changed nothing, so I stopped before wasting more tokens. See .allnighter/run.log"
-    return f"All {rounds} rounds are done. Run it again to go on."
+    return f"All {rounds} rounds are done. Run it again to go on." if rounds > 1 else ""  # the agent's own words are the last line

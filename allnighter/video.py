@@ -19,6 +19,7 @@ from allnighter.board import list_values, put, read_board
 from allnighter.browser import INSTALL, do_step, open_browser
 from allnighter.code_version import get_code_version
 from allnighter.look import LOOKS, look_folder
+from allnighter.music import find_problems as find_music_problems, make_filter, make_music
 
 SIZE = [1920, 1080]
 FPS = 30
@@ -58,6 +59,8 @@ def find_errors(project, story, board):
             errors.append(f'Scene {number} shows a result, so it needs "evidence": "<id>". See: allnighter evidence list')
         if proof and not evidence.get(proof, {}).get("verified"):
             errors.append(f"Scene {number}: evidence {proof} isn't verified. See: allnighter evidence list")
+    if "music" in story:
+        errors += find_music_problems(project, story["music"])
     limit = (board.get("brief") or {}).get("video_seconds") or 180
     seconds = sum(estimate_seconds(scene) for scene in scenes)
     if seconds > limit:
@@ -312,10 +315,13 @@ def encode_scene(folder, seconds, size):
     )
 
 
-def join_scenes(folder, parts, has_voice):
+def join_scenes(folder, parts, has_voice, seconds, music=None, volume=0.5):
     (folder / "parts.txt").write_text("".join(f"file '{part.relative_to(folder).as_posix()}'\n" for part in parts), encoding="utf-8")
-    loudness = ["-af", "loudnorm=I=-16:TP=-1.5"] if has_voice else []
-    run_ffmpeg(folder, "-f", "concat", "-safe", "0", "-i", "parts.txt", "-c:v", "copy", *loudness, "-c:a", "aac", "-ar", "48000", "-movflags", "+faststart", "final.mp4")
+    if music:
+        sound = ["-stream_loop", "-1", "-i", str(music), "-filter_complex", make_filter(seconds, has_voice, volume), "-map", "0:v", "-map", "[sound]", "-t", f"{seconds:.3f}"]
+    else:
+        sound = ["-af", "loudnorm=I=-16:TP=-1.5"] if has_voice else []
+    run_ffmpeg(folder, "-f", "concat", "-safe", "0", "-i", "parts.txt", *sound, "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-movflags", "+faststart", "final.mp4")
 
 
 def make_overview(folder, count, columns):
@@ -327,7 +333,7 @@ def make_overview(folder, count, columns):
 
 def make_mark(project, scene, story, look, address, silent):
     """A scene is made again only if this changes. A demo also depends on the code."""
-    details = {name: value for name, value in story.items() if name not in ("scenes", "on_purpose")}
+    details = {name: value for name, value in story.items() if name not in ("scenes", "on_purpose", "music")}
     # A look can use every file next to it.
     files = [path for path in sorted(look.parent.rglob("*")) if path.is_file()] + ([Path(project) / scene["file"]] if scene.get("file") else [])
     contents = [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]
@@ -416,7 +422,9 @@ def make_video(project, story, silent=False):
 
     done = [json.loads((job["folder"] / "done.json").read_text(encoding="utf-8")) for job in jobs]
     length = sum(item["seconds"] for item in done)
-    join_scenes(folder, [job["folder"] / "part.mp4" for job in jobs], not silent)
+    settings = story.get("music")
+    music, owner = (None, "") if settings is None else make_music(project, folder, settings, (board.get("idea") or {}).get("name", project.name))
+    join_scenes(folder, [job["folder"] / "part.mp4" for job in jobs], not silent, length, music, (settings or {}).get("volume", 0.5))
     write_srt(folder / "captions.srt", done)
     for number, job in enumerate(jobs):
         shutil.copy(job["folder"] / "shot.png", folder / f"shot{number:02}.png")
@@ -424,7 +432,7 @@ def make_video(project, story, silent=False):
     limit = (board.get("brief") or {}).get("video_seconds") or 180
     if length > limit:
         raise ValueError(f"The video is {length:.0f} seconds long, but only {limit} are allowed. Shorten the words or the demo steps.")
-    result = {"file": ".allnighter/video/final.mp4", "seconds": round(length), "code_version": get_code_version(project), "silent": silent}
+    result = {"file": ".allnighter/video/final.mp4", "seconds": round(length), "code_version": get_code_version(project), "silent": silent, "music": owner}
     put(project, "video", result)
     return folder / "final.mp4", length
 

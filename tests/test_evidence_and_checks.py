@@ -1,5 +1,6 @@
 """Evidence, checks, the story of the video and the automatic loop."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -10,8 +11,10 @@ from allnighter import autopilot, checks, evidence, video
 from allnighter.board import get, list_values, put, read_board
 from allnighter.browser import make_address
 from allnighter.cli import main
-from allnighter.hackathon import save
+from allnighter.hackathon import choose_idea, save
 from allnighter.look import look_folder, pick_directions, start_look
+from allnighter.music import play, read_chord
+from allnighter.settings import set_role
 from allnighter.proof import is_test_command, result_is_clear
 from allnighter.settings import find_test_commands
 from tests.test_hackathon import BRIEF, IDEA, TASK, prepare, project  # noqa: F401 (a fixture)
@@ -223,12 +226,14 @@ def test_a_whole_video_is_built_with_its_own_look_and_size(filmed):
     project, story = filmed
     start_look(project, different=False)
     (look_folder(project) / "index.html").write_text(LOOK)
-    file, seconds = video.make_video(project, {**story, "size": [540, 960]}, silent=True)
+    file, seconds = video.make_video(project, {**story, "size": [540, 960], "music": {"tempo": 120}}, silent=True)
     assert file.stat().st_size > 10_000 and 8 < seconds < 40
     shape = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(file)], capture_output=True, text=True)
     assert shape.stdout.strip().strip(",") == "540,960"
     assert "Paste the menu, and see" in (file.parent / "captions.srt").read_text()
-    assert get(project, "video")["silent"] is True
+    assert get(project, "video")["silent"] is True and "free to use" in get(project, "video")["music"]
+    volume = subprocess.run(["ffmpeg", "-i", str(file), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
+    assert -40 < float(re.search(r"mean_volume: (\S+) dB", volume)[1]) < -10  # there is music, and it isn't too loud
 
 
 def test_the_preview_finds_text_that_is_cut_off(filmed):
@@ -249,6 +254,28 @@ def test_a_mistake_in_the_look_is_explained(filmed):
     story["scenes"][0]["show"] = "hologram"
     with pytest.raises(ValueError, match="unknown kind hologram"):
         video.make_preview(project, story)
+
+
+# ---------- Music ----------
+
+@pytest.mark.parametrize("music, words", [
+    ({"chords": ["H"]}, "isn't a chord"), ({"tempo": 500}, "from 40 to 180"), ({"sounds": ["kazoo"]}, "Unknown sounds: kazoo"),
+    ({"file": "song.mp3"}, "There is no music file"), ({"file": "app.py"}, "Say why we may use this music"), ("jazz", "Write the music as"),
+])
+def test_wrong_music_is_explained(project, music, words):
+    (project / "app.py").write_text("x = 1")
+    prepare(project)
+    assert words in find_problems(project, make_story(), music=music)
+
+
+def test_two_projects_do_not_sound_the_same(tmp_path):
+    first, again, other = [play(tmp_path / f"{number}.wav", {}, seed).read_bytes() for number, seed in enumerate(["SafePlate", "SafePlate", "Orbit"])]
+    assert first == again and first != other
+    assert len(first) > 32_000
+
+
+def test_chords_become_notes():
+    assert read_chord("C") == [48, 52, 55] and read_chord("F#m7") == [54, 57, 61, 64] and read_chord("Bb") == [58, 62, 65]
 
 
 # ---------- The automatic loop ----------
@@ -298,10 +325,32 @@ def test_an_agent_that_reached_its_limit_rests(project, loop):
     assert loop["names"] == ["claude", "codex", "codex", "codex"]
 
 
+def test_an_agent_that_may_not_edit_gets_no_steps(project, loop):
+    set_role(project, "claude", "reviewer")
+    loop["run"]()
+    assert set(loop["names"]) == {"codex"}
+    set_role(project, "codex", "reviewer")
+    with pytest.raises(ValueError, match="none of these agents may edit"):
+        loop["run"]()
+
+
+def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatch):
+    calls = []
+    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    assert "Give me the hackathon's page" in autopilot.run(project, ["claude"], "me", 1, 1, 1000) and calls == []
+    (project / ".allnighter" / "sources").mkdir()
+    (project / ".allnighter" / "sources" / "page.txt").write_text("rules")
+    autopilot.run(project, ["claude"], "me", 1, 1, 1000)
+    assert calls == ["claude"]
+
+
 def test_a_person_chooses_the_idea(project, monkeypatch):
     save(project, "brief", BRIEF)
     put(project, "rivals", [])
     save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
+    save(project, "ideas", [IDEA, {**IDEA, "name": "Other"}])
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
     assert "your decision" in autopilot.run(project, ["claude"], "me", 5, 1, 1000)
-    assert IDEA["name"] not in json.dumps(read_board(project))
+    assert "idea" not in read_board(project)
+    choose_idea(project, "other", "Asha")
+    assert get(project, "idea")["name"] == "Other" and get(project, "idea")["approved_by"] == "Asha"

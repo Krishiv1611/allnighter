@@ -1,0 +1,271 @@
+"""The hackathon's plan on the page: its data, its buttons, the work it starts, and two teammates who use it together."""
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+
+from allnighter import plan_page, web
+from allnighter.board import claim, get, put, read_board
+from allnighter.hackathon import save
+from allnighter.jobs import Worker
+from allnighter.setup_project import turn_on
+from allnighter.web import create_app
+from tests.test_hackathon import BRIEF, IDEA, TASK, prepare
+from tests.test_team import api, both_in_team, sync  # noqa: F401 (fixtures)
+
+IDEAS = [IDEA, {**IDEA, "name": "NightNurse"}]
+
+
+@pytest.fixture
+def project(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text("x = 1\n")
+    turn_on(tmp_path, ["pytest"], [])
+    return tmp_path
+
+
+class FakeWorker(Worker):
+    """Remembers what would run."""
+    started = None
+
+    def start(self, name, commands):
+        self.started = commands
+
+
+@pytest.fixture
+def worker(project):
+    return FakeWorker(project)
+
+
+@pytest.fixture(autouse=True)
+def only_claude_is_installed(monkeypatch):
+    for module in (plan_page, web):
+        monkeypatch.setattr(module, "list_installed_agents", lambda: ["claude"])
+
+
+def open_app(project, worker=None):
+    return TestClient(create_app(project, worker), base_url="http://127.0.0.1", headers={"X-Allnighter": "1"})
+
+
+def press(app, action, expect=200, **data):
+    answer = app.post(f"/api/plan/{action}", json=data)
+    assert answer.status_code == expect, answer.text
+    return answer.json()
+
+
+def see(app):
+    return app.get("/api/plan").json()
+
+
+# ---------- What the page shows ----------
+
+def test_the_page_starts_with_reading_the_hackathon(project):
+    plan = see(open_app(project))
+    assert (plan["step"], plan["part"], plan["brief"], plan["has_team"]) == ("read", "read", None, False)
+    assert [agent["here"] for agent in plan["agents"]] == [True, False, False]
+
+
+def test_a_problem_belongs_to_the_step_it_repeats(project):
+    prepare(project, {**TASK})
+    app = open_app(project)
+    press(app, "task/change", id=see(app)["tasks"][0]["id"], status="done")
+    assert see(app)["step"] == "check"
+    put(project, "check", {"code_version": plan_page.get_code_version(project), "passed": [], "problems": ["it broke"], "skipped": []})
+    assert (see(app)["step"], see(app)["part"]) == ("fix", "check")
+
+
+def test_the_page_shows_who_works_on_what(project):
+    prepare(project, TASK)
+    app = open_app(project)
+    task_id = see(app)["tasks"][0]["id"]
+    claim(project, f"claim/{task_id}", "krish/codex", 60)
+    assert see(app)["tasks"][0]["holder"] == "krish/codex"
+
+
+# ---------- The buttons ----------
+
+def test_the_team_votes_and_then_chooses(project):
+    save(project, "brief", BRIEF)
+    save(project, "ideas", IDEAS)
+    app = open_app(project)
+    press(app, "vote", name="NightNurse")
+    assert see(app)["votes"] == {"me": "NightNurse"}
+    assert "No proposed idea" in press(app, "choose", 400, name="Something else")["detail"]
+    press(app, "choose", name="NightNurse")
+    assert get(project, "idea")["name"] == "NightNurse"
+
+
+def test_tasks_can_be_added_given_finished_and_dropped(project):
+    prepare(project)
+    app = open_app(project)
+    press(app, "task", title="Login", done_when="It works", kind="feature")
+    task = see(app)["tasks"][0]
+    press(app, "task/change", id=task["id"], person="asha", agent="codex")
+    press(app, "task/change", id=task["id"], status="done", result="Checked")
+    changed = see(app)["tasks"][0]
+    assert (changed["person"], changed["agent"], changed["status"], changed["title"]) == ("asha", "codex", "done", "Login")
+    press(app, "task/change", id=task["id"], status="dropped")
+    assert see(app)["tasks"] == []
+
+
+@pytest.mark.parametrize("action, data", [
+    ("task", {"title": "Login", "kind": "feature"}), ("task", {"title": "Login", "done_when": "x", "kind": "magic"}),
+    ("task/change", {"id": "nothing", "status": "done"}), ("note", {"text": "  "}), ("note", {"text": 5}), ("note", {"text": "x" * 501}),
+    ("role", {"name": "two words", "text": "x"}), ("start", {"what": "rm -rf"}), ("start", {}),
+    ("start", {"what": "step", "agent": "codex"}), ("start", {"what": "step", "agent": "claude; rm"}),
+    ("start", {"what": "loop", "hours": 1000}), ("start", {"what": "loop", "tokens": "many"}),
+    ("read", {"agent": "claude", "links": "file:///etc/passwd"}), ("read", {"agent": "claude", "links": "--help"}), ("read", {"agent": "claude"}),
+])
+def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, data):
+    prepare(project)
+    assert press(open_app(project, worker), action, 400, **data)["detail"]
+    assert worker.started is None
+
+
+@pytest.mark.parametrize("data, commands", [
+    ({"what": "step", "agent": "claude"}, [["run", "--rounds", "1", "--agents", "claude"]]),
+    ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--rounds", "50", "--hours", "2.5", "--max-tokens", "90000"]]),
+    ({"what": "check"}, [["check"]]),
+])
+def test_only_fixed_commands_are_started(project, worker, data, commands):
+    press(open_app(project, worker), "start", **data)
+    assert worker.started == commands
+
+
+def test_a_page_that_refuses_programs_can_be_pasted(project, worker):
+    press(open_app(project, worker), "read", agent="claude", links="https://hack.example\nhttps://hack.example/rules", pasted="Deadline: Sunday")
+    pasted = project / ".allnighter" / "pasted.txt"
+    assert worker.started == [["read", "https://hack.example", "https://hack.example/rules", str(pasted)], ["run", "--rounds", "1", "--agents", "claude"]]
+    assert pasted.read_text() == "Deadline: Sunday"
+
+
+def test_only_our_own_pictures_can_be_opened(project):
+    app = open_app(project)
+    (project / ".allnighter" / "check").mkdir()
+    (project / ".allnighter" / "check" / "phone.png").write_bytes(b"picture")
+    assert app.get("/api/file/phone").content == b"picture"
+    for name in ("video", "settings.json", "..%2Fsettings.json", "..%2F..%2Fapp.py"):
+        assert app.get(f"/api/file/{name}").status_code == 404
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "read", "choose", "role", "task/change"])
+def test_other_websites_cannot_use_the_plan(project, worker, action):
+    stranger = TestClient(create_app(project, worker), base_url="http://127.0.0.1")
+    assert stranger.post(f"/api/plan/{action}", json={"what": "check"}).status_code == 403
+    assert worker.started is None
+
+
+# ---------- Long work ----------
+
+def wait_for(condition, seconds=20):
+    end = time.time() + seconds
+    while not condition():
+        assert time.time() < end, "It took too long."
+        time.sleep(0.05)
+
+
+def test_work_runs_in_order_and_stops_after_a_failure(project):
+    worker = Worker(project)
+    worker.start("read", [["note", "first"], ["choose", "no such idea"], ["note", "never"]])
+    wait_for(lambda: worker.describe()["ended"])
+    assert worker.describe()["result"] == "failed"
+    assert "No proposed idea is called" in "\n".join(worker.describe()["lines"])
+    assert [note["text"] for key, note in read_board(project).items() if key.startswith("note/")] == ["first"]
+
+
+def test_only_one_job_runs_and_it_can_be_stopped(project):
+    worker = Worker(project)
+    alive = project / "alive.txt"
+    code = "import time\nwhile True: open('alive.txt', 'a').write('x'); time.sleep(0.05)"
+    worker.start("loop", [["evidence", "run", "runs on", "--hours", "1", "--", sys.executable, "-c", code], ["note", "never"]])
+    wait_for(alive.exists)
+    with pytest.raises(ValueError, match="already running"):
+        worker.start("check", [["check"]])
+    worker.stop()
+    wait_for(lambda: worker.describe()["ended"])
+    assert worker.describe()["result"] == "stopped"
+    size = alive.stat().st_size
+    time.sleep(0.4)
+    assert alive.stat().st_size == size  # also the program that our program had started
+    assert not any(key.startswith("note/") for key in read_board(project))
+
+
+# ---------- Two teammates, each with their own page ----------
+
+def test_two_teammates_see_the_same_plan(both_in_team, repositories, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(plan_page, "share", lambda project: sync(project, repositories))
+    krish, asha = both_in_team
+    krishs_page, ashas_page = open_app(krish), open_app(asha)
+    save(krish, "brief", BRIEF)
+    save(krish, "ideas", IDEAS)
+    press(krishs_page, "vote", name="SafePlate")
+    sync(asha, repositories)
+    press(ashas_page, "vote", name="NightNurse")
+    press(ashas_page, "choose", name="SafePlate")
+    press(ashas_page, "role", name="tester", text="break it.", can_edit=False)
+    sync(krish, repositories)
+
+    ours, theirs = see(krishs_page), see(ashas_page)
+    assert ours["votes"] == theirs["votes"] == {"krish": "SafePlate", "asha": "NightNurse"}
+    assert ours["idea"] == theirs["idea"] and ours["idea"]["approved_by"] == "asha"
+    assert "tester" in [role["name"] for role in ours["roles"]]
+    assert (ours["me"], theirs["me"]) == ("krish", "asha")
+
+
+# ---------- The real page, in a real browser ----------
+
+def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
+    pytest.importorskip("playwright")
+    from allnighter.browser import open_browser
+
+    save(project, "brief", BRIEF)
+    save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
+    put(project, "rivals", [])
+    save(project, "ideas", [{**IDEA, "one_line": "<img src=x onerror=alert(1)>"}, IDEAS[1]])
+    port = web.find_free_port(8970)
+    server = uvicorn.Server(uvicorn.Config(create_app(project), port=port, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    wait_for(lambda: server.started)
+    try:
+        with open_browser() as browser:
+            page, errors = browser.new_page(), []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.goto(f"http://127.0.0.1:{port}")
+            page.get_by_text("<img src=x onerror=alert(1)>").wait_for()  # shown as text, never run
+            idea = page.locator(".idea", has_text="NightNurse")
+            idea.get_by_role("button", name="Vote").click()
+            idea.get_by_text("Votes: you").wait_for()
+            idea.get_by_role("button", name="Build this one").click()
+            page.get_by_role("heading", name="Split the work").wait_for()
+
+            page.get_by_text("Add a task").click()
+            page.get_by_label("What to do").fill("Login")
+            page.get_by_label("How anyone can see that it's done").fill("It works")
+            page.get_by_role("button", name="Add task").click()
+            page.get_by_role("heading", name="Free to take (1)").wait_for()
+            page.get_by_label('Which agent does "Login"').select_option("codex")
+            wait_for(lambda: next(task for key, task in read_board(project).items() if key.startswith("task/"))["agent"] == "codex")
+            page.get_by_role("button", name="Done", exact=True).click()
+            page.get_by_role("heading", name="Done (1)").wait_for()
+            assert page.locator("#stars i").count() == 1
+
+            page.get_by_label("Every agent of the team hears this").fill("Use Postgres")
+            page.keyboard.press("Enter")
+            page.locator("#notes").get_by_text("Use Postgres").wait_for()
+            for name in ("Rivals", "Proof and video", "Agents"):
+                page.get_by_role("link", name=name).click()
+            page.get_by_text("Make a role of your own").click()
+            page.get_by_label("Name, in one word").fill("tester")
+            page.get_by_label("What it does").fill("break it.")
+            page.get_by_label("It may edit files").uncheck()
+            page.get_by_role("button", name="Save role").click()
+            page.get_by_label("Role of Codex").select_option("tester", timeout=10_000)
+            wait_for(lambda: '"codex": "tester"' in (project / ".allnighter" / "settings.json").read_text())
+            assert errors == []
+    finally:
+        server.should_exit = True

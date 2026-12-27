@@ -11,6 +11,8 @@ Python plans the work and does everything that needs no AI. You get one step at 
 2. Do only the step it prints. It contains all you need, so don't explore the project first.
 3. When the step is saved, tell the user the result in one or two sentences and ask if you should go on.
 
+The user can see and steer the whole plan on a page: `allnighter open`. Mention it once when a hackathon starts.
+
 Rules that save everyone's tokens:
 - Read files from `.allnighter/sources` instead of opening the same web pages again.
 - Don't repeat work that the board already has. `allnighter status` shows it.

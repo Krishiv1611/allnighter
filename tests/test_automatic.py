@@ -4,6 +4,7 @@ import json
 import pytest
 
 from allnighter.briefing import describe_task
+from allnighter.roles import add_role, remove_role
 from allnighter.settings import set_role
 from allnighter.setup_project import turn_on
 from allnighter.storage import read_events
@@ -255,6 +256,30 @@ def test_a_reviewer_cannot_use_its_edit_tools(project, agent, message):
 @pytest.mark.parametrize("agent, message", EDITS)
 def test_a_builder_can_edit(project, agent, message):
     assert run_hook(project, agent, "PreToolUse", message).strip() in ("", "{}")
+
+
+def test_a_role_of_our_own_is_told_and_enforced(project, task):
+    add_role(project, "Tester", "break the login   and report how.", can_edit=False)
+    set_role(project, "codex", "tester")
+    note = read_note(ask(project, "codex", "codex-1", "Check the login"))
+    assert "Your role is Tester: break the login and report how. Don't edit files." in note
+    answer = run_hook(project, "codex", "PreToolUse", EDITS[1][1])
+    assert '"deny"' in answer and "your role is Tester" in answer
+    remove_role(project, "tester")
+    assert "deny" not in run_hook(project, "codex", "PreToolUse", EDITS[1][1])  # it is a Builder again
+
+
+def test_a_role_of_our_own_can_edit(project, task):
+    add_role(project, "designer", "make the page beautiful.", can_edit=True)
+    set_role(project, "claude", "designer")
+    assert "Your role is Designer: make the page beautiful." in read_note(ask(project, "claude", "c-9", "Improve the page"))
+    assert "deny" not in run_hook(project, "claude", "PreToolUse", EDITS[0][1])
+
+
+@pytest.mark.parametrize("name, text", [("two words", "x"), ("reviewer", "x"), ("a", "x"), ("tester", " "), ("tester", "x" * 501)])
+def test_a_role_that_cannot_work_is_refused(project, name, text):
+    with pytest.raises(ValueError):
+        add_role(project, name, text, can_edit=True)
 
 
 def test_a_review_by_a_normally_opened_reviewer_reaches_the_builder(project, task):

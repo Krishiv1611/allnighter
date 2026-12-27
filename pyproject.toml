@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "An end-to-end hackathon harness for Claude Code, Codex and Antigravity: shared context, rival ranking, real evidence and a demo video."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "allnighter/static/fonts/LICENSE*"]
 dependencies = [
     "langgraph>=1.0",
     "langchain-core>=1.0",
@@ -20,14 +22,14 @@ video = ["playwright>=1.50", "edge-tts>=7.2"]
 allnighter = "allnighter.cli:main"
 
 [build-system]
-requires = ["setuptools>=70"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["allnighter"]
 
 [tool.setuptools.package-data]
-allnighter = ["static/*", "steps/*", "looks/*"]
+allnighter = ["static/*", "static/fonts/*", "steps/*", "looks/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,208 @@
+"""The hackathon's plan on the page of `allnighter open`: what it shows, and what its buttons do.
+
+Each teammate opens the page on their own laptop. Everything on it comes from the
+board, so all of them see the same plan, and each one uses their own agents.
+"""
+import re
+import time
+from pathlib import Path
+
+from fastapi import Body, HTTPException
+from fastapi.responses import FileResponse
+
+from allnighter import evidence
+from allnighter.agents import AGENTS
+from allnighter.board import list_values, put, read_board, read_rows
+from allnighter.code_version import get_code_version
+from allnighter.hack_commands import get_person, list_installed_agents, share
+from allnighter.hackathon import (
+    STEP_LASTS, TASK_LASTS, add_note, choose_idea, choose_step, get_freeze_time, get_phase, is_stuck, is_target_reached, save_tasks,
+)
+from allnighter.roles import add_role, read_roles, remove_role
+from allnighter.sources import has_sources
+from allnighter.team_sync import read_team
+
+PATH = ("read", "research", "idea", "plan", "build", "check", "rank", "evidence", "video", "submit")
+PART_OF = {"fix": "check", "improve": "rank"}  # these two repeat until the check and the rank are good
+PICTURES = {
+    "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
+}
+JOBS = {
+    "check": ["check"], "rank": ["rank"], "scan": ["scan"], "preview": ["video", "--preview"], "video": ["video"],
+}
+
+
+# ---------- What the page shows ----------
+
+def find_holder(rows, name, lasts):
+    """Who is doing this right now, such as "krish/claude", or ""."""
+    claim = rows.get(f"claim/{name}")
+    return claim["value"] if claim and time.time() - claim["time"] < lasts else ""
+
+
+def describe_people(project, rows, board):
+    people = {
+        name: {"name": name, "agents": value["agents"], "seen": rows[f"person/{name}"]["time"], "tokens": {}}
+        for name, value in list_values(board, "person").items()
+    }
+    for key, tokens in list_values(board, "usage").items():
+        name, _, agent = key.partition("/")
+        people.setdefault(name, {"name": name, "agents": [], "seen": None, "tokens": {}})["tokens"][agent] = tokens
+    return list(people.values())
+
+
+def describe_tasks(rows, board):
+    tasks = [
+        {**task, "id": task_id, "holder": find_holder(rows, task_id, TASK_LASTS) if task["status"] == "open" else "",
+         "changed": rows[f"task/{task_id}"]["time"]}
+        for task_id, task in list_values(board, "task").items() if task["status"] != "dropped"
+    ]
+    return sorted(tasks, key=lambda task: task["order"])
+
+
+def find_pictures(project):
+    """The time of each file, so the browser loads it again when it changed. They exist only where they were made."""
+    folder = Path(project) / ".allnighter"
+    return {name: int((folder / path).stat().st_mtime) for name, path in PICTURES.items() if (folder / path).is_file()}
+
+
+def describe_plan(project, worker):
+    rows = read_rows(project)
+    board = {key: row["value"] for key, row in rows.items()}
+    version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
+    step = choose_step(board, version)
+    check = board.get("check")
+    return {
+        "name": Path(project).name,
+        "me": get_person(project),
+        "has_team": read_team(project) is not None,
+        "people": describe_people(project, rows, board),
+        "agents": [{"id": agent, "name": details["name"], "here": agent in list_installed_agents()} for agent, details in AGENTS.items()],
+        "job": worker.describe(),
+        "path": PATH,
+        "step": step,
+        "part": PART_OF.get(step, step),
+        "holder": find_holder(rows, step, STEP_LASTS),
+        "has_sources": has_sources(project),
+        "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief)},
+        "about": list_values(board, "about"),
+        "ideas": board.get("ideas", []),
+        "votes": list_values(board, "vote"),
+        "idea": board.get("idea"),
+        "tasks": describe_tasks(rows, board),
+        "notes": sorted(
+            ({**note, "person": rows[f"note/{note_id}"]["person"]} for note_id, note in list_values(board, "note").items()),
+            key=lambda note: note["time"], reverse=True,
+        ),
+        "rivals": len(board.get("rivals", [])),
+        "ranking": ranking and {**ranking, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
+        "history": board.get("history", []),
+        "evidence": [{**item, "id": item_id} for item_id, item in list_values(board, "evidence").items()],
+        "check": check and {**check, "is_old": check["code_version"] != version},
+        "has_demo": "demo" in board,
+        "video": board.get("video"),
+        "pictures": find_pictures(project),
+        "submission": board.get("submission"),
+        "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
+    }
+
+
+# ---------- What the buttons do ----------
+
+def get_text(data, name, limit=2000):
+    text = data.get(name, "")
+    if not isinstance(text, str) or len(text) > limit:
+        raise ValueError(f'"{name}" must be a text with at most {limit} characters.')
+    return text.strip()
+
+
+def get_agent(data):
+    if data.get("agent") not in list_installed_agents():
+        raise ValueError("Choose an agent that is installed on this laptop.")
+    return data["agent"]
+
+
+def start_job(project, worker, data):
+    """Let agents or Python work. Only these fixed commands can be started from the page."""
+    what = data.get("what")
+    if what == "step":
+        return worker.start("step", [["run", "--rounds", "1", "--agents", get_agent(data)]])
+    if what == "loop":
+        hours, tokens = float(data.get("hours", 3)), int(data.get("tokens", 500_000))
+        if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
+            raise ValueError("Choose at most 48 hours and 20 million tokens.")
+        return worker.start("loop", [["run", "--rounds", "50", "--hours", str(hours), "--max-tokens", str(tokens)]])
+    if what not in JOBS:
+        raise ValueError("The page can't start that.")
+    worker.start(what, [JOBS[what]])
+
+
+def start_reading(project, worker, data):
+    """Read links, or text that the person pasted because the page refuses programs. Then an agent writes the brief."""
+    agent = get_agent(data)
+    places = get_text(data, "links").split()
+    if any(not re.match(r"https?://", place) for place in places):
+        raise ValueError("A link starts with https://")
+    pasted = get_text(data, "pasted", 200_000)
+    if pasted:
+        path = Path(project) / ".allnighter" / "pasted.txt"
+        path.write_text(pasted, encoding="utf-8")
+        places.append(str(path))
+    if not places:
+        raise ValueError("Paste a link or the page's text first.")
+    worker.start("read", [["read", *places], ["run", "--rounds", "1", "--agents", agent]])
+
+
+def change_task(project, data):
+    task = read_board(project).get(f"task/{data.get('id')}")
+    if task is None:
+        raise ValueError("This task doesn't exist any more.")
+    changes = {name: get_text(data, name, 300) for name in ("person", "agent", "status", "result") if name in data}
+    if changes.get("status", "open") not in ("open", "done", "dropped") or changes.get("agent", "") not in ("", *AGENTS):
+        raise ValueError("A task can't have this value.")
+    put(project, f"task/{data['id']}", {**task, **changes})
+
+
+def add_task(project, data):
+    task = {name: get_text(data, name, 500) for name in ("title", "done_when", "kind", "person", "agent")}
+    save_tasks(project, [task])
+
+
+def add_plan(app, project, worker, our_page_only):
+    """Add the plan's addresses to the page's server."""
+    actions = {
+        "start": lambda data: start_job(project, worker, data),
+        "stop": lambda data: worker.stop(),
+        "read": lambda data: start_reading(project, worker, data),
+        "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
+        "vote": lambda data: put(project, f"vote/{get_person(project)}", get_text(data, "name", 200)),
+        "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project)),
+        "task": lambda data: add_task(project, data),
+        "task/change": lambda data: change_task(project, data),
+        "note": lambda data: add_note(project, get_text(data, "text", 500)),
+        "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500)),
+        "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
+        "role/remove": lambda data: remove_role(project, get_text(data, "name")),
+    }
+
+    @app.get("/api/plan")
+    def show_plan():
+        return describe_plan(project, worker)
+
+    @app.get("/api/file/{name}")
+    def show_file(name: str):
+        path = Path(project) / ".allnighter" / PICTURES.get(name, "nothing")
+        if not path.is_file():
+            raise HTTPException(404, "This file isn't on this laptop.")
+        return FileResponse(path)
+
+    @app.post("/api/plan/{action:path}", dependencies=our_page_only)
+    def do_action(action: str, data: dict = Body()):
+        if action not in actions:
+            raise HTTPException(404, "The page can't do that.")
+        try:
+            actions[action](data)
+        except (ValueError, TypeError) as error:
+            raise HTTPException(400, str(error))
+        share(project)
+        return {"saved": True}

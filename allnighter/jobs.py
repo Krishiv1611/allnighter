@@ -1,0 +1,63 @@
+"""Work that takes minutes or hours and was started on the page. One job at a time, as programs of their own."""
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from allnighter.git_tools import stop
+
+SHOWN_LINES = 80
+
+
+class Worker:
+    def __init__(self, project):
+        self.project = Path(project)
+        self.log = self.project / ".allnighter" / "job.log"
+        self.lock = threading.Lock()
+        self.process = None
+        self.job = None  # {"name", "started", "ended", "result"}
+
+    def start(self, name, commands):
+        """Run these `allnighter` commands one after another. The next one starts only if the last one worked."""
+        with self.lock:
+            if self.job and not self.job["ended"]:
+                raise ValueError("Something is already running. Wait for it, or stop it first.")
+            self.job = {"name": name, "started": time.time(), "ended": None, "result": ""}
+            self.log.write_text("", encoding="utf-8")
+        threading.Thread(target=self.run, args=[self.job, commands], daemon=True).start()
+
+    def run(self, job, commands):
+        environment = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+        result = "failed"  # also if a program can't even start
+        try:
+            for arguments in commands:
+                with open(self.log, "ab") as log, self.lock:
+                    if job["result"] == "stopped":
+                        return
+                    # -P ignores files in the user's project that have the same name as one of Python's.
+                    self.process = subprocess.Popen(
+                        [sys.executable, "-P", "-m", "allnighter.cli", *arguments], cwd=self.project, env=environment,
+                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **options,
+                    )
+                if self.process.wait() != 0:
+                    return
+            result = "finished"
+        finally:
+            job["result"] = job["result"] or result
+            job["ended"] = time.time()
+
+    def stop(self):
+        with self.lock:
+            if self.job and not self.job["ended"]:
+                self.job["result"] = "stopped"
+                if self.process and self.process.poll() is None:
+                    stop(self.process)
+
+    def describe(self):
+        if self.job is None:
+            return None
+        lines = self.log.read_text(encoding="utf-8", errors="replace").splitlines()[-SHOWN_LINES:]
+        return {**self.job, "lines": [line[:400] for line in lines]}

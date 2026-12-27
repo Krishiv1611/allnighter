@@ -86,7 +86,8 @@ def test_on_says_exactly_what_happens(project, capsys):
 @pytest.mark.parametrize("role", ["codex", "codex=king", "word=reviewer"])
 def test_a_wrong_role_is_explained(project, capsys, role):
     assert main(["on", "--role", role]) == 1
-    assert "--role codex=reviewer" in capsys.readouterr().out
+    answer = capsys.readouterr().out
+    assert "--role codex=reviewer" in answer or "Choose from: builder, reviewer" in answer
 
 
 @pytest.fixture
@@ -148,6 +149,6 @@ def test_continue_keeps_the_role_you_saved(project):
     ("antigravity", "reviewer", ["agy", "-i"]),
 ])
 def test_how_each_agent_is_opened(agent, role, expected):
-    command = make_open_command(expected[0], agent, 12, role)
+    command = make_open_command(expected[0], agent, 12, role, may_edit=role == "builder")
     assert command[:-1] == expected
     assert command[-1].endswith(f"This is Allnighter task 12. Your role is {role.capitalize()}.")

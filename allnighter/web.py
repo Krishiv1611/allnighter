@@ -1,4 +1,4 @@
-"""`allnighter open`: a small page that shows what Allnighter has recorded.
+"""`allnighter open`: the app. It shows the hackathon's plan (see plan_page.py) and what the agents did.
 
 It runs only on this computer. The page asks for /api/project every few seconds.
 """
@@ -15,20 +15,26 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from allnighter.agents import AGENTS
-from allnighter.briefing import ROLES, describe_task
+from allnighter.briefing import describe_task
+from allnighter.roles import read_roles
 from allnighter.room_client import call_room, settings_path, share_handoff, sync_room
 from allnighter.room_state import read_room
 from allnighter.settings import get_test_commands, read_settings, set_role
 from allnighter.shared_handoff import has_unshared_code
 from allnighter.storage import read_events
 from allnighter.tasks import OUR_PROMPT, find_tasks, get_task
-from allnighter.team_sync import read_state, read_team
+from allnighter.board import put
+from allnighter.hack_commands import get_person, list_installed_agents, share
+from allnighter.jobs import Worker
+from allnighter.plan_page import add_plan
+from allnighter.team_sync import fetch_everything, read_state, read_team
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 THIS_COMPUTER = "127.0.0.1"
 MAX_TIMELINE = 200
 MAX_TASKS = 20
 SYNC_EVERY = 4  # seconds
+TEAM_EVERY = 20  # seconds
 
 
 # ---------- What the page shows ----------
@@ -94,6 +100,7 @@ def describe_project(project, task_id=None):
         "tasks": tasks,
         "task": None,
         "knows_tests": bool(get_test_commands(project)),
+        "roles": [{"name": name, "can_edit": role["can_edit"]} for name, role in read_roles(project).items()],
         "room": describe_room(project),
         "team": describe_team(project),
     }
@@ -118,7 +125,7 @@ def check_our_page(x_allnighter: str = Header(default="")):
         raise HTTPException(403, "This request didn't come from the Allnighter page.")
 
 
-def create_app(project):
+def create_app(project, worker=None):
     app = FastAPI(title="Allnighter")
     # Refuse requests that reach us through another website's address.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[THIS_COMPUTER, "localhost"])
@@ -138,7 +145,7 @@ def create_app(project):
 
     @app.post("/api/role", dependencies=our_page_only)
     def change_role(data: dict = Body()):
-        if data.get("agent") not in AGENTS or data.get("role") not in ROLES:
+        if data.get("agent") not in AGENTS or data.get("role") not in read_roles(project):
             raise HTTPException(400, "There is no such agent or role.")
         set_role(project, data["agent"], data["role"])
         return {"saved": True}
@@ -163,12 +170,17 @@ def create_app(project):
     def share(data: dict = Body()):
         return do_in_room(lambda: {"id": share_handoff(project, data.get("task"))})
 
+    add_plan(app, project, worker or Worker(project), our_page_only)
     return app
 
 
 def keep_in_sync(project):
     """Runs in the background while the page is open."""
+    last_fetch = 0
     while True:
+        if time.time() - last_fetch > TEAM_EVERY:
+            fetch_everything(project)
+            last_fetch = time.time()
         if settings_path(project).exists():
             try:
                 sync_room(project)
@@ -193,6 +205,12 @@ def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
     if not no_browser:
         # Give the server a second to start before the browser asks for the page.
         threading.Timer(1, webbrowser.open, [address]).start()
+    put(project, f"person/{get_person(project)}", {"agents": list_installed_agents()})  # teammates see that we are here
+    share(project)
     threading.Thread(target=keep_in_sync, args=[project], daemon=True).start()
-    uvicorn.run(create_app(project), host=THIS_COMPUTER, port=port, log_level="warning")
+    worker = Worker(project)
+    try:
+        uvicorn.run(create_app(project, worker), host=THIS_COMPUTER, port=port, log_level="warning")
+    finally:
+        worker.stop()  # nobody could see or stop it any more
     return 0

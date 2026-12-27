@@ -10,9 +10,10 @@ import time
 from pathlib import Path
 
 from allnighter.agents import AGENTS
-from allnighter.briefing import ROLES, write_task_file
+from allnighter.briefing import write_task_file
 from allnighter.hackathon import make_board_note
 from allnighter.proof import is_test_command
+from allnighter.roles import describe_role
 from allnighter.room_state import list_friend_handoffs, make_room_note
 from allnighter.settings import get_saved_role, get_test_commands
 from allnighter.team_notes import make_team_changes_note, make_team_note
@@ -138,8 +139,9 @@ def make_note(project, agent, session_id, prompt, events):
     session = [event for event in events if event["session_id"] == session_id]
     notes = []
     if not OUR_PROMPT.match(prompt):  # otherwise the handoff already says all this
-        if not session and get_saved_role(project, agent) == "reviewer":
-            notes.append(ROLES["reviewer"])
+        role = get_saved_role(project, agent)
+        if not session and role != "builder":  # every agent already works like a Builder
+            notes.append(describe_role(project, role))
         notes.append(make_task_note(project, session, session_id, events))
     notes.append(make_activity_note(project, session_id, events))
     team_note = make_team_note(project)

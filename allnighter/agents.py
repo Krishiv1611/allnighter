@@ -198,9 +198,9 @@ def make_answer(agent, event_name, text):
     return json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
 
 
-def make_refusal(agent):
-    """What the hook prints to stop a Reviewer from editing a file."""
-    reason = "Allnighter: your role is Reviewer, so you can't edit files. Report the problem instead."
+def make_refusal(agent, role):
+    """What the hook prints to stop a role that only checks, such as Reviewer, from editing a file."""
+    reason = f"Allnighter: your role is {role.capitalize()}, so you can't edit files. Report the problem instead."
     if agent == "antigravity":
         return json.dumps({"decision": "deny", "reason": reason})
     return json.dumps({"hookSpecificOutput": {

@@ -12,14 +12,10 @@ from textwrap import indent
 from allnighter.agents import AGENTS
 from allnighter.code_version import IGNORED_FOLDERS, get_code_version, run_git
 from allnighter.proof import check_tests
+from allnighter.roles import describe_role
 from allnighter.settings import get_test_commands
 from allnighter.tasks import OUR_PROMPT, get_requests
 
-ROLES = {
-    "builder": "Your role is Builder: finish the goal, then run the tests.",
-    "reviewer": "Your role is Reviewer: run the tests, compare the code with the goal, "
-                "and report problems. Don't edit files.",
-}
 MAX_FIRST_REQUEST = 2000
 MAX_LATER_REQUEST = 500
 MAX_LATER_REQUESTS = 10
@@ -189,7 +185,7 @@ def make_text(state):
 
     last_agent = AGENTS[state["task"]["events"][-1]["agent"]]["name"]
     stopped = f", stopped by {state['stopped']}" if state["stopped"] else ""
-    role = ROLES[state["role"]] + "\n" if state.get("role") else ""
+    role = describe_role(state["project"], state["role"]) + "\n" if state.get("role") else ""
     parts = [
         f"CONTINUE TASK {state['task']['id']} (last agent: {last_agent}{stopped})",
         f"{role}"

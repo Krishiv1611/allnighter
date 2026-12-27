@@ -16,8 +16,11 @@ Python knows three kinds: "demo" records the product, "clip" and "image" use a "
    - Completely different: allnighter look --different. Good when the product is plain, invisible (a tool, an API) or one of many.
    Then design the file it names. Choose one idea from the subject's own world and carry it through every scene, also the captions and the frame around the product.
 
-3. Run: allnighter video --preview. It takes seconds. Fix what it reports and what you see. Repeat until each scene is clear when you look at it for one second.
-4. Run: allnighter video. Then ask the user to watch .allnighter/video/final.mp4 with sound.
+3. Choose music that fits the look, or leave it out. Python plays it, so nobody else owns it:
+   "music": {"chords": ["Am7", "Fmaj7", "C", "G"], "tempo": 84, "sounds": ["pad", "pluck", "bass", "beat"], "volume": 0.5}
+   Chords set the mood: minor is serious, major is bright, sus and maj7 are open. Use 1 to 3 sounds, and never the same mix as in our last video. Your own file works too: {"file": "...", "license": "who allows it"}.
+4. Run: allnighter video --preview. It takes seconds. Fix what it reports and what you see. Repeat until each scene is clear when you look at it for one second.
+5. Run: allnighter video. Then ask the user to watch .allnighter/video/final.mp4 with sound.
 
 What holds a judge's attention:
 - Hook, under 8 seconds: a real person's moment and what changes. No greeting, team or market size.
