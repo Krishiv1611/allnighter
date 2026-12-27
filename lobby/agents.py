@@ -126,6 +126,8 @@ AGENTS = {
     "claude": {
         "name": "Claude Code",
         "program": "claude",
+        "open_options": [],
+        "ask_options": ["-p", "--tools", ""],  # no tools: it can only answer
         "read": read_claude,
         "hook_file": ".claude/settings.local.json",
         "hook_events": ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"],
@@ -133,6 +135,8 @@ AGENTS = {
     "codex": {
         "name": "Codex",
         "program": "codex",
+        "open_options": [],
+        "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
         "read": read_codex,
         "hook_file": ".codex/hooks.json",
         "hook_events": ["UserPromptSubmit", "PostToolUse", "Stop"],
@@ -140,6 +144,8 @@ AGENTS = {
     "antigravity": {
         "name": "Antigravity",
         "program": "agy",
+        "open_options": ["-i"],
+        "ask_options": ["-p"],
         "read": read_antigravity,
         "hook_file": ".agents/hooks.json",
         "hook_events": ["PreInvocation", "PostToolUse", "Stop"],

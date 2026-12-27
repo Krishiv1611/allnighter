@@ -16,17 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from lobby.agents import read_message
 from lobby.code_version import get_code_version
 from lobby.proof import is_test_command
-from lobby.setup_project import read_settings
+from lobby.setup_project import find_project, read_settings
 from lobby.storage import read_events, save_event
-
-
-def find_project(folder):
-    """Look in this folder and the ones above it for a project that uses Lobby."""
-    folder = Path(folder).resolve()
-    for possible_project in [folder, *folder.parents]:
-        if (possible_project / ".lobby" / "settings.json").exists():
-            return possible_project
-    return None
 
 
 def is_repeated_prompt(project, event):

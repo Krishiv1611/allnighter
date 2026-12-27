@@ -10,17 +10,21 @@ IGNORED_FOLDERS = {
 }
 
 
+def run_git(project, *arguments):
+    """Run Git and return its output, or None if this isn't a Git project."""
+    try:
+        result = subprocess.run(["git", *arguments], cwd=project, capture_output=True)
+    except FileNotFoundError:  # Git isn't installed
+        return None
+    return result.stdout.decode("utf-8", errors="replace") if result.returncode == 0 else None
+
+
 def list_project_files(project):
     """List the project's files, leaving out anything Git ignores."""
-    result = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=project,
-        capture_output=True,
-    )
-    if result.returncode == 0:
-        names = result.stdout.decode("utf-8", errors="replace").split("\0")
-        paths = [Path(name) for name in names if name]
-    else:  # the project doesn't use Git
+    names = run_git(project, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    if names is not None:
+        paths = [Path(name) for name in names.split("\0") if name]
+    else:
         paths = [path.relative_to(project) for path in Path(project).rglob("*")]
 
     return sorted(path for path in set(paths) if not IGNORED_FOLDERS.intersection(path.parts))

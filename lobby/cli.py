@@ -1,0 +1,84 @@
+"""The commands a person types: `lobby on` and `lobby continue`."""
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from lobby.agents import AGENTS
+from lobby.setup_project import find_project, find_test_commands, turn_on
+
+
+def is_installed(agent):
+    return shutil.which(AGENTS[agent]["program"]) is not None
+
+
+def run_on(options):
+    project = Path.cwd()
+    agents = [agent for agent in AGENTS if is_installed(agent)]
+    test_commands = options.test or find_test_commands(project)
+    turn_on(project, test_commands, agents)
+
+    print("Lobby is on. It is recording this project on your computer only.")
+    print("Agents:", ", ".join(AGENTS[agent]["name"] for agent in agents) or "none found")
+    if test_commands:
+        print("Commands that count as proof:", ", ".join(test_commands))
+        print('Not right? Run: lobby on --test "your test command"')
+    else:
+        print('No tests found. Add them with: lobby on --test "your test command"')
+    print("Restart any agent that is already open.")
+    if "codex" in agents:
+        print("Codex: open it here once, trust the folder, then type /hooks and approve Lobby.")
+    return 0
+
+
+def run_continue(options):
+    project = find_project(Path.cwd())
+    if project is None:
+        print("Lobby isn't on for this project yet. Run: lobby on")
+        return 1
+
+    from lobby.handoff import CONTINUE_PROMPT, create_handoff  # LangGraph is slow to load
+
+    print(create_handoff(project, options.agent, options.ai_summary))
+    if options.no_open:
+        return 0
+
+    agent = AGENTS[options.agent]
+    if not is_installed(options.agent):
+        print(f"{agent['name']} is not installed. The handoff is saved in .lobby/handoff.md")
+        return 1
+
+    print(f"Opening {agent['name']}...")
+    command = [shutil.which(agent["program"]), *agent["open_options"], CONTINUE_PROMPT]
+    return subprocess.run(command, cwd=project).returncode
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(prog="lobby", description="Continue any coding task in any AI agent.")
+    commands = parser.add_subparsers(required=True, metavar="command")
+
+    on = commands.add_parser("on", help="start recording in this project")
+    on.add_argument("--test", action="append", metavar="COMMAND", help="a command that tests this project")
+    on.set_defaults(run=run_on)
+
+    continue_command = commands.add_parser("continue", help="continue the task in another agent")
+    continue_command.add_argument("agent", choices=AGENTS)
+    continue_command.add_argument("--ai-summary", action="store_true", help="ask the agent for a short summary")
+    continue_command.add_argument("--no-open", action="store_true", help="write the handoff without opening the agent")
+    continue_command.set_defaults(run=run_continue)
+
+    # Agents often print symbols that the default Windows terminal can't show.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    options = parser.parse_args(arguments)
+    try:
+        return options.run(options)
+    except ValueError as error:
+        print(error)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

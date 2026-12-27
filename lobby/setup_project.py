@@ -1,16 +1,25 @@
 """`lobby on`: connect the agents to a project."""
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 from lobby.agents import AGENTS
+from lobby.code_version import run_git
 
 HOOK_FILE = Path(__file__).resolve().parent / "hook.py"
 HOOK_TIMEOUT = 20  # seconds
 
 
 # ---------- Settings ----------
+
+def find_project(folder):
+    """Look in this folder and the ones above it for a project that uses Lobby."""
+    folder = Path(folder).resolve()
+    for possible_project in [folder, *folder.parents]:
+        if (possible_project / ".lobby" / "settings.json").exists():
+            return possible_project
+    return None
+
 
 def read_settings(project):
     path = Path(project) / ".lobby" / "settings.json"
@@ -94,14 +103,11 @@ def write_json(path, data):
 
 def keep_out_of_git(project, names):
     """Use Git's private ignore list, so we don't edit the user's .gitignore."""
-    result = subprocess.run(
-        ["git", "rev-parse", "--git-path", "info/exclude"],
-        cwd=project, capture_output=True, text=True,
-    )
-    if result.returncode != 0:
+    ignore_file = run_git(project, "rev-parse", "--git-path", "info/exclude")
+    if ignore_file is None:
         return  # not a Git project
 
-    path = Path(project) / result.stdout.strip()
+    path = Path(project) / ignore_file.strip()
     path.parent.mkdir(parents=True, exist_ok=True)
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     missing = [name for name in names if name not in text.splitlines()]
