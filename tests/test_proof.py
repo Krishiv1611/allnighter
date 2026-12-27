@@ -1,0 +1,121 @@
+import subprocess
+
+import pytest
+
+from lobby.code_version import get_code_version
+from lobby.proof import check_tests, is_test_command, result_is_clear
+
+TEST_COMMANDS = ["pytest", "npm test"]
+
+
+@pytest.fixture
+def project(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text("print('one')")
+    return tmp_path
+
+
+def test_run(passed, version, command="pytest"):
+    return {"kind": "command", "text": command, "output": "result", "passed": passed, "code_version": version}
+
+
+test_run.__test__ = False  # this is a helper, not a test
+
+
+def test_same_code_has_the_same_version(project):
+    assert get_code_version(project) == get_code_version(project)
+
+
+def test_editing_a_file_changes_the_version(project):
+    before = get_code_version(project)
+    (project / "app.py").write_text("print('two')")
+    assert get_code_version(project) != before
+
+
+def test_adding_and_deleting_files_changes_the_version(project):
+    before = get_code_version(project)
+    (project / "new.py").write_text("")
+    after_adding = get_code_version(project)
+    (project / "app.py").unlink()
+
+    assert len({before, after_adding, get_code_version(project)}) == 3
+
+
+def test_cache_and_lobby_files_do_not_change_the_version(project):
+    before = get_code_version(project)
+    for folder in ["__pycache__", ".lobby", ".claude"]:
+        (project / folder).mkdir()
+        (project / folder / "file.txt").write_text("changed")
+    assert get_code_version(project) == before
+
+
+def test_version_works_without_git(tmp_path):
+    (tmp_path / "app.py").write_text("one")
+    before = get_code_version(tmp_path)
+    (tmp_path / "app.py").write_text("two")
+    assert get_code_version(tmp_path) != before
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        ("pytest", True),
+        ("pytest tests/test_app.py -v", True),
+        ("cd app && pytest", True),
+        ("npm test -- login", True),
+        ("echo pytest", False),
+        ("pytester", False),
+        ("git commit -m 'run pytest'", False),
+    ],
+)
+def test_recognises_test_commands(command, expected):
+    assert is_test_command(command, TEST_COMMANDS) is expected
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        ("pytest", True),
+        ("cd app && pytest", True),
+        ("pytest | tail -5", False),
+        ("pytest || true", False),
+        ("pytest; echo finished", False),
+        ("pytest &", False),
+        ("pytest\necho finished", False),
+        ("pytest 2>&1", True),
+        ('pytest -k "login; logout"', True),
+    ],
+)
+def test_knows_when_the_result_could_be_hidden(command, expected):
+    assert result_is_clear(command) is expected
+
+
+@pytest.mark.parametrize(
+    "passed, version, status",
+    [
+        (True, "now", "Proven"),
+        (True, "older", "Outdated"),
+        (True, "", "Unknown"),
+        (False, "now", "Failed"),
+        (False, "older", "Failed"),
+        (None, "now", "Unknown"),
+    ],
+)
+def test_status_of_a_test(passed, version, status):
+    results = check_tests([test_run(passed, version)], TEST_COMMANDS, "now")
+    assert results[0]["status"] == status
+
+
+def test_a_piped_test_is_never_proven():
+    events = [test_run(True, "now", command="pytest | tail")]
+    assert check_tests(events, TEST_COMMANDS, "now")[0]["status"] == "Unknown"
+
+
+def test_only_the_newest_run_of_a_command_counts():
+    events = [test_run(True, "now"), test_run(False, "now")]
+    results = check_tests(events, TEST_COMMANDS, "now")
+    assert [result["status"] for result in results] == ["Failed"]
+
+
+def test_other_commands_are_not_proof():
+    assert check_tests([test_run(True, "now", command="ls")], TEST_COMMANDS, "now") == []
