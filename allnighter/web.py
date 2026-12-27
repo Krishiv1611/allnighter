@@ -1,0 +1,198 @@
+"""`allnighter open`: a small page that shows what Allnighter has recorded.
+
+It runs only on this computer. The page asks for /api/project every few seconds.
+"""
+import socket
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+import uvicorn
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from allnighter.agents import AGENTS
+from allnighter.briefing import ROLES, describe_task
+from allnighter.room_client import call_room, settings_path, share_handoff, sync_room
+from allnighter.room_state import read_room
+from allnighter.settings import get_test_commands, read_settings, set_role
+from allnighter.shared_handoff import has_unshared_code
+from allnighter.storage import read_events
+from allnighter.tasks import OUR_PROMPT, find_tasks, get_task
+from allnighter.team_sync import read_state, read_team
+
+STATIC_FOLDER = Path(__file__).parent / "static"
+THIS_COMPUTER = "127.0.0.1"
+MAX_TIMELINE = 200
+MAX_TASKS = 20
+SYNC_EVERY = 4  # seconds
+
+
+# ---------- What the page shows ----------
+
+def make_timeline(events):
+    timeline = []
+    for event in reversed(events[-MAX_TIMELINE:]):  # newest first
+        if event["kind"] == "role":
+            continue
+        is_ours = event["kind"] == "prompt" and OUR_PROMPT.match(event["text"])
+        timeline.append({
+            "id": event["id"],
+            "time": event["time"],
+            "agent": AGENTS[event["agent"]]["name"],
+            "kind": "joined" if is_ours else event["kind"],
+            "text": event["text"],
+            "output": event["output"],
+            "passed": event["passed"],
+        })
+    return timeline
+
+
+def describe_agents(project, events):
+    """Show which agents have really connected, and each agent's role."""
+    roles = read_settings(project)["roles"]
+    last_heard = {event["agent"]: event["time"] for event in events if event["kind"] != "received"}
+    return [
+        {
+            "id": agent, "name": details["name"],
+            "role": roles.get(agent, "builder"),
+            "last_heard": last_heard.get(agent),
+        }
+        for agent, details in AGENTS.items()
+    ]
+
+
+def describe_room(project):
+    room = read_room(project)
+    if room is None:
+        return None
+    room.pop("time")  # it changes every time, which would redraw the page for nothing
+    room["unpushed"] = has_unshared_code(project)
+    return room
+
+
+def describe_team(project):
+    team, state = read_team(project), read_state(project)
+    if team is None:
+        return None
+    return {"repository": team["repository"], "last_saved": state["last_saved"], "problem": state["problem"]}
+
+
+def describe_project(project, task_id=None):
+    events = read_events(project)
+    tasks = [
+        {"id": task["id"], "goal": task["goal"][:200], "is_question": not task["has_work"]}
+        for task in find_tasks(events)[:MAX_TASKS]
+    ]
+    answer = {
+        "name": Path(project).name,
+        "folder": str(project),
+        "agents": describe_agents(project, events),
+        "tasks": tasks,
+        "task": None,
+        "knows_tests": bool(get_test_commands(project)),
+        "room": describe_room(project),
+        "team": describe_team(project),
+    }
+    if tasks:
+        task = get_task(events, task_id)
+        state = describe_task(project, task)
+        answer["task"] = {
+            "id": task["id"],
+            "requests": state["requests"],
+            "tests": state["tests"],
+            "timeline": make_timeline(task["events"]),
+            "handoff": state["text"],
+        }
+    return answer
+
+
+# ---------- The server ----------
+
+def check_our_page(x_allnighter: str = Header(default="")):
+    """Browsers don't let other websites add this header, so they can't press our buttons."""
+    if x_allnighter != "1":
+        raise HTTPException(403, "This request didn't come from the Allnighter page.")
+
+
+def create_app(project):
+    app = FastAPI(title="Allnighter")
+    # Refuse requests that reach us through another website's address.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[THIS_COMPUTER, "localhost"])
+    app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
+    our_page_only = [Depends(check_our_page)]
+
+    @app.get("/")
+    def show_page():
+        return FileResponse(STATIC_FOLDER / "index.html")
+
+    @app.get("/api/project")
+    def show_project(task: int | None = None):
+        try:
+            return describe_project(project, task)
+        except ValueError as error:
+            raise HTTPException(404, str(error))
+
+    @app.post("/api/role", dependencies=our_page_only)
+    def change_role(data: dict = Body()):
+        if data.get("agent") not in AGENTS or data.get("role") not in ROLES:
+            raise HTTPException(400, "There is no such agent or role.")
+        set_role(project, data["agent"], data["role"])
+        return {"saved": True}
+
+    def do_in_room(action):
+        try:
+            answer = action()
+            sync_room(project)  # show the change straight away
+            return answer
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+
+    @app.post("/api/room/approve", dependencies=our_page_only)
+    def approve(data: dict = Body()):
+        return do_in_room(lambda: call_room(project, "POST", "/approve", data))
+
+    @app.post("/api/room/remove", dependencies=our_page_only)
+    def remove(data: dict = Body()):
+        return do_in_room(lambda: call_room(project, "POST", "/remove", data))
+
+    @app.post("/api/room/share", dependencies=our_page_only)
+    def share(data: dict = Body()):
+        return do_in_room(lambda: {"id": share_handoff(project, data.get("task"))})
+
+    return app
+
+
+def keep_in_sync(project):
+    """Runs in the background while the page is open."""
+    while True:
+        if settings_path(project).exists():
+            try:
+                sync_room(project)
+            except Exception as error:
+                print(f"Couldn't sync with the room: {error}")
+        time.sleep(SYNC_EVERY)
+
+
+def find_free_port(port):
+    """Use this port, or the next one that no other program is using."""
+    for possible_port in range(port, port + 50):
+        with socket.socket() as connection:
+            if connection.connect_ex((THIS_COMPUTER, possible_port)) != 0:
+                return possible_port
+    raise ValueError(f"Every port from {port} to {port + 49} is busy.")
+
+
+def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
+    port = find_free_port(port)
+    address = f"http://{THIS_COMPUTER}:{port}"
+    print(f"Allnighter is open at {address}. {advice}", flush=True)
+    if not no_browser:
+        # Give the server a second to start before the browser asks for the page.
+        threading.Timer(1, webbrowser.open, [address]).start()
+    threading.Thread(target=keep_in_sync, args=[project], daemon=True).start()
+    uvicorn.run(create_app(project), host=THIS_COMPUTER, port=port, log_level="warning")
+    return 0

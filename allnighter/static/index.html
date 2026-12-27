@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Allnighter</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Allnighter</span>
+    <span id="project-name" class="project"></span>
+    <span id="connection" class="connection" role="status">Connecting</span>
+  </header>
+
+  <main>
+    <section class="block" aria-labelledby="agents-title">
+      <h2 id="agents-title">Your agents</h2>
+      <p class="hint">They share this project's context by themselves. Choose what each one does.</p>
+      <ul id="agents" class="rows"></ul>
+      <p id="team" class="hint" role="status" hidden></p>
+    </section>
+
+    <section id="room" class="block" aria-labelledby="room-title" hidden>
+      <h2 id="room-title"></h2>
+      <p id="room-problem" class="notice" role="alert" hidden></p>
+      <ul id="overlaps" class="overlaps"></ul>
+      <ul id="join-requests" class="rows"></ul>
+      <ul id="members" class="rows"></ul>
+      <h3 id="shared-title">Shared by friends</h3>
+      <p id="shared-hint" class="hint">Your agents can already read these. Just ask one to continue the work.</p>
+      <ul id="shared-handoffs" class="rows"></ul>
+    </section>
+
+    <section id="empty" class="empty" hidden>
+      <h1>Nothing recorded yet</h1>
+      <p>Open any connected agent in this project and give it a task. Its work will appear here.</p>
+    </section>
+
+    <div id="content" hidden>
+      <section class="goal" aria-labelledby="goal">
+        <div id="task-choice" class="task-choice">
+          <label for="tasks">Task</label>
+          <select id="tasks"></select>
+        </div>
+        <h1 id="goal"></h1>
+        <ul id="later-requests" class="later"></ul>
+      </section>
+
+      <section class="proof" aria-labelledby="proof-title">
+        <h2 id="proof-title"></h2>
+        <ul id="tests" class="tests"></ul>
+      </section>
+
+      <div class="columns">
+        <section aria-labelledby="timeline-title">
+          <h2 id="timeline-title">What happened</h2>
+          <ol id="timeline" class="timeline"></ol>
+        </section>
+
+        <section class="handoff" aria-labelledby="handoff-title">
+          <h2 id="handoff-title">What the next agent will know</h2>
+          <p class="hint">Any agent you open here can read this. You don't need to copy it.</p>
+          <pre id="handoff" tabindex="0"></pre>
+          <button id="share" type="button" hidden>Share this task with the room</button>
+          <p id="share-result" class="hint" role="status"></p>
+          <details>
+            <summary>Open an agent on this task straight away</summary>
+            <div id="next-agents" class="choices" role="group" aria-label="Choose an agent"></div>
+            <div class="command">
+              <code id="command"></code>
+              <button id="copy" type="button">Copy</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from lobby.settings import find_project, find_test_commands, get_test_commands, read_settings
-from lobby.setup_project import turn_on
+from allnighter.settings import find_project, find_test_commands, get_test_commands, read_settings
+from allnighter.setup_project import turn_on
 
 ALL_AGENTS = ["claude", "codex", "antigravity"]
 
@@ -26,11 +26,11 @@ def test_every_agent_is_connected(project):
     codex = read_json(project / ".codex" / "hooks.json")
     antigravity = read_json(project / ".agents" / "hooks.json")
 
-    assert claude["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("lobby/hook.py claude Stop")
-    assert codex["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("lobby/hook.py codex Stop")
+    assert claude["hooks"]["Stop"][0]["hooks"][0]["command"].replace('"', "").endswith("allnighter/hook.py claude Stop")
+    assert codex["hooks"]["Stop"][0]["hooks"][0]["command"].replace('"', "").endswith("allnighter/hook.py codex Stop")
     # Antigravity groups its tool hooks, but lists its other hooks directly.
-    assert antigravity["lobby"]["PostToolUse"][0]["matcher"] == "*"
-    assert antigravity["lobby"]["Stop"][0]["command"].endswith("lobby/hook.py antigravity Stop")
+    assert antigravity["allnighter"]["PostToolUse"][0]["matcher"] == "*"
+    assert antigravity["allnighter"]["Stop"][0]["command"].replace('"', "").endswith("allnighter/hook.py antigravity Stop")
 
 
 def test_the_hook_starts_without_loading_installed_packages(project):
@@ -81,7 +81,7 @@ def test_only_edit_tools_ask_for_permission(project):
     antigravity = read_json(project / ".agents" / "hooks.json")
     assert "Edit" in claude["hooks"]["PreToolUse"][0]["matcher"]
     assert "Bash" not in claude["hooks"]["PreToolUse"][0]["matcher"]
-    assert "write" in antigravity["lobby"]["PreToolUse"][0]["matcher"]
+    assert "write" in antigravity["allnighter"]["PreToolUse"][0]["matcher"]
 
 
 def test_the_users_own_hooks_survive_running_twice(project):
@@ -96,7 +96,7 @@ def test_the_users_own_hooks_survive_running_twice(project):
     settings = read_json(path)
     assert settings["model"] == "sonnet"
     assert settings["hooks"]["Stop"][0] == my_hook
-    assert len(settings["hooks"]["Stop"]) == 2  # mine, and one from Lobby
+    assert len(settings["hooks"]["Stop"]) == 2  # mine, and one from Allnighter
 
 
 def test_a_broken_settings_file_is_left_alone(project):
@@ -111,7 +111,7 @@ def test_a_broken_settings_file_is_left_alone(project):
     assert not (project / ".claude").exists()  # nothing was half-finished
 
 
-def test_lobby_files_stay_out_of_git(project):
+def test_allnighter_files_stay_out_of_git(project):
     turn_on(project, ["pytest"], ALL_AGENTS)
 
     status = subprocess.run(["git", "status", "--short"], cwd=project, capture_output=True, text=True)
@@ -132,3 +132,21 @@ def test_finds_the_projects_test_commands(tmp_path, file_name, content, expected
     (tmp_path / file_name).write_text(content)
     commands = find_test_commands(tmp_path)
     assert (expected in commands) if expected else (commands == [])
+
+
+def test_every_agent_gets_the_same_skill_outside_git(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    turn_on(tmp_path, ["pytest"], ALL_AGENTS)
+    skills = [tmp_path / name / "skills" / "allnighter" / "SKILL.md" for name in (".claude", ".agents")]
+    assert skills[0].read_text(encoding="utf-8") == skills[1].read_text(encoding="utf-8") != ""
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True)
+    assert status.stdout == ""
+
+
+def test_hooks_from_the_time_as_lobby_are_replaced(tmp_path):
+    old = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python C:/x/lobby/hook.py claude Stop"}]}]}}
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.local.json").write_text(json.dumps(old))
+    turn_on(tmp_path, ["pytest"], ["claude"])
+    text = (tmp_path / ".claude" / "settings.local.json").read_text()
+    assert "lobby/hook.py" not in text and "allnighter/hook.py" in text

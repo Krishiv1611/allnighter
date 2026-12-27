@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from lobby import room_commands
-from lobby.cli import main
-from lobby.room_commands import clean_name, prepare_room
-from lobby.room_client import read_room_settings, save_room_settings
+from allnighter import room_commands
+from allnighter.cli import main
+from allnighter.room_commands import clean_name, prepare_room
+from allnighter.room_client import read_room_settings, save_room_settings
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def test_opening_the_room_again_keeps_the_people_but_changes_the_code(project):
 
 def test_hosting_does_not_replace_a_room_you_joined(project):
     save_room_settings(project, "http://192.168.1.5:8766", "key", "Riya")
-    with pytest.raises(ValueError, match="lobby room leave"):
+    with pytest.raises(ValueError, match="allnighter room leave"):
         prepare_room(project, "Riya", 8766)
 
 
@@ -53,7 +53,7 @@ def test_sharing_asks_first_and_no_means_no(project, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda question: "n")
     shared = []
     monkeypatch.setattr(room_commands, "share_handoff", shared.append)
-    from lobby.storage import save_event
+    from allnighter.storage import save_event
     save_event(project, {"agent": "claude", "session_id": "s", "kind": "prompt", "text": "Add login",
                          "output": "", "passed": None, "code_version": ""})
 
@@ -68,4 +68,4 @@ def test_sharing_asks_first_and_no_means_no(project, capsys, monkeypatch):
 def test_leaving_the_room(project, capsys):
     prepare_room(project, "Aman", 8766)
     assert main(["room", "leave"]) == 0
-    assert not (project / ".lobby" / "room.json").exists()
+    assert not (project / ".allnighter" / "room.json").exists()

@@ -1,8 +1,8 @@
 import pytest
 
-from lobby import tasks
-from lobby.storage import read_events
-from lobby.tasks import CONTINUE_PROMPT, find_choices, find_tasks, get_task, make_continue_prompt
+from allnighter import tasks
+from allnighter.storage import read_events
+from allnighter.tasks import CONTINUE_PROMPT, find_choices, find_tasks, get_task, make_continue_prompt
 from tests.helpers import record
 
 
@@ -37,7 +37,7 @@ def test_old_tasks_are_not_offered_next_to_a_recent_one(tmp_path, monkeypatch):
     record(tmp_path, "prompt", "Old work", session="a")
     record(tmp_path, "edit", "old.py", session="a")
     now = tasks.time.time()
-    monkeypatch.setattr("lobby.storage.time.time", lambda: now + 2 * tasks.ONE_DAY)
+    monkeypatch.setattr("allnighter.storage.time.time", lambda: now + 2 * tasks.ONE_DAY)
     record(tmp_path, "prompt", "New work", session="b")
     record(tmp_path, "edit", "new.py", session="b")
 
@@ -46,7 +46,7 @@ def test_old_tasks_are_not_offered_next_to_a_recent_one(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("kind, text", [
     ("joined", "{id}"),
-    ("command", "lobby continue codex --no-open --task {id}"),
+    ("command", "allnighter continue codex --no-open --task {id}"),
     ("prompt", make_continue_prompt(0, "builder").replace("task 0", "task {id}")),
 ])
 def test_ways_a_session_joins_a_task(tmp_path, kind, text):

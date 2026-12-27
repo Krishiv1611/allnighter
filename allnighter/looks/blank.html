@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+A look decides how one video looks. Everything here is yours: layout, type, colour, motion and captions.
+
+Python calls draw(scene, seconds) once for each scene, on an empty page, and then takes pictures while it moves the time.
+- scene is the scene from the story, with every field you put there. Invent new fields and new "show" names freely.
+- Move things with CSS animations (@keyframes) or element.animate(). Use "both" as fill mode. Don't use transitions or timers.
+- For canvas, SVG paths or WebGL, also define window.frame = (time) => {...}. It is called for each picture, so it renders slower.
+- <img data-product> shows the live recording of a demo or clip scene. Put it anywhere, at any size, crop, tilt or frame.
+- <div data-caption> receives the spoken words as <span>, with the classes "said" and "now". Leave it out for no captions.
+- scene.picture is the image of an image scene. scene.proof is what Python checked for a scene with evidence.
+- Files next to this one can be used by name. design.css holds the project's colours and fonts, if it exists.
+- Use textContent for text from the scene, not innerHTML.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="design.css">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 100vw; height: 100vh; overflow: hidden; }
+</style>
+</head>
+<body>
+<script>
+  window.draw = async (scene, seconds) => {
+    throw new Error(`This look can't draw "${scene.show}" yet.`);
+  };
+</script>
+</body>
+</html>

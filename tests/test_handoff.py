@@ -2,12 +2,12 @@ import subprocess
 
 import pytest
 
-from lobby.briefing import split_sections
-from lobby.code_version import get_code_version
-from lobby.handoff import create_handoff, preview_handoff
-from lobby.setup_project import turn_on
-from lobby.shared_handoff import make_received_text, make_shared_handoff, save_received_handoff
-from lobby.tasks import make_continue_prompt
+from allnighter.briefing import split_sections
+from allnighter.code_version import get_code_version
+from allnighter.handoff import create_handoff, preview_handoff
+from allnighter.setup_project import turn_on
+from allnighter.shared_handoff import make_received_text, make_shared_handoff, save_received_handoff
+from allnighter.tasks import make_continue_prompt
 from tests.helpers import record, section
 
 
@@ -187,7 +187,7 @@ def test_nothing_recorded_gives_a_helpful_message(project):
 def test_the_handoff_is_saved_as_a_file(project):
     record(project, "prompt", "Add login")
     text = create_handoff(project, "codex")
-    assert (project / ".lobby" / "handoff.md").read_text(encoding="utf-8") == text
+    assert (project / ".allnighter" / "handoff.md").read_text(encoding="utf-8") == text
 
 
 def test_the_handoff_still_works_when_the_ai_summary_fails(project, monkeypatch):

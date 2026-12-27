@@ -1,0 +1,101 @@
+"""Find the project and read its settings. The hook uses this, so it stays small."""
+import json
+from pathlib import Path
+
+
+def settings_path(project):
+    return Path(project) / ".allnighter" / "settings.json"
+
+
+def find_project(folder):
+    """Look in this folder and the ones above it for a project that uses Allnighter.
+
+    We stop at the top of the Git project, so a project inside another project
+    never uses the wrong one's record.
+    """
+    folder = Path(folder).resolve()
+    for possible_project in [folder, *folder.parents]:
+        if settings_path(possible_project).exists():
+            return possible_project
+        if (possible_project / ".git").exists():
+            return None
+    return None
+
+
+def read_settings(project):
+    path = settings_path(project)
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return {"test_commands": settings.get("test_commands", []), "roles": settings.get("roles", {})}
+
+
+def write_settings(project, settings):
+    path = settings_path(project)
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+
+
+def set_role(project, agent, role):
+    settings = read_settings(project)
+    settings["roles"][agent] = role
+    write_settings(project, settings)
+
+
+def get_saved_role(project, agent):
+    return read_settings(project)["roles"].get(agent, "builder")
+
+
+def get_test_commands(project):
+    """Use the commands the person chose. Otherwise look again every time,
+    because tests are often added after Allnighter was turned on."""
+    return read_settings(project)["test_commands"] or find_test_commands(project)
+
+
+def find_parts(project):
+    """The project's folder, and the folders inside it that can be projects of their own, such as frontend."""
+    project = Path(project)
+    parents = [folder for folder in (project, project / "apps", project / "packages") if folder.is_dir()]
+    inside = [
+        folder for parent in parents for folder in sorted(parent.iterdir())
+        if folder.is_dir() and not folder.name.startswith(".") and folder.name not in ("node_modules", "venv")
+    ]
+    return [project, *inside]
+
+
+def read_package(folder):
+    """Return package.json, or {} if there is none or someone is editing it right now."""
+    try:
+        return json.loads((folder / "package.json").read_text(encoding="utf-8-sig"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def find_test_commands(project):
+    """Guess how this project, and each part of it, runs its tests."""
+    commands = [command for part in find_parts(project) for command in find_tests_in(part)]
+    return list(dict.fromkeys(commands))
+
+
+def find_tests_in(project):
+    commands = []
+
+    package = read_package(project)
+    if "test" in package.get("scripts", {}):
+        commands += ["npm test", "pnpm test", "yarn test", "bun run test"]
+    libraries = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
+    runners = {"vitest": "vitest run", "jest": "jest", "@playwright/test": "playwright test"}
+    commands += [command for library, command in runners.items() if library in libraries]
+    if package and any((project / lock).exists() for lock in ("bun.lock", "bun.lockb")):
+        commands.append("bun test")
+
+    pyproject = project / "pyproject.toml"
+    uses_pytest = pyproject.exists() and "pytest" in pyproject.read_text(encoding="utf-8")
+    has_python_tests = any(project.glob("test*.py")) or any(project.glob("*/test*.py"))
+    if uses_pytest or has_python_tests or (project / "pytest.ini").exists():
+        commands += ["pytest", "python -m pytest", "python -m unittest"]
+
+    if (project / "go.mod").exists():
+        commands.append("go test")
+    if (project / "Cargo.toml").exists():
+        commands.append("cargo test")
+
+    return commands

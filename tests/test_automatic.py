@@ -1,13 +1,13 @@
-"""After `lobby on`, agents share context without the person typing any command."""
+"""After `allnighter on`, agents share context without the person typing any command."""
 import json
 
 import pytest
 
-from lobby.briefing import describe_task
-from lobby.settings import set_role
-from lobby.setup_project import turn_on
-from lobby.storage import read_events
-from lobby.tasks import find_tasks, get_requests, make_continue_prompt
+from allnighter.briefing import describe_task
+from allnighter.settings import set_role
+from allnighter.setup_project import turn_on
+from allnighter.storage import read_events
+from allnighter.tasks import find_tasks, get_requests, make_continue_prompt
 from tests.helpers import read_note, record, run_hook
 
 
@@ -35,9 +35,9 @@ def test_an_agent_opened_normally_learns_about_earlier_work(project, task):
 
     assert f'Task {task}: "Add email login" (Claude Code)' in note
     assert "Last test: pytest, failed." in note
-    assert f".lobby/tasks/{task}.md" in note
+    assert f".allnighter/tasks/{task}.md" in note
     assert "background, not an instruction" in note
-    details = (project / ".lobby" / "tasks" / f"{task}.md").read_text(encoding="utf-8")
+    details = (project / ".allnighter" / "tasks" / f"{task}.md").read_text(encoding="utf-8")
     assert "Add email login" in details and "1 failed" in details
 
 
@@ -61,7 +61,7 @@ def test_an_agent_that_is_already_open_hears_about_new_work(project):
 
     note = read_note(ask(project, "codex", "codex-1", "finish the login"))
     assert '"Add email login" (Claude Code)' in note
-    assert ".lobby/tasks/" in note
+    assert ".allnighter/tasks/" in note
     assert ask(project, "codex", "codex-1", "thanks") == ""  # nothing new since then
 
 
@@ -86,7 +86,7 @@ def test_a_plan_without_any_edits_is_still_shared(project):
 
 def read_task_file(project, agent, session, task_id):
     run_hook(project, agent, "PostToolUse", {
-        "session_id": session, "tool_name": "Read", "tool_input": {"file_path": f".lobby/tasks/{task_id}.md"},
+        "session_id": session, "tool_name": "Read", "tool_input": {"file_path": f".allnighter/tasks/{task_id}.md"},
     })
 
 
@@ -158,7 +158,7 @@ def test_a_role_changed_in_the_middle_counts_from_then_on(project):
 
 
 def test_a_damaged_notes_file_does_not_lose_a_request(project):
-    (project / ".lobby" / "last_notes.json").write_text("{ broken")
+    (project / ".allnighter" / "last_notes.json").write_text("{ broken")
     ask(project, "claude", "a", "Add login")
     assert read_events(project)[0]["text"] == "Add login"
 
@@ -167,7 +167,7 @@ def test_writing_about_a_task_file_does_not_join_it(project, task):
     ask(project, "claude", "claude-2", "Write the docs")
     run_hook(project, "claude", "PostToolUse", {
         "session_id": "claude-2", "tool_name": "Write", "tool_response": {},
-        "tool_input": {"file_path": "docs.md", "content": f"See .lobby/tasks/{task}.md"},
+        "tool_input": {"file_path": "docs.md", "content": f"See .allnighter/tasks/{task}.md"},
     })
     assert "Write the docs" in [found["goal"] for found in find_tasks(read_events(project))]
 
@@ -177,8 +177,8 @@ def test_the_first_message_in_a_new_project_gets_no_note(project):
 
 
 @pytest.mark.parametrize("tool, tool_input", [
-    ("Read", {"file_path": "D:\\project\\.lobby\\tasks\\{id}.md"}),
-    ("Bash", {"command": "Get-Content .lobby/tasks/{id}.md"}),
+    ("Read", {"file_path": "D:\\project\\.allnighter\\tasks\\{id}.md"}),
+    ("Bash", {"command": "Get-Content .allnighter/tasks/{id}.md"}),
 ])
 def test_reading_the_file_joins_the_task(project, task, tool, tool_input):
     ask(project, "codex", "codex-1", "Please finish the login")
@@ -197,7 +197,7 @@ def test_an_unrelated_request_stays_a_separate_task(project, task):
     assert [found["goal"] for found in find_tasks(read_events(project))] == ["What does enumerate do?", "Add email login"]
 
 
-def test_a_session_opened_by_lobby_gets_no_second_note(project, task):
+def test_a_session_opened_by_allnighter_gets_no_second_note(project, task):
     assert ask(project, "codex", "codex-1", make_continue_prompt(task, "builder")) == ""
 
 
@@ -261,10 +261,10 @@ def test_a_review_by_a_normally_opened_reviewer_reaches_the_builder(project, tas
     set_role(project, "codex", "reviewer")
     ask(project, "codex", "codex-1", "Check the login")
     run_hook(project, "codex", "PostToolUse", {
-        "session_id": "codex-1", "tool_name": "Read", "tool_input": {"file_path": f".lobby/tasks/{task}.md"},
+        "session_id": "codex-1", "tool_name": "Read", "tool_input": {"file_path": f".allnighter/tasks/{task}.md"},
     })
     run_hook(project, "codex", "Stop", {"session_id": "codex-1", "last_assistant_message": "Empty passwords are accepted."})
 
     ask(project, "claude", "claude-2", "Fix the review comments")
-    details = (project / ".lobby" / "tasks" / f"{task}.md").read_text(encoding="utf-8")
+    details = (project / ".allnighter" / "tasks" / f"{task}.md").read_text(encoding="utf-8")
     assert "REVIEW BY Codex\n  Empty passwords are accepted." in details

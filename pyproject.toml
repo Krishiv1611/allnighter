@@ -1,7 +1,7 @@
 [project]
-name = "lobby"
+name = "allnighter"
 version = "0.1.0"
-description = "Continue any coding task in any AI agent, with proof of what is really done."
+description = "An end-to-end hackathon harness for Claude Code, Codex and Antigravity: shared context, rival ranking, real evidence and a demo video."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -14,19 +14,20 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+video = ["playwright>=1.50", "edge-tts>=7.2"]
 
 [project.scripts]
-lobby = "lobby.cli:main"
+allnighter = "allnighter.cli:main"
 
 [build-system]
 requires = ["setuptools>=70"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["lobby"]
+packages = ["allnighter"]
 
 [tool.setuptools.package-data]
-lobby = ["static/*"]
+allnighter = ["static/*", "steps/*", "looks/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

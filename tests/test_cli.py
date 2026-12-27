@@ -3,8 +3,8 @@ import socket
 
 import pytest
 
-from lobby.cli import main, make_open_command
-from lobby.web import find_free_port
+from allnighter.cli import main, make_open_command
+from allnighter.web import find_free_port
 from tests.helpers import record
 
 
@@ -21,19 +21,19 @@ def record_prompt(project):
 def test_on_saves_the_chosen_test_command(project, capsys):
     assert main(["on", "--test", "pytest -q"]) == 0
 
-    settings = json.loads((project / ".lobby" / "settings.json").read_text())
+    settings = json.loads((project / ".allnighter" / "settings.json").read_text())
     assert settings["test_commands"] == ["pytest -q"]
     assert "pytest -q" in capsys.readouterr().out
 
 
 def test_on_explains_what_to_do_when_no_tests_are_found(project, capsys):
     assert main(["on"]) == 0
-    assert "lobby on --test" in capsys.readouterr().out
+    assert "allnighter on --test" in capsys.readouterr().out
 
 
 def test_continue_before_on_gives_a_helpful_message(project, capsys):
     assert main(["continue", "codex"]) == 1
-    assert "lobby on" in capsys.readouterr().out
+    assert "allnighter on" in capsys.readouterr().out
 
 
 def test_continue_can_write_the_handoff_without_opening_an_agent(project, capsys):
@@ -41,7 +41,7 @@ def test_continue_can_write_the_handoff_without_opening_an_agent(project, capsys
     record_prompt(project)
 
     assert main(["continue", "codex", "--no-open"]) == 0
-    assert "Add login" in (project / ".lobby" / "handoff.md").read_text()
+    assert "Add login" in (project / ".allnighter" / "handoff.md").read_text()
 
 
 def test_continue_works_from_a_subfolder(project, monkeypatch):
@@ -51,7 +51,7 @@ def test_continue_works_from_a_subfolder(project, monkeypatch):
     monkeypatch.chdir(project / "src")
 
     assert main(["continue", "codex", "--no-open"]) == 0
-    assert (project / ".lobby" / "handoff.md").exists()
+    assert (project / ".allnighter" / "handoff.md").exists()
 
 
 def test_continue_explains_when_the_agent_is_not_installed(project, capsys, monkeypatch):
@@ -65,7 +65,7 @@ def test_continue_explains_when_the_agent_is_not_installed(project, capsys, monk
 
 def test_open_before_on_gives_a_helpful_message(project, capsys):
     assert main(["open", "--no-browser"]) == 1
-    assert "lobby on" in capsys.readouterr().out
+    assert "allnighter on" in capsys.readouterr().out
 
 
 def test_a_busy_port_is_skipped():
@@ -79,8 +79,8 @@ def test_a_busy_port_is_skipped():
 def test_on_says_exactly_what_happens(project, capsys):
     main(["on", "--test", "pytest", "--role", "codex=reviewer"])
     output = capsys.readouterr().out
-    assert f"Lobby is set up in {project}. Recording starts when an agent sends its first message." in output
-    assert json.loads((project / ".lobby" / "settings.json").read_text())["roles"] == {"codex": "reviewer"}
+    assert f"Allnighter is set up in {project}. Recording starts when an agent sends its first message." in output
+    assert json.loads((project / ".allnighter" / "settings.json").read_text())["roles"] == {"codex": "reviewer"}
 
 
 @pytest.mark.parametrize("role", ["codex", "codex=king", "word=reviewer"])
@@ -115,7 +115,7 @@ def test_continue_never_guesses_without_a_person(project, two_tasks, monkeypatch
 
 def test_continue_can_name_the_task(project, two_tasks):
     assert main(["continue", "codex", "--no-open", "--task", str(two_tasks)]) == 0
-    assert "Add login" in (project / ".lobby" / "handoff.md").read_text()
+    assert "Add login" in (project / ".allnighter" / "handoff.md").read_text()
 
 
 def test_continue_says_that_it_skipped_a_question(project, capsys):
@@ -135,10 +135,10 @@ def test_continue_keeps_the_role_you_saved(project):
     record_prompt(project)
 
     main(["continue", "codex", "--no-open"])
-    assert "Your role is Reviewer" in (project / ".lobby" / "handoff.md").read_text()
+    assert "Your role is Reviewer" in (project / ".allnighter" / "handoff.md").read_text()
 
     main(["continue", "codex", "--no-open", "--role", "builder"])
-    assert "Your role is Builder" in (project / ".lobby" / "handoff.md").read_text()
+    assert "Your role is Builder" in (project / ".allnighter" / "handoff.md").read_text()
 
 
 @pytest.mark.parametrize("agent, role, expected", [
@@ -150,4 +150,4 @@ def test_continue_keeps_the_role_you_saved(project):
 def test_how_each_agent_is_opened(agent, role, expected):
     command = make_open_command(expected[0], agent, 12, role)
     assert command[:-1] == expected
-    assert command[-1].endswith(f"This is Lobby task 12. Your role is {role.capitalize()}.")
+    assert command[-1].endswith(f"This is Allnighter task 12. Your role is {role.capitalize()}.")

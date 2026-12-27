@@ -10,16 +10,16 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from lobby.handoff import create_handoff
-from lobby.tasks import make_continue_prompt
-from lobby.room_client import (
+from allnighter.handoff import create_handoff
+from allnighter.tasks import make_continue_prompt
+from allnighter.room_client import (
     call_room, get_project_id, join_room, leave_room, read_room, save_room_settings, share_handoff, sync_room, take_handoff,
 )
-from lobby.room_server import create_room, create_room_app
-from lobby.setup_project import turn_on
-from lobby.storage import save_event
+from allnighter.room_server import create_room, create_room_app
+from allnighter.setup_project import turn_on
+from allnighter.storage import save_event
 
-HOOK_FILE = Path(__file__).parent.parent / "lobby" / "hook.py"
+HOOK_FILE = Path(__file__).parent.parent / "allnighter" / "hook.py"
 
 
 def git(folder, *arguments):
@@ -125,7 +125,7 @@ def test_a_friend_can_continue_my_task(aman, riya_in_room):
 
     assert "From Aman" in text
     assert "Add email login" in text
-    assert (riya_in_room / ".lobby" / "handoff.md").read_text(encoding="utf-8") == text
+    assert (riya_in_room / ".allnighter" / "handoff.md").read_text(encoding="utf-8") == text
 
 
 def test_the_goal_stays_when_the_friend_hands_it_on(aman, riya_in_room):
@@ -219,11 +219,11 @@ def test_a_friends_handoff_reaches_my_agent_by_itself(aman, riya_in_room):
 
     answer = json.loads(send_prompt(riya_in_room, "claude", "UserPromptSubmit", {"session_id": "r1", "prompt": "Finish the login"}))
     note = answer["hookSpecificOutput"]["additionalContext"]
-    assert f'From Aman, a teammate: "Add email login". Details: .lobby/room/{number}.md' in note
+    assert f'From Aman, a teammate: "Add email login". Details: .allnighter/room/{number}.md' in note
 
     # Riya's agent reads the file, so its work now belongs to Aman's task.
     send_prompt(riya_in_room, "claude", "PostToolUse", {
-        "session_id": "r1", "tool_name": "Read", "tool_input": {"file_path": f".lobby/room/{number}.md"},
+        "session_id": "r1", "tool_name": "Read", "tool_input": {"file_path": f".allnighter/room/{number}.md"},
     })
     text = create_handoff(riya_in_room, "codex")
     assert "Add email login" in text and "Error: cookie not saved" in text
@@ -279,7 +279,7 @@ def test_antigravity_gets_the_warning_in_its_own_format(aman, riya_in_room):
 
 def test_an_old_overlap_is_not_reported(aman, riya_in_room):
     make_overlap(aman, riya_in_room)
-    path = aman / ".lobby" / "room_state.json"
+    path = aman / ".allnighter" / "room_state.json"
     state = json.loads(path.read_text())
     state["time"] -= 3600
     path.write_text(json.dumps(state))

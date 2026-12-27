@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from lobby import pull_request
-from lobby.cli import main
-from lobby.handoff import create_handoff
-from lobby.tasks import find_tasks, make_continue_prompt
-from lobby.pull_request import find_newest_handoff, make_comment, read_comment, run_gh
-from lobby.setup_project import turn_on
-from lobby.storage import read_events, save_event
+from allnighter import pull_request
+from allnighter.cli import main
+from allnighter.handoff import create_handoff
+from allnighter.tasks import find_tasks, make_continue_prompt
+from allnighter.pull_request import find_newest_handoff, make_comment, read_comment, run_gh
+from allnighter.setup_project import turn_on
+from allnighter.storage import read_events, save_event
 
 HANDOFF = {
     "text": "CONTINUE THIS TASK\n\nGOAL\n  Add email login\n  Keep it simple\n\nPROVEN\n  pytest\n",
@@ -38,7 +38,7 @@ def test_a_handoff_survives_being_a_comment():
 
 
 def test_the_comment_says_how_to_continue():
-    assert "lobby pr take 12 <agent>" in make_comment(HANDOFF, 12)
+    assert "allnighter pr take 12 <agent>" in make_comment(HANDOFF, 12)
 
 
 def test_code_blocks_inside_the_handoff_do_not_break_the_comment():
@@ -51,7 +51,7 @@ def test_github_line_endings_are_understood():
     assert read_comment(comment)["text"] == HANDOFF["text"]
 
 
-@pytest.mark.parametrize("body", ["Looks good to me!", "", "### Lobby handoff\n\nbroken"])
+@pytest.mark.parametrize("body", ["Looks good to me!", "", "### Allnighter handoff\n\nbroken"])
 def test_other_comments_are_not_handoffs(body):
     assert read_comment(body) is None
 
@@ -173,7 +173,7 @@ def test_nothing_reaches_the_agent_if_you_say_no(project, github, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda question: "n")
 
     assert main(["pr", "take", "12", "codex", "--no-open"]) == 0
-    assert not (project / ".lobby" / "handoff.md").exists()
+    assert not (project / ".allnighter" / "handoff.md").exists()
 
 
 def test_a_missing_github_tool_is_explained(project, monkeypatch):

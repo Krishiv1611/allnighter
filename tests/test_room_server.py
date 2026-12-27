@@ -4,7 +4,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from lobby.room_server import CODE_LIFETIME, MAX_WRONG_CODES, create_room, create_room_app
+from allnighter.room_server import CODE_LIFETIME, MAX_WRONG_CODES, create_room, create_room_app
 
 HANDOFF = {"goal": "Add login", "text": "GOAL\n  Add login", "agent": "claude", "branch": "login", "code_version": "abc"}
 
@@ -76,7 +76,7 @@ def test_too_many_wrong_codes_lock_the_door(room):
 
 def test_an_old_code_is_refused(room, monkeypatch):
     tomorrow = time.time() + CODE_LIFETIME + 1
-    monkeypatch.setattr("lobby.room_server.time.time", lambda: tomorrow)
+    monkeypatch.setattr("allnighter.room_server.time.time", lambda: tomorrow)
     assert ask_to_join(room).status_code == 403
 
 

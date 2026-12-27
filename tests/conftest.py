@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from lobby.setup_project import turn_on
+from allnighter.setup_project import turn_on
 from tests.helpers import run_git
 
 

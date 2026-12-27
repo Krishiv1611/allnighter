@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- The fallback for when there is no time to design. Every team has this one, so a look of your own is better. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="design.css">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden; padding: 10vh 8vw 19vh;
+    display: flex; flex-direction: column; justify-content: center; gap: 4vh;
+    background: var(--background, #101418); color: var(--text, #f5f7fa);
+    font-family: var(--font, "Segoe UI", "Helvetica Neue", Arial, sans-serif);
+  }
+  h1 { font-family: var(--heading-font, inherit); font-size: 6.1vw; line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance; }
+  h1.small { font-size: 4.1vw; }
+  ul { list-style: none; padding: 0; display: grid; gap: 2.4vh; font-size: 2.8vw; line-height: 1.25; }
+  .number { font-size: 17vw; line-height: 0.95; font-weight: 750; letter-spacing: -0.05em; color: var(--accent, #ffc83d); }
+  .label { font-size: 3.2vw; line-height: 1.2; }
+  .proof { font-size: 1.8vw; opacity: 0.75; }
+  pre { font: 2.1vw/1.5 "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  img { max-width: 100%; max-height: 60vh; object-fit: contain; align-self: flex-start; border-radius: var(--radius, 12px); }
+  body.product { padding: 2vh 0 0; justify-content: flex-start; align-items: center; }
+  body.product img { max-height: 86vh; align-self: center; }
+  [data-caption] { position: fixed; inset: auto 8vw 4.5vh; text-align: center; font-size: 2.9vw; font-weight: 600; }
+  [data-caption] span { opacity: 0.55; }
+  [data-caption] span.said { opacity: 1; }
+  .appear { animation: appear 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  @keyframes appear { from { opacity: 0; transform: translateY(3vh); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<script>
+  function add(tag, className, text, delay, parent = document.body) {
+    const element = document.createElement(tag);
+    element.className = `${className} appear`;
+    element.textContent = text;
+    element.style.animationDelay = `${delay}s`;
+    parent.append(element);
+    return element;
+  }
+
+  window.draw = async (scene, seconds) => {
+    const caption = document.createElement("div");
+    caption.dataset.caption = "";
+    document.body.append(caption);
+    if (scene.show === "demo" || scene.show === "clip") {
+      document.body.className = "product";
+      const image = document.createElement("img");
+      image.dataset.product = "";
+      document.body.prepend(image);
+      return;
+    }
+    const lines = scene.points || scene.lines || [];
+    // Later lines appear while the voice reaches them, and all are there before the last third.
+    const when = (index) => 0.35 + (index + 1) * Math.max(0.25, (seconds * 0.62) / (lines.length + 1));
+    if (scene.number) {
+      add("div", "number", scene.number, 0);
+      add("div", "label", scene.headline || "", 0.35);
+      if (scene.proof) add("div", "proof", `Checked: ${scene.proof}`, 0.7);
+      return;
+    }
+    if (scene.headline) add("h1", lines.length || scene.picture ? "small" : "", scene.headline, 0);
+    if (lines.length) {
+      const list = document.createElement(scene.show === "terminal" ? "pre" : "ul");
+      document.body.append(list);
+      lines.forEach((line, index) => add(scene.show === "terminal" ? "div" : "li", "", line, when(index), list));
+    }
+    if (scene.picture) {
+      const image = add("img", "", "", 0.2);
+      image.alt = "";
+      image.src = scene.picture;
+    }
+  };
+</script>
+</body>
+</html>

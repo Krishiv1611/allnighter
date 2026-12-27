@@ -2,8 +2,8 @@ import subprocess
 
 import pytest
 
-from lobby.code_version import get_code_version
-from lobby.proof import check_tests, is_test_command, result_is_clear
+from allnighter.code_version import get_code_version
+from allnighter.proof import check_tests, is_test_command, result_is_clear
 
 TEST_COMMANDS = ["pytest", "npm test"]
 
@@ -49,9 +49,9 @@ def test_adding_and_deleting_files_changes_the_version(project):
     assert len({before, after_adding, get_code_version(project)}) == 3
 
 
-def test_cache_and_lobby_files_do_not_change_the_version(project):
+def test_cache_and_allnighter_files_do_not_change_the_version(project):
     before = get_code_version(project)
-    for folder in ["__pycache__", ".lobby", ".claude"]:
+    for folder in ["__pycache__", ".allnighter", ".claude"]:
         (project / folder).mkdir()
         (project / folder / "file.txt").write_text("changed")
     assert get_code_version(project) == before

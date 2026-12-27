@@ -6,17 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from lobby.storage import read_events
+from allnighter.storage import read_events
 
 REAL_MESSAGES = Path(__file__).parent / "real_messages"
-HOOK_FILE = Path(__file__).parent.parent / "lobby" / "hook.py"
+HOOK_FILE = Path(__file__).parent.parent / "allnighter" / "hook.py"
 
 
 @pytest.fixture
 def project(tmp_path):
-    (tmp_path / ".lobby").mkdir()
+    (tmp_path / ".allnighter").mkdir()
     settings = {"test_commands": ["python -m unittest"]}
-    (tmp_path / ".lobby" / "settings.json").write_text(json.dumps(settings))
+    (tmp_path / ".allnighter" / "settings.json").write_text(json.dumps(settings))
     (tmp_path / "app.py").write_text("print('hello')")
     return tmp_path
 
@@ -77,10 +77,10 @@ def test_bad_input_never_breaks_the_agent(project, bad_input):
     assert result.returncode == 0
     assert result.stdout == b""
     assert result.stderr == b""
-    assert (project / ".lobby" / "errors.log").exists()
+    assert (project / ".allnighter" / "errors.log").exists()
 
 
-def test_nothing_happens_in_a_project_without_lobby(tmp_path):
+def test_nothing_happens_in_a_project_without_allnighter(tmp_path):
     message = {"session_id": "s1", "prompt": "hello", "cwd": str(tmp_path)}
 
     result = run_hook("claude", "UserPromptSubmit", json.dumps(message), tmp_path)
@@ -94,6 +94,6 @@ def test_antigravity_always_gets_json_back(project):
 
 
 def test_the_hook_does_not_load_langgraph():
-    code = "import sys, lobby.hook; print('langgraph' in sys.modules or 'langchain_core' in sys.modules)"
+    code = "import sys, allnighter.hook; print('langgraph' in sys.modules or 'langchain_core' in sys.modules)"
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.stdout.strip() == "False"

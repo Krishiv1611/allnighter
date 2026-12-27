@@ -1,10 +1,12 @@
-# How Lobby works
+# How Allnighter works
 
 Read this before an interview. It explains each file, the main decisions and their limits.
 
 ## The idea in 30 seconds
 
-AI coding agents forget everything when they stop, and they don't know about each other. Lobby listens while each agent works and saves what happened in a small database. When you open any agent, Lobby tells it about recent tasks and where to read more. The agent picks the right task by itself. Lobby also separates what a test proved from what an agent only said.
+AI coding agents forget everything when they stop, and they don't know about each other. Allnighter listens while each agent works and saves what happened in a small database. When you open any agent, Allnighter tells it about recent tasks and where to read more. The agent picks the right task by itself. Allnighter also separates what a test proved from what an agent only said.
+
+For a hackathon, the same shared memory holds a plan. Python always knows the next step, gives it to whichever agent asks, and does everything itself that needs no AI.
 
 ## What happens, step by step
 
@@ -20,10 +22,10 @@ agents.py turns the message into one common event  ->  storage.py saves it
 hook.py asks notes.py what other agents did since this agent's last message
         |
         |  tasks.py groups the record into tasks
-        |  briefing.py writes .lobby/tasks/12.md
+        |  briefing.py writes .allnighter/tasks/12.md
         v
 Codex receives: "Task 12: Add a login (Claude Code). Last test: failed.
-                 Details: .lobby/tasks/12.md"
+                 Details: .allnighter/tasks/12.md"
         |
         |  Codex decides that your message is about task 12, and opens the file
         v
@@ -46,13 +48,13 @@ A good order for reading the code is the order of this table.
 | `notes.py` | The short notes that agents receive with a message |
 | `hook.py` | The small program each agent runs while it works |
 | `settings.py` | Finds the project, its test commands and the agents' roles |
-| `setup_project.py` | `lobby on`: adds Lobby to each agent's hook settings |
+| `setup_project.py` | `allnighter on`: adds Allnighter to each agent's hook settings |
 | `cli.py` | Reads the command you type |
-| `handoff.py` | The LangGraph workflow behind `lobby continue` |
+| `handoff.py` | The LangGraph workflow behind `allnighter continue` |
 | `agent_model.py` | Uses an installed agent as a LangChain model |
-| `web.py`, `static/` | `lobby open`: a small FastAPI server and its page |
+| `web.py`, `static/` | `allnighter open`: a small FastAPI server and its page |
 | `shared_handoff.py` | Sending and receiving work, for rooms and pull requests |
-| `team.py` | `lobby team on`, `off` and `take` |
+| `team.py` | `allnighter team on`, `off` and `take` |
 | `github.py` | Asks GitHub who the team is, through `gh` |
 | `safe_files.py` | Decides which files may leave the laptop |
 | `team_save.py` | Saves half-finished work as a hidden commit, and takes a teammate's |
@@ -62,8 +64,26 @@ A good order for reading the code is the order of this table.
 | `room_server.py` | The room: joining, approving and shared work |
 | `room_client.py` | Talks to the room and finds overlapping files |
 | `room_state.py` | The newest view of the room, saved as files for the hook |
-| `room_commands.py` | The `lobby room` commands |
-| `pull_request.py` | `lobby pr`: posts and reads work on GitHub |
+| `room_commands.py` | The `allnighter room` commands |
+| `pull_request.py` | `allnighter pr`: posts and reads work on GitHub |
+
+These files run a hackathon:
+
+| File | What it does |
+| --- | --- |
+| `board.py` | The shared plan: a table where the newest value wins, also between laptops |
+| `hackathon.py` | Checks what agents save, and chooses the next step |
+| `hack_commands.py` | The hackathon commands, and the facts that each step needs |
+| `steps/` | The instructions for each step, and the skill that all agents read |
+| `sources.py` | `allnighter read`: turns the hackathon's pages into short text |
+| `competitors.py` | `allnighter scan`: finds rivals on GitHub and makes a small card for each |
+| `judge.py` | `allnighter rank`: scores all cards with the hackathon's own criteria |
+| `checks.py`, `browser.py` | `allnighter check`: build, tests, leaked keys, and the demo in a real browser |
+| `evidence.py` | `allnighter evidence`: verifies pull requests, pages and long runs |
+| `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
+| `starter.py` | `allnighter new`: a web app to start from |
+| `look.py`, `looks/` | `allnighter look`: starts the design of a video |
+| `video.py` | `allnighter video`: records, speaks, draws and joins the scenes |
 
 ## What is a hook?
 
@@ -77,22 +97,22 @@ A hook is a command that an agent runs at a certain moment. The agent sends deta
 | A command failed | `PostToolUseFailure` | `PostToolUse`, with the exit code in its session file | `PostToolUse` with an exit code |
 | It finished | `Stop` | `Stop` | `Stop`, with the reply in its transcript |
 
-## How Lobby finds the right task
+## How Allnighter finds the right task
 
 - A task starts when you ask an agent for something.
-- Another session joins it when its agent opens the task's file, or when Lobby opened it for that task. An agent can stay open and help with several tasks: Lobby splits its session at the message where it moved on. If it has already edited something for your message, opening another task's file is only looking something up.
+- Another session joins it when its agent opens the task's file, or when Allnighter opened it for that task. An agent can stay open and help with several tasks: Allnighter splits its session at the message where it moved on. If it has already edited something for your message, opening another task's file is only looking something up.
 - A session with no command and no edit was only a question, so it never replaces real work.
-- Lobby lists up to three recent tasks and never guesses. The agent has your message, so it is in the best place to choose.
-- The manual `lobby continue` asks you if several tasks are open.
+- Allnighter lists up to three recent tasks and never guesses. The agent has your message, so it is in the best place to choose.
+- The manual `allnighter continue` asks you if several tasks are open.
 
 ## How proof works
 
-1. When a test command runs, Lobby reads every project file and calculates one SHA-256 fingerprint.
+1. When a test command runs, Allnighter reads every project file and calculates one SHA-256 fingerprint.
 2. It saves that fingerprint with the test result.
 3. Later, it calculates the fingerprint again.
 4. If both match, the result is Proven. If they differ, it is Outdated.
 
-A false Proven is worse than a missed one, so Lobby is strict:
+A false Proven is worse than a missed one, so Allnighter is strict:
 
 - The test must be the last thing that ran. `pytest | tail` and `pytest && other` are Unknown.
 - `pytest --version` isn't a test, and running zero tests proves nothing.
@@ -100,11 +120,11 @@ A false Proven is worse than a missed one, so Lobby is strict:
 
 ## How roles work
 
-You set a role once with `lobby on --role codex=reviewer`, or on the page. The agent hears its role with your first message. Before a reviewer uses an edit tool, the hook answers "deny". A reviewer's last message is saved as `REVIEW BY Codex`, so the next builder sees it.
+You set a role once with `allnighter on --role codex=reviewer`, or on the page. The agent hears its role with your first message. Before a reviewer uses an edit tool, the hook answers "deny". A reviewer's last message is saved as `REVIEW BY Codex`, so the next builder sees it.
 
 ## Where LangGraph and LangChain are used
 
-`lobby continue` runs a LangGraph workflow with one shared state:
+`allnighter continue` runs a LangGraph workflow with one shared state:
 
 ```text
 collect_work -> check_proof -> find_failures --(with --ai-summary)--> summarise -> write_handoff
@@ -118,7 +138,7 @@ The choice after `find_failures` is a **conditional edge**. Each step receives t
 chain = SUMMARY_PROMPT | get_agent_model(state["next_agent"]) | StrOutputParser()
 ```
 
-The model is an agent you already installed, so Lobby needs no API key.
+The model is an agent you already installed, so Allnighter needs no API key.
 
 ## How team mode works
 
@@ -132,18 +152,54 @@ team_sync.py waits a minute, then saves everything as ONE Git commit
       message = the handoff
       |
       v
-pushed to refs/lobby/krish/12 in the private repository
+pushed to refs/allnighter/krish/12 in the private repository
       |  Asha's hook fetches with her next message
       v
-Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: lobby team take krish 12
+Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: allnighter team take krish 12
 ```
 
 - **Who is in the team?** GitHub's collaborators. GitHub checks each person, so there is no password and no code that could leak.
 - **What is a hidden commit?** Git can store a commit without a branch, under any name that starts with `refs/`. A normal clone or pull doesn't show it.
-- **Why doesn't my own work change?** Git builds a commit from a list called the index. Lobby gives Git a copy of that list, so your real one stays as it was.
+- **Why doesn't my own work change?** Git builds a commit from a list called the index. Allnighter gives Git a copy of that list, so your real one stays as it was.
 - **Why does it survive a crash?** The saving program is separate from the agent. It keeps running when the agent is killed.
 - **How can only one person take a task?** A claim is a push that says "only if this place is still empty". GitHub accepts the first and refuses the second.
-- **Why is a separate private repository needed?** Many hackathon projects are public, or become public later. Lobby checks that it is still private before every save.
+- **Why is a separate private repository needed?** Many hackathon projects are public, or become public later. Allnighter checks that it is still private before every save.
+
+## How a hackathon runs
+
+```text
+read -> research -> idea -> plan -> build -> check -> rank -> evidence -> video -> submit
+                                      ^        |       |
+                                      |       fix    improve
+                                      +--------+-------+
+```
+
+`choose_step` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
+
+- **How do agents share the work?** A task or step is claimed for a while. If its agent stops, the claim ends and the next one takes it.
+- **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
+- **Why is it cheap?** A rival's score is saved with a fingerprint of its card and the criteria. Only new rivals and our own project are scored again. The judge also runs without tools or plugins. In one test, that lowered one question from about 77,500 tokens to about 1,000.
+- **When does the loop stop?** At the target rank, when the last improvements didn't raise the score, at the token or time limit, or when a person must decide.
+
+## How the video is made
+
+```text
+story.json (what is said and shown)   look/index.html (how it is drawn)
+              |                                 |
+   Python checks the facts           draw(scene, seconds) runs in a browser
+   records the real product                     |
+   creates the voice, word by word              |
+              +---------------+-----------------+
+                              v
+        engine.js moves the time, and Python takes a picture whenever something changes
+                              v
+                 ffmpeg joins the pictures and the voice
+```
+
+- **Why is a look a web page?** All three agents are good at HTML and CSS, and a browser can draw anything. Captions and the recorded product are ordinary elements in it (`data-caption` and `data-product`), so nothing about the picture is fixed.
+- **Why random directions?** Agents that choose freely tend to choose the same few styles. Python draws the subject's world, layout, motion and captions by chance, and the agent fits them to the project.
+- **Which rules can't be broken?** Results need verified evidence, files must exist, and the time limit counts. Rules about storytelling can be broken with a written reason.
+- **Why is it quick?** Pictures are only taken when something moves, scenes are drawn at the same time, and a scene is reused until its words, look or code change.
 
 ## How rooms work
 
@@ -157,7 +213,7 @@ Host approves that number  ->  the same key now opens the room
 - **Guessing is hard.** A code has 8 characters, lasts one day and stops working after 20 wrong tries.
 - **One room, one project.** Every copy of a Git project has the same first commit, so the room can refuse a different project.
 - **Agents stay fast.** The page syncs with the room every 4 seconds and saves files. The hook reads those files and never uses the network.
-- **Proof doesn't travel blindly.** If your code is different from your friend's, Lobby tells the agent to treat Proven as Outdated. When you pass the work on, it becomes "Passed for the sender".
+- **Proof doesn't travel blindly.** If your code is different from your friend's, Allnighter tells the agent to treat Proven as Outdated. When you pass the work on, it becomes "Passed for the sender".
 
 ## How the page stays safe
 
@@ -169,7 +225,7 @@ Host approves that number  ->  the same key now opens the room
 
 A stranger could post a fake handoff that tells your agent to do something harmful. Three rules lower that risk:
 
-1. **Only trusted people:** Lobby accepts only you, the owner, members and collaborators.
+1. **Only trusted people:** Allnighter accepts only you, the owner, members and collaborators.
 2. **Nothing hidden:** the agent receives only text that is visible in the comment.
 3. **A person decides:** you read it and say yes first.
 
@@ -181,14 +237,14 @@ The hook runs after every action, so it must start quickly. It uses only Python'
 **Do you really need LangGraph here?**
 The basic handoff could be plain function calls, and the hook runs the same steps that way. LangGraph makes the optional AI step and the order easy to see and extend.
 
-**Why does the agent choose the task, and not Lobby?**
+**Why does the agent choose the task, and not Allnighter?**
 In testing, a small question like "what does enumerate do?" replaced the real task. Any fixed rule can guess wrong. The agent can read your message, so it chooses better.
 
 **Why not ask the agent to write its own summary?**
 An agent that has reached its limit can't answer. It may also say that something works without testing it.
 
 **What was the hardest bug?**
-Codex's hook sends a command's output but not whether it failed, so a failing script looked the same as a passing one. Codex also writes a session file with the exact exit code for each command ID. Lobby looks up that ID, and if it isn't there, the result stays Unknown.
+Codex's hook sends a command's output but not whether it failed, so a failing script looked the same as a passing one. Codex also writes a session file with the exact exit code for each command ID. Allnighter looks up that ID, and if it isn't there, the result stays Unknown.
 
 **How do you stop recorded text from fooling an agent?**
 Notes say they are background, not instructions. A goal is shortened to one line. In a task file, everything recorded is indented, so a claim can't pretend to be a "PROVEN" section. This lowers the risk but doesn't remove it.
@@ -203,7 +259,7 @@ It needs no server, it is part of Python and it copes with two agents writing at
 The code could leak, for example in a group chat. The number shows the host that the person asking is really their friend.
 
 **Why use `gh` instead of GitHub's API directly?**
-People who use it are already signed in, so Lobby never handles a password or token.
+People who use it are already signed in, so Allnighter never handles a password or token.
 
 **Why no React?**
 There is one page with one source of data. Plain JavaScript is easier to read and needs no build step.
@@ -214,8 +270,8 @@ The team already has GitHub accounts and trusts it with the code. A server would
 **What did a real agent teach you about team mode?**
 In the first trial, the teammate's agent didn't take the saved work. It wrote everything again, because my note didn't say that the code was missing or that taking it was safe. The tests had all passed. Changing the words fixed it.
 
-**What if Lobby crashes?**
-The hook catches every error, writes it to `.lobby/errors.log` and exits normally, so the agent continues.
+**What if Allnighter crashes?**
+The hook catches every error, writes it to `.allnighter/errors.log` and exits normally, so the agent continues.
 
 **How did you test it without fake agents?**
 The test messages were captured from real Claude Code, Codex and Antigravity sessions. Only personal paths and IDs were replaced.
@@ -226,15 +282,20 @@ Three different AI models reviewed the product and debated it, and a fourth acte
 ## Known limits
 
 - The hook takes about 0.2 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up.
-- If code changes while a test is running, Lobby doesn't notice.
+- If code changes while a test is running, Allnighter doesn't notice.
 - Files that Git ignores aren't part of the fingerprint, so changing a setting there doesn't make a test Outdated.
-- Lobby reads every project file when a test runs and when it writes a task file. With 3,000 files, a message with news took about 0.9 seconds.
+- Allnighter reads every project file when a test runs and when it writes a task file. With 3,000 files, a message with news took about 0.9 seconds.
 - Codex's session file isn't an official interface. If its format changes, Codex results become Unknown, never falsely Proven.
-- A reviewer's terminal can still change files, unless `lobby continue codex --role reviewer` opened it in Codex's read-only mode.
+- A reviewer's terminal can still change files, unless `allnighter continue codex --role reviewer` opened it in Codex's read-only mode.
 - Team mode can lose about the last minute of work if a laptop closes or goes offline.
 - Team mode needs GitHub. Git LFS files and submodules haven't been tested.
-- A secret that Lobby doesn't recognise, such as `DB_PASS=...` inside a code file, is sent to the team's private repository.
+- A secret that Allnighter doesn't recognise, such as `DB_PASS=...` inside a code file, is sent to the team's private repository.
 - Codex's and Antigravity's plans aren't saved yet, only Claude Code's.
 - If two agents work in one folder, their code is saved together.
+- The rank is an estimate from READMEs and file lists. Real judges see more, and private or late rivals are missing.
+- Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
+- The board trusts each laptop's clock. Two laptops that claim a task in the same few seconds may both get it.
+- The board travels only through team mode, not through rooms, and `allnighter open` doesn't show it yet.
+- A look that defines `window.frame` needs a picture for every frame, so it renders more slowly. A preview checks for text that is cut off or covered, but not for weak contrast.
 - Rooms work on one Wi-Fi network without encryption. Overlap checks compare file names and only cover uncommitted changes.
-- If you move or delete the Python that Lobby was installed with, run `lobby on` again in each project.
+- If you move or delete the Python that Allnighter was installed with, run `allnighter on` again in each project.

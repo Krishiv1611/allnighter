@@ -5,10 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from lobby.git_tools import git
-from lobby.storage import save_event
+from allnighter.git_tools import git
+from allnighter.storage import save_event
 
-HOOK_FILE = Path(__file__).parent.parent / "lobby" / "hook.py"
+HOOK_FILE = Path(__file__).parent.parent / "allnighter" / "hook.py"
 
 
 def record(project, kind, text, session="s1", agent="claude", **changes):
@@ -32,7 +32,7 @@ def run_hook(project, agent, event_name, message):
         input=json.dumps({"cwd": str(project), **message}).encode("utf-8"), cwd=project, capture_output=True,
     )
     assert result.returncode == 0 and result.stderr == b""
-    log = Path(project) / ".lobby" / "errors.log"
+    log = Path(project) / ".allnighter" / "errors.log"
     assert not log.exists(), log.read_text()
     return result.stdout.decode("utf-8")
 
@@ -61,10 +61,10 @@ def work_halfway(folder):
 
 
 def look_at(folder):
-    """Everything about a folder that Lobby must not change."""
+    """Everything about a folder that Allnighter must not change."""
     files = {
         str(path.relative_to(folder)): path.read_bytes() for path in folder.rglob("*")
-        if path.is_file() and ".git" not in path.parts and ".lobby" not in path.parts
+        if path.is_file() and ".git" not in path.parts and ".allnighter" not in path.parts
     }
     index = hashlib.sha256((folder / ".git" / "index").read_bytes()).hexdigest()
     return git(folder, "rev-parse", "HEAD"), git(folder, "branch", "--show-current"), index, git(folder, "stash", "list"), files

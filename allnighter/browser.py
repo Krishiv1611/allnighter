@@ -1,0 +1,80 @@
+"""Use the project like a person would, in a real browser. The demo check and the video share this.
+
+A demo is a list of steps:
+  {"go": "/"}  {"click": "Sign in"}  {"type": "hello", "into": "Message"}  {"press": "Enter"}
+  {"see": "Welcome back"}  {"scroll": 600}  {"wait": 1.5}
+"""
+from contextlib import contextmanager
+
+STEP_TIMEOUT = 15_000  # milliseconds
+INSTALL = 'This needs the browser tools. Install them with: uv tool install "allnighter[video] @ git+https://github.com/Krishiv1611/allnighter.git"'
+
+
+@contextmanager
+def open_browser():
+    """Use Chrome or Edge if there is one, so nothing has to be downloaded."""
+    try:
+        from playwright.sync_api import Error, sync_playwright
+    except ImportError:
+        raise ValueError(INSTALL)
+    with sync_playwright() as playwright:
+        for channel in ("chrome", "msedge", None):
+            try:
+                browser = playwright.chromium.launch(channel=channel)
+                break
+            except Error:
+                continue
+        else:
+            raise ValueError("No browser found. Install Chrome, or run: playwright install chromium")
+        try:
+            yield browser
+        finally:
+            browser.close()
+
+
+def make_address(address, place):
+    """The project can live inside a folder, such as team.github.io/project, so "/" means its own first page."""
+    if "://" in place:
+        return place
+    return address if place.strip("/") == "" else f"{address.rstrip('/')}/{place.lstrip('/')}"
+
+
+def find_target(page, name):
+    """Find something the way a person describes it: a button, a link, a tab, or any text."""
+    if name.startswith("css="):
+        return page.locator(name).first
+    target = page.get_by_role("button", name=name)
+    for role in ("link", "tab", "menuitem", "checkbox"):
+        target = target.or_(page.get_by_role(role, name=name))
+    return target.or_(page.get_by_text(name)).first
+
+
+def find_field(page, name):
+    if name.startswith("css="):
+        return page.locator(name).first
+    return page.get_by_label(name).or_(page.get_by_placeholder(name)).first
+
+
+def do_step(page, address, step, before_action=lambda target: None, typing_delay=0):
+    """Do one step. before_action lets the video move its pointer first."""
+    if "go" in step:
+        page.goto(make_address(address, step["go"]), wait_until="load")
+    elif "click" in step:
+        target = find_target(page, step["click"])
+        before_action(target)
+        target.click(timeout=STEP_TIMEOUT)
+    elif "type" in step:
+        field = find_field(page, step["into"])
+        before_action(field)
+        field.click(timeout=STEP_TIMEOUT)
+        field.press_sequentially(step["type"], delay=typing_delay)
+    elif "press" in step:
+        page.keyboard.press(step["press"])
+    elif "see" in step:
+        page.get_by_text(step["see"]).first.wait_for(state="visible", timeout=STEP_TIMEOUT)
+    elif "scroll" in step:
+        page.mouse.wheel(0, step["scroll"])
+    elif "wait" in step:
+        page.wait_for_timeout(step["wait"] * 1000)
+    else:
+        raise ValueError(f"I don't know this demo step: {step}")

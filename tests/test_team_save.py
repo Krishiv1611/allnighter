@@ -1,10 +1,10 @@
 """A bare Git repository stands in for GitHub, and each folder is one person's laptop."""
 import pytest
 
-from lobby.code_version import get_code_version
-from lobby.git_tools import git
-from lobby.safe_files import find_unsafe_files
-from lobby.team_save import (
+from allnighter.code_version import get_code_version
+from allnighter.git_tools import git
+from allnighter.safe_files import find_unsafe_files
+from allnighter.team_save import (
     claim_work, delete_my_saves, fetch_team, list_saves, save_work, send_work, take_work,
 )
 from tests.helpers import look_at, run_git, work_halfway
@@ -145,7 +145,7 @@ def test_saving_changes_nothing_on_my_laptop(krish, repositories):
 def test_the_work_is_not_a_branch(krish, repositories):
     share(krish, repositories)
     assert git(repositories["team"], "branch", "--list") == ""
-    assert "refs/lobby/krish/12" in git(repositories["team"], "for-each-ref")
+    assert "refs/allnighter/krish/12" in git(repositories["team"], "for-each-ref")
 
 
 def test_two_tasks_do_not_replace_each_other(krish, repositories):
@@ -165,7 +165,7 @@ def test_a_teammate_gets_exactly_my_half_finished_work(krish, asha, repositories
     place = take_work(asha, "krish", 12)
 
     assert place == asha  # her folder was clean, so she continues right there
-    assert git(asha, "branch", "--show-current") == "lobby/krish-12"
+    assert git(asha, "branch", "--show-current") == "allnighter/krish-12"
     assert (asha / "app.py").read_text() == "def login():\n    return 'half'\n"
     assert (asha / "new folder" / "new é.py").exists()
     assert (asha / "committed.py").exists() and not (asha / "old.py").exists()
@@ -203,9 +203,9 @@ def test_her_ignored_files_are_never_replaced(krish, asha, repositories):
     assert place != asha and (place / "ignored.txt").read_text() == "from krish"
 
 
-def test_a_save_that_lobby_did_not_write_is_skipped(krish, repositories):
+def test_a_save_that_allnighter_did_not_write_is_skipped(krish, repositories):
     share(krish, repositories)
-    git(krish, "push", "-q", repositories["team"], "HEAD:refs/lobby/ravi/5")
+    git(krish, "push", "-q", repositories["team"], "HEAD:refs/allnighter/ravi/5")
     fetch_team(krish, repositories["team"])
     assert [save["person"] for save in list_saves(krish)] == ["krish"]
 
@@ -216,7 +216,7 @@ def test_taking_the_same_work_twice_keeps_both_copies(krish, asha, repositories)
     take_work(asha, "krish", 12)
     git(asha, "switch", "-q", "main")
     take_work(asha, "krish", 12)
-    assert git(asha, "branch", "--show-current") == "lobby/krish-12-2"
+    assert git(asha, "branch", "--show-current") == "allnighter/krish-12-2"
 
 
 def test_unknown_work_is_explained(asha, repositories):

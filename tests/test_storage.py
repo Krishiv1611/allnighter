@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from lobby.secrets_filter import hide_secrets
-from lobby.storage import read_events, save_event
+from allnighter.secrets_filter import hide_secrets
+from allnighter.storage import read_events, save_event
 
 
 def make_event(**changes):

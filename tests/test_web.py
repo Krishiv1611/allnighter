@@ -3,11 +3,11 @@ import subprocess
 import pytest
 from fastapi.testclient import TestClient
 
-from lobby.code_version import get_code_version
-from lobby.room_state import write_room
-from lobby.setup_project import turn_on
-from lobby.team_sync import lobby_file, write_json
-from lobby.web import create_app
+from allnighter.code_version import get_code_version
+from allnighter.room_state import write_room
+from allnighter.setup_project import turn_on
+from allnighter.team_sync import allnighter_file, write_json
+from allnighter.web import create_app
 from tests.helpers import record
 
 
@@ -27,7 +27,7 @@ def browser(project):
 def test_the_page_opens(browser):
     page = browser.get("/")
     assert page.status_code == 200
-    assert "Lobby" in page.text
+    assert "Allnighter" in page.text
 
 
 def test_the_page_works_before_anything_is_recorded(browser):
@@ -74,14 +74,14 @@ def test_the_page_shows_which_agents_really_connected(project, browser):
 
 def test_the_page_shows_whether_the_team_is_up_to_date(project, browser):
     assert browser.get("/api/project").json()["team"] is None
-    write_json(lobby_file(project, "team.json"), {"repository": "krish/shop-lobby", "url": "x", "me": "krish"})
-    write_json(lobby_file(project, "team_state.json"), {"last_saved": 5, "problem": "No internet", "sent": {}})
+    write_json(allnighter_file(project, "team.json"), {"repository": "krish/shop-allnighter", "url": "x", "me": "krish"})
+    write_json(allnighter_file(project, "team_state.json"), {"last_saved": 5, "problem": "No internet", "sent": {}})
     team = browser.get("/api/project").json()["team"]
-    assert team == {"repository": "krish/shop-lobby", "last_saved": 5, "problem": "No internet"}
+    assert team == {"repository": "krish/shop-allnighter", "last_saved": 5, "problem": "No internet"}
 
 
 def test_a_role_can_be_set_on_the_page(browser):
-    headers = {"X-Lobby": "1"}
+    headers = {"X-Allnighter": "1"}
     assert browser.post("/api/role", json={"agent": "codex", "role": "reviewer"}, headers=headers).status_code == 200
     assert browser.get("/api/project").json()["agents"][1]["role"] == "reviewer"
     assert browser.post("/api/role", json={"agent": "codex", "role": "king"}, headers=headers).status_code == 400
@@ -98,7 +98,7 @@ def test_the_proof_updates_when_the_code_changes(project, browser):
 def test_looking_at_the_page_does_not_write_a_handoff(project, browser):
     record(project, "prompt", "Add login")
     browser.get("/api/project")
-    assert not (project / ".lobby" / "handoff.md").exists()
+    assert not (project / ".allnighter" / "handoff.md").exists()
 
 
 ROOM = {
@@ -119,14 +119,14 @@ def test_the_page_shows_the_room_even_before_work_starts(project, browser):
 
 
 def test_buttons_explain_problems(browser):
-    answer = browser.post("/api/room/approve", json={"number": "4821"}, headers={"X-Lobby": "1"})
+    answer = browser.post("/api/room/approve", json={"number": "4821"}, headers={"X-Allnighter": "1"})
     assert answer.status_code == 400
     assert "You aren't in a room" in answer.json()["detail"]
 
 
 @pytest.mark.parametrize("path", ["role", "room/approve", "room/remove", "room/share"])
 def test_other_websites_cannot_press_our_buttons(browser, path):
-    # Our page adds the X-Lobby header. Browsers don't let other websites add it.
+    # Our page adds the X-Allnighter header. Browsers don't let other websites add it.
     assert browser.post(f"/api/{path}", json={}).status_code == 403
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lobby.agents import read_message
+from allnighter.agents import read_message
 
 REAL_MESSAGES = Path(__file__).parent / "real_messages"
 CODEX_SESSION = str(REAL_MESSAGES / "codex_session.jsonl")
@@ -12,7 +12,7 @@ ALL_AGENTS = ["claude", "codex", "antigravity"]
 
 
 def read_real_messages(agent):
-    """Pass every real message through Lobby and keep the events it finds."""
+    """Pass every real message through Allnighter and keep the events it finds."""
     events = []
     for line in (REAL_MESSAGES / f"{agent}.jsonl").read_text(encoding="utf-8").splitlines():
         message = json.loads(line)
@@ -131,3 +131,9 @@ def test_an_antigravity_command_without_an_exit_code_is_unknown():
 @pytest.mark.parametrize("agent", ALL_AGENTS)
 def test_unneeded_messages_are_ignored(agent):
     assert read_message(agent, "SessionStart", {}) is None
+
+
+def test_every_claude_edit_tool_is_recorded():
+    for tool, name in (("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path")):
+        event = read_message("claude", "PostToolUse", {"tool_name": tool, "tool_input": {name: "a.ipynb"}})
+        assert (event["kind"], event["text"]) == ("edit", "a.ipynb")
