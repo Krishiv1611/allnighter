@@ -52,6 +52,13 @@ A good order for reading the code is the order of this table.
 | `agent_model.py` | Uses an installed agent as a LangChain model |
 | `web.py`, `static/` | `lobby open`: a small FastAPI server and its page |
 | `shared_handoff.py` | Sending and receiving work, for rooms and pull requests |
+| `team.py` | `lobby team on`, `off` and `take` |
+| `github.py` | Asks GitHub who the team is, through `gh` |
+| `safe_files.py` | Decides which files may leave the laptop |
+| `team_save.py` | Saves half-finished work as a hidden commit, and takes a teammate's |
+| `team_sync.py` | Saves in the background, and fetches |
+| `team_notes.py` | Tells an agent about its team's work |
+| `git_tools.py` | Runs Git quietly |
 | `room_server.py` | The room: joining, approving and shared work |
 | `room_client.py` | Talks to the room and finds overlapping files |
 | `room_state.py` | The newest view of the room, saved as files for the hook |
@@ -112,6 +119,31 @@ chain = SUMMARY_PROMPT | get_agent_model(state["next_agent"]) | StrOutputParser(
 ```
 
 The model is an agent you already installed, so Lobby needs no API key.
+
+## How team mode works
+
+```text
+Krish's agent edits a file
+      |  the hook starts a separate program and doesn't wait for it
+      v
+team_sync.py waits a minute, then saves everything as ONE Git commit
+      files   = the folder right now, finished or not
+      parent  = the commit Krish is on
+      message = the handoff
+      |
+      v
+pushed to refs/lobby/krish/12 in the private repository
+      |  Asha's hook fetches with her next message
+      v
+Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: lobby team take krish 12
+```
+
+- **Who is in the team?** GitHub's collaborators. GitHub checks each person, so there is no password and no code that could leak.
+- **What is a hidden commit?** Git can store a commit without a branch, under any name that starts with `refs/`. A normal clone or pull doesn't show it.
+- **Why doesn't my own work change?** Git builds a commit from a list called the index. Lobby gives Git a copy of that list, so your real one stays as it was.
+- **Why does it survive a crash?** The saving program is separate from the agent. It keeps running when the agent is killed.
+- **How can only one person take a task?** A claim is a push that says "only if this place is still empty". GitHub accepts the first and refuses the second.
+- **Why is a separate private repository needed?** Many hackathon projects are public, or become public later. Lobby checks that it is still private before every save.
 
 ## How rooms work
 
@@ -176,6 +208,12 @@ People who use it are already signed in, so Lobby never handles a password or to
 **Why no React?**
 There is one page with one source of data. Plain JavaScript is easier to read and needs no build step.
 
+**Why GitHub and not your own server?**
+The team already has GitHub accounts and trusts it with the code. A server would need sign-in, encryption, backups and money, and I would be responsible for other people's private code.
+
+**What did a real agent teach you about team mode?**
+In the first trial, the teammate's agent didn't take the saved work. It wrote everything again, because my note didn't say that the code was missing or that taking it was safe. The tests had all passed. Changing the words fixed it.
+
 **What if Lobby crashes?**
 The hook catches every error, writes it to `.lobby/errors.log` and exits normally, so the agent continues.
 
@@ -193,5 +231,10 @@ Three different AI models reviewed the product and debated it, and a fourth acte
 - Lobby reads every project file when a test runs and when it writes a task file. With 3,000 files, a message with news took about 0.9 seconds.
 - Codex's session file isn't an official interface. If its format changes, Codex results become Unknown, never falsely Proven.
 - A reviewer's terminal can still change files, unless `lobby continue codex --role reviewer` opened it in Codex's read-only mode.
+- Team mode can lose about the last minute of work if a laptop closes or goes offline.
+- Team mode needs GitHub. Git LFS files and submodules haven't been tested.
+- A secret that Lobby doesn't recognise, such as `DB_PASS=...` inside a code file, is sent to the team's private repository.
+- Codex's and Antigravity's plans aren't saved yet, only Claude Code's.
+- If two agents work in one folder, their code is saved together.
 - Rooms work on one Wi-Fi network without encryption. Overlap checks compare file names and only cover uncommitted changes.
 - If you move or delete the Python that Lobby was installed with, run `lobby on` again in each project.

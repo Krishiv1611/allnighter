@@ -124,7 +124,8 @@ def find_tasks(events):
 
     found = []
     for task_id, task_events in tasks.items():
-        task_events.sort(key=lambda event: event["id"])
+        # The event that started the task comes first, because it holds the real goal.
+        task_events.sort(key=lambda event: (event["id"] != task_id, event["id"]))
         requests = get_requests(task_events)
         found.append({
             "id": task_id,

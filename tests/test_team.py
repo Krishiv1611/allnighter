@@ -193,6 +193,27 @@ def test_the_session_that_took_the_work_joins_it(both_in_team, repositories, mon
     assert "asha took your task" in note and "team take asha" in note
 
 
+def test_a_save_from_before_joining_is_removed(both_in_team, repositories, monkeypatch):
+    # In a real trial, Asha's agent looked around first, and that was saved as a task of its own.
+    krish, asha = both_in_team
+    task = add_login(krish)
+    save_for_team(krish)
+    record(asha, "prompt", "finish the login", session="a1")
+    record(asha, "command", "ls", session="a1", passed=True)
+    save_for_team(asha)
+    monkeypatch.chdir(asha)
+    main(["team", "take", "krish"])
+    record(asha, "command", f"lobby team take krish {task}", session="a1", passed=True)
+    record(asha, "edit", "app.py", session="a1")
+    save_for_team(asha)
+
+    fetch_team(krish, repositories["team"])
+    from_asha = [save for save in list_saves(krish) if save["person"] == "asha"]
+    assert len(from_asha) == 1
+    assert from_asha[0]["goal"].startswith("Add email login")  # the real goal comes first
+    assert find_tasks(read_events(asha))[0]["goal"] == "Add email login"
+
+
 def test_unfinished_work_stays_untouched_and_the_agent_is_told_where_to_go(both_in_team, monkeypatch, capsys):
     krish, asha = both_in_team
     add_login(krish)

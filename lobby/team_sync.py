@@ -16,7 +16,7 @@ from lobby.github import is_private
 from lobby.shared_handoff import make_shared_handoff
 from lobby.storage import read_events
 from lobby.tasks import find_tasks
-from lobby.team_save import fetch_team, save_work, send_work
+from lobby.team_save import delete_save, fetch_team, save_work, send_work
 
 WAIT = 60  # seconds. GitHub advises at most 6 pushes a minute for each repository
 OLD_LOCK = 5 * 60
@@ -71,6 +71,14 @@ def find_origin(task):
     return ""
 
 
+def remove_joined_tasks(project, team, sent):
+    """A task that has since become part of another one doesn't need its own save."""
+    current = {str(task["id"]) for task in find_tasks(read_events(project))}
+    for task_id in set(sent) - current:
+        delete_save(project, team["url"], team["me"], task_id)
+        del sent[task_id]
+
+
 def save_for_team(project):
     """Send every task that changed. Returns nothing; problems go into the state file."""
     team, state = read_team(project), read_state(project)
@@ -88,6 +96,7 @@ def save_for_team(project):
             save_work(project, team["me"], task["id"], handoff)
             send_work(project, team["url"], team["me"], task["id"])
             state["sent"][str(task["id"])] = last_event
+        remove_joined_tasks(project, team, state["sent"])
         state.update(last_saved=time.time(), problem="")
     except Exception as error:
         state["problem"] = str(error) or type(error).__name__

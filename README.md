@@ -58,22 +58,32 @@ lobby open
 
 It shows which agents are connected, their roles, your tasks, and what is proven. You can change roles there too.
 
-## Work with friends (experimental)
+## Finish each other's work from anywhere (experimental)
 
-Everyone needs the same Wi-Fi and their own copy of the same Git project, with `lobby on`.
+It's 2 a.m. at a hackathon. Your agent reaches its limit in the middle of a task, and your teammates live in other cities. With team mode, you go to sleep. A teammate types "finish Krish's login", and their agent continues from your exact half-written code.
+
+Everyone runs the same command once, in their own copy of the project. The project's owner goes first.
 
 ```bash
-lobby room create                                   # you: shows a link and opens the page
-lobby room join http://192.168.1.5:8766/7K4M-Q2XD   # your friend
+lobby team on
 ```
 
-Your friend tells you a 4-digit number. Check it on the page and approve them. After that:
+- **Your team is your project's collaborators on GitHub.** There is nobody to invite in Lobby and no code to share.
+- **You sign in with GitHub**, through its own tool, [gh](https://cli.github.com). Lobby has no accounts, passwords or server.
+- **Lobby creates a private repository beside your project**, such as `shop-lobby`. It stays private even if your project is public.
 
-- Each agent hears which files your friends are changing.
-- Press **Share this task with the room**, and your friends' agents can continue it.
-- Code still travels through Git, so push your branch.
+Then, while your agents work:
 
-One room belongs to one project, and Lobby refuses copies of other projects. Rooms haven't been tested on two separate laptops yet. If a friend can't connect, allow Python through the host's firewall, or use a phone hotspot.
+1. About once a minute, Lobby saves your unfinished code, your requests, Claude's plan and the test results there. Your branch, commits and staged files don't change.
+2. Your teammates' agents hear about it with their next message.
+3. When a teammate asks for your task, their agent gets it on a new branch. If they have unfinished work, it goes into a separate folder instead.
+4. Only one person can take a task. The others, and you, hear who has it.
+
+The agent asks its user once before it takes the work, because that runs a command.
+
+**What never leaves your laptop:** files that Git ignores, `.env` and key files, files over 5 MB, and files or unpushed commits that contain a key Lobby recognises. It can't recognise every secret, so keep secrets in `.env`.
+
+`lobby team off` stops it and deletes your saves. Teammates may already have copies.
 
 ## More commands
 
@@ -92,6 +102,23 @@ You don't need these every day.
 
 `lobby pr` needs GitHub's tool, [gh](https://cli.github.com). It accepts handoffs only from you, the owner, members and collaborators, because anyone can comment on a public pull request.
 
+### A room on the same Wi-Fi (experimental)
+
+A room shares context without GitHub and without code, for example at a table. Everyone needs the same Wi-Fi and their own copy of the same Git project, with `lobby on`.
+
+```bash
+lobby room create                                   # you: shows a link and opens the page
+lobby room join http://192.168.1.5:8766/7K4M-Q2XD   # your friend
+```
+
+Your friend tells you a 4-digit number. Check it on the page and approve them. After that:
+
+- Each agent hears which files your friends are changing.
+- Press **Share this task with the room**, and your friends' agents can continue it.
+- Code still travels through Git, so push your branch.
+
+One room belongs to one project, and Lobby refuses copies of other projects. Rooms haven't been tested on two separate laptops yet. If a friend can't connect, allow Python through the host's firewall, or use a phone hotspot.
+
 ## What has been tested
 
 | | Claude Code | Antigravity | Codex |
@@ -102,12 +129,14 @@ You don't need these every day.
 | Is blocked if it tries anyway | Yes | Yes | Not yet |
 | Hears about friends' files | Yes | Yes | Not yet |
 
+Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub 23 seconds later. A second Claude Code took that work and finished it. Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations, three people on three laptops, Codex in a team, and Claude's real usage limit.
+
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
 
 ## Your data
 
 - The record stays in your project's `.lobby` folder, and Git ignores it. It includes your requests, commands and their output.
-- Lobby itself sends nothing anywhere unless you share it. In a room, friends also see your name, branch and changed file names.
+- Lobby itself sends nothing anywhere unless you share it or turn on team mode. In a room, friends also see your name, branch and changed file names.
 - **Your agents do send what they read to their own companies.** When Codex reads a task that Claude Code worked on, that text goes to OpenAI. Antigravity sends it to Google, and Claude Code to Anthropic. Only connect agents that you trust with the project.
 - Room messages aren't encrypted, so use a Wi-Fi network you trust.
 - Common password and key formats are hidden before saving. This can't catch every secret.
