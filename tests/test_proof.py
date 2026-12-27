@@ -32,6 +32,14 @@ def test_editing_a_file_changes_the_version(project):
     assert get_code_version(project) != before
 
 
+def test_windows_and_mac_line_endings_give_the_same_version(project):
+    # Git can store the same code with different line endings on each computer.
+    (project / "app.py").write_bytes(b"one\ntwo\n")
+    mac = get_code_version(project)
+    (project / "app.py").write_bytes(b"one\r\ntwo\r\n")
+    assert get_code_version(project) == mac
+
+
 def test_adding_and_deleting_files_changes_the_version(project):
     before = get_code_version(project)
     (project / "new.py").write_text("")

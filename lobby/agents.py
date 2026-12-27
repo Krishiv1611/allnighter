@@ -170,6 +170,15 @@ AGENTS = {
 }
 
 
+def make_answer(agent, event_name, text):
+    """What the hook prints so that the agent sees a short note from Lobby."""
+    if agent == "antigravity":
+        return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]} if text else {})
+    if not text:
+        return ""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
+
+
 def read_message(agent, event_name, data):
     """Turn an agent's message into an event, or None if we don't need it."""
     return AGENTS[agent]["read"](event_name, data)

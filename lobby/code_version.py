@@ -37,5 +37,7 @@ def get_code_version(project):
         full_path = Path(project) / path
         if full_path.is_file():
             fingerprint.update(path.as_posix().encode())
-            fingerprint.update(hashlib.sha256(full_path.read_bytes()).digest())
+            # Windows and Mac can store the same code with different line endings.
+            content = full_path.read_bytes().replace(b"\r\n", b"\n")
+            fingerprint.update(hashlib.sha256(content).digest())
     return fingerprint.hexdigest()[:16]
