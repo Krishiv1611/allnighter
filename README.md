@@ -57,6 +57,7 @@ python -m venv .venv
 cd your-project
 lobby on                    # start recording this project
 # ...work with an agent as usual...
+lobby open                  # see the proof, timeline and handoff in your browser
 lobby continue antigravity  # move the task to another agent
 ```
 
@@ -64,6 +65,7 @@ lobby continue antigravity  # move the task to another agent
 | --- | --- |
 | `lobby on` | Connects your installed agents and finds your test command |
 | `lobby on --test "npm test"` | Sets the test command yourself |
+| `lobby open` | Opens a page on your computer that updates while agents work |
 | `lobby continue claude` | Opens Claude Code with the handoff |
 | `lobby continue codex` | Opens Codex with the handoff |
 | `lobby continue antigravity` | Opens Antigravity with the handoff |
@@ -95,7 +97,7 @@ Lobby hasn't been tested on macOS or Linux yet.
 - `lobby review`: a second agent checks the work but can't edit it
 - `lobby note`: save decisions, with a warning when the related code changes
 - `lobby back`: return to the last version that passed its tests
-- `lobby room`: friends join with a code and share handoffs
+- `lobby room`: friends join with a code and share handoffs. One person hosts the room, approves each friend, and code still travels through Git
 
 ## For developers
 

@@ -222,6 +222,15 @@ def build_graph():
     return graph.compile()
 
 
+def preview_handoff(project):
+    """Run the same steps for the local page, without writing a file."""
+    state = {"project": project, "use_ai": False}
+    for step in (collect_work, check_proof, find_failures):
+        state.update(step(state))
+    state["text"] = make_text(state)
+    return state
+
+
 def create_handoff(project, next_agent, use_ai=False):
     result = build_graph().invoke({"project": project, "next_agent": next_agent, "use_ai": use_ai})
     return result["text"]

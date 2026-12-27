@@ -40,6 +40,8 @@ Antigravity opens and reads the handoff
 | `proof.py` | Decides Proven, Outdated, Failed or Unknown |
 | `handoff.py` | The LangGraph workflow that builds the handoff |
 | `agent_model.py` | Uses an installed agent as a LangChain model |
+| `web.py` | `lobby open`: a small FastAPI server for the page |
+| `static/` | The page: plain HTML, CSS and JavaScript |
 
 A good order for reading the code is `agents.py`, `hook.py`, `proof.py`, then `handoff.py`.
 
@@ -83,6 +85,13 @@ chain = SUMMARY_PROMPT | get_agent_model(state["next_agent"]) | StrOutputParser(
 
 The model is the agent you already installed, so Lobby needs no API key.
 
+## How the page works
+
+`lobby open` starts a FastAPI server on your computer. It has two addresses: `/` sends the page, and `/api/project` sends the record as JSON. The page asks for that JSON every 4 seconds and redraws only when something changed.
+
+- **Private:** it listens on `127.0.0.1`, so other computers can't reach it. It also refuses requests that arrive through another website's address.
+- **Safe text:** the page uses `textContent`, never `innerHTML`, so recorded text can't run as code.
+
 ## Questions an interviewer may ask
 
 **Why not use LangGraph in the hook?**
@@ -90,6 +99,9 @@ The hook runs after every action, so it must start quickly. Saving one row doesn
 
 **Do you really need LangGraph here?**
 The basic handoff could be plain function calls. LangGraph makes the steps and the optional AI step easy to see. It becomes more useful for `lobby review`, where agents review, fix and test in a loop.
+
+**Why no React?**
+There is one page with one source of data. Plain JavaScript is easier to read and needs no build step.
 
 **Why SQLite?**
 It needs no server, it is part of Python and it copes with two agents writing at nearly the same time.

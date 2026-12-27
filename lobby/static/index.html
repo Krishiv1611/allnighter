@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lobby</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Lobby</span>
+    <span id="project-name" class="project"></span>
+    <span id="connection" class="connection" role="status">Connecting</span>
+  </header>
+
+  <main>
+    <section id="empty" class="empty" hidden>
+      <h1>Nothing recorded yet</h1>
+      <p>Open Claude Code, Codex or Antigravity in this project and give it a task. Its work will appear here.</p>
+    </section>
+
+    <div id="content" hidden>
+      <section class="goal">
+        <h1 id="goal"></h1>
+        <ul id="later-requests" class="later"></ul>
+      </section>
+
+      <section class="proof" aria-labelledby="proof-title">
+        <h2 id="proof-title"></h2>
+        <ul id="tests" class="tests"></ul>
+      </section>
+
+      <div class="columns">
+        <section aria-labelledby="timeline-title">
+          <h2 id="timeline-title">What happened</h2>
+          <ol id="timeline" class="timeline"></ol>
+        </section>
+
+        <section class="handoff" aria-labelledby="handoff-title">
+          <h2 id="handoff-title">Continue in another agent</h2>
+          <div id="agents" class="agents" role="group" aria-label="Choose the next agent"></div>
+          <div class="command">
+            <code id="command"></code>
+            <button id="copy" type="button">Copy</button>
+          </div>
+          <p class="hint">Run this in your project's terminal. The agent will receive:</p>
+          <pre id="handoff" tabindex="0"></pre>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

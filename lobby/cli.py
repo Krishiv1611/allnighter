@@ -1,4 +1,4 @@
-"""The commands a person types: `lobby on` and `lobby continue`."""
+"""The commands a person types: `lobby on`, `lobby continue` and `lobby open`."""
 import argparse
 import shutil
 import subprocess
@@ -54,6 +54,17 @@ def run_continue(options):
     return subprocess.run(command, cwd=project).returncode
 
 
+def run_open(options):
+    project = find_project(Path.cwd())
+    if project is None:
+        print("Lobby isn't on for this project yet. Run: lobby on")
+        return 1
+
+    from lobby.web import open_page
+
+    return open_page(project, options.port, options.no_browser)
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(prog="lobby", description="Continue any coding task in any AI agent.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -67,6 +78,11 @@ def main(arguments=None):
     continue_command.add_argument("--ai-summary", action="store_true", help="ask the agent for a short summary")
     continue_command.add_argument("--no-open", action="store_true", help="write the handoff without opening the agent")
     continue_command.set_defaults(run=run_continue)
+
+    open_command = commands.add_parser("open", help="see the proof, timeline and handoff in your browser")
+    open_command.add_argument("--port", type=int, default=8765)
+    open_command.add_argument("--no-browser", action="store_true", help="start the page without opening it")
+    open_command.set_defaults(run=run_open)
 
     # Agents often print symbols that the default Windows terminal can't show.
     if hasattr(sys.stdout, "reconfigure"):

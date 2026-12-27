@@ -1,4 +1,5 @@
 import json
+import socket
 
 import pytest
 
@@ -62,3 +63,20 @@ def test_continue_explains_when_the_agent_is_not_installed(project, capsys, monk
 
     assert main(["continue", "codex"]) == 1
     assert "Codex is not installed" in capsys.readouterr().out
+
+
+def test_open_before_on_gives_a_helpful_message(project, capsys):
+    assert main(["open", "--no-browser"]) == 1
+    assert "lobby on" in capsys.readouterr().out
+
+
+def test_open_explains_when_the_port_is_busy(project, capsys):
+    main(["on", "--test", "pytest"])
+    with socket.socket() as other_program:
+        other_program.bind(("127.0.0.1", 0))
+        other_program.listen()
+        port = other_program.getsockname()[1]
+
+        assert main(["open", "--no-browser", "--port", str(port)]) == 1
+
+    assert f"Port {port} is already in use" in capsys.readouterr().out

@@ -123,5 +123,15 @@ def test_only_the_newest_run_of_a_command_counts():
     assert [result["status"] for result in results] == ["Failed"]
 
 
+def test_the_newest_test_run_comes_last():
+    events = [
+        test_run(False, "now", command="pytest"),
+        test_run(True, "now", command="npm test"),
+        test_run(True, "now", command="pytest"),
+    ]
+    results = check_tests(events, TEST_COMMANDS, "now")
+    assert [result["command"] for result in results] == ["npm test", "pytest"]
+
+
 def test_other_commands_are_not_proof():
     assert check_tests([test_run(True, "now", command="ls")], TEST_COMMANDS, "now") == []

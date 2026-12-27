@@ -45,7 +45,8 @@ def check_tests(events, test_commands, current_version):
     newest_runs = {}
     for event in events:
         if event["kind"] == "command" and is_test_command(event["text"], test_commands):
-            newest_runs[event["text"]] = event  # a later run replaces an earlier one
+            newest_runs.pop(event["text"], None)  # a later run replaces an earlier one
+            newest_runs[event["text"]] = event  # and moves to the end
 
     return [
         {
