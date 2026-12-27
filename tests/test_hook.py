@@ -9,6 +9,7 @@ import pytest
 from lobby.storage import read_events
 
 REAL_MESSAGES = Path(__file__).parent / "real_messages"
+HOOK_FILE = Path(__file__).parent.parent / "lobby" / "hook.py"
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ def project(tmp_path):
 
 def run_hook(agent, event_name, text, folder):
     return subprocess.run(
-        [sys.executable, "-P", "-m", "lobby.hook", agent, event_name],
+        [sys.executable, "-S", "-P", str(HOOK_FILE), agent, event_name],
         input=text.encode("utf-8"),
         cwd=folder,
         capture_output=True,

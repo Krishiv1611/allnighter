@@ -25,11 +25,18 @@ def test_every_agent_is_connected(project):
     codex = read_json(project / ".codex" / "hooks.json")
     antigravity = read_json(project / ".agents" / "hooks.json")
 
-    assert claude["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("-m lobby.hook claude Stop")
-    assert codex["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("-m lobby.hook codex Stop")
+    assert claude["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("lobby/hook.py claude Stop")
+    assert codex["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("lobby/hook.py codex Stop")
     # Antigravity groups its tool hooks, but lists its other hooks directly.
     assert antigravity["lobby"]["PostToolUse"][0]["matcher"] == "*"
-    assert antigravity["lobby"]["Stop"][0]["command"].endswith("-m lobby.hook antigravity Stop")
+    assert antigravity["lobby"]["Stop"][0]["command"].endswith("lobby/hook.py antigravity Stop")
+
+
+def test_the_hook_starts_without_loading_installed_packages(project):
+    # -S makes Python start much faster, and -P ignores files in the user's project.
+    turn_on(project, ["pytest"], ["claude"])
+    settings = read_json(project / ".claude" / "settings.local.json")
+    assert " -S -P " in settings["hooks"]["Stop"][0]["hooks"][0]["command"]
 
 
 def test_only_the_chosen_agents_are_connected(project):

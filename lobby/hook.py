@@ -7,8 +7,11 @@ Two rules:
 """
 import json
 import sys
-import traceback
 from pathlib import Path
+
+# The agent starts this file directly and skips Python's installed packages,
+# which makes it start faster. So we tell Python where the lobby folder is.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lobby.agents import read_message
 from lobby.code_version import get_code_version
@@ -58,6 +61,8 @@ def record(agent, event_name, message):
 
 
 def log_error():
+    import traceback  # only needed when something goes wrong
+
     project = find_project(Path.cwd())
     if project:
         with open(project / ".lobby" / "errors.log", "a", encoding="utf-8") as log:

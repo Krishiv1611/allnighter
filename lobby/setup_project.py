@@ -6,6 +6,7 @@ from pathlib import Path
 
 from lobby.agents import AGENTS
 
+HOOK_FILE = Path(__file__).resolve().parent / "hook.py"
 HOOK_TIMEOUT = 20  # seconds
 
 
@@ -43,11 +44,16 @@ def find_test_commands(project):
 
 # ---------- Hooks ----------
 
+def add_quotes(path):
+    """Paths with spaces need quotes, such as C:/Program Files/python.exe."""
+    text = path.as_posix()
+    return f'"{text}"' if " " in text else text
+
+
 def make_hook(agent, event_name):
-    python = Path(sys.executable).as_posix()
-    if " " in python:
-        python = f'"{python}"'
-    command = f"{python} -P -m lobby.hook {agent} {event_name}"
+    # -S skips installed packages (faster). -P ignores files in the user's project.
+    python = add_quotes(Path(sys.executable))
+    command = f"{python} -S -P {add_quotes(HOOK_FILE)} {agent} {event_name}"
     return {"type": "command", "command": command, "timeout": HOOK_TIMEOUT}
 
 
@@ -56,7 +62,7 @@ def add_grouped_hooks(settings, agent):
     all_hooks = settings.setdefault("hooks", {})
     for event_name in AGENTS[agent]["hook_events"]:
         groups = all_hooks.get(event_name, [])
-        other_groups = [group for group in groups if "lobby.hook" not in json.dumps(group)]
+        other_groups = [group for group in groups if "lobby/hook.py" not in json.dumps(group)]
         all_hooks[event_name] = other_groups + [{"hooks": [make_hook(agent, event_name)]}]
 
 
