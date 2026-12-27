@@ -98,7 +98,8 @@ You don't need these every day.
 | --- | --- | --- | --- |
 | Records its work | Yes | Yes | Yes |
 | Finds an earlier task by itself | Yes | Yes | Yes |
-| Can't edit as a Reviewer | Yes | Yes | In its read-only mode, with `lobby continue codex --role reviewer` |
+| Refuses to edit as a Reviewer | Yes | Yes | Yes |
+| Is blocked if it tries anyway | Yes | Yes | Not yet |
 | Hears about friends' files | Yes | Yes | Not yet |
 
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
