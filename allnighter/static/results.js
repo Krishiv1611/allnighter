@@ -1,0 +1,244 @@
+// From the first check to the submission: the pages "Check", "Proof", "Rank", "Video" and "Submit", and what runs right now.
+
+function makeChecked(status, statusText, title, detail) {
+  const item = makeElement("li");
+  item.append(makeElement("span", `status ${status}`, statusText), makeElement("b", "", title));
+  if (detail) item.append(makeElement("span", "detail", detail));
+  return item;
+}
+
+function makePicture(name, alt) {
+  const image = makeElement("img");
+  Object.assign(image, { src: `/api/file/${name}?${plan.pictures[name]}`, alt, loading: "lazy" });
+  return image;
+}
+
+// ---------- Check ----------
+
+function showCheck() {
+  const { check, pictures } = plan;
+  find("start-check").disabled = isJobRunning();
+  find("check-text").textContent = !check ? "Not checked yet. This needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
+    : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : "Everything passed on the newest code.";
+  redraw("check-list", check, () => (check ? [
+    ...check.problems.map((text) => makeChecked("Failed", "Problem", text)),
+    ...(check.person || []).map((text) => makeChecked("Outdated", "For you", text)),
+    ...check.passed.map((text) => makeChecked("Proven", "Passed", text)),
+    ...check.skipped.map((text) => makeChecked("Unknown", "Skipped", text)),
+  ] : []));
+  find("shots-text").textContent = pictures.desktop || pictures.phone ? "Python clicked through the demo and took these at its end." : "After a check, pictures of the demo on a computer and on a phone appear here.";
+  redraw("shots", [pictures.desktop, pictures.phone], () => [
+    ...(pictures.desktop ? [makePicture("desktop", "Our project on a computer")] : []),
+    ...(pictures.phone ? [makePicture("phone", "Our project on a phone")] : []),
+  ]);
+}
+
+// ---------- Proof ----------
+
+function showEvidence() {
+  const { evidence, idea } = plan;
+  redraw("evidence", evidence, () => (evidence.length
+    ? evidence.map((item) => {
+      const [status, text] = item.verified ? ["Proven", "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
+      const row = makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
+      if (item.attached && !item.verified) row.append(makeButton("I read it, and it shows this", () => act("evidence/confirm", { id: item.id })));
+      return row;
+    })
+    : [makeElement("li", "nobody", "Nothing yet. One strong proof beats ten claims.")]));
+  find("wanted-block").hidden = !idea;
+  redraw("wanted", idea?.evidence || [], () => makeItems(idea?.evidence || []));
+}
+
+// ---------- Rank ----------
+
+// One line: our score from 0 to 100. Move along it, or use the arrow keys, to read each comparison.
+function makeChart(history, width) {
+  const [height, left, right, top, bottom] = [220, 36, 44, 16, 28];
+  const x = (index) => left + (history.length === 1 ? 0.5 : index / (history.length - 1)) * (width - left - right);
+  const y = (total) => top + (1 - total / 100) * (height - top - bottom);
+  const last = history.at(-1);
+  const svg = makeShape("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", tabindex: 0, "aria-label": `Our score over ${history.length} comparisons, now ${last.total} of 100 points` });
+  for (const total of [0, 50, 100]) {
+    svg.append(makeShape("line", { class: "grid", x1: left, x2: width - right, y1: y(total), y2: y(total) }), makeShape("text", { class: "tick", x: left - 8, y: y(total) + 4, "text-anchor": "end" }, String(total)));
+  }
+  svg.append(
+    makeShape("text", { class: "tick", x: x(0), y: height - 6, "text-anchor": history.length === 1 ? "middle" : "start" }, formatTime(history[0].time, DAY_AND_TIME)),
+    makeShape("polyline", { class: "line", points: history.map((entry, index) => `${x(index)},${y(entry.total)}`).join(" ") }),
+    makeShape("circle", { class: "dot", cx: x(history.length - 1), cy: y(last.total), r: 5 }),
+    makeShape("text", { class: "value", x: x(history.length - 1) + 12, y: y(last.total) + 5 }, String(last.total)),
+  );
+  if (history.length > 1) svg.append(makeShape("text", { class: "tick", x: x(history.length - 1), y: height - 6, "text-anchor": "end" }, formatTime(last.time, DAY_AND_TIME)));
+
+  const cross = makeShape("line", { class: "cross", y1: top, y2: height - bottom });
+  const tip = makeElement("p", "tip");
+  tip.setAttribute("role", "status");
+  let chosen = history.length - 1;
+  const show = (index) => {
+    chosen = Math.min(history.length - 1, Math.max(0, index));
+    const entry = history[chosen];
+    cross.setAttribute("x1", x(chosen));
+    cross.setAttribute("x2", x(chosen));
+    svg.append(cross);
+    tip.replaceChildren(makeElement("b", "", `${entry.total} points`), ` Place ${entry.rank}, ${formatTime(entry.time, DAY_AND_TIME)}`);
+  };
+  const hide = () => { cross.remove(); tip.textContent = ""; };
+  svg.addEventListener("pointermove", (event) => {
+    const box = svg.getBoundingClientRect();
+    const place = ((event.clientX - box.left) / box.width) * width;
+    show(Math.round(((place - left) / (width - left - right)) * (history.length - 1)));
+  });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("focus", () => show(chosen));
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step) { event.preventDefault(); show(chosen + step); }
+  });
+  return [svg, tip];
+}
+
+// Two marks on a line from 0 to 10: ours is full, the best rival's is empty.
+function makeGap(gap) {
+  const item = makeElement("li");
+  const line = makeElement("div", "gap");
+  for (const [name, value] of [["best", gap.best], ["ours", gap.ours]]) {
+    const mark = makeElement("i", name);
+    mark.style.left = `${value * 10}%`;
+    line.append(mark);
+  }
+  const between = makeElement("span", "between");
+  between.style.left = `${Math.min(gap.ours, gap.best) * 10}%`;
+  between.style.width = `${Math.abs(gap.best - gap.ours) * 10}%`;
+  line.prepend(between);
+  item.append(makeElement("b", "", `${gap.criterion}, weight ${gap.weight}`), makeElement("span", "numbers", `We ${gap.ours.toFixed(1)}, best ${gap.best.toFixed(1)}`), line);
+  return item;
+}
+
+function makeCells(cells) {
+  const row = makeElement("tr");
+  row.append(...cells.map(([text, className]) => makeElement("td", className, String(text))));
+  return row;
+}
+
+function showRank() {
+  const { ranking, rivals, brief } = plan;
+  find("rank-block").hidden = !ranking;
+  find("start-rank").disabled = isJobRunning() || !rivals;
+  find("start-rank").textContent = ranking ? "Compare us again" : "Compare us now";
+  if (!ranking) {
+    find("rank-title").textContent = "Not compared yet";
+    find("rank-text").textContent = !brief ? "First read the hackathon's rules." : rivals ? `${rivals} rivals are waiting. Comparing needs a README of your project, because judges read that first.` : "First look for rivals on the Research page.";
+    return;
+  }
+  find("rank-title").textContent = `Place ${ranking.rank} of ${ranking.of}`;
+  const old = ranking.is_old ? " The code changed since then." : "";
+  const next = ranking.reached ? " We reached our target." : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
+  find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${old}${next}`;
+  const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
+  if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
+  redraw("gaps", ranking.gaps, () => ranking.gaps.map(makeGap));
+  const weak = [...new Set(ranking.judges_said.filter(Boolean)), ...ranking.missing.map((name) => `Strong rivals have this and we don't: ${name}`)];
+  redraw("weak", weak, () => (weak.length ? weak.map((text) => makeElement("li", "", text)) : [makeElement("li", "nobody", "The judge found nothing specific.")]));
+  redraw("rivals", ranking.table, () => ranking.table.map((entry, index) => {
+    const isUs = entry.name === "us";
+    const row = makeCells([[index + 1, "number"], [""], [entry.total, "number"], [entry.best || ""]]);
+    if (isUs) row.className = "us";
+    row.children[1].append(isUs ? makeElement("b", "", "Our project") : makeProjectLink(entry.name));
+    return row;
+  }));
+}
+
+// ---------- Video ----------
+
+function showVideo() {
+  const { video, pictures } = plan;
+  find("start-preview").disabled = find("start-video").disabled = isJobRunning();
+  find("video").hidden = !pictures.video;
+  const address = pictures.video ? `/api/file/video?${pictures.video}` : "";
+  if (address && find("video").getAttribute("src") !== address) find("video").src = address;
+  find("video-title").textContent = video ? "The finished video" : "No video yet";
+  find("video-text").textContent = pictures.video ? [`${video?.seconds} seconds.`, video?.music && `Music: ${video.music}.`].filter(Boolean).join(" ")
+    : video ? `The video is on ${video.person}'s laptop. Ask them for the file.` : "An agent writes the story first, as its step. After that, these buttons build the video again without AI.";
+  find("scenes-block").hidden = !pictures.overview;
+  if (pictures.overview) find("overview").src = `/api/file/overview?${pictures.overview}`;
+}
+
+// ---------- Submit: everybody sees the answers, so any of you can hand them in ----------
+
+function showSubmission() {
+  const { submission, video, pictures, brief, final } = plan;
+  find("submission-block").hidden = !submission?.text;
+  if (submission?.text && find("submission").textContent !== submission.text) find("submission").textContent = submission.text;
+  find("submission-video").textContent = !submission ? "An agent writes them when the video is ready." : !video ? "There is no video yet."
+    : pictures.video ? "The video is on this laptop: .allnighter/video/final.mp4" : `The video is on ${video.person}'s laptop.`;
+  const met = submission?.must || {};
+  redraw("met", [brief?.must, met], () => (brief?.must || []).map((name) => {
+    const item = makeElement("li", met[name] ? "met" : "", name);
+    item.append(makeElement("span", "detail", met[name] || "Not answered yet"));
+    return item;
+  }));
+  find("start-final").disabled = isJobRunning();
+  find("final-text").textContent = !final ? "Python opens your public repository and every link, and installs a fresh copy. This needs no AI."
+    : final.is_old ? "The code changed since the last look." : final.problems.length ? "A stranger still runs into these:" : "A stranger can open, install and test everything.";
+  redraw("final-list", final, () => (final?.problems || []).map((text) => makeChecked("Failed", "Problem", text)));
+}
+
+// ---------- Roles of your own, on the page Agents ----------
+
+function showRoles() {
+  const own = plan.roles.filter((role) => !["builder", "reviewer"].includes(role.name));
+  redraw("roles", own, () => own.map((role) => {
+    const row = makeElement("li");
+    row.append(
+      makeElement("b", "", role.name), makeElement("span", "detail", role.can_edit ? role.text : `${role.text} It can't edit files.`),
+      makeButton("Remove", () => { if (confirm(`Remove the role "${role.name}" for the whole team?`)) act("role/remove", { name: role.name }); }),
+    );
+    return row;
+  }));
+}
+
+// ---------- What runs right now ----------
+
+let closedJob = 0; // the person closed the message about this job
+
+function isJobRunning() {
+  return Boolean(plan.job && !plan.job.ended);
+}
+
+function showJob() {
+  const { job } = plan;
+  find("job").hidden = !job || job.started === closedJob;
+  if (!job) return;
+  const ends = { finished: "Finished", stopped: "Stopped", failed: "It didn't work" };
+  const time = describeDuration((job.ended || Date.now() / 1000) - job.started);
+  find("job").className = `job dark ${job.ended ? job.result : "running"}`;
+  find("job-title").textContent = job.ended ? `${ends[job.result]} after ${time}` : `${JOB_NAMES[job.name]}, ${time}`;
+  find("job-last").textContent = job.lines.findLast((line) => line.trim()) || "";
+  find("job-stop").hidden = Boolean(job.ended);
+  find("job-close").hidden = !job.ended;
+  const text = job.lines.join("\n");
+  const log = find("job-log");
+  if (log.textContent === text) return;
+  const isAtEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+  log.textContent = text;
+  if (isAtEnd) log.scrollTop = log.scrollHeight;
+}
+
+// ---------- Forms and buttons ----------
+
+connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value }), "Checked and saved. See the result next to it.");
+connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Now give it to an agent above.");
+connectStart("start-rank", "rank-result", () => ({ what: "rank" }));
+connectStart("start-check", "check-result", () => ({ what: "check" }));
+connectStart("start-final", "final-result", () => ({ what: "final" }));
+connectStart("start-preview", "video-result", () => ({ what: "preview" }));
+connectStart("start-video", "video-result", () => ({ what: "video" }));
+find("job-stop").addEventListener("click", () => act("stop", {}));
+find("job-close").addEventListener("click", () => {
+  closedJob = plan.job.started;
+  showJob();
+});
+find("copy-submission").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(plan.submission.text);
+  find("copy-result").textContent = "Copied.";
+});

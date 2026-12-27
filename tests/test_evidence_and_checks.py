@@ -504,7 +504,7 @@ def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatc
 def test_a_person_chooses_the_idea(project, monkeypatch):
     save(project, "brief", BRIEF)
     put(project, "rivals", [])
-    save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
     monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question: json.dumps(

@@ -1,0 +1,174 @@
+// Every page with its words: what the agents do there, what you do, and what you get.
+// The list on the left, the top of each page and the stickers on the laptop are made from it.
+
+const STAGES = [
+  {
+    page: "rules", parts: ["read"], name: "Rules", lead: "Everything this hackathon asks for, in one place.",
+    agents: "Read the hackathon's pages, and save how judges decide, the deadline and what must be handed in.",
+    you: "Paste the links. Then compare the deadline with the real page once.",
+    get: "A countdown and a checklist that every agent works with.",
+  },
+  {
+    page: "research", parts: ["research"], name: "Research", lead: "What won here before, and who else is building right now.",
+    agents: "Study past winners, and search GitHub for projects like yours.",
+    you: "Read the lessons before you choose an idea.",
+    get: "Patterns that win, ideas that are too common, and a list of rivals.",
+  },
+  {
+    page: "idea", parts: ["idea"], name: "Idea", lead: "Three ideas, attacked before you spend a weekend on one.",
+    agents: "Suggest three ideas that fit the rules. Then each agent says why every one of them could lose.",
+    you: "Say what you know well, vote, and choose.",
+    get: "One idea with one user, one clear path and proof you can collect.",
+  },
+  {
+    page: "build", parts: ["plan", "build"], name: "Build", lead: "Small tasks, so all of you and your agents can work at once.",
+    agents: "Split the idea into tasks, take the next free one, test it, and save it as a commit.",
+    you: "Give tasks to people, and do the ones that no agent can.",
+    get: "One path that works from start to end, and then everything around it.",
+  },
+  {
+    page: "check", parts: ["check"], name: "Check", lead: "Does it build, pass its tests, and work on a phone?",
+    agents: "Python builds it, runs the tests, clicks through the demo and looks for leaked keys. An agent repairs what fails.",
+    you: "Look at the pictures. Would a judge understand them in five seconds?",
+    get: "A list of what works, and what doesn't, on the newest code.",
+  },
+  {
+    page: "proof", parts: ["evidence"], name: "Proof", lead: "Judges believe results that someone checked.",
+    agents: "Suggest proof that fits your project. Python checks pull requests and long runs.",
+    you: "Ask real people, start a long run, and confirm the files that you have read.",
+    get: "Claims that your video and your answers can safely repeat.",
+  },
+  {
+    page: "rank", parts: ["rank"], name: "Rank", lead: "How you compare with the rivals, before the judges do it.",
+    agents: "Score every project with the hackathon's own criteria, without knowing which one is yours. Then they fix your weakest point.",
+    you: "Look at the gaps. This is an AI's estimate, not the jury's.",
+    get: "Your place, and the next thing to improve.",
+  },
+  {
+    page: "video", parts: ["video"], name: "Video", lead: "What judges see first, made from your real product.",
+    agents: "Write the story and design a look for it. Python records the product, adds the voice and music, and builds the file.",
+    you: "Watch it with sound before anyone else does.",
+    get: "A finished video with captions that doesn't look like the others.",
+  },
+  {
+    page: "submit", parts: ["submit"], name: "Submit", lead: "The answers for the form, and a last look as a stranger.",
+    agents: "Prepare the README, every answer of the form and a pitch. Python opens your links as a judge would.",
+    you: "Copy the answers, and submit it yourself. An hour early is best.",
+    get: "A project that a stranger can open, install and understand.",
+  },
+];
+const OTHERS = [
+  { page: "team", name: "Team", lead: "Who is in, which agents you have together, and what you decided." },
+  { page: "agents", name: "Agents", lead: "What each agent did, what is proven, and which role it has. They share all of this by themselves." },
+];
+const PAGES = [{ page: "tonight", name: "Tonight" }, ...STAGES, ...OTHERS];
+
+function getStage(part) {
+  return STAGES.find((stage) => stage.parts.includes(part)); // undefined when everything is done
+}
+
+// ---------- What the pages say about each stage ----------
+
+// Returns [a few words about it, whether its sticker is earned].
+function describeStage(page) {
+  const { brief, winners, rivals, idea, ideas, votes, tasks, check, evidence, ranking, video, submission } = plan;
+  const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
+  const done = tasks.filter((task) => task.status === "done").length;
+  const proven = evidence.filter((item) => item.verified).length;
+  const isLeftOut = STAGES.find((stage) => stage.page === page)?.parts.some((part) => plan.skipped.includes(part));
+  const facts = {
+    rules: () => brief && [`${count(brief.criteria.length, "criterion", "criteria")}, ${brief.must.length} to hand in`, true],
+    research: () => (winners || rivals) && [count(rivals, "rival found", "rivals found"), Boolean(winners)],
+    idea: () => (idea ? [idea.name, true] : ideas.length && [`${count(ideas.length, "idea", "ideas")}, ${count(Object.keys(votes).length, "vote", "votes")}`, false]),
+    build: () => tasks.length && [`${done} of ${tasks.length} done`, done === tasks.length],
+    check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : ["Everything passed", true]),
+    proof: () => evidence.length && [`${proven} of ${evidence.length} verified`, proven > 0],
+    rank: () => ranking && [`Place ${ranking.rank} of ${ranking.of}`, true],
+    video: () => video && [`${Math.round(video.seconds)} seconds`, true],
+    submit: () => submission && ["Answers are ready", true],
+    team: () => [count(plan.people.length, "person", "people"), false],
+    agents: () => [`${plan.agents.filter((agent) => agent.here).length} on this laptop`, false],
+    tonight: () => [plan.waiting.length ? `${count(plan.waiting.length, "thing waits", "things wait")} for you` : "What's next", false],
+  };
+  return facts[page]() || [isLeftOut ? "Left out" : "Not started", false];
+}
+
+// ---------- The list on the left ----------
+
+function makePageLink({ page, name }) {
+  const link = makeElement("a", "page-link");
+  link.href = `#/${page}`;
+  link.dataset.stage = page;
+  const words = makeElement("span", "words");
+  words.append(makeElement("b", "", name), makeElement("span", "fact"));
+  link.append(makeSticker(page), words, makeElement("span", "mark"));
+  return link;
+}
+
+function showPageLinks() {
+  const current = getStage(plan.part);
+  for (const link of find("pages").children) {
+    const [fact, isEarned] = describeStage(link.dataset.stage);
+    const isCurrent = link.dataset.stage === current?.page;
+    link.querySelector(".fact").textContent = fact;
+    link.querySelector(".mark").textContent = isCurrent ? "Now" : "";
+    link.classList.toggle("earned", isEarned);
+    link.classList.toggle("current", isCurrent);
+  }
+}
+
+// ---------- The top of each page ----------
+
+function makeHeader({ page, name, lead, agents, you, get }) {
+  const header = makeElement("header", "flood");
+  const words = makeElement("div", "flood-text");
+  words.append(makeElement("h1", "", name), makeElement("p", "lead", lead), makeElement("p", "state"), makeElement("div", "now-slot"));
+  header.append(words, makeSticker(page));
+  if (!agents) return [header];
+  const how = makeElement("dl", "how");
+  for (const [title, text] of [["The agents", agents], ["You", you], ["You get", get]]) {
+    const part = makeElement("div");
+    part.append(makeElement("dt", "", title), makeElement("dd", "", text));
+    how.append(part);
+  }
+  return [header, how];
+}
+
+// A page that isn't the current step says so, and leads there.
+function showStates() {
+  const current = getStage(plan.part);
+  for (const { page } of STAGES) {
+    const [, isEarned] = describeStage(page);
+    const state = document.querySelector(`#page-${page} .state`);
+    state.hidden = page === current?.page;
+    if (state.hidden) continue;
+    const link = makeElement("a", "", current ? `The next step is ${current.name}` : plan.waiting.length ? "See what waits for you" : "Everything is ready");
+    link.href = current ? `#/${current.page}` : "#/tonight";
+    redraw(`state-${page}`, [isEarned, link.textContent], () => [isEarned ? "This stage has its sticker. " : "This stage isn't finished yet. ", link], state);
+  }
+}
+
+// ---------- The laptop with the stickers ----------
+
+function showLid() {
+  const earned = STAGES.filter(({ page }) => describeStage(page)[1]).map(({ page }) => page);
+  redraw("lid", earned, () => STAGES.map(({ page, name }) => {
+    const isEarned = earned.includes(page);
+    const link = makeElement("a", isEarned ? "earned" : "");
+    link.href = `#/${page}`;
+    link.append(makeSticker(page), makeElement("span", "", name));
+    if (!isEarned) link.append(makeElement("span", "for-readers", " (not earned yet)"));
+    const item = makeElement("li");
+    item.dataset.stage = page;
+    item.append(link);
+    return item;
+  }));
+  find("lid-text").textContent = earned.length === STAGES.length ? "All nine stickers. Ship it, and get some sleep."
+    : `${earned.length} of ${STAGES.length} stickers. Every finished stage earns one.`;
+}
+
+find("pages").append(...PAGES.map(makePageLink));
+for (const page of [...STAGES, ...OTHERS]) {
+  find(`page-${page.page}`).dataset.stage = page.page;
+  find(`page-${page.page}`).prepend(...makeHeader(page));
+}

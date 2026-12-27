@@ -83,11 +83,16 @@ def check_idea(idea):
         raise ValueError("one_line must fit in 140 characters, so that a judge can repeat it to another judge.")
     if len(idea["features"]) > 6:
         raise ValueError("At most 6 features. A narrow project that works beats a broad one.")
+    need_list(idea["features"], str, "features", '["Menu check"]')
+    need_list(idea["evidence"], str, "evidence", '["5 parents try it"]')
     return idea
 
 
 def check_winners(winners):
     need(winners, "projects", "lessons")
+    need_list(winners["projects"], dict, "projects", '[{"name": "...", "what": "..."}]')
+    for name in ("lessons", "crowded", "open"):
+        need_list(winners.get(name, []), str, name, '["one short sentence", "another one"]')
     return winners
 
 
@@ -316,26 +321,30 @@ def choose_step(board, version, skip=()):
     return next(step for step in list_due_steps(board, version) if step not in skip)
 
 
-def list_waiting(board, version):
-    """What only a person can do. It never holds up the agents, so it has to be easy to see."""
+def find_waiting(board, version):
+    """What only a person can do, as (the app's page for it, text). It never holds up the agents, so it has to be easy to see."""
     if "brief" not in board:
         return []
     tasks, check, final = read_tasks(board).values(), board.get("check") or {}, board.get("final") or {}
     phase = get_phase(board["brief"])
-    waiting = [f"{task['title']}. Done when: {task['done_when']}" for task in tasks if task["status"] == "open" and task.get("by_hand")]
+    waiting = [("build", f"{task['title']}. Done when: {task['done_when']}") for task in tasks if task["status"] == "open" and task.get("by_hand")]
     fixable = list_fixable(check, phase)
-    waiting += [f"Still broken after several tries: {one_line(problem)}" for problem in check.get("problems", []) if problem not in fixable]
+    waiting += [("check", f"Still broken after several tries: {one_line(problem)}") for problem in check.get("problems", []) if problem not in fixable]
     if final.get("code_version") == version:
-        waiting += final["problems"]
+        waiting += [("submit", problem) for problem in final["problems"]]
     else:
-        waiting += check.get("person", [])
+        waiting += [("check", item) for item in check.get("person", [])]
     waiting += [
-        f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app"
+        ("proof", f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app")
         for item in list_values(board, "evidence").values() if item.get("attached") and not item["verified"]
     ]
     if "submission" in board and board.get("video", {}).get("code_version", version) != version:
-        waiting.append("The video shows older code. If the screen changed since then, make it again without tokens: allnighter video")
+        waiting.append(("video", "The video shows older code. If the screen changed since then, make it again without tokens: allnighter video"))
     return waiting
+
+
+def list_waiting(board, version):
+    return [text for _, text in find_waiting(board, version)]
 
 
 def take_next(project, person, agent, take=False, skip=()):

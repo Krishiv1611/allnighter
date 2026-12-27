@@ -12,6 +12,21 @@ function makeElement(tag, className, text) {
   return element;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+
+function makeShape(tag, attributes, text) {
+  const shape = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+  if (text) shape.textContent = text;
+  return shape;
+}
+
+function makeSticker(page) {
+  const sticker = makeShape("svg", { class: "sticker", viewBox: "0 0 100 100", "aria-hidden": "true" });
+  sticker.append(makeShape("use", { href: `/static/stickers.svg#${page}` }));
+  return sticker;
+}
+
 async function sendToAllnighter(path, data) {
   const response = await fetch(`/api/${path}`, {
     method: "POST",
@@ -24,18 +39,18 @@ async function sendToAllnighter(path, data) {
 }
 
 // Don't replace a menu or a text field while someone is using it.
-function isInUse(id) {
+function isInUse(element) {
   const active = document.activeElement;
-  return ["SELECT", "INPUT", "TEXTAREA"].includes(active.tagName) && find(id).contains(active);
+  return ["SELECT", "INPUT", "TEXTAREA"].includes(active.tagName) && element.contains(active);
 }
 
 // Draw a part again only if its data changed. Otherwise the focus and the selected text would get lost.
 const drawn = {};
-function redraw(id, data, makeChildren) {
+function redraw(id, data, makeChildren, element = find(id)) {
   const text = JSON.stringify(data);
-  if (drawn[id] === text || isInUse(id)) return;
+  if (drawn[id] === text || isInUse(element)) return;
   drawn[id] = text;
-  find(id).replaceChildren(...makeChildren());
+  element.replaceChildren(...makeChildren());
 }
 
 function makeOption(value, text, selected) {

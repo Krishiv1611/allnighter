@@ -33,14 +33,24 @@ That's all. Restart any agent that is already open, then use your agents as usua
 allnighter open
 ```
 
-![The plan of a sample hackathon: a night sky with the time left, the steps, the tasks and the team](docs/app.png)
+![The home page of a sample hackathon: the time left, the next step, and a laptop with a sticker for each finished stage](docs/app.png)
 
-This is where your team steers a hackathon. The night sky runs from the start to the deadline, the lamp is now, and each finished task becomes a star.
+This is where your team steers a hackathon. Every stage has its own page, and every finished stage earns a sticker for the laptop. At the top of each page you see what the agents do there, what you do, and what you get.
 
-- **Plan:** paste the hackathon's link, vote on the ideas, give tasks to people and agents, and save decisions that every agent hears. One button lets an agent do the next step. Another lets your agents go on alone, within your limits. **Waiting for one of you** lists what no agent can do.
-- **Rivals:** our place, how our score changed, where points are missing, and every rival.
-- **Proof and video:** evidence, what works, the finished video, and the answers for the submission form.
-- **Agents:** what each agent did, what is proven, and each agent's role.
+| Page | What it is for |
+| --- | --- |
+| **Tonight** | The time left, the next step, what waits for one of you, and who works on what. One button lets an agent do the next step. Another lets your agents go on alone, within your limits. |
+| **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, and the deadline. |
+| **Research** | What past winners did, which ideas are too common, and every rival. |
+| **Idea** | Compare the ideas, vote, and choose one. |
+| **Build** | Give tasks to people and agents, and see which ones are done. |
+| **Check** | What works on the newest code, what doesn't, and pictures of the demo on a computer and a phone. |
+| **Proof** | Evidence that judges believe, and what still needs a person to confirm it. |
+| **Rank** | Your place, how your score changed, and where points are missing. |
+| **Video** | The finished video, and every scene as a picture. |
+| **Submit** | The answers for the form, every rule you have to meet, and what a stranger would run into. |
+| **Team** | Who is in, and the decisions that every agent hears. |
+| **Agents** | What each agent did, what is proven, and each agent's role. |
 
 ### For all three of you
 
@@ -267,4 +277,4 @@ uv run pytest
 
 ## License
 
-[MIT](LICENSE). The app's typeface is Atkinson Hyperlegible, under the [SIL Open Font License](allnighter/static/fonts/LICENSE).
+[MIT](LICENSE). The app's typefaces are Atkinson Hyperlegible ([license](allnighter/static/fonts/LICENSE)) and Tilt Warp ([license](allnighter/static/fonts/LICENSE-vinyl)), both under the SIL Open Font License.

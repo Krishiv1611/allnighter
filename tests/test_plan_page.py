@@ -117,7 +117,7 @@ def test_a_person_can_take_a_task_from_the_agents_and_give_it_back(project):
     app = open_app(project)
     task_id = see(app)["tasks"][0]["id"]
     press(app, "task/change", id=task_id, by_hand=True)
-    assert see(app)["waiting"][0].startswith("Main path")
+    assert see(app)["waiting"][0]["text"].startswith("Main path")
     press(app, "task/change", id=task_id, by_hand=False)
     assert see(app)["waiting"] == []
 
@@ -146,7 +146,7 @@ def test_a_person_confirms_a_claim_that_python_cannot_check(project):
     (project / "parents.md").write_text("Two parents used it at dinner.")
     press(app, "evidence", claim="Two parents used it", proof="parents.md")
     item = see(app)["evidence"][0]
-    assert not item["verified"] and any("Two parents used it" in line for line in see(app)["waiting"])
+    assert not item["verified"] and any("Two parents used it" in item["text"] and item["page"] == "proof" for item in see(app)["waiting"])
     press(app, "evidence/confirm", id=item["id"])
     assert see(app)["evidence"][0]["verified"] and see(app)["waiting"] == []
 
@@ -268,12 +268,20 @@ def test_two_teammates_see_the_same_plan(both_in_team, repositories, monkeypatch
 
 # ---------- The real page, in a real browser ----------
 
+def test_the_page_gets_what_the_research_found(project):
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    put(project, "rivals", [{"name": f"team{number}/app", "stars": 3} for number in range(70)])
+    plan = see(open_app(project))
+    assert plan["winners"]["lessons"] == ["b"] and plan["rivals"] == 70
+    assert len(plan["rival_list"]) == 60 and plan["rival_list"][0] == {"name": "team0/app", "description": ""}
+
+
 def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
     pytest.importorskip("playwright")
     from allnighter.browser import open_browser
 
     save(project, "brief", BRIEF)
-    save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     put(project, "rivals", [])
     save(project, "ideas", [{**PROPOSED, "one_line": "<img src=x onerror=alert(1)>"}, IDEAS[1]])
     port = web.find_free_port(8970)
@@ -286,11 +294,14 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("dialog", lambda dialog: dialog.accept())
             page.goto(f"http://127.0.0.1:{port}")
+            go_to = lambda name: page.locator(f'#pages a[href="#/{name}"]').click()
+            page.get_by_role("link", name="Open Idea").click()  # the home page leads to the current step
             page.get_by_text("<img src=x onerror=alert(1)>").wait_for()  # shown as text, never run
             idea = page.locator(".idea", has_text="NightNurse")
             idea.get_by_role("button", name="Vote").click()
             idea.get_by_text("Votes: you").wait_for()
             idea.get_by_role("button", name="Build this one").click()
+            page.get_by_role("link", name="The next step is Build").click()
             page.get_by_role("heading", name="Split the work").wait_for()
 
             page.get_by_text("Add a task").click()
@@ -302,13 +313,15 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             wait_for(lambda: next(task for key, task in read_board(project).items() if key.startswith("task/"))["agent"] == "codex")
             page.get_by_role("button", name="Done", exact=True).click()
             page.get_by_role("heading", name="Done (1)").wait_for()
-            assert page.locator("#stars i").count() == 1
 
+            go_to("team")
             page.get_by_label("Every agent of the team hears this").fill("Use Postgres")
             page.keyboard.press("Enter")
             page.locator("#notes").get_by_text("Use Postgres").wait_for()
-            for name in ("Rivals", "Proof and video", "Agents"):
-                page.get_by_role("link", name=name).click()
+            for name in ("rules", "research", "check", "proof", "rank", "video", "submit", "tonight", "agents"):
+                go_to(name)
+                page.locator(f"#page-{name} h1").wait_for()
+            assert page.locator("#stars i").count() == 1
             page.get_by_text("Make a role of your own").click()
             page.get_by_label("Name, in one word").fill("tester")
             page.get_by_label("What it does").fill("break it.")

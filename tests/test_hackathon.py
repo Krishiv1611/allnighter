@@ -37,7 +37,7 @@ def project(tmp_path):
 
 def prepare(project, *tasks):
     save(project, "brief", BRIEF)
-    save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     shared.put(project, "rivals", [])
     save(project, "idea", IDEA)
     if tasks:
@@ -139,7 +139,7 @@ def test_the_steps_come_in_order(project):
     save(project, "brief", BRIEF)
     assert step() == "research"
     shared.put(project, "rivals", [])
-    save(project, "winners", {"projects": ["a"], "lessons": ["b"]})
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     assert step() == "idea"
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     assert step() == "council"
@@ -329,3 +329,13 @@ def test_an_agent_hears_which_code_of_its_team_is_missing(project):
     assert f"git merge {second[:12]}" in describe_missing_work(project, {"task/1": task}, "krish")
     assert describe_missing_work(project, {"task/1": task}, "asha") == ""  # her own work
     assert "hasn't arrived" in describe_missing_work(project, {"task/1": {**task, "commit": "a" * 40}}, "krish")
+
+
+@pytest.mark.parametrize("winners", [
+    {"projects": ["a"], "lessons": ["b"]},  # each winner needs its own fields
+    {"projects": [{"name": "a"}], "lessons": "One sentence"},
+    {"projects": [{"name": "a"}], "lessons": ["b"], "open": "One sentence"},
+])
+def test_winners_are_saved_as_lists_so_that_the_app_can_show_them(project, winners):
+    with pytest.raises(ValueError, match="must be a list"):
+        save(project, "winners", winners)

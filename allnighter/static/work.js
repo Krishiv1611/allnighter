@@ -125,7 +125,7 @@ function makeRoleMenu(agent, roles) {
 }
 
 function showAgents(agents, roles) {
-  if (isInUse("agents")) return;
+  if (isInUse(find("agents"))) return;
   find("agents").replaceChildren(...agents.map((agent) => {
     const row = makeElement("li");
     row.append(

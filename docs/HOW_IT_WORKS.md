@@ -196,6 +196,13 @@ read -> research -> idea -> council -> choose -> plan -> build -> check -> evide
 
 ## How the app works
 
+The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a build step:
+
+- `pages.js`: the list of all pages, their texts, and when a stage has earned its sticker. Start here to change a page.
+- `plan.js` (from the rules to the tasks), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
+- `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
+- `stickers.svg`: one drawing for each page. `style.css` gives each stage its colours, from dusk to sunrise.
+
 - **Why does it run on each laptop and not on a website?** Agents and their usage limits belong to a person's laptop, and a website can't start them. A website would also need sign-in and a server that holds the team's private plan.
 - **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
 - **What can a button start?** Only a short list of fixed commands. A page can't send a command of its own, and long runs of your own programs start in a terminal.

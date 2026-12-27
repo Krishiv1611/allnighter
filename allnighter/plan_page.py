@@ -17,13 +17,13 @@ from allnighter.code_version import get_code_version
 from allnighter.hack_commands import get_person, list_installed_agents, share
 from allnighter.hackathon import (
     SKIPPABLE, WORK_LASTS, add_note, change_deadline, choose_idea, choose_step, get_freeze_time, get_phase, is_stuck, is_target_reached,
-    list_waiting, read_tasks, save_tasks,
+    find_waiting, read_tasks, save_tasks,
 )
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
 from allnighter.team_sync import read_team
 
-PATH = ("read", "research", "idea", "plan", "build", "check", "evidence", "rank", "video", "submit")
+MAX_RIVALS = 60  # that the page lists
 PART_OF = {"council": "idea", "choose": "idea", "fix": "check", "improve": "rank", "final": "submit"}  # small steps inside a big one
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
@@ -81,12 +81,12 @@ def describe_plan(project, worker):
         "people": describe_people(project, rows, board),
         "agents": [{"id": agent, "name": details["name"], "here": agent in list_installed_agents()} for agent, details in AGENTS.items()],
         "job": worker.describe(),
-        "path": PATH,
         "step": step,
         "part": PART_OF.get(step, step),
         "holder": find_holder(rows, step, WORK_LASTS),
         "can_skip": step in SKIPPABLE,
-        "waiting": list_waiting(board, version),
+        "skipped": board.get("skipped", []),
+        "waiting": [{"page": page, "text": text} for page, text in find_waiting(board, version)],
         "has_sources": has_sources(project),
         "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief)},
         "about": list_values(board, "about"),
@@ -99,12 +99,13 @@ def describe_plan(project, worker):
             ({**note, "person": rows[f"note/{note_id}"]["person"]} for note_id, note in list_values(board, "note").items()),
             key=lambda note: note["time"], reverse=True,
         ),
+        "winners": board.get("winners"),
         "rivals": len(board.get("rivals", [])),
+        "rival_list": [{"name": rival["name"], "description": rival.get("description", "")} for rival in board.get("rivals", [])[:MAX_RIVALS]],
         "ranking": ranking and {**ranking, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
         "history": board.get("history", []),
         "evidence": [{**item, "id": item_id} for item_id, item in list_values(board, "evidence").items()],
         "check": check and {**check, "is_old": check["code_version"] != version},
-        "has_demo": "demo" in board,
         "video": board.get("video") and {**board["video"], "person": rows["video"]["person"]},
         "pictures": find_pictures(project),
         "submission": board.get("submission"),

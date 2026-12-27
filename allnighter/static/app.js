@@ -1,21 +1,44 @@
-// Shows one of four pages, and asks for the newest data every few seconds.
+// Shows one page at a time, and asks for the newest data every few seconds.
 
 const REFRESH_EVERY = 4000; // milliseconds
-const PAGES = ["plan", "rivals", "proof", "agents"];
 let lastWork = "";
 
 function getPage() {
-  const page = location.hash.slice(2); // "#/plan", because "#plan" would jump to an element with that name
-  return PAGES.includes(page) ? page : "plan";
+  const page = location.hash.slice(2); // "#/rules", because "#rules" would jump to an element with that name
+  return PAGES.some((known) => known.page === page) ? page : "tonight";
 }
 
 function showPage() {
-  for (const page of PAGES) {
-    find(`page-${page}`).hidden = page !== getPage();
-    const link = document.querySelector(`nav a[href="#/${page}"]`);
-    if (page === getPage()) link.setAttribute("aria-current", "page");
+  const shown = getPage();
+  document.body.dataset.page = shown;
+  for (const { page } of PAGES) find(`page-${page}`).hidden = page !== shown;
+  for (const link of find("pages").children) {
+    if (link.dataset.stage === shown) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  find("pages").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // on a phone the list is one row
+}
+
+// The next step stands on the home page, and on the page of its own stage.
+function placeNow() {
+  const stage = getStage(plan.part);
+  const isHome = getPage() !== stage?.page;
+  const slot = document.querySelector(`#page-${isHome ? "tonight" : stage.page} .now-slot`);
+  if (find("now").parentElement !== slot) slot.append(find("now"));
+  find("open-step").hidden = !isHome;
+  find("start").hidden = [...find("start").querySelectorAll("button, a")].every((element) => element.closest("[hidden]:not(#start)")); // nothing to press
+}
+
+function showEverything(newPlan) {
+  plan = newPlan;
+  const stage = getStage(plan.part);
+  find("page-tonight").dataset.stage = stage ? stage.page : "submit"; // the home page has the colour of the current stage
+  document.title = `${PAGES.find(({ page }) => page === getPage()).name} - ${plan.name}`;
+  find("project-name").textContent = plan.name;
+  for (const show of [
+    showJob, showTime, showNow, placeNow, showBusy, showPageLinks, showStates, showLid, showRules, showResearch, showIdeas, showPlanTasks,
+    showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showNotes, showRoles,
+  ]) show();
 }
 
 async function ask(path) {
@@ -27,7 +50,7 @@ async function ask(path) {
 
 async function refresh() {
   try {
-    showPlan(JSON.parse(await ask("/api/plan")));
+    showEverything(JSON.parse(await ask("/api/plan")));
     if (getPage() === "agents") {
       const work = await ask(chosenTask ? `/api/project?task=${chosenTask}` : "/api/project");
       if (work !== lastWork) showProject(JSON.parse(work)); // only redraw when something changed
@@ -45,7 +68,12 @@ async function keepRefreshing() {
   setTimeout(keepRefreshing, REFRESH_EVERY);
 }
 
-window.addEventListener("hashchange", () => { showPage(); refresh(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => {
+  showPage();
+  if (plan) showEverything(plan); // at once, and then with the newest data
+  refresh();
+  window.scrollTo(0, 0);
+});
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 showPage();
 keepRefreshing();
