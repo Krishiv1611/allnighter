@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from lobby.team_save import list_saves
-from lobby.team_sync import read_state, read_team
+from lobby.team_sync import lobby_file, read_state, read_team
 
 ONE_WEEK = 7 * 24 * 60 * 60
 STILL_WORKING = 10 * 60  # seconds since they last did something
@@ -60,6 +60,8 @@ def make_team_note(project):
     """Everything this project's agents should hear about the team, or ""."""
     team = read_team(project)
     if team is None:
+        if lobby_file(project, "team.json").exists():  # it is there, but we can't read it
+            return "Lobby: team mode has stopped, because its file is damaged. Tell the user to run: lobby team on"
         return ""
 
     me = team["me"].lower()

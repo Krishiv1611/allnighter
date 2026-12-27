@@ -178,10 +178,13 @@ def save_with_retries(project):
 
 def main():
     project, wait = Path(sys.argv[1]), float(sys.argv[2])
-    fetch_everything(project)  # the hook gives up after 4 seconds, which is too short for large work
-    time.sleep(wait)
+    if wait > 0:
+        fetch_everything(project)  # the hook gives up after 4 seconds, which is too short for large work
+        time.sleep(wait)
     lobby_file(project, "team_waiting").unlink(missing_ok=True)  # later edits start a new program
     save_with_retries(project)
+    if wait == 0:  # the agent has just reached its limit, so saving came first
+        fetch_everything(project)
 
 
 # ---------- Fetching ----------

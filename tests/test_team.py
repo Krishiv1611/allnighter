@@ -333,6 +333,23 @@ def test_the_background_program_also_fetches_large_work(both_in_team, repositori
     assert "Add email login" in make_team_note(asha)
 
 
+@pytest.mark.parametrize("wait, expected", [("0", ["save", "fetch"]), ("60", ["fetch", "save"])])
+def test_at_the_limit_saving_comes_first(krish, monkeypatch, wait, expected):
+    done = []
+    monkeypatch.setattr(team_sync, "fetch_everything", lambda project: done.append("fetch"))
+    monkeypatch.setattr(team_sync, "save_with_retries", lambda project: done.append("save"))
+    monkeypatch.setattr(team_sync.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr("sys.argv", ["team_sync.py", str(krish), wait])
+    team_sync.main()
+    assert done == expected
+
+
+def test_a_damaged_team_file_is_reported(both_in_team):
+    krish, _ = both_in_team
+    lobby_file(krish, "team.json").write_text("{ broken")
+    assert "team mode has stopped" in make_team_note(krish) and "lobby team on" in make_team_note(krish)
+
+
 def test_nothing_is_sent_twice(both_in_team, monkeypatch):
     krish, _ = both_in_team
     add_login(krish)
