@@ -146,7 +146,7 @@ def test_only_the_host_sees_join_requests(room):
 
 
 def test_very_large_messages_are_refused(room):
-    assert room["host"].post("/handoffs", {**HANDOFF, "text": "x" * 20_000}).status_code == 422
+    assert room["host"].post("/handoffs", {**HANDOFF, "text": "x" * 60_000}).status_code == 422
 
 
 def test_access_keys_are_not_stored(room):

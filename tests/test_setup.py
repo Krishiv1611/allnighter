@@ -3,7 +3,8 @@ import subprocess
 
 import pytest
 
-from lobby.setup_project import find_test_commands, read_settings, turn_on
+from lobby.settings import find_project, find_test_commands, get_test_commands, read_settings
+from lobby.setup_project import turn_on
 
 ALL_AGENTS = ["claude", "codex", "antigravity"]
 
@@ -49,6 +50,38 @@ def test_only_the_chosen_agents_are_connected(project):
 def test_settings_are_saved(project):
     turn_on(project, ["pytest", "npm test"], ["claude"])
     assert read_settings(project)["test_commands"] == ["pytest", "npm test"]
+
+
+def test_running_it_again_keeps_earlier_choices(project):
+    turn_on(project, ["npm test"], ["claude"], {"codex": "reviewer"})
+    turn_on(project, None, ["claude"])
+    assert read_settings(project) == {"test_commands": ["npm test"], "roles": {"codex": "reviewer"}}
+
+
+def test_tests_added_later_are_found(project):
+    turn_on(project, None, ["claude"])
+    assert get_test_commands(project) == []
+    (project / "test_app.py").write_text("import unittest")
+    assert "python -m unittest" in get_test_commands(project)
+
+
+def test_a_project_inside_another_one_does_not_use_its_record(project):
+    turn_on(project, ["pytest"], ["claude"])
+    inner = project / "libraries" / "inner"
+    inner.mkdir(parents=True)
+    assert find_project(inner) == project.resolve()
+
+    subprocess.run(["git", "init", "-q"], cwd=inner, check=True)
+    assert find_project(inner) is None
+
+
+def test_only_edit_tools_ask_for_permission(project):
+    turn_on(project, ["pytest"], ALL_AGENTS)
+    claude = read_json(project / ".claude" / "settings.local.json")
+    antigravity = read_json(project / ".agents" / "hooks.json")
+    assert "Edit" in claude["hooks"]["PreToolUse"][0]["matcher"]
+    assert "Bash" not in claude["hooks"]["PreToolUse"][0]["matcher"]
+    assert "write" in antigravity["lobby"]["PreToolUse"][0]["matcher"]
 
 
 def test_the_users_own_hooks_survive_running_twice(project):

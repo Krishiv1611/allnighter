@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS events (
     time REAL,
     agent TEXT,
     session_id TEXT,
-    kind TEXT,          -- prompt, command, edit or claim
+    kind TEXT,          -- prompt, command, edit, claim, received, joined or role
     text TEXT,          -- the request, command, file name or final message
     output TEXT,
     passed INTEGER,     -- 1 = passed, 0 = failed, NULL = we don't know
@@ -38,8 +38,12 @@ def connect(project):
 
 
 def save_event(project, event):
+    output = hide_secrets(event["output"])
+    if event["kind"] != "received":  # keep a friend's handoff whole
+        output = output[-MAX_OUTPUT:]
+
     with closing(connect(project)) as connection:
-        connection.execute(
+        cursor = connection.execute(
             "INSERT INTO events (time, agent, session_id, kind, text, output, passed, code_version)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -48,12 +52,13 @@ def save_event(project, event):
                 event["session_id"],
                 event["kind"],
                 hide_secrets(event["text"]),
-                hide_secrets(event["output"])[-MAX_OUTPUT:],
+                output,
                 event["passed"],
                 event["code_version"],
             ),
         )
         connection.commit()
+        return cursor.lastrowid
 
 
 def read_events(project):

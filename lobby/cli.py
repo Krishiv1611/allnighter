@@ -1,5 +1,6 @@
 """The commands a person types.
 
+After `lobby on`, the agents share context by themselves. Everything else is optional.
 The `lobby room` commands are in room_commands.py, and `lobby pr` is in pull_request.py.
 """
 import argparse
@@ -9,30 +10,16 @@ import sys
 from pathlib import Path
 
 from lobby.agents import AGENTS
-from lobby.setup_project import find_project, find_test_commands, turn_on
+from lobby.settings import find_project, get_test_commands, read_settings
+from lobby.setup_project import turn_on
+from lobby.storage import read_events
+from lobby.tasks import find_choices, find_tasks, make_continue_prompt
+
+ROLE_NAMES = ["builder", "reviewer"]
 
 
 def is_installed(agent):
     return shutil.which(AGENTS[agent]["program"]) is not None
-
-
-def run_on(options):
-    project = Path.cwd()
-    agents = [agent for agent in AGENTS if is_installed(agent)]
-    test_commands = options.test or find_test_commands(project)
-    turn_on(project, test_commands, agents)
-
-    print("Lobby is on. It is recording this project on your computer only.")
-    print("Agents:", ", ".join(AGENTS[agent]["name"] for agent in agents) or "none found")
-    if test_commands:
-        print("Commands that count as proof:", ", ".join(test_commands))
-        print('Not right? Run: lobby on --test "your test command"')
-    else:
-        print('No tests found. Add them with: lobby on --test "your test command"')
-    print("Restart any agent that is already open.")
-    if "codex" in agents:
-        print("Codex: open it here once, trust the folder, then type /hooks and approve Lobby.")
-    return 0
 
 
 def get_project():
@@ -42,37 +29,104 @@ def get_project():
     return project
 
 
+# ---------- lobby on ----------
+
+def read_roles(choices):
+    """Turn ["codex=reviewer"] into {"codex": "reviewer"}."""
+    roles = {}
+    for choice in choices or []:
+        agent, _, role = choice.partition("=")
+        if agent not in AGENTS or role not in ROLE_NAMES:
+            raise ValueError(f"Write a role like this: --role codex=reviewer. Agents: {', '.join(AGENTS)}")
+        roles[agent] = role
+    return roles
+
+
+def run_on(options):
+    project = Path.cwd()
+    agents = [agent for agent in AGENTS if is_installed(agent)]
+    turn_on(project, options.test, agents, read_roles(options.role))
+    roles = read_settings(project)["roles"]
+    test_commands = get_test_commands(project)
+
+    print(f"Lobby is set up in {project}. Recording starts when an agent sends its first message.")
+    print("Everything stays on this computer.\n")
+    for agent in agents:
+        print(f"  {AGENTS[agent]['name']}: {roles.get(agent, 'builder')}")
+    if not agents:
+        print("  No agents found. Install Claude Code, Codex or Antigravity, then run this again.")
+    if test_commands:
+        print("\nTests that count as proof:", ", ".join(test_commands))
+    else:
+        print('\nLobby hasn\'t recognised a test yet. Set yours with: lobby on --test "..."')
+    print("\nRestart any agent that is already open. Then use your agents as usual.")
+    if "codex" in agents:
+        print("Codex needs one approval: open it here, trust the folder, type /hooks and approve Lobby.")
+    return 0
+
+
+# ---------- lobby continue ----------
+
+def choose_task(project, task_id):
+    """Use the task the person named. If more than one is possible, ask."""
+    if task_id is not None:
+        return task_id
+
+    events = read_events(project)
+    choices = find_choices(events)
+    if not choices:
+        raise ValueError("Nothing has been recorded yet. Work with an agent first.")
+
+    task = choices[0]
+    if len(choices) > 1:
+        for number, choice in enumerate(choices, start=1):
+            print(f"  {number}. Task {choice['id']}: {choice['goal'][:80]}")
+        if not sys.stdin.isatty():
+            raise ValueError("Several tasks are open. Choose one with: --task <id>")
+        answer = input("Which task? (Enter = 1) ").strip() or "1"
+        if not answer.isdigit() or not 1 <= int(answer) <= len(choices):
+            raise ValueError("That isn't one of the tasks.")
+        task = choices[int(answer) - 1]
+
+    print(f"Continuing task {task['id']}: {task['goal'][:80]}")
+    newest = find_tasks(events)[0]
+    if not newest["has_work"] and newest["id"] != task["id"]:
+        print(f"Skipped a newer question: {newest['goal'][:80]}")
+    return task["id"]
+
+
 def run_continue(options):
     from lobby.handoff import create_handoff  # LangGraph is slow to load, so wait until we need it
 
     project = get_project()
-    print(create_handoff(project, options.agent, options.ai_summary))
-    return 0 if options.no_open else open_agent(project, options.agent)
+    task_id = choose_task(project, options.task)
+    print(create_handoff(project, options.agent, options.ai_summary, task_id, options.role))
+    return 0 if options.no_open else open_agent(project, options.agent, task_id, options.role)
 
 
-def open_agent(project, agent_id):
-    from lobby.handoff import CONTINUE_PROMPT
-
+def make_open_command(program, agent_id, task_id, role):
     agent = AGENTS[agent_id]
-    if not is_installed(agent_id):
-        print(f"{agent['name']} is not installed. The handoff is saved in .lobby/handoff.md")
+    role_options = agent["reviewer_options"] if role == "reviewer" else []
+    return [program, *role_options, *agent["open_options"], make_continue_prompt(task_id, role)]
+
+
+def open_agent(project, agent_id, task_id, role):
+    name = AGENTS[agent_id]["name"]
+    program = shutil.which(AGENTS[agent_id]["program"])
+    if program is None:
+        print(f"{name} is not installed. The handoff is saved in .lobby/handoff.md")
         return 1
 
-    print(f"Opening {agent['name']}...")
-    command = [shutil.which(agent["program"]), *agent["open_options"], CONTINUE_PROMPT]
-    return subprocess.run(command, cwd=project).returncode
+    print(f"Opening {name}...")
+    return subprocess.run(make_open_command(program, agent_id, task_id, role), cwd=project).returncode
 
+
+# ---------- The other commands ----------
 
 def run_open(options):
     from lobby.web import open_page
 
     return open_page(get_project(), options.port, options.no_browser)
-
-
-def run_room(options):
-    from lobby.room_commands import ACTIONS  # loads the web server, so wait until we need it
-
-    return ACTIONS[options.action](get_project(), options) or 0
 
 
 def run_pr(options):
@@ -81,63 +135,86 @@ def run_pr(options):
     return ACTIONS[options.action](get_project(), options) or 0
 
 
+def run_room(options):
+    from lobby.room_commands import ACTIONS  # loads the web server, so wait until we need it
+
+    return ACTIONS[options.action](get_project(), options) or 0
+
+
+# ---------- Reading what the person typed ----------
+
+def add_agent_options(command):
+    command.add_argument("agent", choices=AGENTS)
+    command.add_argument("--role", choices=ROLE_NAMES, default="builder")
+    command.add_argument("--no-open", action="store_true", help="only save the handoff")
+
+
+def add_task_option(command):
+    command.add_argument("--task", type=int, metavar="ID", help="which task, if there are several")
+
+
+def add_page_options(command):
+    command.add_argument("--no-browser", action="store_true", help="start the page without opening it")
+
+
 def add_pr_commands(commands):
     pr = commands.add_parser("pr", help="pass work on through a GitHub pull request")
     pr.set_defaults(run=run_pr)
     actions = pr.add_subparsers(dest="action", required=True, metavar="action")
 
-    actions.add_parser("share", help="post your handoff on this branch's pull request")
+    add_task_option(actions.add_parser("share", help="post your handoff on this branch's pull request"))
 
     take = actions.add_parser("take", help="continue the work on a pull request")
     take.add_argument("number", type=int, help="the pull request's number")
-    take.add_argument("agent", choices=AGENTS)
-    take.add_argument("--no-open", action="store_true", help="only save the handoff")
+    add_agent_options(take)
 
 
 def add_room_commands(commands):
-    room = commands.add_parser("room", help="work on this project with friends")
+    room = commands.add_parser("room", help="work on this project with friends (experimental)")
     room.set_defaults(run=run_room)
     actions = room.add_subparsers(dest="action", required=True, metavar="action")
 
     create = actions.add_parser("create", help="open a room on this computer")
     create.add_argument("--name", help="the name your friends will see")
     create.add_argument("--port", type=int, default=8766)
+    add_page_options(create)
 
     join = actions.add_parser("join", help="join a friend's room")
     join.add_argument("link")
     join.add_argument("--name", help="the name your friends will see")
+    add_page_options(join)
 
     actions.add_parser("approve", help="let a friend in").add_argument("number")
     actions.add_parser("remove", help="remove someone from the room").add_argument("name")
     actions.add_parser("list", help="see people and shared handoffs")
-    actions.add_parser("share", help="share your current handoff")
+    add_task_option(actions.add_parser("share", help="share your current handoff"))
 
     take = actions.add_parser("take", help="continue a friend's work")
     take.add_argument("handoff", type=int, help="the handoff's number")
-    take.add_argument("agent", choices=AGENTS)
-    take.add_argument("--no-open", action="store_true", help="only save the handoff")
+    add_agent_options(take)
 
     actions.add_parser("leave", help="leave the room")
 
 
 def main(arguments=None):
-    parser = argparse.ArgumentParser(prog="lobby", description="Continue any coding task in any AI agent.")
+    parser = argparse.ArgumentParser(prog="lobby", description="Your AI agents share one project's context.")
     commands = parser.add_subparsers(required=True, metavar="command")
 
-    on = commands.add_parser("on", help="start recording in this project")
+    on = commands.add_parser("on", help="connect the agents to this project")
+    on.add_argument("--role", action="append", metavar="AGENT=ROLE", help="for example: codex=reviewer")
     on.add_argument("--test", action="append", metavar="COMMAND", help="a command that tests this project")
     on.set_defaults(run=run_on)
 
-    continue_command = commands.add_parser("continue", help="continue the task in another agent")
-    continue_command.add_argument("agent", choices=AGENTS)
-    continue_command.add_argument("--ai-summary", action="store_true", help="ask the agent for a short summary")
-    continue_command.add_argument("--no-open", action="store_true", help="write the handoff without opening the agent")
-    continue_command.set_defaults(run=run_continue)
-
-    open_command = commands.add_parser("open", help="see the proof, timeline and handoff in your browser")
+    open_command = commands.add_parser("open", help="see the agents, tasks and proof in your browser")
     open_command.add_argument("--port", type=int, default=8765)
-    open_command.add_argument("--no-browser", action="store_true", help="start the page without opening it")
+    add_page_options(open_command)
     open_command.set_defaults(run=run_open)
+
+    continue_command = commands.add_parser("continue", help="open another agent on a task straight away")
+    add_agent_options(continue_command)
+    add_task_option(continue_command)
+    continue_command.add_argument("--ai-summary", action="store_true", help="ask the agent for a short summary")
+    continue_command.set_defaults(run=run_continue)
 
     add_room_commands(commands)
     add_pr_commands(commands)

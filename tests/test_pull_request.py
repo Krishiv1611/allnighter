@@ -6,16 +6,18 @@ import pytest
 
 from lobby import pull_request
 from lobby.cli import main
-from lobby.handoff import CONTINUE_PROMPT, create_handoff
+from lobby.handoff import create_handoff
+from lobby.tasks import find_tasks, make_continue_prompt
 from lobby.pull_request import find_newest_handoff, make_comment, read_comment, run_gh
 from lobby.setup_project import turn_on
-from lobby.storage import save_event
+from lobby.storage import read_events, save_event
 
 HANDOFF = {
     "text": "CONTINUE THIS TASK\n\nGOAL\n  Add email login\n  Keep it simple\n\nPROVEN\n  pytest\n",
     "agent": "claude",
     "branch": "login",
     "code_version": "abc123",
+    "unpushed": False,
 }
 
 
@@ -36,7 +38,7 @@ def test_a_handoff_survives_being_a_comment():
 
 
 def test_the_comment_says_how_to_continue():
-    assert "lobby pr take 12 codex" in make_comment(HANDOFF, 12)
+    assert "lobby pr take 12 <agent>" in make_comment(HANDOFF, 12)
 
 
 def test_code_blocks_inside_the_handoff_do_not_break_the_comment():
@@ -161,7 +163,7 @@ def test_taking_a_handoff_keeps_its_goal(project, github, monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "From aman" in output
     assert "gh pr checkout 12" in output  # the code here is different
-    save_event(project, {"agent": "codex", "session_id": "s2", "kind": "prompt", "text": CONTINUE_PROMPT,
+    save_event(project, {"agent": "codex", "session_id": "s2", "kind": "prompt", "text": make_continue_prompt(find_tasks(read_events(project))[0]["id"], "builder"),
                          "output": "", "passed": None, "code_version": ""})
     assert "Add email login" in create_handoff(project, "claude")
 

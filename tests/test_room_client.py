@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from lobby.handoff import CONTINUE_PROMPT, create_handoff
+from lobby.handoff import create_handoff
+from lobby.tasks import make_continue_prompt
 from lobby.room_client import (
-    call_room, join_room, leave_room, read_room, save_room_settings, share_handoff, sync_room, take_handoff,
+    call_room, get_project_id, join_room, leave_room, read_room, save_room_settings, share_handoff, sync_room, take_handoff,
 )
 from lobby.room_server import create_room, create_room_app
 from lobby.setup_project import turn_on
@@ -59,7 +60,7 @@ def riya(tmp_path, aman):
 @pytest.fixture
 def room(tmp_path, aman):
     database = tmp_path / "room.db"
-    code, host_key = create_room(database, "Aman")
+    code, host_key = create_room(database, "Aman", get_project_id(aman))
     with socket.socket() as free_socket:
         free_socket.bind(("127.0.0.1", 0))
         port = free_socket.getsockname()[1]
@@ -120,7 +121,7 @@ def test_a_friend_can_continue_my_task(aman, riya_in_room):
     record(aman, "prompt", "Add email login")
     number = share_handoff(aman)
 
-    text = take_handoff(riya_in_room, number)
+    text, _ = take_handoff(riya_in_room, number)
 
     assert "From Aman" in text
     assert "Add email login" in text
@@ -130,20 +131,20 @@ def test_a_friend_can_continue_my_task(aman, riya_in_room):
 def test_the_goal_stays_when_the_friend_hands_it_on(aman, riya_in_room):
     record(riya_in_room, "prompt", "Something unrelated", session="old")
     record(aman, "prompt", "Add email login")
-    take_handoff(riya_in_room, share_handoff(aman))
-    record(riya_in_room, "prompt", CONTINUE_PROMPT, session="new", agent="codex")
+    _, task = take_handoff(riya_in_room, share_handoff(aman))
+    record(riya_in_room, "prompt", make_continue_prompt(task, "builder"), session="new", agent="codex")
 
-    text = create_handoff(riya_in_room, "claude")
+    text = create_handoff(riya_in_room, "claude", task_id=task)
     assert "Add email login" in text
     assert "Something unrelated" not in text
 
 
 def test_same_code_gives_no_warning_but_different_code_does(aman, riya_in_room):
     record(aman, "prompt", "Add email login")
-    assert "Your code is different" not in take_handoff(riya_in_room, share_handoff(aman))
+    assert "Your code is different" not in take_handoff(riya_in_room, share_handoff(aman))[0]
 
     (aman / "app.py").write_text("print('changed')\n")
-    assert "Your code is different" in take_handoff(riya_in_room, share_handoff(aman))
+    assert "Your code is different" in take_handoff(riya_in_room, share_handoff(aman))[0]
 
 
 def test_both_people_see_an_overlap(aman, riya_in_room):
@@ -175,10 +176,57 @@ def test_the_last_view_stays_when_the_room_goes_offline(room, aman):
     assert state["members"][0]["name"] == "Aman"
 
 
-def test_leaving_forgets_the_room(aman, riya_in_room):
+def test_a_friend_can_leave_and_come_back(room, aman, riya_in_room):
     sync_room(riya_in_room)
     leave_room(riya_in_room)
     assert read_room(riya_in_room) is None
+    assert [member["name"] for member in call_room(aman, "GET", "/room")["members"]] == ["Aman"]
+
+    join_room(riya_in_room, room["link"], "Riya", show_number=lambda number: approve(aman, number), wait=0.05)
+    assert call_room(riya_in_room, "GET", "/room")["me"] == "Riya"
+
+
+def test_leaving_works_when_the_room_is_closed(riya):
+    save_room_settings(riya, "http://127.0.0.1:9", "key", "Riya")
+    leave_room(riya)
+    with pytest.raises(ValueError, match="aren't in a room"):
+        call_room(riya, "GET", "/room")
+
+
+def test_a_different_project_is_refused(room, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q")
+    (other / "x.py").write_text("")
+    git(other, "add", ".")
+    git(other, "commit", "-q", "-m", "another project")
+    turn_on(other, ["pytest"], ["claude"])
+
+    with pytest.raises(ValueError, match="This room is for a different project"):
+        join_room(other, room["link"], "Riya", print)
+
+
+def test_the_receiver_hears_about_missing_code(aman, riya_in_room):
+    record(aman, "prompt", "Add email login")
+    assert "isn't on GitHub yet" in take_handoff(riya_in_room, share_handoff(aman))[0]
+
+
+def test_a_friends_handoff_reaches_my_agent_by_itself(aman, riya_in_room):
+    record(aman, "prompt", "Add email login")
+    record(aman, "command", "node build.js", passed=False, output="Error: cookie not saved")
+    number = share_handoff(aman)
+    sync_room(riya_in_room)
+
+    answer = json.loads(send_prompt(riya_in_room, "claude", "UserPromptSubmit", {"session_id": "r1", "prompt": "Finish the login"}))
+    note = answer["hookSpecificOutput"]["additionalContext"]
+    assert f'From Aman, a teammate: "Add email login". Details: .lobby/room/{number}.md' in note
+
+    # Riya's agent reads the file, so its work now belongs to Aman's task.
+    send_prompt(riya_in_room, "claude", "PostToolUse", {
+        "session_id": "r1", "tool_name": "Read", "tool_input": {"file_path": f".lobby/room/{number}.md"},
+    })
+    text = create_handoff(riya_in_room, "codex")
+    assert "Add email login" in text and "Error: cookie not saved" in text
 
 
 def send_prompt(project, agent, event_name, message):

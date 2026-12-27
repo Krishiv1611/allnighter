@@ -1,0 +1,74 @@
+import pytest
+
+from lobby import tasks
+from lobby.storage import read_events
+from lobby.tasks import CONTINUE_PROMPT, find_choices, find_tasks, get_task, make_continue_prompt
+from tests.helpers import record
+
+
+def goals(found):
+    return [task["goal"] for task in found]
+
+
+def test_a_quick_question_never_replaces_a_task(tmp_path):
+    record(tmp_path, "prompt", "Add login", session="a")
+    record(tmp_path, "edit", "login.py", session="a")
+    record(tmp_path, "prompt", "What does enumerate do?", session="b")
+
+    assert goals(find_choices(read_events(tmp_path))) == ["Add login"]
+
+
+def test_going_back_to_a_task_makes_it_the_newest(tmp_path):
+    record(tmp_path, "prompt", "Add login", session="a")
+    record(tmp_path, "edit", "login.py", session="a")
+    record(tmp_path, "prompt", "Fix the footer", session="b")
+    record(tmp_path, "edit", "footer.py", session="b")
+    record(tmp_path, "edit", "login.py", session="a")
+
+    assert goals(find_choices(read_events(tmp_path))) == ["Add login", "Fix the footer"]
+
+
+def test_a_question_is_used_if_there_is_nothing_else(tmp_path):
+    record(tmp_path, "prompt", "What does enumerate do?")
+    assert goals(find_choices(read_events(tmp_path))) == ["What does enumerate do?"]
+
+
+def test_old_tasks_are_not_offered_next_to_a_recent_one(tmp_path, monkeypatch):
+    record(tmp_path, "prompt", "Old work", session="a")
+    record(tmp_path, "edit", "old.py", session="a")
+    now = tasks.time.time()
+    monkeypatch.setattr("lobby.storage.time.time", lambda: now + 2 * tasks.ONE_DAY)
+    record(tmp_path, "prompt", "New work", session="b")
+    record(tmp_path, "edit", "new.py", session="b")
+
+    assert goals(find_choices(read_events(tmp_path))) == ["New work"]
+
+
+@pytest.mark.parametrize("kind, text", [
+    ("joined", "{id}"),
+    ("command", "lobby continue codex --no-open --task {id}"),
+    ("prompt", make_continue_prompt(0, "builder").replace("task 0", "task {id}")),
+])
+def test_ways_a_session_joins_a_task(tmp_path, kind, text):
+    first = record(tmp_path, "prompt", "Add login", session="a")
+    record(tmp_path, "edit", "login.py", session="a")
+    record(tmp_path, "prompt", "Fix the footer", session="b")
+    record(tmp_path, "edit", "footer.py", session="b")
+    record(tmp_path, kind, text.format(id=first), session="c", agent="codex")
+    record(tmp_path, "edit", "login.py", session="c", agent="codex")
+
+    task = get_task(read_events(tmp_path), first)
+    assert {event["session_id"] for event in task["events"]} == {"a", "c"}
+    assert len(find_tasks(read_events(tmp_path))) == 2
+
+
+def test_records_from_older_versions_still_join(tmp_path):
+    record(tmp_path, "prompt", "Add login", session="a")
+    record(tmp_path, "prompt", CONTINUE_PROMPT, session="b")
+    assert len(find_tasks(read_events(tmp_path))) == 1
+
+
+def test_an_unknown_task_is_explained(tmp_path):
+    record(tmp_path, "prompt", "Add login")
+    with pytest.raises(ValueError, match="no task 99"):
+        get_task(read_events(tmp_path), 99)

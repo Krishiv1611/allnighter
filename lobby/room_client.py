@@ -1,5 +1,6 @@
 """Talk to a room: join it, share a handoff, take one, and stay in sync."""
 import json
+import shutil
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -7,7 +8,7 @@ from urllib.parse import urlparse
 import httpx
 
 from lobby.code_version import run_git
-from lobby.room_state import read_room, state_path, write_room
+from lobby.room_state import read_room, room_folder, state_path, write_room
 from lobby.shared_handoff import get_branch, make_received_text, make_shared_handoff, save_received_handoff
 
 ANSWER_TIMEOUT = 5  # seconds
@@ -33,8 +34,13 @@ def read_room_settings(project):
 
 
 def leave_room(project):
+    try:
+        call_room(project, "POST", "/leave")
+    except ValueError:
+        pass  # the room is closed, or we're the host: just forget it on this computer
     settings_path(project).unlink(missing_ok=True)
     state_path(project).unlink(missing_ok=True)
+    shutil.rmtree(room_folder(project), ignore_errors=True)
 
 
 # ---------- Sending a request ----------
@@ -60,6 +66,15 @@ def call_room(project, method, path, data=None):
 
 # ---------- Joining ----------
 
+def get_project_id(project):
+    """The first commit is the same in every copy of a project, whatever its folder is called.
+
+    A shallow copy doesn't have its real first commit, so then we can't tell.
+    """
+    if (run_git(project, "rev-parse", "--is-shallow-repository") or "").strip() == "true":
+        return ""
+    return min((run_git(project, "rev-list", "--max-parents=0", "HEAD") or "").split(), default="")
+
 def join_room(project, link, name, show_number, wait=2):
     """Ask to join, show our number, then wait until the host approves us."""
     parts = urlparse(link)
@@ -68,7 +83,7 @@ def join_room(project, link, name, show_number, wait=2):
         raise ValueError("This isn't a room link. It looks like http://192.168.1.5:8766/7K4M-Q2XD")
 
     address = f"{parts.scheme}://{parts.netloc}"
-    answer = send(address, "POST", "/join", {"code": code, "name": name})
+    answer = send(address, "POST", "/join", {"code": code, "name": name, "project": get_project_id(project)})
     show_number(answer["number"])
 
     give_up = time.time() + JOIN_TIMEOUT
@@ -82,15 +97,25 @@ def join_room(project, link, name, show_number, wait=2):
 
 # ---------- Handoffs ----------
 
-def share_handoff(project):
-    return call_room(project, "POST", "/handoffs", make_shared_handoff(project))["id"]
+def share_handoff(project, task_id=None):
+    return call_room(project, "POST", "/handoffs", make_shared_handoff(project, task_id))["id"]
 
 
 def take_handoff(project, number):
+    """Save a friend's handoff here. Returns its text and its new task ID."""
     handoff = call_room(project, "GET", f"/handoffs/{number}")
     text = make_received_text(project, handoff, "in your room", "Get their branch from GitHub first.")
-    save_received_handoff(project, handoff, text)
-    return text
+    return text, save_received_handoff(project, handoff, text)
+
+
+def download_handoffs(project, room):
+    """Save friends' handoffs as files, so our agents can find them by themselves."""
+    folder = room_folder(project)
+    folder.mkdir(exist_ok=True)
+    for handoff in room["handoffs"]:
+        path = folder / f"{handoff['id']}.json"
+        if handoff["from"] != room["me"] and not path.exists():
+            path.write_text(json.dumps(call_room(project, "GET", f"/handoffs/{handoff['id']}")), encoding="utf-8")
 
 
 # ---------- Staying in sync ----------
@@ -117,6 +142,7 @@ def sync_room(project):
     try:
         call_room(project, "POST", "/activity", {"branch": get_branch(project), "files": my_files})
         room = call_room(project, "GET", "/room")
+        download_handoffs(project, room)
     except ValueError as error:
         last_room = read_room(project) or {"members": [], "requests": [], "handoffs": [], "time": 0}
         write_room(project, {**last_room, "online": False, "problem": str(error), "overlaps": []})

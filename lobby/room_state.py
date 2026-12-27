@@ -7,7 +7,10 @@ import json
 import time
 from pathlib import Path
 
+from lobby.shared_handoff import make_received_text
+
 TOO_OLD = 60  # seconds
+MAX_HANDOFFS = 3
 
 
 def state_path(project):
@@ -57,14 +60,20 @@ def make_room_note(project):
     return "\n".join(notes)
 
 
-def get_new_note(project, session_id):
-    """Return the note only if this session hasn't seen it yet."""
-    note = make_room_note(project)
-    path = Path(project) / ".lobby" / "last_notes.json"
-    last_notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+# ---------- Handoffs that friends shared ----------
 
-    if last_notes.get(session_id, "") == note:
-        return ""
-    last_notes[session_id] = note
-    path.write_text(json.dumps(last_notes), encoding="utf-8")
-    return note
+def room_folder(project):
+    return Path(project) / ".lobby" / "room"
+
+
+def list_friend_handoffs(project):
+    """Prepare the newest shared handoffs as files that an agent can read."""
+    if read_room(project) is None or not room_folder(project).exists():
+        return []
+
+    saved = sorted(room_folder(project).glob("*.json"), key=lambda path: int(path.stem), reverse=True)
+    handoffs = [json.loads(path.read_text(encoding="utf-8")) for path in saved[:MAX_HANDOFFS]]
+    for handoff in handoffs:
+        text = make_received_text(project, handoff, "in your room", "Get their branch from GitHub first.")
+        (room_folder(project) / f"{handoff['id']}.md").write_text(text, encoding="utf-8")
+    return handoffs

@@ -66,15 +66,14 @@ def read_codex(event_name, data):
     if event_name == "Stop" and data.get("last_assistant_message"):
         return make_event("codex", session, "claim", data["last_assistant_message"])
 
-    if event_name == "PostToolUse":
+    if event_name == "PostToolUse" and tool in ("Bash", "apply_patch"):
         command = data["tool_input"]["command"]
         if tool == "Bash":
             output = str(data.get("tool_response", ""))
             passed = find_codex_result(data.get("transcript_path"), data.get("tool_use_id"))
             return make_event("codex", session, "command", command, output, passed)
-        if tool == "apply_patch":
-            files = re.findall(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", command, re.MULTILINE)
-            return make_event("codex", session, "edit", ", ".join(files))
+        files = re.findall(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", command, re.MULTILINE)
+        return make_event("codex", session, "edit", ", ".join(files))
 
     return None
 
@@ -147,7 +146,9 @@ AGENTS = {
         "ask_options": ["-p", "--tools", ""],  # no tools: it can only answer
         "read": read_claude,
         "hook_file": ".claude/settings.local.json",
-        "hook_events": ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"],
+        "hook_events": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"],
+        "edit_tools": "Edit|Write|MultiEdit|NotebookEdit",
+        "reviewer_options": ["--disallowedTools=Edit,Write,NotebookEdit"],
     },
     "codex": {
         "name": "Codex",
@@ -156,7 +157,9 @@ AGENTS = {
         "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
         "read": read_codex,
         "hook_file": ".codex/hooks.json",
-        "hook_events": ["UserPromptSubmit", "PostToolUse", "Stop"],
+        "hook_events": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"],
+        "edit_tools": "apply_patch",
+        "reviewer_options": ["--sandbox", "read-only"],
     },
     "antigravity": {
         "name": "Antigravity",
@@ -165,7 +168,9 @@ AGENTS = {
         "ask_options": ["-p"],
         "read": read_antigravity,
         "hook_file": ".agents/hooks.json",
-        "hook_events": ["PreInvocation", "PostToolUse", "Stop"],
+        "hook_events": ["PreInvocation", "PreToolUse", "PostToolUse", "Stop"],
+        "edit_tools": ".*(write|edit|replace).*",
+        "reviewer_options": [],
     },
 }
 
@@ -177,6 +182,16 @@ def make_answer(agent, event_name, text):
     if not text:
         return ""
     return json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
+
+
+def make_refusal(agent):
+    """What the hook prints to stop a Reviewer from editing a file."""
+    reason = "Lobby: your role is Reviewer, so you can't edit files. Report the problem instead."
+    if agent == "antigravity":
+        return json.dumps({"decision": "deny", "reason": reason})
+    return json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+    }})
 
 
 def read_message(agent, event_name, data):

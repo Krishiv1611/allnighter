@@ -3,8 +3,9 @@ import socket
 
 import pytest
 
-from lobby.cli import main
-from lobby.storage import save_event
+from lobby.cli import main, make_open_command
+from lobby.web import find_free_port
+from tests.helpers import record
 
 
 @pytest.fixture
@@ -14,10 +15,7 @@ def project(tmp_path, monkeypatch):
 
 
 def record_prompt(project):
-    save_event(project, {
-        "agent": "claude", "session_id": "s1", "kind": "prompt", "text": "Add login",
-        "output": "", "passed": None, "code_version": "",
-    })
+    record(project, "prompt", "Add login")
 
 
 def test_on_saves_the_chosen_test_command(project, capsys):
@@ -70,13 +68,75 @@ def test_open_before_on_gives_a_helpful_message(project, capsys):
     assert "lobby on" in capsys.readouterr().out
 
 
-def test_open_explains_when_the_port_is_busy(project, capsys):
-    main(["on", "--test", "pytest"])
+def test_a_busy_port_is_skipped():
     with socket.socket() as other_program:
         other_program.bind(("127.0.0.1", 0))
         other_program.listen()
         port = other_program.getsockname()[1]
+        assert find_free_port(port) > port
 
-        assert main(["open", "--no-browser", "--port", str(port)]) == 1
 
-    assert f"Port {port} is already in use" in capsys.readouterr().out
+def test_on_says_exactly_what_happens(project, capsys):
+    main(["on", "--test", "pytest", "--role", "codex=reviewer"])
+    output = capsys.readouterr().out
+    assert f"Lobby is set up in {project}. Recording starts when an agent sends its first message." in output
+    assert json.loads((project / ".lobby" / "settings.json").read_text())["roles"] == {"codex": "reviewer"}
+
+
+@pytest.mark.parametrize("role", ["codex", "codex=king", "word=reviewer"])
+def test_a_wrong_role_is_explained(project, capsys, role):
+    assert main(["on", "--role", role]) == 1
+    assert "--role codex=reviewer" in capsys.readouterr().out
+
+
+@pytest.fixture
+def two_tasks(project):
+    main(["on", "--test", "pytest"])
+    first = record(project, "prompt", "Add login", session="a")
+    record(project, "edit", "login.py", session="a")
+    record(project, "prompt", "Fix the footer", session="b")
+    record(project, "edit", "footer.py", session="b")
+    return first
+
+
+def test_continue_asks_when_there_are_two_tasks(project, two_tasks, monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda question: "2")
+
+    assert main(["continue", "codex", "--no-open"]) == 0
+    assert f"Continuing task {two_tasks}: Add login" in capsys.readouterr().out
+
+
+def test_continue_never_guesses_without_a_person(project, two_tasks, monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    assert main(["continue", "codex", "--no-open"]) == 1
+    assert "--task" in capsys.readouterr().out
+
+
+def test_continue_can_name_the_task(project, two_tasks):
+    assert main(["continue", "codex", "--no-open", "--task", str(two_tasks)]) == 0
+    assert "Add login" in (project / ".lobby" / "handoff.md").read_text()
+
+
+def test_continue_says_that_it_skipped_a_question(project, capsys):
+    main(["on", "--test", "pytest"])
+    record(project, "prompt", "Add login", session="a")
+    record(project, "edit", "login.py", session="a")
+    record(project, "prompt", "What does enumerate do?", session="b")
+
+    assert main(["continue", "codex", "--no-open"]) == 0
+    output = capsys.readouterr().out
+    assert "Add login" in output
+    assert "Skipped a newer question: What does enumerate do?" in output
+
+
+@pytest.mark.parametrize("agent, role, expected", [
+    ("claude", "builder", ["claude"]),
+    ("claude", "reviewer", ["claude", "--disallowedTools=Edit,Write,NotebookEdit"]),
+    ("codex", "reviewer", ["codex", "--sandbox", "read-only"]),
+    ("antigravity", "reviewer", ["agy", "-i"]),
+])
+def test_how_each_agent_is_opened(agent, role, expected):
+    command = make_open_command(expected[0], agent, 12, role)
+    assert command[:-1] == expected
+    assert command[-1].endswith(f"This is Lobby task 12. Your role is {role.capitalize()}.")

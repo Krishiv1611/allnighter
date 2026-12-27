@@ -5,50 +5,10 @@ from pathlib import Path
 
 from lobby.agents import AGENTS
 from lobby.code_version import run_git
+from lobby.settings import read_settings, write_settings
 
 HOOK_FILE = Path(__file__).resolve().parent / "hook.py"
 HOOK_TIMEOUT = 20  # seconds
-
-
-# ---------- Settings ----------
-
-def find_project(folder):
-    """Look in this folder and the ones above it for a project that uses Lobby."""
-    folder = Path(folder).resolve()
-    for possible_project in [folder, *folder.parents]:
-        if (possible_project / ".lobby" / "settings.json").exists():
-            return possible_project
-    return None
-
-
-def read_settings(project):
-    path = Path(project) / ".lobby" / "settings.json"
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def find_test_commands(project):
-    """Guess how this project runs its tests. The user can change the answer."""
-    project = Path(project)
-    commands = []
-
-    package_file = project / "package.json"
-    if package_file.exists():
-        package = json.loads(package_file.read_text(encoding="utf-8-sig"))
-        if "test" in package.get("scripts", {}):
-            commands.append("npm test")
-
-    pyproject = project / "pyproject.toml"
-    uses_pytest = pyproject.exists() and "pytest" in pyproject.read_text(encoding="utf-8")
-    has_python_tests = any(project.glob("test*.py")) or any(project.glob("tests/test*.py"))
-    if uses_pytest or has_python_tests or (project / "pytest.ini").exists():
-        commands += ["pytest", "python -m pytest", "python -m unittest"]
-
-    if (project / "go.mod").exists():
-        commands.append("go test")
-    if (project / "Cargo.toml").exists():
-        commands.append("cargo test")
-
-    return commands
 
 
 # ---------- Hooks ----------
@@ -72,7 +32,10 @@ def add_grouped_hooks(settings, agent):
     for event_name in AGENTS[agent]["hook_events"]:
         groups = all_hooks.get(event_name, [])
         other_groups = [group for group in groups if "lobby/hook.py" not in json.dumps(group)]
-        all_hooks[event_name] = other_groups + [{"hooks": [make_hook(agent, event_name)]}]
+        group = {"hooks": [make_hook(agent, event_name)]}
+        if event_name == "PreToolUse":  # only ask us about tools that edit files
+            group["matcher"] = AGENTS[agent]["edit_tools"]
+        all_hooks[event_name] = other_groups + [group]
 
 
 def add_antigravity_hooks(settings):
@@ -82,6 +45,8 @@ def add_antigravity_hooks(settings):
         hook = make_hook("antigravity", event_name)
         if event_name == "PostToolUse":
             section[event_name] = [{"matcher": "*", "hooks": [hook]}]
+        elif event_name == "PreToolUse":
+            section[event_name] = [{"matcher": AGENTS["antigravity"]["edit_tools"], "hooks": [hook]}]
         else:
             section[event_name] = [hook]
     settings["lobby"] = section
@@ -116,7 +81,8 @@ def keep_out_of_git(project, names):
     path.write_text(text + "".join(name + "\n" for name in missing), encoding="utf-8")
 
 
-def turn_on(project, test_commands, agents):
+def turn_on(project, test_commands, agents, roles=None):
+    """Connect the agents. Running it again keeps earlier choices unless new ones are given."""
     project = Path(project)
 
     # Read every file first. If one is broken, we stop before changing anything.
@@ -130,5 +96,8 @@ def turn_on(project, test_commands, agents):
             add_grouped_hooks(settings, agent)
         write_json(hook_files[agent], settings)
 
-    write_json(project / ".lobby" / "settings.json", {"test_commands": test_commands})
+    settings = read_settings(project)
+    settings["test_commands"] = test_commands or settings["test_commands"]
+    settings["roles"].update(roles or {})
+    write_settings(project, settings)
     keep_out_of_git(project, [".lobby/"] + [AGENTS[agent]["hook_file"] for agent in agents])

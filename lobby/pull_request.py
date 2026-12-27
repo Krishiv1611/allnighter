@@ -12,9 +12,8 @@ import shutil
 import subprocess
 
 from lobby.agents import AGENTS
-from lobby.shared_handoff import (
-    has_unshared_code, make_received_text, make_shared_handoff, save_received_handoff,
-)
+from lobby.briefing import split_sections
+from lobby.shared_handoff import make_received_text, make_shared_handoff, save_received_handoff
 
 TITLE = "### Lobby handoff"
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}  # how GitHub describes people in the project
@@ -46,15 +45,16 @@ def make_comment(handoff, number):
     fence = "`" * max(3, longest + 1)
     return (
         f"{TITLE}\n\n"
-        f"Branch: `{handoff['branch']}` | Last agent: `{handoff['agent']}` | Code version: `{handoff['code_version']}`\n\n"
+        f"Branch: `{handoff['branch']}` | Last agent: `{handoff['agent']}` | Code version: `{handoff['code_version']}` | Unpushed code: {'yes' if handoff['unpushed'] else 'no'}\n\n"
         f"{fence}text\n{handoff['text']}{fence}\n\n"
-        f"To continue this work: `lobby pr take {number} codex`\n"
+        f"To continue this work: `lobby pr take {number} <agent>`\n"
     )
 
 
 COMMENT_PATTERN = re.compile(
     re.escape(TITLE) + r"\n\n"
-    r"Branch: `(?P<branch>[^`\n]*)` \| Last agent: `(?P<agent>\w*)` \| Code version: `(?P<code_version>\w*)`\n\n"
+    r"Branch: `(?P<branch>[^`\n]*)` \| Last agent: `(?P<agent>\w*)` \| "
+    r"Code version: `(?P<code_version>\w*)` \| Unpushed code: (?P<unpushed>yes|no)\n\n"
     r"(?P<fence>`{3,})text\n(?P<text>.*?\n)(?P=fence)\n",
     re.DOTALL,
 )
@@ -68,8 +68,8 @@ def read_comment(body):
 
     handoff = match.groupdict()
     del handoff["fence"]
-    goal = re.search(r"^GOAL\n((?:  .*\n)+)", handoff["text"], re.MULTILINE)
-    handoff["goal"] = "\n".join(line.strip() for line in goal.group(1).splitlines()) if goal else ""
+    handoff["unpushed"] = handoff["unpushed"] == "yes"
+    handoff["goal"] = split_sections(handoff["text"]).get("GOAL", "")
     return handoff
 
 
@@ -91,7 +91,9 @@ def said_yes(question):
 
 
 def run_share(project, options):
-    handoff = make_shared_handoff(project)
+    from lobby.cli import choose_task
+
+    handoff = make_shared_handoff(project, choose_task(project, options.task))
     pull_request = json.loads(run_gh(project, "pr", "view", "--json", "number,url,state"))
     if pull_request["state"] != "OPEN":
         raise ValueError("The pull request for this branch is closed.")
@@ -101,7 +103,7 @@ def run_share(project, options):
     print(f"This goes to: {pull_request['url']}")
     if repository["visibility"] == "PUBLIC":
         print(f"{repository['nameWithOwner']} is PUBLIC, so anyone on the internet can read it.")
-    if has_unshared_code(project):
+    if handoff["unpushed"]:
         print("Note: some of your code isn't on GitHub yet. Commit and push it, so others can continue.")
 
     if not said_yes("Post this handoff?"):
@@ -124,13 +126,13 @@ def run_take(project, options):
     if not said_yes(f"Give this to {AGENTS[options.agent]['name']}?"):
         print("Nothing was changed.")
         return 0
-    save_received_handoff(project, handoff, text)
+    task_id = save_received_handoff(project, handoff, text)
     if options.no_open:
         return 0
 
     from lobby.cli import open_agent
 
-    return open_agent(project, options.agent)
+    return open_agent(project, options.agent, task_id, options.role)
 
 
 ACTIONS = {"share": run_share, "take": run_take}

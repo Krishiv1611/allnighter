@@ -3,10 +3,11 @@ import re
 import time
 from pathlib import Path
 
-from lobby.agents import AGENTS
+from lobby.agents import AGENTS, make_event
+from lobby.briefing import describe_task
 from lobby.code_version import get_code_version, run_git
-from lobby.handoff import preview_handoff
-from lobby.storage import save_event
+from lobby.storage import read_events, save_event
+from lobby.tasks import get_task
 
 
 def hide_home_folder(text):
@@ -33,14 +34,16 @@ def has_unshared_code(project):
     return bool(uncommitted) or unpushed is None or bool(unpushed)
 
 
-def make_shared_handoff(project):
-    work = preview_handoff(project)
+def make_shared_handoff(project, task_id=None):
+    task = get_task(read_events(project), task_id)
+    work = describe_task(project, task)
     return {
         "goal": hide_home_folder("\n".join(work["requests"]))[:2000],
         "text": hide_home_folder(work["text"]),
-        "agent": work["events"][-1]["agent"],
+        "agent": task["events"][-1]["agent"],
         "branch": get_branch(project),
         "code_version": get_code_version(project),
+        "unpushed": has_unshared_code(project),
     }
 
 
@@ -52,19 +55,13 @@ def make_received_text(project, handoff, place, how_to_get_code):
             f"Your code is different from theirs. {how_to_get_code} Until you run the tests "
             "yourself, treat everything under PROVEN as OUTDATED."
         )
+    if handoff["unpushed"]:
+        notes.append("Some of this code isn't on GitHub yet, so your copy may be missing it.")
     return "\n".join(notes) + "\n\n" + handoff["text"]
 
 
 def save_received_handoff(project, handoff, text):
+    """Save a friend's handoff as a new task here. Returns the task's ID."""
     (Path(project) / ".lobby" / "handoff.md").write_text(text, encoding="utf-8")
-
-    # Remember the goal, so it stays when this work is handed on again.
-    save_event(project, {
-        "agent": handoff["agent"] if handoff["agent"] in AGENTS else "claude",
-        "session_id": f"received-{time.time()}",
-        "kind": "prompt",
-        "text": handoff["goal"],
-        "output": "",
-        "passed": None,
-        "code_version": "",
-    })
+    agent = handoff["agent"] if handoff["agent"] in AGENTS else "claude"
+    return save_event(project, make_event(agent, f"received-{time.time()}", "received", handoff["goal"], text))

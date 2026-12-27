@@ -1,16 +1,17 @@
 """The `lobby room ...` commands."""
 import re
 import socket
+import threading
 import time
 from pathlib import Path
 
 from lobby.code_version import run_git
 from lobby.room_client import (
-    call_room, join_room, leave_room, read_room_settings,
+    call_room, get_project_id, join_room, leave_room, read_room_settings,
     save_room_settings, settings_path, share_handoff, take_handoff,
 )
 from lobby.room_server import create_room, create_room_app, new_code
-from lobby.shared_handoff import has_unshared_code, make_shared_handoff
+from lobby.shared_handoff import make_shared_handoff
 
 
 def clean_name(name):
@@ -47,36 +48,47 @@ def prepare_room(project, name, port):
         raise ValueError("This project is already in someone's room. To host your own, first run: lobby room leave")
 
     database.unlink(missing_ok=True)
-    code, host_key = create_room(database, name)
+    code, host_key = create_room(database, name, get_project_id(project))
     save_room_settings(project, address, host_key, name)
     return code
 
 
-def run_create(project, options):
+def run_room_server(project, port):
+    """Run the room in the background, so one window is enough for the host."""
     import uvicorn
-
-    code = prepare_room(project, choose_name(project, options.name), options.port)
-    print("Your room is open. Send this to your friend:\n")
-    print(f"  lobby room join http://{find_my_address()}:{options.port}/{code}\n")
-    print("They need their own copy of this Git project, with Lobby turned on.")
-    print("They will tell you a 4-digit number. Approve them in another terminal, or in lobby open:\n")
-    print("  lobby room approve <number>\n")
-    print("Use a Wi-Fi network you trust, because messages aren't encrypted yet.")
-    print("Keep this window open. Press Ctrl+C to close the room.")
 
     app = create_room_app(Path(project) / ".lobby" / "room.db")
     # 0.0.0.0 lets other computers on the same Wi-Fi connect.
-    uvicorn.run(app, host="0.0.0.0", port=options.port, log_level="warning")
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+
+
+def run_create(project, options):
+    from lobby.web import find_free_port, open_page
+
+    port = find_free_port(options.port)
+    code = prepare_room(project, choose_name(project, options.name), port)
+    run_room_server(project, port)
+
+    print("Your room is open. Send this to your friend:\n")
+    print(f"  lobby room join http://{find_my_address()}:{port}/{code}\n")
+    print("They run it in their own copy of this Git project, after: lobby on")
+    print("Your friend will tell you a 4-digit number. Check it on the page, then approve them there.")
+    print("Use a Wi-Fi network you trust, because messages aren't encrypted yet.\n")
+    return open_page(project, 8765, options.no_browser, "Press Ctrl+C to close the room.")
 
 
 def run_join(project, options):
+    from lobby.web import open_page
+
     def show_number(number):
         print(f"\nTell the host this number: {number}\nWaiting for them to approve you...", flush=True)
 
     if settings_path(project).exists():
         raise ValueError("You are already in a room. To join another one, first run: lobby room leave")
     join_room(project, options.link, choose_name(project, options.name), show_number)
-    print("\nYou're in! Run lobby open and keep it running to see the room.")
+    print("\nYou're in! Your agents will now hear about the room.", flush=True)
+    return open_page(project, 8765, options.no_browser, "Keep this window open to stay in sync.")
 
 
 def run_approve(project, options):
@@ -102,22 +114,27 @@ def run_list(project, options):
 
 
 def run_share(project, options):
+    from lobby.cli import choose_task
+
     read_room_settings(project)  # stop early if we aren't in a room
-    print(make_shared_handoff(project)["text"])
-    if has_unshared_code(project):
+    task_id = choose_task(project, options.task)
+    handoff = make_shared_handoff(project, task_id)
+    print(handoff["text"])
+    if handoff["unpushed"]:
         print("Note: some of your code isn't on GitHub yet. Your friend will need it, so commit and push it.\n")
     if input("Share this with everyone in the room? (y/n) ").strip().lower() != "y":
         print("Nothing was shared.")
         return
-    print(f"Shared as handoff #{share_handoff(project)}.")
+    print(f"Shared as handoff #{share_handoff(project, task_id)}.")
 
 
 def run_take(project, options):
-    print(take_handoff(project, options.handoff))
+    text, task_id = take_handoff(project, options.handoff)
+    print(text)
     if not options.no_open:
         from lobby.cli import open_agent
 
-        return open_agent(project, options.agent)
+        return open_agent(project, options.agent, task_id, options.role)
 
 
 def run_leave(project, options):

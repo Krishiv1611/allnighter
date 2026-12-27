@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from lobby.code_version import get_code_version
 from lobby.room_state import write_room
 from lobby.setup_project import turn_on
-from lobby.storage import save_event
 from lobby.web import create_app
+from tests.helpers import record
 
 
 @pytest.fixture
@@ -23,15 +23,6 @@ def browser(project):
     return TestClient(create_app(project), base_url="http://127.0.0.1")
 
 
-def record(project, kind, text, **changes):
-    event = {
-        "agent": "claude", "session_id": "s1", "kind": kind, "text": text,
-        "output": "", "passed": None, "code_version": "",
-    }
-    event.update(changes)
-    save_event(project, event)
-
-
 def test_the_page_opens(browser):
     page = browser.get("/")
     assert page.status_code == 200
@@ -40,8 +31,8 @@ def test_the_page_opens(browser):
 
 def test_the_page_works_before_anything_is_recorded(browser):
     data = browser.get("/api/project").json()
-    assert data["timeline"] == []
-    assert data["handoff"] == ""
+    assert data["tasks"] == [] and data["task"] is None
+    assert [agent["last_heard"] for agent in data["agents"]] == [None, None, None]
 
 
 def test_the_page_shows_the_real_record(project, browser):
@@ -51,11 +42,40 @@ def test_the_page_shows_the_real_record(project, browser):
     data = browser.get("/api/project").json()
 
     assert data["name"] == project.name
-    assert data["requests"] == ["Add login"]
-    assert data["tests"][0]["status"] == "Proven"
-    assert [event["text"] for event in data["timeline"]] == ["pytest", "Add login"]  # newest first
-    assert data["timeline"][0]["agent"] == "Claude Code"
-    assert "GOAL" in data["handoff"]
+    task = data["task"]
+    assert task["requests"] == ["Add login"]
+    assert task["tests"][0]["status"] == "Proven"
+    assert [event["text"] for event in task["timeline"]] == ["pytest", "Add login"]  # newest first
+    assert task["timeline"][0]["agent"] == "Claude Code"
+    assert "GOAL" in task["handoff"]
+
+
+def test_the_page_can_show_another_task(project, browser):
+    first = record(project, "prompt", "Add login", session="a")
+    record(project, "edit", "login.py", session="a")
+    record(project, "prompt", "Fix the footer", session="b")
+    record(project, "edit", "footer.py", session="b")
+
+    assert browser.get("/api/project").json()["task"]["requests"] == ["Fix the footer"]
+    assert browser.get(f"/api/project?task={first}").json()["task"]["requests"] == ["Add login"]
+    assert browser.get("/api/project?task=999").status_code == 404
+
+
+def test_the_page_shows_which_agents_really_connected(project, browser):
+    record(project, "prompt", "Add login", agent="codex")
+    record(project, "received", "From a friend", session="r", agent="antigravity")
+
+    agents = {agent["id"]: agent for agent in browser.get("/api/project").json()["agents"]}
+    assert agents["codex"]["last_heard"] is not None
+    assert agents["claude"]["last_heard"] is None
+    assert agents["antigravity"]["last_heard"] is None  # a friend's agent doesn't count
+
+
+def test_a_role_can_be_set_on_the_page(browser):
+    headers = {"X-Lobby": "1"}
+    assert browser.post("/api/role", json={"agent": "codex", "role": "reviewer"}, headers=headers).status_code == 200
+    assert browser.get("/api/project").json()["agents"][1]["role"] == "reviewer"
+    assert browser.post("/api/role", json={"agent": "codex", "role": "king"}, headers=headers).status_code == 400
 
 
 def test_the_proof_updates_when_the_code_changes(project, browser):
@@ -63,7 +83,7 @@ def test_the_proof_updates_when_the_code_changes(project, browser):
     record(project, "command", "pytest", passed=True, code_version=get_code_version(project))
     (project / "login.py").write_text("print('changed')")
 
-    assert browser.get("/api/project").json()["tests"][0]["status"] == "Outdated"
+    assert browser.get("/api/project").json()["task"]["tests"][0]["status"] == "Outdated"
 
 
 def test_looking_at_the_page_does_not_write_a_handoff(project, browser):
@@ -95,10 +115,10 @@ def test_buttons_explain_problems(browser):
     assert "You aren't in a room" in answer.json()["detail"]
 
 
-@pytest.mark.parametrize("action", ["approve", "remove", "share"])
-def test_other_websites_cannot_press_our_buttons(browser, action):
+@pytest.mark.parametrize("path", ["role", "room/approve", "room/remove", "room/share"])
+def test_other_websites_cannot_press_our_buttons(browser, path):
     # Our page adds the X-Lobby header. Browsers don't let other websites add it.
-    assert browser.post(f"/api/room/{action}", json={}).status_code == 403
+    assert browser.post(f"/api/{path}", json={}).status_code == 403
 
 
 def test_other_websites_cannot_read_the_record(project):

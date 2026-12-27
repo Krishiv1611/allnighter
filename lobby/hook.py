@@ -1,11 +1,12 @@
 """The small program that an agent runs while it works.
 
-The agent sends a message to this program. We save it and get out of the way.
-Two rules:
+The agent sends a message to this program. We save it, and sometimes answer with
+a short note. Two rules:
 1. Stay fast: only use Python's standard library here, never LangGraph.
 2. Never break the agent: if something goes wrong, write it to a log and exit normally.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -13,51 +14,83 @@ from pathlib import Path
 # which makes it start faster. So we tell Python where the lobby folder is.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lobby.agents import make_answer, read_message
+from lobby.agents import make_answer, make_event, make_refusal, read_message
+from lobby.briefing import split_sections
 from lobby.code_version import get_code_version
+from lobby.notes import get_role, make_note
 from lobby.proof import is_test_command
-from lobby.room_state import get_new_note
-from lobby.setup_project import find_project, read_settings
+from lobby.settings import find_project, get_test_commands
 from lobby.storage import read_events, save_event
 
+LOBBY_FILE = re.compile(r"\.lobby[\\/]+(tasks|room)[\\/]+(\d+)\.md")
 
-def is_repeated_prompt(project, event):
+
+def get_session(events, session_id):
+    return [event for event in events if event["session_id"] == session_id]
+
+
+def is_repeated_prompt(session, event):
     """Antigravity repeats the request before every model call. We save it once."""
-    if event["kind"] != "prompt":
-        return False
-
-    earlier_prompts = [
-        earlier["text"]
-        for earlier in read_events(project)
-        if earlier["kind"] == "prompt" and earlier["session_id"] == event["session_id"]
-    ]
-    return bool(earlier_prompts) and earlier_prompts[-1] == event["text"]
+    prompts = [earlier["text"] for earlier in session if earlier["kind"] == "prompt"]
+    return bool(prompts) and prompts[-1] == event["text"]
 
 
-def record(agent, event_name, message):
-    """Save the event. Return a note for the agent, or "" if there is none."""
+def record_opened_task(project, agent, data):
+    """If the agent read a task's file, this session now belongs to that task."""
+    tool_input = data.get("tool_input") or data.get("toolCall", {}).get("args", {})
+    opened = LOBBY_FILE.search(json.dumps(tool_input))
+    if not opened:
+        return
+
+    session_id = data.get("session_id") or data.get("conversationId", "")
+    folder, number = opened.groups()
+    if folder == "tasks":
+        save_event(project, make_event(agent, session_id, "joined", number))
+        return
+
+    path = project / ".lobby" / "room" / f"{number}.md"
+    if path.exists():
+        text = path.read_text(encoding="utf-8")
+        goal = split_sections(text).get("GOAL", "")
+        save_event(project, make_event(agent, session_id, "received", goal, text))
+
+
+def handle_prompt(project, event):
+    events = read_events(project)
+    session = get_session(events, event["session_id"])
+    note = make_note(project, event["agent"], event["session_id"], event["text"], events)
+    if not is_repeated_prompt(session, event):
+        save_event(project, event)
+    if not session and get_role(project, event["agent"], [event]) == "reviewer":
+        save_event(project, make_event(event["agent"], event["session_id"], "role", "reviewer"))
+    return note
+
+
+def handle(agent, event_name, message):
+    """Save what happened. Return what the agent should see, or ""."""
     data = json.loads(message)
     project = find_project(data.get("cwd") or Path.cwd())
     if project is None:
-        return ""
+        return make_answer(agent, event_name, "")
+
+    if event_name == "PreToolUse":  # we only receive this for tools that edit files
+        session_id = data.get("session_id") or data.get("conversationId", "")
+        role = get_role(project, agent, get_session(read_events(project), session_id))
+        return make_refusal(agent) if role == "reviewer" else make_answer(agent, event_name, "")
+
+    if event_name == "PostToolUse":
+        record_opened_task(project, agent, data)
 
     event = read_message(agent, event_name, data)
     if event is None:
-        return ""
-    if not is_repeated_prompt(project, event):
-        save(project, event)
+        return make_answer(agent, event_name, "")
     if event["kind"] == "prompt":
-        return get_new_note(project, event["session_id"])
-    return ""
+        return make_answer(agent, event_name, handle_prompt(project, event))
 
-
-def save(project, event):
-    if event["kind"] == "command":
-        test_commands = read_settings(project)["test_commands"]
-        if is_test_command(event["text"], test_commands):
-            event["code_version"] = get_code_version(project)
-
+    if event["kind"] == "command" and is_test_command(event["text"], get_test_commands(project)):
+        event["code_version"] = get_code_version(project)
     save_event(project, event)
+    return make_answer(agent, event_name, "")
 
 
 def log_error():
@@ -71,19 +104,17 @@ def log_error():
 
 def main():
     agent, event_name = sys.argv[1], sys.argv[2]
-    note = ""
     try:
-        message = sys.stdin.buffer.read().decode("utf-8")
-        note = record(agent, event_name, message)
+        answer = handle(agent, event_name, sys.stdin.buffer.read().decode("utf-8"))
     except Exception:
+        answer = make_answer(agent, event_name, "")
         try:
             log_error()
         except Exception:
             pass  # even a broken log must not stop the agent
 
-    answer = make_answer(agent, event_name, note)
     if answer:
-        print(answer)
+        sys.stdout.buffer.write(answer.encode("utf-8") + b"\n")
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ ACTIVE_FOR = 30  # seconds since we last heard from someone
 
 CREATE_TABLES = """
 CREATE TABLE IF NOT EXISTS room (code TEXT, code_created REAL, wrong_codes INTEGER);
+CREATE TABLE IF NOT EXISTS project (first_commit TEXT);
 CREATE TABLE IF NOT EXISTS members (
     id INTEGER PRIMARY KEY,
     name TEXT,
@@ -40,7 +41,8 @@ CREATE TABLE IF NOT EXISTS handoffs (
     text TEXT,
     agent TEXT,
     branch TEXT,
-    code_version TEXT
+    code_version TEXT,
+    unpushed INTEGER
 );
 """
 
@@ -50,6 +52,7 @@ CREATE TABLE IF NOT EXISTS handoffs (
 class JoinRequest(BaseModel):
     code: str = Field(max_length=20)
     name: str = Field(min_length=1, max_length=30, pattern=r"^[\w .-]+$")
+    project: str = Field(default="", max_length=64)  # the ID of the project's first commit
 
 
 class Approval(BaseModel):
@@ -62,10 +65,11 @@ class Removal(BaseModel):
 
 class Handoff(BaseModel):
     goal: str = Field(max_length=2000)
-    text: str = Field(max_length=10_000)
+    text: str = Field(max_length=50_000)
     agent: str = Field(max_length=20)
     branch: str = Field(max_length=200)
     code_version: str = Field(max_length=64)
+    unpushed: bool = False
 
 
 class Activity(BaseModel):
@@ -120,10 +124,11 @@ def new_code(database):
     return f"{letters[:4]}-{letters[4:]}"
 
 
-def create_room(database, host_name):
-    """Make a new room and return its code and the host's access key."""
+def create_room(database, host_name, first_commit=""):
+    """Make a new room for one project. Returns its code and the host's access key."""
     with closing(sqlite3.connect(database)) as connection:
         connection.executescript(CREATE_TABLES)
+    run_sql(database, "INSERT INTO project VALUES (?)", (first_commit,))
     host_key, _ = add_member(database, host_name, "approved", is_host=True)
     return new_code(database), host_key
 
@@ -169,13 +174,17 @@ def create_room_app(database):
         if time.time() > room["code_created"] + CODE_LIFETIME:
             raise HTTPException(403, "This code is too old. Ask the host for a new code.")
 
+        project = run_sql(database, "SELECT first_commit FROM project")[0]["first_commit"]
+        if project and request.project and project != request.project:
+            raise HTTPException(403, "This room is for a different project.")
+
         same_name = run_sql(
             database,
             "SELECT id FROM members WHERE lower(name) = lower(?) AND status != 'removed'",
             (request.name,),
         )
         if same_name:
-            raise HTTPException(409, "Someone already uses this name. Choose another one.")
+            raise HTTPException(409, 'Someone already uses this name. Add --name "Another name", or ask the host to remove the old one.')
 
         key, number = add_member(database, request.name, "waiting", is_host=False)
         return {"key": key, "number": number}
@@ -209,6 +218,13 @@ def create_room_app(database):
             raise HTTPException(400, "The host can't be removed.")
         run_sql(database, "UPDATE members SET status = 'removed' WHERE id = ?", (people[0]["id"],))
         return {"name": people[0]["name"]}
+
+    @app.post("/leave")
+    def leave(person=Depends(get_person)):
+        if person["is_host"]:
+            raise HTTPException(400, "The host closes the room by stopping it.")
+        run_sql(database, "UPDATE members SET status = 'removed' WHERE id = ?", (person["id"],))
+        return {"name": person["name"]}
 
     # Working together
 
@@ -251,9 +267,12 @@ def create_room_app(database):
     def share_handoff(handoff: Handoff, member=Depends(get_member)):
         rows = run_sql(
             database,
-            "INSERT INTO handoffs (member_id, time, goal, text, agent, branch, code_version)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            (member["id"], time.time(), handoff.goal, handoff.text, handoff.agent, handoff.branch, handoff.code_version),
+            "INSERT INTO handoffs (member_id, time, goal, text, agent, branch, code_version, unpushed)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (
+                member["id"], time.time(), handoff.goal, handoff.text, handoff.agent,
+                handoff.branch, handoff.code_version, handoff.unpushed,
+            ),
         )
         return {"id": rows[0]["id"]}
 
