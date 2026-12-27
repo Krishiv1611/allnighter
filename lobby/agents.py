@@ -1,0 +1,152 @@
+"""Everything that is different between the three agents lives in this file.
+
+Each agent describes its work in its own way. The read_... functions turn
+those messages into one common event, so the rest of Lobby never needs to
+know which agent did the work.
+"""
+import json
+import re
+from pathlib import Path
+
+
+def make_event(agent, session_id, kind, text, output="", passed=None):
+    return {
+        "agent": agent,
+        "session_id": session_id,
+        "kind": kind,
+        "text": text,
+        "output": output,
+        "passed": passed,
+        "code_version": "",  # the hook fills this in after a test
+    }
+
+
+# ---------- Claude Code ----------
+
+def read_claude(event_name, data):
+    session = data.get("session_id", "")
+    tool = data.get("tool_name", "")
+    tool_input = data.get("tool_input", {})
+
+    if event_name == "UserPromptSubmit":
+        return make_event("claude", session, "prompt", data["prompt"])
+
+    if event_name == "Stop" and data.get("last_assistant_message"):
+        return make_event("claude", session, "claim", data["last_assistant_message"])
+
+    if tool in ("Bash", "PowerShell"):
+        # Claude Code uses a different event for commands that fail.
+        if event_name == "PostToolUseFailure":
+            passed = None if data.get("is_interrupt") else False
+            return make_event("claude", session, "command", tool_input["command"], data["error"], passed)
+
+        if event_name == "PostToolUse":
+            response = data["tool_response"]
+            output = response.get("stdout", "") + response.get("stderr", "")
+            # A background command has only started, so its result isn't known.
+            unfinished = response.get("interrupted") or tool_input.get("run_in_background")
+            passed = None if unfinished else True
+            return make_event("claude", session, "command", tool_input["command"], output, passed)
+
+    if event_name == "PostToolUse" and tool in ("Write", "Edit"):
+        return make_event("claude", session, "edit", tool_input["file_path"])
+
+    return None
+
+
+# ---------- Codex ----------
+
+def read_codex(event_name, data):
+    session = data.get("session_id", "")
+    tool = data.get("tool_name", "")
+
+    if event_name == "UserPromptSubmit":
+        return make_event("codex", session, "prompt", data["prompt"])
+
+    if event_name == "Stop" and data.get("last_assistant_message"):
+        return make_event("codex", session, "claim", data["last_assistant_message"])
+
+    if event_name == "PostToolUse":
+        command = data["tool_input"]["command"]
+        if tool == "Bash":
+            # Codex doesn't document how it reports a failure, so we don't guess.
+            return make_event("codex", session, "command", command, str(data.get("tool_response", "")))
+        if tool == "apply_patch":
+            files = re.findall(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", command, re.MULTILINE)
+            return make_event("codex", session, "edit", ", ".join(files))
+
+    return None
+
+
+# ---------- Antigravity ----------
+
+def read_antigravity(event_name, data):
+    session = data.get("conversationId", "")
+
+    # Antigravity runs this event before every model call. Call 0 is the first.
+    if event_name == "PreInvocation" and data.get("invocationNum") == 0:
+        return make_event("antigravity", session, "prompt", data["lastUserInput"])
+
+    if event_name == "Stop":
+        reply = read_last_reply(data.get("transcriptPath", ""))
+        return make_event("antigravity", session, "claim", reply) if reply else None
+
+    if event_name == "PostToolUse":
+        tool = data["toolCall"]["name"]
+        tool_input = data["toolCall"]["args"]
+
+        if tool == "run_command":
+            output = data.get("result", "")
+            exit_code = re.match(r"Command exited with code (-?\d+)", output)
+            passed = exit_code.group(1) == "0" if exit_code else None
+            return make_event("antigravity", session, "command", tool_input["CommandLine"], output, passed)
+
+        if tool == "write_file":
+            return make_event("antigravity", session, "edit", tool_input["Path"])
+
+    return None
+
+
+def read_last_reply(transcript_path):
+    """Antigravity's Stop message has no final reply, so read its transcript."""
+    path = Path(transcript_path)
+    if not path.is_file():
+        return ""
+
+    for line in reversed(path.read_text(encoding="utf-8").splitlines()):
+        step = json.loads(line)
+        if step.get("type") == "PLANNER_RESPONSE" and step.get("content"):
+            return step["content"]
+    return ""
+
+
+# ---------- One table that describes every agent ----------
+
+AGENTS = {
+    "claude": {
+        "name": "Claude Code",
+        "program": "claude",
+        "read": read_claude,
+        "hook_file": ".claude/settings.local.json",
+        "hook_events": ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"],
+    },
+    "codex": {
+        "name": "Codex",
+        "program": "codex",
+        "read": read_codex,
+        "hook_file": ".codex/hooks.json",
+        "hook_events": ["UserPromptSubmit", "PostToolUse", "Stop"],
+    },
+    "antigravity": {
+        "name": "Antigravity",
+        "program": "agy",
+        "read": read_antigravity,
+        "hook_file": ".agents/hooks.json",
+        "hook_events": ["PreInvocation", "PostToolUse", "Stop"],
+    },
+}
+
+
+def read_message(agent, event_name, data):
+    """Turn an agent's message into an event, or None if we don't need it."""
+    return AGENTS[agent]["read"](event_name, data)
