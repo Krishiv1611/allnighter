@@ -63,9 +63,9 @@ Nothing from the spec is dropped. This plan builds the first part, and each late
 - Produces: `hide_secrets(text: str) -> str`.
 - An event has `agent`, `session_id`, `kind`, `text`, `output`, `passed`, `code_version` and `time`. `kind` is `prompt`, `command`, `edit` or `claim`. `passed` is `True`, `False` or `None`.
 
-- [ ] Write failing tests: events come back in order with `passed` still `True`, `False` or `None`; `API_KEY=abc123secret` and `sk-` keys are stored as `[hidden]`; output keeps only its last 2,000 characters.
-- [ ] Run `pytest tests/test_storage.py`. Expected: fails because the module is missing.
-- [ ] Implement, run again. Expected: passes. Commit.
+- [x] Write failing tests: events come back in order with `passed` still `True`, `False` or `None`; `API_KEY=abc123secret` and `sk-` keys are stored as `[hidden]`; output keeps only its last 2,000 characters.
+- [x] Run `pytest tests/test_storage.py`. Expected: fails because the module is missing.
+- [x] Implement, run again. Expected: passes. Commit.
 
 ### Task 2: Decide what is proven
 
@@ -76,8 +76,8 @@ Nothing from the spec is dropped. This plan builds the first part, and each late
 - Produces: `get_code_version(project: Path) -> str`, `is_test_command(command: str, test_commands: list[str]) -> bool`, `result_is_clear(command: str) -> bool`.
 - Produces: `check_tests(events, test_commands, current_version) -> list[dict]`, one item per test command with `command`, `status` and `output`. Status is `Proven`, `Outdated`, `Failed` or `Unknown`.
 
-- [ ] Write failing tests: a pass on the same code is Proven; editing a file makes it Outdated; a failure is Failed; `pytest | tail` is Unknown; only the newest run of each command counts; `__pycache__` doesn't change the version; `echo pytest` isn't a test.
-- [ ] Run, watch them fail, implement, run again, commit.
+- [x] Write failing tests: a pass on the same code is Proven; editing a file makes it Outdated; a failure is Failed; `pytest | tail` is Unknown; only the newest run of each command counts; `__pycache__` doesn't change the version; `echo pytest` isn't a test.
+- [x] Run, watch them fail, implement, run again, commit.
 
 ### Task 3: Understand all three agents
 
@@ -86,9 +86,9 @@ Nothing from the spec is dropped. This plan builds the first part, and each late
 **Interfaces:**
 - Produces: `AGENTS: dict[str, dict]` with keys `claude`, `codex` and `antigravity`; `read_message(agent: str, event_name: str, data: dict) -> dict | None`, which returns an event or `None` when there is nothing to save.
 
-- [ ] Copy real captured messages into `tests/real_messages/`, replacing personal paths and IDs only.
-- [ ] Write failing tests for each agent: the prompt, a passing test, a failing command, an edit and the final claim are all recognised.
-- [ ] Run, watch them fail, implement, run again, commit.
+- [x] Copy real captured messages into `tests/real_messages/`, replacing personal paths and IDs only.
+- [x] Write failing tests for each agent: the prompt, a passing test, a failing command, an edit and the final claim are all recognised.
+- [x] Run, watch them fail, implement, run again, commit.
 
 ### Task 4: Connect a project
 
@@ -98,8 +98,8 @@ Nothing from the spec is dropped. This plan builds the first part, and each late
 - Consumes: `read_message`, `save_event`, `get_code_version`, `is_test_command`.
 - Produces: `turn_on(project: Path, test_commands: list[str]) -> None`, `find_test_commands(project: Path) -> list[str]`, `read_settings(project: Path) -> dict`.
 
-- [ ] Write failing tests that start `lobby/hook.py` as a real separate process: a real message is saved; broken JSON still exits with 0 and writes `.lobby/errors.log`; the user's own hooks survive running `turn_on` twice; an unreadable settings file is reported and left unchanged.
-- [ ] Run, watch them fail, implement, run again, commit.
+- [x] Write failing tests that start `lobby/hook.py` as a real separate process: a real message is saved; broken JSON still exits with 0 and writes `.lobby/errors.log`; the user's own hooks survive running `turn_on` twice; an unreadable settings file is reported and left unchanged.
+- [x] Run, watch them fail, implement, run again, commit.
 
 ### Task 5: Build the handoff with LangGraph
 
@@ -110,8 +110,8 @@ Nothing from the spec is dropped. This plan builds the first part, and each late
 - Produces: `get_agent_model(agent: str, project: Path) -> Runnable`, which runs an installed agent once without letting it edit.
 - Steps: `collect_work`, `check_proof`, `find_failures`, optional `summarise`, `write_handoff`. A conditional edge chooses `summarise` only when `use_ai` is true.
 
-- [ ] Write failing tests: goal, proven, outdated, claimed and failed sections are correct; a command that later passed isn't listed as failed; the goal survives a move to Codex and back; the text stays under 6,000 characters.
-- [ ] Run, watch them fail, implement, run again, commit.
+- [x] Write failing tests: goal, proven, outdated, claimed and failed sections are correct; a command that later passed isn't listed as failed; the goal survives a move to Codex and back; the text stays under 6,000 characters.
+- [x] Run, watch them fail, implement, run again, commit.
 
 ### Task 6: Commands, guide and real trial
 
@@ -121,7 +121,7 @@ Nothing from the spec is dropped. This plan builds the first part, and each late
 - Consumes: `turn_on`, `create_handoff`, `AGENTS`.
 - Produces: `lobby on` and `lobby continue <agent> [--ai-summary] [--no-open]`.
 
-- [ ] Write failing tests: `continue` before `on` gives a helpful message; `--no-open` writes the handoff without opening an agent; a missing agent is explained.
-- [ ] Run, watch them fail, implement, run again.
-- [ ] Trial: record a real task in each agent, continue it in another and save the results in `docs/HOW_IT_WORKS.md`.
-- [ ] Commit.
+- [x] Write failing tests: `continue` before `on` gives a helpful message; `--no-open` writes the handoff without opening an agent; a missing agent is explained.
+- [x] Run, watch them fail, implement, run again.
+- [x] Trial: record a real task in each agent, continue it in another and save the results in `docs/HOW_IT_WORKS.md`.
+- [x] Commit.

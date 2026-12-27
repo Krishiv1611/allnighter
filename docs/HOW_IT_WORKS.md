@@ -1,0 +1,114 @@
+# How Lobby works
+
+Read this before an interview. It explains each file, the main decisions and their limits.
+
+## The idea in 30 seconds
+
+AI coding agents forget everything when they stop. Lobby listens while an agent works and saves what happened in a small database. When you switch agents, Lobby turns that record into a short handoff. It separates what a test proved from what the agent only said.
+
+## What happens, step by step
+
+```text
+You work with Claude Code
+        |
+        |  after each action, Claude Code runs hook.py
+        v
+hook.py  ->  agents.py turns the message into one common event
+        |
+        v
+storage.py saves the event in .lobby/lobby.db
+        |
+        |  you run: lobby continue antigravity
+        v
+handoff.py (LangGraph) reads the events and writes .lobby/handoff.md
+        |
+        v
+Antigravity opens and reads the handoff
+```
+
+## The files
+
+| File | What it does |
+| --- | --- |
+| `cli.py` | Reads the command you type |
+| `setup_project.py` | `lobby on`: adds Lobby to each agent's hook settings |
+| `hook.py` | The small program each agent runs while it works |
+| `agents.py` | Turns three different message formats into one event |
+| `secrets_filter.py` | Hides passwords and keys |
+| `storage.py` | Saves and reads events with SQLite |
+| `code_version.py` | Gives the current code a fingerprint |
+| `proof.py` | Decides Proven, Outdated, Failed or Unknown |
+| `handoff.py` | The LangGraph workflow that builds the handoff |
+| `agent_model.py` | Uses an installed agent as a LangChain model |
+
+A good order for reading the code is `agents.py`, `hook.py`, `proof.py`, then `handoff.py`.
+
+## What is a hook?
+
+A hook is a command that an agent runs at a certain moment, such as after each tool. The agent sends details as JSON through standard input. All three agents support hooks, but each uses different names:
+
+| What happened | Claude Code | Codex | Antigravity |
+| --- | --- | --- | --- |
+| You sent a request | `UserPromptSubmit` | `UserPromptSubmit` | `PreInvocation` |
+| A command ran | `PostToolUse` | `PostToolUse` | `PostToolUse` |
+| A command failed | `PostToolUseFailure` | `PostToolUse` | `PostToolUse` with an exit code |
+| The agent finished | `Stop` | `Stop` | `Stop`, with the reply in its transcript |
+
+## How proof works
+
+1. When a test command runs, Lobby reads every project file and calculates one SHA-256 fingerprint.
+2. It saves that fingerprint with the test result.
+3. During a handoff, it calculates the fingerprint again.
+4. If both match, the result is Proven. If they differ, it is Outdated.
+
+`pytest | tail` is Unknown, because the terminal reports whether `tail` worked, not whether the tests passed.
+
+## Where LangGraph and LangChain are used
+
+LangGraph runs the handoff as a series of steps with one shared state:
+
+```text
+collect_work -> check_proof -> find_failures --(with --ai-summary)--> summarise -> write_handoff
+                                      |                                                ^
+                                      +----------------(without it)--------------------+
+```
+
+The choice after `find_failures` is a **conditional edge**. Each step receives the state and returns only what it adds.
+
+LangChain is used for the summary. This line connects a prompt, a model and a parser:
+
+```python
+chain = SUMMARY_PROMPT | get_agent_model(state["next_agent"]) | StrOutputParser()
+```
+
+The model is the agent you already installed, so Lobby needs no API key.
+
+## Questions an interviewer may ask
+
+**Why not use LangGraph in the hook?**
+The hook runs after every action, so it must start quickly. Saving one row doesn't need a workflow library.
+
+**Do you really need LangGraph here?**
+The basic handoff could be plain function calls. LangGraph makes the steps and the optional AI step easy to see. It becomes more useful for `lobby review`, where agents review, fix and test in a loop.
+
+**Why SQLite?**
+It needs no server, it is part of Python and it copes with two agents writing at nearly the same time.
+
+**Why not ask the agent to write its own summary?**
+An agent that has reached its limit can't answer. It may also say that something works without testing it.
+
+**How do you know which work belongs to one task?**
+A session that starts with Lobby's own continue prompt is part of earlier work. Lobby goes back through those sessions until it finds the one where you typed the original request.
+
+**What if Lobby crashes?**
+The hook catches every error, writes it to `.lobby/errors.log` and exits normally, so the agent continues.
+
+**How did you test it without fake agents?**
+The test messages were captured from real Claude Code and Antigravity sessions. Only personal paths and IDs were replaced. The hook tests also start it as a separate program, as an agent does.
+
+## Known limits
+
+- The hook takes about 0.3 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up. The goal was 0.1 seconds.
+- Lobby reads every project file when a test runs, so very large projects will be slower.
+- Codex command results show as Unknown until a real result has been captured.
+- If two agents work on different tasks in the same folder at the same time, Lobby continues the one that started last.
