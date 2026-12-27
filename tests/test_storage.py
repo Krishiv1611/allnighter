@@ -63,6 +63,10 @@ def test_secrets_are_hidden_before_saving(tmp_path):
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27u",  # JWT
         "AIza" + "SyA1234567890abcdefghijklmnopqrstuv",  # Google
         "xoxb-" + "123456789012-abcdefghijkl",  # Slack
+        "sk_" + "live_abcdefghijklmnop1234",  # Stripe
+        "github_" + "pat_A1b2C3d4E5f6G7h8I9j0K1",
+        "gsk_" + "a1B2c3D4e5F6g7H8i9J0k1L2",  # Groq
+        "hf_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ",  # Hugging Face
     ],
 )
 def test_known_key_formats_are_hidden(secret):
@@ -74,13 +78,18 @@ def test_known_key_formats_are_hidden(secret):
     ("DATABASE_URL=mysql://db/shop?key=hunter2", "hunter2"),
     ("export GITHUB_TOKEN=hunter2", "hunter2"),
     ("TOKEN=hunter2 npm test", "hunter2"),
+    ("DB_PASS=hunter2", "hunter2"),
+    ("SUPABASE_SERVICE_ROLE_KEY=hunter2", "hunter2"),
+    ("NEXT_PUBLIC_FIREBASE_KEY='hunter2'", "hunter2"),
+    ("-----BEGIN RSA PRIVATE KEY-----\nhunter2\nhunter2\n-----END RSA PRIVATE KEY-----", "hunter2"),
 ])
 def test_secrets_in_addresses_and_settings_are_hidden(text, secret):
     assert secret not in hide_secrets(text)
 
 
 def test_code_about_tokens_is_not_changed():
-    assert hide_secrets("token = token.upper()") == "token = token.upper()"
+    for code in ["token = token.upper()", "for key in keys:", "monkey=banana", "assert KEYS == 3"]:
+        assert hide_secrets(code) == code
 
 
 def test_normal_text_is_not_changed():

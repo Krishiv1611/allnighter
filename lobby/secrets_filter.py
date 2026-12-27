@@ -1,7 +1,8 @@
 """Hide passwords and keys before anything is saved."""
 import re
 
-# Keys with a well-known shape: OpenAI, GitHub, AWS, login tokens, Google and Slack.
+# Keys with a well-known shape: OpenAI, GitHub, AWS, login tokens, Google, Slack,
+# Stripe, Groq and Hugging Face.
 KNOWN_KEYS = re.compile(
     r"sk-[A-Za-z0-9_-]{16,}"
     r"|gh[pousr]_[A-Za-z0-9]{20,}"
@@ -10,6 +11,10 @@ KNOWN_KEYS = re.compile(
     r"|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
     r"|AIza[\w-]{30,}"
     r"|xox[abprs]-[A-Za-z0-9-]{10,}"
+    r"|[srp]k_(?:live|test)_\w{10,}"
+    r"|github_pat_\w{20,}"
+    r"|gsk_\w{20,}"
+    r"|hf_[A-Za-z0-9]{20,}"
 )
 
 # A secret name followed by its value, such as API_KEY=abc or password: abc.
@@ -20,7 +25,10 @@ NAMED_SECRETS = re.compile(
 )
 
 # Settings such as GITHUB_TOKEN=abc. Only capital letters, so code like "token = 1" stays.
-SECRET_SETTINGS = re.compile(r"\b([A-Z0-9_]*TOKEN=|DATABASE_URL=)\S+")
+SECRET_SETTINGS = re.compile(r"\b([A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASS|PASSWORD|PWD|CREDENTIALS)=|DATABASE_URL=)[^\s=]\S*")
+
+# A whole private key, from its first line to its last.
+PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL)
 
 # The password in an address, such as postgres://name:password@server.
 PASSWORD_IN_ADDRESS = re.compile(r"(\w+://[^\s:/@]+:)[^\s/@]+@")
@@ -28,6 +36,7 @@ PASSWORD_IN_ADDRESS = re.compile(r"(\w+://[^\s:/@]+:)[^\s/@]+@")
 
 def hide_secrets(text):
     """Replace likely secrets with [hidden]. This can't catch every secret."""
+    text = PRIVATE_KEY.sub("[hidden]", text)
     text = KNOWN_KEYS.sub("[hidden]", text)
     text = SECRET_SETTINGS.sub(r"\1[hidden]", text)
     text = PASSWORD_IN_ADDRESS.sub(r"\1[hidden]@", text)
