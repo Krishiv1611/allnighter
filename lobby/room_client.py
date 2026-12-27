@@ -6,11 +6,9 @@ from urllib.parse import urlparse
 
 import httpx
 
-from lobby.agents import AGENTS
-from lobby.code_version import get_code_version, run_git
-from lobby.handoff import preview_handoff
+from lobby.code_version import run_git
 from lobby.room_state import read_room, state_path, write_room
-from lobby.storage import save_event
+from lobby.shared_handoff import get_branch, make_received_text, make_shared_handoff, save_received_handoff
 
 ANSWER_TIMEOUT = 5  # seconds
 JOIN_TIMEOUT = 10 * 60
@@ -84,51 +82,14 @@ def join_room(project, link, name, show_number, wait=2):
 
 # ---------- Handoffs ----------
 
-def get_branch(project):
-    return (run_git(project, "branch", "--show-current") or "").strip()
-
-
-def has_unshared_code(project):
-    """True if a friend can't get all of our code from GitHub yet."""
-    uncommitted = run_git(project, "status", "--porcelain")
-    unpushed = run_git(project, "log", "--oneline", "@{upstream}..")  # None: never pushed
-    return bool(uncommitted) or unpushed is None or bool(unpushed)
-
-
 def share_handoff(project):
-    work = preview_handoff(project)
-    answer = call_room(project, "POST", "/handoffs", {
-        "goal": "\n".join(work["requests"])[:2000],
-        "text": work["text"],
-        "agent": work["events"][-1]["agent"],
-        "branch": get_branch(project),
-        "code_version": get_code_version(project),
-    })
-    return answer["id"]
+    return call_room(project, "POST", "/handoffs", make_shared_handoff(project))["id"]
 
 
 def take_handoff(project, number):
     handoff = call_room(project, "GET", f"/handoffs/{number}")
-
-    notes = [f"From {handoff['from']}, a teammate in your room. Branch: {handoff['branch'] or 'unknown'}"]
-    if handoff["code_version"] != get_code_version(project):
-        notes.append(
-            "Your code is different from theirs. Get their branch first. Until you run the tests "
-            "yourself, treat everything under PROVEN as OUTDATED."
-        )
-    text = "\n".join(notes) + "\n\n" + handoff["text"]
-    (Path(project) / ".lobby" / "handoff.md").write_text(text, encoding="utf-8")
-
-    # Remember the goal, so it stays when this work is handed on again.
-    save_event(project, {
-        "agent": handoff["agent"] if handoff["agent"] in AGENTS else "claude",
-        "session_id": f"room-{number}-{time.time()}",
-        "kind": "prompt",
-        "text": handoff["goal"],
-        "output": "",
-        "passed": None,
-        "code_version": "",
-    })
+    text = make_received_text(project, handoff, "in your room", "Get their branch from GitHub first.")
+    save_received_handoff(project, handoff, text)
     return text
 
 

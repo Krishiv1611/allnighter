@@ -45,6 +45,8 @@ Antigravity opens and reads the handoff
 | `room_client.py` | Talks to the room and finds overlapping files |
 | `room_state.py` | The newest view of the room, saved as a file for the hook |
 | `room_commands.py` | The `lobby room` commands |
+| `pull_request.py` | `lobby pr`: posts and reads handoffs on GitHub |
+| `shared_handoff.py` | What rooms and pull requests have in common |
 | `static/` | The page: plain HTML, CSS and JavaScript |
 
 A good order for reading the code is `agents.py`, `hook.py`, `proof.py`, then `handoff.py`.
@@ -109,6 +111,16 @@ Host approves that number  ->  the same key now opens the room
 - **Agents stay fast.** `lobby open` syncs with the room every 4 seconds and saves the result in a file. The hook reads that file and never uses the network.
 - **Proof travels safely.** A handoff includes the sender's code fingerprint. If the receiver's code is different, Lobby tells the agent not to trust the Proven label yet.
 
+## How pull request handoffs work
+
+`lobby pr share` posts the handoff as a normal comment by running GitHub's own tool, `gh`. `lobby pr take` reads the comments, finds the newest handoff and saves it for the next agent.
+
+The main danger is a stranger posting a fake handoff that tells your agent to do something harmful. Three rules lower that risk:
+
+1. **Only trusted people:** GitHub says how each author is connected to the project. Lobby accepts only you, the owner, members and collaborators.
+2. **Nothing hidden:** the agent receives only text that is visible in the comment.
+3. **A person decides:** you read the handoff and say yes first.
+
 ## Questions an interviewer may ask
 
 **Why not use LangGraph in the hook?**
@@ -122,6 +134,9 @@ The code could leak, for example in a group chat. The number shows the host that
 
 **What changed after testing with a real agent?**
 At first, Lobby warned only when two people had already changed the same file. In a real trial that was too late, so agents now hear what teammates are changing before they start.
+
+**Why use `gh` instead of GitHub's API directly?**
+People who use it are already signed in, so Lobby never handles a password or token. The cost is one extra tool to install.
 
 **Why no React?**
 There is one page with one source of data. Plain JavaScript is easier to read and needs no build step.

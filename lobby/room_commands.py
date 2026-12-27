@@ -5,12 +5,12 @@ import time
 from pathlib import Path
 
 from lobby.code_version import run_git
-from lobby.handoff import preview_handoff
 from lobby.room_client import (
-    call_room, has_unshared_code, join_room, leave_room, read_room_settings,
+    call_room, join_room, leave_room, read_room_settings,
     save_room_settings, settings_path, share_handoff, take_handoff,
 )
 from lobby.room_server import create_room, create_room_app, new_code
+from lobby.shared_handoff import has_unshared_code, make_shared_handoff
 
 
 def clean_name(name):
@@ -103,7 +103,7 @@ def run_list(project, options):
 
 def run_share(project, options):
     read_room_settings(project)  # stop early if we aren't in a room
-    print(preview_handoff(project)["text"])
+    print(make_shared_handoff(project)["text"])
     if has_unshared_code(project):
         print("Note: some of your code isn't on GitHub yet. Your friend will need it, so commit and push it.\n")
     if input("Share this with everyone in the room? (y/n) ").strip().lower() != "y":

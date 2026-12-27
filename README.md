@@ -95,6 +95,19 @@ lobby room take 3 codex     # continue handoff number 3 in Codex
 - Others: `lobby room list`, `lobby room remove <name>` and `lobby room leave`.
 - If a friend can't connect, allow Python through the host's firewall. Some college Wi-Fi networks block connections between laptops; a phone hotspot usually works.
 
+## Pass work on through GitHub
+
+This works for friends anywhere, with no room and no shared Wi-Fi. You need GitHub's tool, [gh](https://cli.github.com), and an open pull request for your branch.
+
+```bash
+lobby pr share              # shows your handoff, then asks before posting it
+lobby pr take 12 codex      # continue the work on pull request 12 in Codex
+```
+
+- On a public project, anyone can read the handoff. Lobby reminds you before posting, and replaces your home folder with `~`.
+- Lobby only accepts handoffs from you, the owner, members and collaborators, because anyone can comment on a public pull request.
+- You see the text and say yes before an agent receives it.
+
 ## Agents
 
 | Agent | Status |
@@ -113,7 +126,7 @@ Lobby hasn't been tested on macOS or Linux yet.
 - The record includes your requests, commands and command output.
 - Common password and key formats are hidden before saving. This can't catch every secret.
 - To delete the record, delete `.lobby/lobby.db`.
-- `--ai-summary` sends the handoff text to the agent you choose. In a room, Lobby also shares your name, branch and the names of files you are changing. Handoffs are shared only after you say yes.
+- `--ai-summary` sends the handoff text to the agent you choose. In a room, Lobby also shares your name, branch and the names of files you are changing. Handoffs are shared only after you say yes, in a room or on a pull request.
 - Room messages aren't encrypted yet, so use a Wi-Fi network you trust.
 
 ## Coming next
@@ -121,7 +134,8 @@ Lobby hasn't been tested on macOS or Linux yet.
 - `lobby review`: a second agent checks the work but can't edit it
 - `lobby note`: save decisions, with a warning when the related code changes
 - `lobby back`: return to the last version that passed its tests
-- Rooms for friends who aren't on the same Wi-Fi
+- Starting a task from a GitHub issue
+- Showing which tests are proven on a pull request
 
 ## For developers
 

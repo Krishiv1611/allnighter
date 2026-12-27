@@ -1,4 +1,7 @@
-"""The commands a person types. The `lobby room` commands are in room_commands.py."""
+"""The commands a person types.
+
+The `lobby room` commands are in room_commands.py, and `lobby pr` is in pull_request.py.
+"""
 import argparse
 import shutil
 import subprocess
@@ -72,6 +75,25 @@ def run_room(options):
     return ACTIONS[options.action](get_project(), options) or 0
 
 
+def run_pr(options):
+    from lobby.pull_request import ACTIONS
+
+    return ACTIONS[options.action](get_project(), options) or 0
+
+
+def add_pr_commands(commands):
+    pr = commands.add_parser("pr", help="pass work on through a GitHub pull request")
+    pr.set_defaults(run=run_pr)
+    actions = pr.add_subparsers(dest="action", required=True, metavar="action")
+
+    actions.add_parser("share", help="post your handoff on this branch's pull request")
+
+    take = actions.add_parser("take", help="continue the work on a pull request")
+    take.add_argument("number", type=int, help="the pull request's number")
+    take.add_argument("agent", choices=AGENTS)
+    take.add_argument("--no-open", action="store_true", help="only save the handoff")
+
+
 def add_room_commands(commands):
     room = commands.add_parser("room", help="work on this project with friends")
     room.set_defaults(run=run_room)
@@ -118,6 +140,7 @@ def main(arguments=None):
     open_command.set_defaults(run=run_open)
 
     add_room_commands(commands)
+    add_pr_commands(commands)
 
     # Agents often print symbols that the default Windows terminal can't show.
     if hasattr(sys.stdout, "reconfigure"):
