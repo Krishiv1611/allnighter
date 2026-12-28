@@ -12,13 +12,13 @@ You connect your agents once. After that, they pass context to each other by the
 
 ### On Windows, as an app
 
-1. Get `Allnighter-Setup-<version>.exe` from a teammate, or [build it](#for-developers). Open it. It installs for your account only, so it needs no admin rights.
-2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**, if you trust the person who sent it.
+1. Download `Allnighter-Setup-<version>.exe` from the [newest release](https://github.com/Krishiv1611/allnighter/releases/latest) and open it. It installs for your account only, so it needs no admin rights.
+2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**.
 3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
 4. Choose your project's folder. If your team has the project on GitHub already, paste its address, and Allnighter copies it to your laptop.
 5. On the page **Team**, press **Share it with my team**. You see who gets access to what before anything is shared.
 
-The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open a newer setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
+The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open the newest setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
 
 ### In a terminal, on every system
 
