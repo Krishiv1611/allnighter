@@ -48,7 +48,7 @@ def judge(question):
 def test_code_in_the_folder_is_noticed(project):
     (project / "README.md").write_text("Notes")
     save(project, "brief", BRIEF)
-    assert step(project) == "research"  # a README alone is no project
+    assert step(project) == "hunt"  # a README alone is no project
     put(project, "brief", None)
     (project / "app.py").write_text("print('menu')")
     save(project, "brief", BRIEF)
@@ -57,7 +57,7 @@ def test_code_in_the_folder_is_noticed(project):
     assert "Take over what the team has" in text and "app.py" in text
     put(project, "handover", None)
     save(project, "brief", {**BRIEF, "must": ["public repository", "video"]})  # a correction, when the code may be ours
-    assert step(project) == "research"
+    assert step(project) == "hunt"
 
 
 def test_the_facts_show_old_commits_and_what_the_team_said(project):
@@ -78,7 +78,7 @@ def test_a_stronger_version_must_beat_the_teams_own_idea(project):
     save(project, "brief", BRIEF)
     save(project, "ours", OURS)
     assert [task["title"] for task in read_tasks(read_board(project)).values() if task["status"] == "done"] == ["Reading a photo"]
-    assert step(project) == "research"
+    assert step(project) == "hunt"
     finish_research(project)
     put(project, "longlist", [])
     text = make_step_text(project, "claude")

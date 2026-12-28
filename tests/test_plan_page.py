@@ -141,7 +141,8 @@ def test_a_step_can_be_skipped_on_the_page(project):
     save(project, "brief", BRIEF)
     app = open_app(project)
     press(app, "skip", step="adopt")
-    assert (see(app)["step"], see(app)["can_skip"]) == ("research", True)
+    assert (see(app)["step"], see(app)["can_skip"]) == ("hunt", True)
+    press(app, "skip", step="hunt")
     press(app, "skip", step="research")
     assert (see(app)["step"], see(app)["can_skip"]) == ("explore", True)
     press(app, "skip", step="explore")
@@ -187,6 +188,7 @@ def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, da
     ({"what": "step", "agent": "claude"}, [["run", "--rounds", "1", "--agents", "claude"]]),
     ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--hours", "2.5", "--max-tokens", "90000"]]),
     ({"what": "check"}, [["check"]]), ({"what": "scan"}, [["scan"]]),
+    ({"what": "hunt", "agent": "claude"}, [["run", "--hunt", "--agents", "claude"]]),
     ({"what": "scan", "link": "https://hacks.example/showcase"}, [["scan", "--from", "https://hacks.example/showcase"]]),
 ])
 def test_only_fixed_commands_are_started(project, worker, data, commands):

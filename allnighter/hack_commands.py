@@ -12,7 +12,7 @@ from allnighter.code_version import get_code_version, list_project_files, run_gi
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
     SAVE_KINDS, SKIPPABLE, add_note, check_brief, choose_idea, describe_idea_time, describe_status, describe_time, finish_task, get_phase, get_start,
-    get_total_time, has_frontend, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
+    get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
 )
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.people import play_solo, play_together
@@ -23,7 +23,7 @@ from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
 STEPS = Path(__file__).parent / "steps"
-STEP_OF = {"brief": "read", "ours": "adopt", "winners": "research", "ideas": "idea", "tasks": "plan", "submission": "submit"}  # what a save finishes
+STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "submission": "submit"}  # what a save finishes
 MAX_FILES = 40  # names that a build step shows
 CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "video")  # steps in which an agent may call a paid API
 
@@ -65,11 +65,24 @@ def describe_explore(project, board):
     return "The team says about itself: " + to_text(list_values(board, "about") or "nothing yet")
 
 
+def describe_hunt(project, board):
+    from allnighter.find_rivals import describe_coverage
+
+    brief, scanned = board["brief"], board.get("scanned", {})
+    return "\n".join(filter(None, [
+        "The hackathon: " + to_text(pick(brief, "name", "organiser", "tags", "begins", "sponsor_tools", "must", "tracks", "form_fields", "sources")),
+        f"The last scan was {max(0, time.time() - scanned['time']) / 60:.0f} minutes ago. {len(board['rivals'])} projects are saved. {describe_coverage(board['rivals'], scanned)}" if board.get("rivals") and scanned.get("time") else "No scan yet.",
+        "Clues that every scan uses already: " + "; ".join(scanned["clues"]) if scanned.get("clues") else "",
+        "Tried already, as [projects since the start, before it, not on our list]: " + to_text(board["tried"]) if board.get("tried") else "",
+        f"Our idea so far, so also scan for projects like it: {board['ours']['one_line']}" if "ours" in board else "",
+    ]))
+
+
 def describe_research(project, board):
-    ours = f"\nOur idea so far, so also search for projects like it: {board['ours']['one_line']}" if "ours" in board else ""
-    if "rivals" not in board:
-        return "No scan yet. Don't open the rivals one by one. `allnighter scan` prints the closest ones." + ours
-    return f"{len(board['rivals'])} rivals are saved. Missing: {'winners' if 'winners' not in board else 'nothing'}." + ours
+    from allnighter.competitors import mark_as_data
+
+    rivals = [f"{rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", []) if rival["description"]]
+    return f"{len(board['rivals'])} rivals are saved. Some of them:\n{mark_as_data(chr(10).join(rivals[:40]))}" if rivals else "No rivals are saved yet, so first run: allnighter scan"
 
 
 def describe_idea(project, board):
@@ -242,7 +255,7 @@ def describe_missing_work(project, board, person):
 
 
 FACTS = {
-    "adopt": describe_adopt, "explore": describe_explore, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
+    "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
     "improve": describe_improve, "video": describe_video, "submit": describe_submit,
 }
 
@@ -448,8 +461,16 @@ def run_choose(project, options):
 def run_scan(project, options):
     from allnighter.competitors import describe_scan, fetch_cards
     from allnighter.evidence_plan import save_rival_proof
-    from allnighter.find_rivals import describe_coverage, scan
+    from allnighter.find_rivals import describe_coverage, keep_clues, scan, try_clues
 
+    if options.tries:
+        from allnighter.competitors import mark_as_data
+
+        print(mark_as_data(try_clues(project, options.tries)))
+        print("Nothing was saved. Keep what finds entries: allnighter scan --clue \"...\"")
+        return
+    if options.clues:
+        keep_clues(project, options.clues)
     rivals = scan(project, options.words, options.places or [])
     for place, problem in get(project, "scanned")["problems"].items():
         print(f"  Not read: {place} {problem}")
@@ -639,10 +660,12 @@ def run_loop(project, options):
         print(stop_running(project))
         return
     agents = options.agents.split(",") if options.agents else list_agents(project)
+    if options.hunt:
+        hunt_again(project)
     unknown = [agent for agent in agents if agent not in AGENTS]
     if unknown or not agents:
         raise ValueError(f"Choose from: {', '.join(AGENTS)}")
-    print(run(project, agents, get_person(project), options.rounds, options.hours, options.max_tokens))
+    print(run(project, agents, get_person(project), 1 if options.hunt else options.rounds, options.hours, options.max_tokens))
     print(describe_waiting(project).replace("THE USER (tell them, and offer your help)", "YOU"))
     share(project)
 
@@ -706,6 +729,8 @@ def add_commands(commands, get_project):
     scanning = add("scan", run_scan, "find everybody who takes part in this hackathon")
     scanning.add_argument("words", nargs="*", help="searches for similar ideas, each in quotes")
     scanning.add_argument("--from", dest="places", action="append", metavar="LIST", help="a gallery's link, a saved page, a file with one entry in each line, or a GitHub project such as owner/name")
+    scanning.add_argument("--try", dest="tries", nargs="+", metavar="CLUE", help='see what a search would bring, such as "acme-sdk" or "acme + vercel"')
+    scanning.add_argument("--clue", dest="clues", nargs="+", metavar="CLUE", help="let this and every later scan use these searches too")
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
     done = add("done", run_done, "finish a task")
@@ -767,6 +792,7 @@ def add_commands(commands, get_project):
     loop = add("run", run_loop, "let the agents do the next steps by themselves")
     loop.add_argument("--rounds", type=int, default=500, help="stop after this many steps; the hours and tokens usually end it first")
     loop.add_argument("--stop", action="store_true", help="end the run in this folder, also one whose window is closed")
+    loop.add_argument("--hunt", action="store_true", help="let an agent look for more rivals now, and nothing else")
     loop.add_argument("--hours", type=float, default=3)
     loop.add_argument("--agents", help="for example claude,codex; all installed ones by default")
     loop.add_argument("--max-tokens", type=int, default=1_000_000, help="stop after this many new tokens")

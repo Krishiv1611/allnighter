@@ -26,7 +26,8 @@ MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "video")  # one agent is enough for these, and the others go on with what comes next
-SKIPPABLE = ("adopt", "research", "explore", "council", "evidence", "eyes", "rank", "improve", "video")
+SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "eyes", "rank", "improve", "video")
+FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
 ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
@@ -279,6 +280,10 @@ def save(project, kind, value, is_same=False):
         before = {idea["name"]: idea for idea in get(project, "ideas", [])}
         unchanged = [idea["name"] for idea in value if before.get(idea["name"]) == idea]
         put(project, "council", {name: said for name, said in get(project, "council", {}).items() if name in unchanged})  # it judged the older words
+    elif kind == "hunt":
+        need(value, "learned", "hidden")
+        if len(get(project, "tried", {})) < FEWEST_TRIES:
+            raise ValueError(f'Try at least {FEWEST_TRIES} searches of your own first: allnighter scan --try "..." "..."')
     elif kind == "winners":
         value = check_winners(value)
     elif kind == "submission":
@@ -295,7 +300,7 @@ def save(project, kind, value, is_same=False):
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "ours", "winners", "ideas", "idea", "tasks", "demo", "submission")
+SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "demo", "submission")
 
 
 def leave_idea(project, old):
@@ -515,6 +520,13 @@ def is_old(brief, then):
     return time.time() - then > max(3 * HOUR, get_total_time(brief) / 10)
 
 
+def hunt_again(project):
+    brief = get(project, "brief")
+    if not brief or get_phase(brief) != "build":
+        raise ValueError("An agent looks for rivals after the rules are read, and until new features stop. Without an agent you always can: allnighter scan")
+    put(project, "hunt", "again")
+
+
 def list_skipped(board):
     """Steps that this team or this hackathon doesn't want."""
     no_video = board.get("brief", {}).get("video_seconds") == 0
@@ -556,10 +568,14 @@ def list_due_steps(board, version):
     phase, check, ranking = get_phase(board["brief"]), board.get("check"), board.get("ranking")
     if phase == "over":
         yield "over"
+    if board.get("hunt") == "again" and phase == "build":  # a person asked for it
+        yield "hunt"
     if "idea" not in board and "ours" not in board and ("handover" in board or phase == "finish"):
         yield "adopt"
     if phase == "build":
-        if "rivals" not in board or "winners" not in board:
+        if "hunt" not in board and "winners" not in board:  # up to version 0.5, one step did both
+            yield "hunt"
+        if "winners" not in board:
             yield "research"
         if "idea" not in board:
             if "ideas" not in board:

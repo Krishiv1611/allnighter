@@ -157,6 +157,8 @@ def start_job(project, worker, data):
     what = data.get("what")
     if what == "step":
         return worker.start("step", [["run", "--rounds", "1", "--agents", get_agent(project, data)]])
+    if what == "hunt":
+        return worker.start("hunt", [["run", "--hunt", "--agents", get_agent(project, data)]])
     if what == "loop":
         hours, tokens = float(data.get("hours", 3)), int(data.get("tokens", 500_000))
         if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:

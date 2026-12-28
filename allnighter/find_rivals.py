@@ -5,8 +5,9 @@ That's why we start with lists of entries (rival_lists.py), and say how sure we 
 
 - listed: on a list of entries, such as the organiser's or a gallery.
 - named: the project itself names this hackathon and its organiser in any spelling, or its team wrote a post with the hackathon's tag.
-  Many teams only write "Built on Sign-Speak IRIS 5". That counts too, if hardly any project named both before the hackathon.
-- likely: it names only one of them, together with a hackathon. Many of these are something else.
+  Many teams only name what they used. So the scan takes the product and the sponsors' tools from the rules, and counts which of
+  them, alone or two together, suddenly many more projects name than before. These clues count too, see find_clues.
+- likely: it names only one of them, together with a hackathon, or a weaker clue. Many of these are something else.
 - similar: it does something similar. It may not take part at all.
 
 At the end we compare: how many of the listed entries did our own search find? That says how much it misses.
@@ -17,6 +18,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from itertools import combinations
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -39,7 +41,13 @@ ENOUGH = 10  # listed entries with code, before we say how much our own search m
 YEAR = re.compile(r"(?:19|20)\d\d")
 EVENT_WORDS = {"hackathon", "hackathons", "hack", "hacks", "hackfest", "challenge", "contest", "competition", "buildathon"}
 COMMIT_PAGES = 3  # for one text
-RISE = 3  # so many times more projects than before the hackathon must name its organiser and product
+RISE = 2  # so many times more projects than before must name a clue. Then at least half of them are there because of the hackathon
+STRONG_RISE = 5
+SAME = 0.8  # of a rise that a narrower clue must explain, to replace the broader one
+CROWD = 2000  # projects. A clue that more of them name is a success of its own, such as a new model that everybody tries
+MOST_TRIES, EXAMPLES = 8, 6  # clues that an agent can try at once, and projects that it sees for each
+MOST_TOOLS = 4  # of the sponsors, because every two of them are a question of their own
+GENERIC = {"api", "apis", "sdk", "cli", "platform"}  # people write "Sign-Speak", and not "Sign-Speak API"
 FACTS = """nameWithOwner description createdAt pushedAt isFork isEmpty isPrivate stargazerCount homepageUrl licenseInfo{spdxId}
  repositoryTopics(first:15){nodes{topic{name}}} readme:object(expression:"HEAD:README.md"){... on Blob{text}}"""
 SEARCH = "query($words:String!){search(query:$words,type:REPOSITORY,first:%d){repositoryCount nodes{... on Repository{%s}}}}" % (PAGE, FACTS)
@@ -61,6 +69,18 @@ def get_product(brief):
     return " ".join(word for word in split_name(brief["name"]) if word not in known)
 
 
+def list_terms(brief):
+    """What teams name even if they never write the hackathon's name: its product, the sponsors' tools that count, and the organiser."""
+    tools = [re.sub(r"\(.*?\)", "", item["tool"]) for item in brief.get("sponsors", []) if item.get("counts") != "no"][:MOST_TOOLS]
+    terms = []
+    for text in [get_product(brief), *tools, brief.get("organiser", "")]:
+        words = text.lower().replace('"', " ").split()
+        while len(words) > 1 and words[-1] in GENERIC:
+            words.pop()
+        terms.append(" ".join(words))
+    return [term for term in dict.fromkeys(terms) if split_name(term)]
+
+
 def spell_name(name):
     """What to search for. For GitHub, "rag hack", raghack and "rag_hack" are different words."""
     words = split_name(name)
@@ -78,16 +98,21 @@ def make_pattern(names):
     """Recognises these names in any spelling, also inside a link."""
     parts = []
     for name in names:
-        parts.append(r"[\W_]{0,3}".join(re.escape(word.rstrip("s")) + "s?" for word in split_name(name)))
+        words = split_name(name)
+        longer = r"(?:athon|(?:20)?\d\d)?" if words and words[-1].isalpha() else ""  # raghack is also called raghackathon and raghack2026
+        parts.append(r"[^a-z0-9,;(&/]{0,3}".join(re.escape(word.rstrip("s")) + "s?" for word in words) + longer)
         parts += [re.escape(short) for short in spell_name(name)[3:]]
     parts = [part for part in parts if part]
     return re.compile(rf"(?<![a-z0-9])(?:{'|'.join(parts)})(?![a-z0-9])") if parts else None
 
 
 def get_names(brief):
-    """The hackathon's name, its official tags, and its own part of a web address."""
+    """The hackathon's name, its first part, its official tags, and its own part of a web address."""
     pages = [re.search(r"//([\w-]+)\.(?:devpost\.com|devfolio\.co)", source) for source in brief.get("sources", [])]
-    return list(dict.fromkeys([brief["name"], *brief.get("tags", []), *[page[1].replace("-", " ") for page in pages if page]]))
+    title = re.split(r":| [-–—] ", brief["name"])[0].strip()  # nobody writes all of "Hack Together: Microsoft Graph and .NET"
+    names = [brief["name"], *([title] if len(squeeze(title)) >= 8 else []), *brief.get("tags", []), *[page[1].replace("-", " ") for page in pages if page]]
+    apart = [re.sub(r"(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name) for name in names if len(split_name(name)) == 1]  # HackTogether
+    return list(dict.fromkeys([*names, *apart]))
 
 
 # ---------- Asking GitHub ----------
@@ -96,16 +121,96 @@ def write_time(moment):
     return datetime.fromtimestamp(moment, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def is_new_pair(project, workers, words, first, last):
-    """Do many more projects use these words than in the same time before? "gemini" with "google" doesn't say who takes part."""
-    def count(part):
-        return ask_graph(project, COUNT, words=f"{words} {WHERE} created:{write_time(part[0])}..{write_time(part[1])}")["search"]["repositoryCount"]
+def read_clue(text):
+    """An agent writes "acme-sdk" or "acme + vercel". The plus means that a project must name both."""
+    return tuple(term for term in (" ".join(part.lower().replace('"', " ").split()) for part in text.split("+")) if split_name(term))
 
-    try:
-        now, before = workers.map(count, [(first, last), (2 * first - last, first)])
-    except ValueError:
-        return False  # GitHub is busy. The other searches still work
-    return now > 0 and now >= RISE * before
+
+def write_clue(clue):
+    return " ".join(f'"{term}"' for term in clue)
+
+
+def find_window(brief, now):
+    """When the hackathon began, or probably began, and when its last projects were made."""
+    begin = read_begin(brief) if brief else 0
+    begin = begin if 0 < begin < now else (brief["started"] if brief else now) - 8 * 7 * 24 * HOUR
+    return begin, min(now, brief["deadline_time"] + 24 * HOUR) if brief else now
+
+
+def count_clues(project, workers, clues, begin, last):
+    """How many projects name each clue since the start, and in the same time before: {clue: (now, before)}."""
+    early = begin - EARLY
+
+    def count(clue, start, end):
+        return ask_graph(project, COUNT, words=f"{write_clue(clue)} {WHERE} created:{write_time(start)}..{write_time(end)}")["search"]["repositoryCount"]
+
+    def compare(clue):
+        try:
+            return clue, (count(clue, begin, last), count(clue, early - (last - begin), early))
+        except ValueError:
+            return clue, (0, 0)  # GitHub is busy. The other searches still work
+
+    return dict(workers.map(compare, clues))
+
+
+def is_rising(now, before):
+    return 2 < now <= CROWD and now >= RISE * before
+
+
+def find_clues(project, workers, terms, begin, last):
+    """The terms, or two of them together, that suddenly many projects name: {(term, ...): (now, before)}.
+
+    This works for every hackathon, because the numbers decide and not we. "gemini" is in as many projects as before, so it
+    doesn't say who takes part. But a sponsor's new tool does, and so do two tools that hardly anybody used together.
+    """
+    def is_narrower(clue, other):
+        return clue != other and all(any(term in word for word in clue) for term in other)
+
+    every = [*((term,) for term in sorted(terms, key=len)), *(pair for pair in combinations(terms, 2) if pair[0] not in pair[1] and pair[1] not in pair[0])]
+    rising = {clue: counts for clue, counts in count_clues(project, workers, every, begin, last).items() if is_rising(*counts)}
+    clues = {}
+    for clue, (now, before) in rising.items():
+        # "iris 5" is also a flower and a camera. If "iris 5" with "sign-speak" explains nearly the same rise, that says it better.
+        better = any(is_narrower(other, clue) and rising[other][0] - rising[other][1] >= SAME * (now - before) for other in rising)
+        if not better and not any(is_narrower(clue, other) for other in clues):
+            clues[clue] = now, before
+    return clues
+
+
+def try_clues(project, texts):
+    """An agent's own ideas for searches. Returns what each one would bring, as text, and saves only that it was tried."""
+    brief, clues = get(project, "brief"), list(dict.fromkeys(filter(None, map(read_clue, texts))))[:MOST_TRIES]
+    if not brief:
+        raise ValueError("Save the brief first, because the search needs the hackathon's dates.")
+    begin, last = find_window(brief, time.time())
+    ours, lines, tried = {rival["name"] for rival in get(project, "rivals", [])}, [], {}
+    with ThreadPoolExecutor(WORKERS) as workers:
+        counts = count_clues(project, workers, clues, begin, last)
+        found, _ = search(project, workers, {write_clue(clue): IDEA_REQUESTS for clue in clues}, begin - EARLY, last)
+    for clue in clues:
+        (now, before), items = counts[clue], list(found[write_clue(clue)].values())
+        new = [item for item in items if item["nameWithOwner"] not in ours and not item["isEmpty"] and item["stargazerCount"] < FAMOUS]
+        tried[" + ".join(clue)] = [now, before, len(new)]
+        lines.append(f"{' + '.join(clue)}: {now} projects since the start, {before} in the same time before. Read: {len(items)}. Not on our list: {len(new)}")
+        for item in new[:EXAMPLES]:
+            text = " ".join(read_text(item).split())
+            place = max(0, text.find(clue[0]) - 70)
+            lines.append(f"  - {item['nameWithOwner']}: {(item['description'] or '')[:100]} ...{text[place:place + 170]}...")
+    put(project, "tried", {**get(project, "tried", {}), **tried})
+    return "\n".join(lines)
+
+
+def keep_clues(project, texts):
+    """Every later scan uses these too. A clue that mostly finds strangers is refused, whatever the agent thinks of it."""
+    begin, last = find_window(get(project, "brief"), time.time())
+    with ThreadPoolExecutor(WORKERS) as workers:
+        counts = count_clues(project, workers, list(filter(None, map(read_clue, texts))), begin, last)
+    for clue, (now, before) in counts.items():
+        if not is_rising(now, before):
+            reason = f"more than {CROWD:,} projects name it" if now > CROWD else f"{now} projects name it since the start, and {before} did in the same time before"
+            raise ValueError(f"\"{' + '.join(clue)}\" doesn't show who takes part: {reason}. Add a second word with +, or write the single entries into a file for --from.")
+    scanned = get(project, "scanned", {})
+    put(project, "scanned", {**scanned, "clues": list({" + ".join(clue): 0 for clue in [*map(read_clue, scanned.get("clues", [])), *counts]})})
 
 
 def split_time(first, last, total):
@@ -147,7 +252,7 @@ def search(project, workers, searches, first, last):
     return found, problem
 
 
-def search_commits(project, texts, first):
+def search_commits(project, texts, first, last):
     """Projects whose commit messages use one of these texts: {name in small letters: name}.
 
     It knows nothing of the search through READMEs, so it also shows how much that one misses.
@@ -155,7 +260,7 @@ def search_commits(project, texts, first):
     names = {}
     for text in texts:
         for page in range(1, COMMIT_PAGES + 1):
-            words = quote(f"{text} committer-date:>{write_time(first)[:10]}")
+            words = quote(f"{text} committer-date:{write_time(first)[:10]}..{write_time(last)[:10]}")
             try:
                 commits = ask(project, f"search/commits?q={words}&per_page=100&page={page}")["items"]
             except ValueError:
@@ -210,15 +315,17 @@ def read_text(item):
     return " ".join([item["nameWithOwner"], item["description"] or "", topics, (item["readme"] or {}).get("text") or ""]).lower()
 
 
-def get_sureness(item, names, organiser, pair=()):
-    """Return "named", "likely" or "" from the project's own words. `names` is a pattern, and `pair` the ones of organiser and product."""
+def get_sureness(item, names, organiser, clues=()):
+    """Return "named", "likely" or "" from the project's own words. `names` is a pattern, and `clues` are [(patterns, how sure they make us)]."""
     text, organiser = read_text(item), organiser.lower()
     if item["stargazerCount"] >= FAMOUS:
         return ""
-    if pair and all(pattern.search(text) for pattern in pair):
+    fits = {sure for patterns, sure in clues if all(pattern.search(text) for pattern in patterns)}
+    is_named = names and names.search(text)
+    if "named" in fits or is_named and organiser in text:
         return "named"
-    if names and names.search(text):
-        return "named" if organiser in text else "likely"  # many events are called "AI Agents Hackathon"
+    if fits or is_named:  # many events are called "AI Agents Hackathon"
+        return "likely"
     who = re.escape(organiser)
     near = who and re.search(rf"\b{who}\b(?:\W+\w+){{0,4}}?\W+hack(?:athon|\b)|hackathon(?:\W+\w+){{0,4}}?\W+{who}\b", text)
     return "likely" if near else ""
@@ -300,9 +407,8 @@ def scan(project, extra=(), places=()):
     if not brief and not extra and not places:
         raise ValueError('Save the brief first, or say what to look for: allnighter scan "voice triage agent"')
     now = time.time()
-    begin = read_begin(brief) if brief else 0
-    begin = begin if 0 < begin < now else (brief["started"] if brief else now) - 8 * 7 * 24 * HOUR
-    first, last = begin - EARLY, min(now, brief["deadline_time"] + 24 * HOUR) if brief else now
+    begin, last = find_window(brief, now)
+    first = begin - EARLY
     names, organiser = make_pattern(get_names(brief)) if brief else None, (brief or {}).get("organiser", "")
     words = list(dict.fromkeys([*before.get("words", []), *extra]))
     put(project, "scanned", {**before, "time": now, "words": words})  # for another scan before the first ranking
@@ -314,8 +420,7 @@ def scan(project, extra=(), places=()):
             by_name[f'hackathon "{organiser}"'] = ORGANISER_REQUESTS
     rivals = {rival["name"]: {"sure": "similar", "shows": 0, "page": "", **rival} for rival in get(project, "rivals", [])}  # version 0.2.0 didn't save these
     own_name = get_own_name(project)
-    product = get_product(brief) if brief else ""
-    both, pair = f'"{product}" "{organiser}"', ()
+    terms, clues = list_terms(brief) if brief else [], []
 
     def add(rival):
         known = rivals.get(rival["name"])
@@ -327,21 +432,24 @@ def scan(project, extra=(), places=()):
         posting = workers.submit(read_posts, project, tags, write_time(first))  # slow, so meanwhile we do the rest
         known_lists = list(dict.fromkeys([*places, *before.get("lists", {}), *(find_lists(project, brief, names, organiser) if brief else [])]))
         entries, lists, problems = read_lists(project, workers, known_lists, write_time(first))
-        if product and organiser and is_new_pair(project, workers, both, first, last):
-            by_name[both], pair = NAME_REQUESTS, (make_pattern([product]), make_pattern([organiser]))
+        rises = {**find_clues(project, workers, terms, begin, last), **count_clues(project, workers, [read_clue(text) for text in before.get("clues", [])], begin, last)}
+        for clue, (many, few) in rises.items():
+            print(f"  {many:4} new projects name {' and '.join(clue)}. In the same time before, {few} did", flush=True)
+            by_name[write_clue(clue)] = NAME_REQUESTS
+            clues.append(([make_pattern([term]) for term in clue], "named" if many >= STRONG_RISE * few else "likely"))
         found, problem = search(project, workers, {**by_name, **{text: IDEA_REQUESTS for text in words}}, first, last)
         items = {item["nameWithOwner"].lower(): item for part in found.values() for item in part.values()}
         if problem and not items and not entries and not rivals:
             raise ValueError(problem)
         posts = posting.result()
-        commits = search_commits(project, [f'"{product}"', f'"{organiser}"'] if pair else [spell_name(name)[0] for name in get_names(brief)[:2]] if brief else [], first)
+        commits = search_commits(project, [f'"{term}"' for term in dict.fromkeys(term for clue in rises for term in clue)][:2] or [spell_name(name)[0] for name in get_names(brief)[:2]] if brief else [], first, last)
         by_commit = look_up(project, workers, [repo for name, repo in commits.items() if name not in items])
         wanted = {repo.lower(): repo for repo in [*(entry["repo"] for entry in entries), *(repo for post in posts for repo in post["repos"])] if repo}
         looked_up = look_up(project, workers, [repo for name, repo in wanted.items() if name not in items])
         looked_up.update(find_code(project, workers, entries, first, last))
 
     organisers = {place.split("/")[0].lower() for place in lists if re.fullmatch(r"[\w-]+/[\w.-]+", place)} | {squeeze(organiser)}
-    seen_in_commits = [name for name in commits if (item := items.get(name) or by_commit.get(name)) and not item.get("isPrivate") and get_sureness(item, names, organiser, pair) == "named"]
+    seen_in_commits = [name for name in commits if (item := items.get(name) or by_commit.get(name)) and not item.get("isPrivate") and get_sureness(item, names, organiser, clues) == "named"]
     cross_check = [len(seen_in_commits), sum(name in items for name in seen_in_commits)]
     items.update((name, by_commit[name]) for name in seen_in_commits if name in by_commit)
     sure_by_search = {}
@@ -349,7 +457,7 @@ def scan(project, extra=(), places=()):
         owner, _, title = name.partition("/")
         if item.get("isPrivate") or owner == title:  # only we see our private ones, and GitHub shows owner/owner as a person's profile
             continue
-        sure = get_sureness(item, names, organiser, pair)
+        sure = get_sureness(item, names, organiser, clues)
         if sure:
             sure_by_search[name] = sure
         if not item["isEmpty"] and owner not in organisers:
@@ -370,7 +478,7 @@ def scan(project, extra=(), places=()):
     team = {person.lower() for person, value in list_values(read_board(project), "member").items() if value["in"]}
     every = sorted((rival for name, rival in rivals.items() if name.split("/")[0].lower() not in team), key=get_relevance, reverse=True)[:KEPT]
     put(project, "rivals", every)
-    put(project, "scanned", {"time": now, "words": words, "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named"), "commits": cross_check})
+    put(project, "scanned", {"time": now, "words": words, "clues": before.get("clues", []), "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named"), "commits": cross_check})
     return every
 
 

@@ -4,7 +4,8 @@
 const STEPS = {
   adopt: ["Take over what you have", "An agent reads your code and your words, tries what works, and lists what is missing. Then the work goes on from there."],
   read: ["Which hackathon is it?", "Paste its link. An agent saves how judges decide, the deadline and what you must hand in."],
-  research: ["Find out what wins here", "An agent studies past winners and scans GitHub for rival projects."],
+  hunt: ["Find everybody who takes part", "An agent leads the search for rivals: it learns what entries have in common, tries new words, and looks on the web. Python reads GitHub for it."],
+  research: ["Find out what wins here", "An agent studies past winners, and what they had in common."],
   explore: ["Look for the idea that wins", "Agents read what the rivals build, suggest about 20 ideas from different starting points, and judge them. This takes a few minutes."],
   idea: ["Test the best ideas", "An agent looks for people who have the problem, opens the closest rivals, tries the riskiest part, and keeps three ideas."],
   council: ["Let the agents attack the ideas", "Every agent on this laptop judges the ideas once, in a fresh session, and says why each could lose."],
@@ -25,7 +26,7 @@ const STEPS = {
 };
 const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", read: "Reading the hackathon", check: "Checking everything",
-  rank: "Comparing us with the rivals", scan: "Looking for rivals", preview: "Making preview pictures", video: "Making the video",
+  rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", preview: "Making preview pictures", video: "Making the video",
   explore: "Looking for the idea that wins", council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a judge would",
   eyes: "A stranger looks at it", team: "Sharing this project with your team",
 };
@@ -292,6 +293,7 @@ function showResearch() {
     return item;
   })] : []));
   find("start-scan").disabled = isJobRunning() || !brief;
+  find("start-hunt").disabled = isJobRunning() || !brief || !plan.agents.length;
   find("scan-first").hidden = Boolean(brief);
   find("found-title").textContent = plan.rivals ? `${plan.rivals} rivals` : "No rivals found yet";
   if (plan.coverage) find("coverage").textContent = plan.coverage;
@@ -512,6 +514,7 @@ find("start-fresh").addEventListener("click", async () => {
   find("fresh-result").textContent = (await act("fresh", {}))?.said || "";
 });
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
+connectStart("start-hunt", "scan-result", () => ({ what: "hunt", agent: getChosenAgent() }));
 find("list-pasted").addEventListener("paste", (event) => {
   copiedLinks = keepLinks(event.clipboardData.getData("text/html"));
 });

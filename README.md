@@ -96,7 +96,8 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | --- | --- |
 | Read | The rules, judging criteria, deadline and requirements are saved. You are told about each one that isn't found in the source. |
 | Take over | Only if you have an idea or code already. An agent tries what works, lists what is missing, and goes on from there. |
-| Research | Past winners show what these judges like. A scan finds the other teams, and says how complete its list is. |
+| Hunt | An agent leads the search for the other teams. Python scans GitHub without AI, the agent studies what entries have in common, tries new searches, and looks on the web. |
+| Research | Past winners show what these judges like. |
 | Idea | Agents read what up to 100 rivals build, think of about 20 ideas and test the best ones. You get three. Every agent on your laptop then says why each could lose. The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files, starting with one path that works from start to end. Every agent of every teammate takes the next free task, and hears when a teammate's finished code is missing. |
 | Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. |
@@ -184,16 +185,17 @@ If a push to `main` also puts your app online, each finished task goes online to
 ### Our rank
 
 ```bash
-allnighter scan        # finds everybody who takes part, without AI
+allnighter scan        # finds the other teams, without AI
+allnighter run --hunt  # an agent looks for more of them, with ideas of its own
 allnighter rank        # scores us against the 30 strongest ones
 ```
 
 The scan looks in four places, and shows for each rival how sure it is:
 
 1. **Lists of entries.** It finds the organiser's own GitHub list by itself, and reads galleries that allow it. Only this can find everybody.
-2. **GitHub.** It searches every spelling of the hackathon's name, and splits busy days until nothing is cut off. Projects that only name the organiser and its new product count too, such as "Built on Sign-Speak IRIS 5", if hardly any project did that before the hackathon.
+2. **GitHub.** It searches every spelling of the hackathon's name, and splits busy days until nothing is cut off. Many teams never write that name and only say what they used. So the scan also takes the product and the sponsors' tools from the rules, and checks which of them, alone or two together, suddenly many more projects name than before.
 3. **Posts** that teams wrote on dev.to with the hackathon's tag.
-4. **What your agent finds** with its web search, for example on YouTube.
+4. **What your agent finds.** It reads some entries, thinks of words that teams use without naming the hackathon, and tries them: `allnighter scan --try "acme-sdk" "acme + vercel"` shows what each one would bring. Good ones are kept with `--clue`, and every later scan uses them without tokens. The agent also searches code and the web, for example YouTube.
 
 Most teams never mention the hackathon on GitHub, and many galleries open only after the deadline. So nobody can promise you all rivals. When there's no complete list, the scan estimates how many teams are still hidden, or checks itself with a second search through commit messages.
 

@@ -89,19 +89,76 @@ def test_the_product_is_what_is_left_of_the_name(name, organiser, product):
 
 # ---------- The scan ----------
 
-@pytest.mark.parametrize("before, is_found", [(0, True), (2, False)])
-def test_naming_the_new_product_and_its_organiser_is_enough(project, github, monkeypatch, before, is_found):
-    put(project, "brief", {**BRIEF, "name": "The IRIS 5 Hackathon", "organiser": "Sign-Speak"})
-    github["found"] = {'"iris 5" "Sign-Speak"': [make_item("a/counter", "Built on Sign-Speak IRIS.5"), make_item("b/flowers", "iris 5 features")]}
+def make_clue_world(monkeypatch, counts):
+    """GitHub counts these projects for a clue: {clue: (since the start, in the same time before)}."""
     real = find_rivals.ask_graph
 
     def ask_graph(where, query, words=""):
-        answer = real(where, query, words=words)
-        is_earlier = words and words.split("created:")[1] < find_rivals.write_time(BRIEF["started"] - 100 * 24 * HOUR)
-        return {"search": {"repositoryCount": before, "nodes": []}} if is_earlier else answer
+        if query != find_rivals.COUNT:
+            return real(where, query, words=words)
+        clue, start = tuple(re.findall(r'"([^"]+)"', words.split(" in:name")[0])), find_rivals.find_window(get(where, "brief"), NOW)[0]
+        return {"search": {"repositoryCount": counts.get(clue, (0, 0))[words.split("created:")[1] < find_rivals.write_time(start - HOUR)]}}
 
     monkeypatch.setattr(find_rivals, "ask_graph", ask_graph)
-    assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project)] == ([("a/counter", "named")] if is_found else [])
+
+
+@pytest.mark.parametrize("counts, sure", [((40, 0), "named"), ((40, 15), "likely"), ((40, 30), "")])
+def test_naming_the_new_product_and_its_organiser_is_enough(project, github, monkeypatch, counts, sure):
+    put(project, "brief", {**BRIEF, "begins": find_rivals.write_time(BRIEF["started"]), "name": "The IRIS 5 Hackathon", "organiser": "Sign-Speak"})
+    github["found"] = {'"iris 5" "sign-speak"': [make_item("a/counter", "Built on Sign-Speak IRIS.5"), make_item("b/flowers", "iris 5 features")]}
+    make_clue_world(monkeypatch, {("iris 5", "sign-speak"): counts})
+    assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project)] == ([("a/counter", sure)] if sure else [])
+
+
+@pytest.mark.parametrize("counts, clues", [
+    ({("smartspectra",): (290, 30)}, {("smartspectra",)}),  # a new tool that hardly anybody used before
+    ({("openclaw",): (8000, 100), ("openclaw", "openshell"): (270, 70)}, {("openclaw", "openshell")}),  # everybody tries it, so it takes both
+    ({("iris 5",): (130, 7), ("iris 5", "sign-speak"): (116, 0)}, {("iris 5", "sign-speak")}),  # the pair explains nearly all of it, without the flowers
+    ({("smartspectra",): (290, 30), ("smartspectra", "vercel"): (60, 2)}, {("smartspectra",)}),  # here the pair is only a part
+    ({("gemini",): (9000, 8000), ("gemini", "google"): (2, 0)}, set()),
+])
+def test_the_numbers_choose_the_clues(project, github, monkeypatch, counts, clues):
+    make_clue_world(monkeypatch, counts)
+    put(project, "brief", {**BRIEF, "begins": find_rivals.write_time(BRIEF["started"])})
+    terms = list(dict.fromkeys(term for clue in counts for term in clue))
+    with ThreadPoolExecutor(2) as workers:
+        assert set(find_rivals.find_clues(project, workers, terms, BRIEF["started"], NOW)) == clues
+
+
+def test_an_agent_can_try_its_own_clues(project, github, monkeypatch):
+    make_clue_world(monkeypatch, {("acme-sdk",): (90, 4), ("acme", "vercel"): (9, 8)})
+    put(project, "rivals", [{"name": "known/app", "description": "", "stars": 0, "pushed": ""}])
+    github["found"] = {'"acme-sdk"': [make_item("known/app"), make_item("new/app", "It talks to Acme-SDK every minute", description="A calm timer")]}
+    text = find_rivals.try_clues(project, ["Acme-SDK", "acme + vercel"])
+    assert "acme-sdk: 90 projects since the start, 4 in the same time before. Read: 2. Not on our list: 1" in text
+    assert "new/app: A calm timer" in text and "talks to acme-sdk" in text and "- known/app" not in text
+    assert get(project, "tried") == {"acme-sdk": [90, 4, 1], "acme + vercel": [9, 8, 0]} and len(get(project, "rivals")) == 1
+
+
+def test_a_clue_that_an_agent_keeps_works_in_every_later_scan(project, github, monkeypatch):
+    make_clue_world(monkeypatch, {("acme-sdk",): (90, 4), ("app",): (90, 60), ("gemini",): (9000, 9)})
+    github["found"] = {'"acme-sdk"': [make_item("new/app", "It talks to acme-sdk")]}
+    find_rivals.keep_clues(project, ["Acme-SDK"])
+    for _ in range(2):
+        put(project, "rivals", [])
+        assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project)] == [("new/app", "named")]
+    for clue, why in (("app", "60 did in the same time before"), ("gemini", "more than 2,000"), ("nobody", "0 projects")):
+        with pytest.raises(ValueError, match=why):
+            find_rivals.keep_clues(project, [clue])
+    assert get(project, "scanned")["clues"] == ["acme-sdk"]
+
+
+def test_the_terms_come_from_the_rules():
+    sponsors = [{"tool": "SmartSpectra SDK (beta)", "counts": "must"}, {"tool": "Vercel", "counts": "prize"}, {"tool": "Slack", "counts": "no"}]
+    assert find_rivals.list_terms({"name": "Vitals Challenge 2026", "organiser": "Presage", "sponsors": sponsors}) == ["vitals", "smartspectra", "vercel", "presage"]
+    assert find_rivals.list_terms({"name": "The IRIS 5 Hackathon", "organiser": "Sign-Speak", "sponsors": [{"tool": "Sign-Speak API", "counts": "must"}]}) == ["iris 5", "sign-speak"]
+
+
+def test_long_and_joined_names_are_split():
+    names = find_rivals.get_names({"name": "Hack Together: Microsoft Graph and .NET", "tags": ["AgentsLeague"]})
+    assert names == ["Hack Together: Microsoft Graph and .NET", "Hack Together", "AgentsLeague", "Agents League"]
+    pattern = find_rivals.make_pattern(["RAG Hack"])
+    assert all(pattern.search(text) for text in ("raghack2026", "rag-hackathon", "raghack")) and not pattern.search("raghacker")
 
 
 def test_commit_messages_find_more_and_show_how_much_the_search_misses(project, github, monkeypatch):

@@ -1,0 +1,27 @@
+STEP: Hunt for everybody who takes part.
+
+You lead this search, and Python reads in bulk for you. Most teams never write the hackathon's name on GitHub, so think like them: what would I have written, used or copied? A missed rival with the same idea can cost us everything.
+
+1. Run: allnighter scan
+   Leave this out if NOW says that a scan ran in the last hour. It reads the organiser's lists, searches every spelling of the name, and takes its first clues from the rules.
+2. Open the READMEs of 5 different entries that it found: gh repo view <owner/name>. Look for what entries share and other projects don't:
+   the sponsor's package, web address, model or endpoint, the name of its key such as ACME_API_KEY, headings and questions from the submission form, a track, prize, city or school, the event's page, a hashtag or short name, words in another language, typical ideas for this theme.
+3. Try such words, up to 8 at once. "+" means that a project must name both:
+   allnighter scan --try "acme-sdk" "acme + vercel" "best use of acme"
+   For each one you see how many projects name it since the start and before it, how many aren't on our list, and examples. A good clue became much more common, and its examples are entries. If strangers come along, add a second word. If nothing comes, use fewer or other words.
+4. Keep the good ones: allnighter scan --clue "acme-sdk" "acme + vercel"
+   Every later scan uses them again without tokens.
+5. The new entries teach you new words, so repeat steps 2 to 4. Stop when two rounds together bring fewer than 3 new entries, or after 5 rounds.
+6. Look where this search can't:
+   - in the code: gh search code "ACME_API_KEY" --limit 60 --json repository --jq ".[].repository.nameWithOwner"
+     GitHub allows few of these in a minute. Such projects can be older than the hackathon, so check their dates.
+   - for the gallery or showcase where teams hand in: allnighter scan --from <link>
+   - with your web search, at most 8 searches: the hackathon's name with "project", "demo", "built for" or "team", also on devpost.com, YouTube, LinkedIn, X and Reddit.
+   Write single entries that you found into .allnighter/entries.txt, one in each line: name | link, best to its code | what it does. Then run: allnighter scan --from .allnighter/entries.txt
+   Only write entries that you saw yourself in a search result or on a page. If a site blocks you, don't try to get around it. Ask the user to paste its gallery into the app, on the page Research.
+7. Add 3 to 5 short searches for the most likely ideas. They find similar projects that don't take part: allnighter scan "voice triage agent" "pull request reviewer"
+8. Write .allnighter/hunt.json:
+
+{"learned": ["at most 6 things that entries here share, and which clue found the most"], "hidden": "in at most 40 words: which teams we probably still miss, and where a person could look"}
+
+9. Run: allnighter save hunt .allnighter/hunt.json

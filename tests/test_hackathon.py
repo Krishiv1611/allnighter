@@ -10,7 +10,7 @@ from allnighter.code_version import run_git
 from allnighter.git_tools import EMPTY_FOLDER
 from allnighter.hack_commands import describe_missing_work, make_step_text
 from allnighter.hackathon import (
-    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_idea, choose_step, describe_status, finish_task, get_phase, is_old,
+    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_idea, choose_step, describe_status, finish_task, get_phase, hunt_again, is_old,
     is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
 )
 from allnighter.team_save import make_commit
@@ -142,6 +142,17 @@ def test_features_freeze_before_the_end(hours, expected):
 
 # ---------- The next step ----------
 
+def test_a_person_can_ask_for_another_hunt(project):
+    with pytest.raises(ValueError, match="after the rules are read"):
+        hunt_again(project)
+    save(project, "brief", BRIEF)
+    skip_step(project, "adopt")
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    assert choose_step(shared.read_board(project), "v1") == "explore", "projects from version 0.5 have searched already"
+    hunt_again(project)
+    assert choose_step(shared.read_board(project), "v1") == "hunt"
+
+
 def test_the_steps_come_in_order(project):
     def step():
         return choose_step(shared.read_board(project), "v1")
@@ -150,8 +161,13 @@ def test_the_steps_come_in_order(project):
     save(project, "brief", BRIEF)
     assert step() == "adopt"  # the folder has code already
     skip_step(project, "adopt")
-    assert step() == "research"
+    assert step() == "hunt"
+    with pytest.raises(ValueError, match="Try at least 5 searches"):
+        save(project, "hunt", {"learned": ["They name acme-sdk"], "hidden": "Teams without a README"})
+    shared.put(project, "tried", {f"clue {number}": [9, 1, 2] for number in range(5)})
+    save(project, "hunt", {"learned": ["They name acme-sdk"], "hidden": "Teams without a README"})
     shared.put(project, "rivals", [])
+    assert step() == "research"
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     assert step() == "explore"
     shared.put(project, "longlist", [])

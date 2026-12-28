@@ -224,7 +224,7 @@ def read_posts(project, tags, since):
         return answer.json()
 
     try:
-        posts = {str(post["id"]): post for tag in tags for post in ask_dev("", tag=tag, per_page=100) if post["published_at"] >= since}
+        posts = {str(post["id"]): post for tag in tags for post in ask_dev("", tag=tag, per_page=1000) if post["published_at"] >= since}
         for post_id in posts:
             if post_id in known or time.time() > stop:
                 continue
@@ -233,6 +233,9 @@ def read_posts(project, tags, since):
             known[post_id] = {"name": post["title"][:100], "repos": find_repos(post.get("body_markdown"))[:8], "page": post["url"], "description": (post["description"] or "")[:200]}
     except (httpx.HTTPError, ValueError):
         pass  # what we have so far is still useful
+    else:
+        if left := len(posts.keys() - known.keys()):
+            print(f"  {left} posts on dev.to are still to read. The next scan goes on from there.", flush=True)
     path.write_text(json.dumps(known), encoding="utf-8")
     return [post for post in known.values() if post["repos"]]
 
