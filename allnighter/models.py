@@ -4,9 +4,11 @@ The defaults are in agents.py. What a person chose instead is kept in their home
 because it depends on their accounts and counts for all their hackathons.
 """
 import json
+import os
 import re
 import shutil
 import subprocess
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -71,33 +73,47 @@ def save_choice(agent, kind, model="", effort=""):
 
 # ---------- What there is to choose ----------
 
+def read_claude_models(text):
+    """Its first entry, "default", tells which model that is right now."""
+    answers = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
+    models = next(answer["response"]["response"]["models"] for answer in answers if answer.get("type") == "control_response")
+    default = next((model.get("resolvedModel") for model in models if model["value"] == "default"), None)
+    listed = [model for model in models if model["value"] != "default"]
+    usual = next((model["value"] for model in listed if default and model.get("resolvedModel") == default), None)
+    return [{"id": model["value"], "name": model["displayName"], "default": model["value"] == usual} for model in listed]
+
+
 def read_codex_models(text):
-    return [{"id": model["slug"], "name": model["display_name"]} for model in json.loads(text)["models"] if model["visibility"] == "list"]
+    """Its default is in its settings, and may be an older model that it doesn't list any more."""
+    path = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
+    default = tomllib.loads(path.read_text(encoding="utf-8")).get("model") if path.is_file() else None
+    models = [{"id": model["slug"], "name": model["display_name"], "default": model["slug"] == default} for model in json.loads(text)["models"] if model["visibility"] == "list"]
+    if default and not any(model["default"] for model in models):
+        models.append({"id": default, "name": default.replace("gpt", "GPT"), "default": True})
+    return models
 
 
 def read_antigravity_models(text):
-    """It lists each model once for each effort, such as "gemini-helium-high   Gemini Helium (High)"."""
+    """It lists each model once for each effort, such as "gemini-helium-high   Gemini Helium (High)". It doesn't tell its default."""
     models = {}
     for line in text.splitlines():
         found = re.fullmatch(r"(\S+?)(?:-(?:none|low|medium|high|xhigh|max))?\t(.+?)(?: \(\w+\))?", line.strip())
         if found:
             models.setdefault(found[1], found[2])
-    return [{"id": model, "name": name} for model, name in models.items()]
+    # Some names leave out the version that the ID has, such as "gemini-4-hydrogen   Gemini Hydrogen".
+    return [{"id": model, "name": name if set(re.findall(r"\d", model)) <= set(name) else model.replace("-", " ").title(), "default": False} for model, name in models.items()]
 
 
-READERS = {"codex": read_codex_models, "antigravity": read_antigravity_models}
+READERS = {"claude": read_claude_models, "codex": read_codex_models, "antigravity": read_antigravity_models}
 
 
 def list_models(agent):
     """The models that this agent's program offers. Empty if it can't say, and then a person can still type a name."""
     if agent not in known:
         try:
-            if "models" in AGENTS[agent]:
-                found = [{"id": model, "name": model.title()} for model in AGENTS[agent]["models"]]
-            else:
-                command = [shutil.which(AGENTS[agent]["program"]), *AGENTS[agent]["list_models"]]
-                found = READERS[agent](subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIST_TIMEOUT).stdout)
-        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+            command = [shutil.which(AGENTS[agent]["program"]), *AGENTS[agent]["list_models"]]
+            found = READERS[agent](subprocess.run(command, input=AGENTS[agent].get("list_question", ""), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIST_TIMEOUT).stdout)
+        except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.TimeoutExpired):
             found = []
         if not found:
             return []

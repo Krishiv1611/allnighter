@@ -104,6 +104,41 @@ def test_naming_the_new_product_and_its_organiser_is_enough(project, github, mon
     assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project)] == ([("a/counter", "named")] if is_found else [])
 
 
+def test_commit_messages_find_more_and_show_how_much_the_search_misses(project, github, monkeypatch):
+    names = [f"team{number}/app" for number in range(12)]
+    items = {name: make_item(name, "For RAG Hack by Contoso") for name in names}
+    items |= {"other/app": make_item("other/app", "Something else"), "me/secret": make_item("me/secret", "For RAG Hack by Contoso", isPrivate=True), "ann/ann": make_item("ann/ann", "I'm at RAG Hack by Contoso")}
+    github["found"] = {"rag hack": [items[name] for name in names[:9]]}
+    github["known"] = items
+    monkeypatch.setattr(find_rivals, "ask", lambda _, path: {"items": [{"repository": {"full_name": name}} for name in items]} if path.startswith("search/commits") and path.endswith("&page=1") else {"items": []} if path.startswith("search/") else [])
+    rivals = find_rivals.scan(project)
+    assert {rival["name"] for rival in rivals} == set(names), "not the private one, a person's profile or a project that never names it"
+    assert get(project, "scanned")["commits"] == [13, 9]  # the profile names it too
+    assert "It found 13 teams, and the first one already had 9 of them" in find_rivals.describe_coverage(rivals, get(project, "scanned"))
+
+
+def test_an_old_scan_is_repeated_by_itself(project, github, capsys):
+    find_rivals.scan_if_old(project)
+    assert not github["searches"], "the first scan belongs to the research step"
+    put(project, "scanned", {"time": NOW - HOUR, "words": []})
+    find_rivals.scan_if_old(project)
+    assert not github["searches"], "that was only an hour ago"
+    put(project, "brief", {**BRIEF, "deadline_time": NOW + 24 * HOUR})
+    put(project, "scanned", {"time": NOW - 20 * HOUR, "words": ["voice agent"]})
+    github["found"] = {"rag hack": [make_item("new/team", "For RAG Hack by Contoso")]}
+    find_rivals.scan_if_old(project)
+    assert "1 new, such as new/team" in capsys.readouterr().out
+    assert any("voice agent" in words for words in github["searches"]) and get(project, "scanned")["time"] > NOW - HOUR
+
+
+def test_a_repeated_scan_without_github_stops_nothing(project, github, monkeypatch, capsys):
+    put(project, "brief", {**BRIEF, "deadline_time": NOW + 24 * HOUR})
+    put(project, "scanned", {"time": NOW - 20 * HOUR, "words": []})
+    monkeypatch.setattr(find_rivals, "scan", lambda _: (_ for _ in ()).throw(ValueError("GitHub is away")))
+    find_rivals.scan_if_old(project)
+    assert "GitHub is away" in capsys.readouterr().out
+
+
 def test_projects_of_our_team_are_no_rivals(project, github):
     put(project, "member/Asha", {"in": True})
     put(project, "member/ravi", {"in": False})

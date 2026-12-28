@@ -14,12 +14,12 @@ import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from allnighter.board import list_values, put, read_board
+from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import get_code_version
 from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card
 from allnighter.evidence_plan import save_rival_proof
-from allnighter.find_rivals import scan
-from allnighter.hackathon import get_needed_rank, get_phase, is_old
+from allnighter.find_rivals import scan_if_old
+from allnighter.hackathon import get_needed_rank
 
 BATCH = 8  # cards in one question
 RIVALS_EACH_TIME = 4  # strong rivals we send along again, so that our new score is comparable
@@ -105,9 +105,8 @@ def rank(project, judges, count=CARDS):
     ours = make_own_card(project)
     if not ours["readme"]:
         raise ValueError("Write a README first. Judges, and many AI judges, start there.")
-    if get_phase(board["brief"]) == "build" and is_old(board["brief"], board.get("scanned", {}).get("time", time.time())):
-        print("  Many teams published their code only now, so I look for rivals once more...", flush=True)
-        board["rivals"] = scan(project, board["scanned"]["words"])
+    scan_if_old(project)
+    board["rivals"] = get(project, "rivals")
     chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count)
     cards = {card["name"]: card for card in chosen}
     if not cards:

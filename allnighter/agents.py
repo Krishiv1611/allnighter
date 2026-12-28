@@ -168,7 +168,9 @@ AGENTS = {
         "work": {},
         "quick": {"model": "sonnet"},
         "choose": {"model": ["--model", "{}"], "effort": ["--effort", "{}"]},
-        "models": ["fable", "opus", "sonnet", "haiku"],  # each name means the newest one of its family
+        # This is how the editor extensions ask for its models. No model is asked, so it costs nothing.
+        "list_models": ["-p", "--safe-mode", "--setting-sources", "project,local", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+        "list_question": '{"type": "control_request", "request_id": "models", "request": {"subtype": "initialize"}}\n',
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "ask_options": ["-p", "--tools", "", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
         "run_options": ["-p", "--output-format", "json", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],

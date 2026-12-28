@@ -4,7 +4,7 @@ import json
 import pytest
 
 from allnighter import agent_model, autopilot, cli, models
-from allnighter.models import describe_choices, describe_models, get_choice, list_models, read_antigravity_models, read_choices, read_codex_models, save_choice
+from allnighter.models import describe_choices, describe_models, get_choice, list_models, read_antigravity_models, read_choices, read_claude_models, read_codex_models, save_choice
 from allnighter.setup_project import turn_on
 
 
@@ -78,13 +78,21 @@ def test_more_effort_gets_more_time(asked):
     assert [asked[0][1], asked[-1][1]] == [100, 300]
 
 
-def test_the_models_come_from_the_programs(asked, monkeypatch):
+def test_the_models_come_from_the_programs(asked, monkeypatch, tmp_path):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    listed = [("default", "claude-opus-5-6", "Default (recommended)"), ("opus", "claude-opus-5-6", "Opus 5.6"), ("haiku", "claude-haiku-5-5", "Haiku 5.5")]
+    claude = {"type": "control_response", "response": {"response": {"models": [{"value": value, "resolvedModel": model, "displayName": name} for value, model, name in listed]}}}
+    assert read_claude_models("a warning\n" + json.dumps(claude)) == [{"id": "opus", "name": "Opus 5.6", "default": True}, {"id": "haiku", "name": "Haiku 5.5", "default": False}]
     codex = json.dumps({"models": [{"slug": "gpt-6-luna", "display_name": "GPT-6-Luna", "visibility": "list"}, {"slug": "secret", "display_name": "S", "visibility": "hide"}]})
-    assert read_codex_models(codex) == [{"id": "gpt-6-luna", "name": "GPT-6-Luna"}]
+    assert read_codex_models(codex) == [{"id": "gpt-6-luna", "name": "GPT-6-Luna", "default": False}]
+    (tmp_path / "config.toml").write_text('model = "gpt-6-luna"')
+    assert read_codex_models(codex) == [{"id": "gpt-6-luna", "name": "GPT-6-Luna", "default": True}]
+    (tmp_path / "config.toml").write_text('model = "gpt-5.5"')
+    assert read_codex_models(codex)[1:] == [{"id": "gpt-5.5", "name": "GPT-5.5", "default": True}], "an older model that is no longer listed"
     listed = "Fetching available models...\ngemini-helium-high\tGemini Helium (High)\ngemini-helium-xhigh\tGemini Helium (XHigh)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)\nother-model\tOther Model\n"
-    assert read_antigravity_models(listed) == [{"id": "gemini-helium", "name": "Gemini Helium"}, {"id": "gemini-4-hydrogen", "name": "Gemini Hydrogen"}, {"id": "other-model", "name": "Other Model"}]
+    assert [(model["id"], model["name"]) for model in read_antigravity_models(listed)] == [("gemini-helium", "Gemini Helium"), ("gemini-4-hydrogen", "Gemini 4 Hydrogen"), ("other-model", "Other Model")]
     monkeypatch.setattr(models.subprocess, "run", lambda *_, **__: type("Result", (), {"stdout": "signed out"}))
-    assert list_models("codex") == [] and list_models("claude")[1] == {"id": "opus", "name": "Opus"}
+    assert list_models("codex") == list_models("claude") == list_models("antigravity") == []
     assert [agent["id"] for agent in describe_models()["agents"]] == ["claude", "codex", "antigravity"]
 
 

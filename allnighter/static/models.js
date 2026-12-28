@@ -33,9 +33,9 @@ function makeChoice(agent, kind, said = "", isBad = false) {
 
   const names = Object.fromEntries(agent.models.map(({ id, name }) => [id, name]));
   const listed = Object.entries({ ...(chosen.model && { [chosen.model]: chosen.model }), ...names });
-  const nameModel = (id) => names[id] || id;
+  const usual = defaults.model ? names[defaults.model] || defaults.model : agent.models.find((model) => model.default)?.name;
   const menus = {
-    model: [["", defaults.model ? `Default: ${nameModel(defaults.model)}` : "Default"], ...listed, [OTHER, "Another one..."]],
+    model: [["", usual ? `Default: ${usual}` : "Default"], ...listed, [OTHER, "Another one..."]],
     effort: [["", defaults.effort ? `Default: ${EFFORTS[defaults.effort].toLowerCase()}` : "Default"], ...agent.efforts.map((effort) => [effort, EFFORTS[effort]])],
   };
 

@@ -23,7 +23,7 @@ from urllib.parse import quote, urlparse
 from allnighter.board import get, list_values, put, read_board
 from allnighter.competitors import SIGNALS, get_own_name
 from allnighter.github import ask, ask_graph
-from allnighter.hackathon import HOUR, read_begin
+from allnighter.hackathon import HOUR, get_phase, is_old, read_begin
 from allnighter.rival_lists import FEWEST, GALLERY, find_github_lists, read_list, read_posts
 
 SURE = ["listed", "named", "likely", "similar"]  # the surest first
@@ -38,6 +38,7 @@ MOST_LISTS = 8  # GitHub projects behind the hackathon's links that we look into
 ENOUGH = 10  # listed entries with code, before we say how much our own search misses
 YEAR = re.compile(r"(?:19|20)\d\d")
 EVENT_WORDS = {"hackathon", "hackathons", "hack", "hacks", "hackfest", "challenge", "contest", "competition", "buildathon"}
+COMMIT_PAGES = 3  # for one text
 RISE = 3  # so many times more projects than before the hackathon must name its organiser and product
 FACTS = """nameWithOwner description createdAt pushedAt isFork isEmpty isPrivate stargazerCount homepageUrl licenseInfo{spdxId}
  repositoryTopics(first:15){nodes{topic{name}}} readme:object(expression:"HEAD:README.md"){... on Blob{text}}"""
@@ -144,6 +145,25 @@ def search(project, workers, searches, first, last):
                 left[words] -= len(parts)
                 waiting += [(words, *part) for part in parts]
     return found, problem
+
+
+def search_commits(project, texts, first):
+    """Projects whose commit messages use one of these texts: {name in small letters: name}.
+
+    It knows nothing of the search through READMEs, so it also shows how much that one misses.
+    """
+    names = {}
+    for text in texts:
+        for page in range(1, COMMIT_PAGES + 1):
+            words = quote(f"{text} committer-date:>{write_time(first)[:10]}")
+            try:
+                commits = ask(project, f"search/commits?q={words}&per_page=100&page={page}")["items"]
+            except ValueError:
+                return names  # GitHub allows only a few of these searches in a minute
+            names.update((commit["repository"]["full_name"].lower(), commit["repository"]["full_name"]) for commit in commits)
+            if len(commits) < 100:
+                break
+    return names
 
 
 def look_up(project, workers, names):
@@ -314,17 +334,25 @@ def scan(project, extra=(), places=()):
         if problem and not items and not entries and not rivals:
             raise ValueError(problem)
         posts = posting.result()
+        commits = search_commits(project, [f'"{product}"', f'"{organiser}"'] if pair else [spell_name(name)[0] for name in get_names(brief)[:2]] if brief else [], first)
+        by_commit = look_up(project, workers, [repo for name, repo in commits.items() if name not in items])
         wanted = {repo.lower(): repo for repo in [*(entry["repo"] for entry in entries), *(repo for post in posts for repo in post["repos"])] if repo}
         looked_up = look_up(project, workers, [repo for name, repo in wanted.items() if name not in items])
         looked_up.update(find_code(project, workers, entries, first, last))
 
     organisers = {place.split("/")[0].lower() for place in lists if re.fullmatch(r"[\w-]+/[\w.-]+", place)} | {squeeze(organiser)}
+    seen_in_commits = [name for name in commits if (item := items.get(name) or by_commit.get(name)) and not item.get("isPrivate") and get_sureness(item, names, organiser, pair) == "named"]
+    cross_check = [len(seen_in_commits), sum(name in items for name in seen_in_commits)]
+    items.update((name, by_commit[name]) for name in seen_in_commits if name in by_commit)
     sure_by_search = {}
     for name, item in items.items():
+        owner, _, title = name.partition("/")
+        if item.get("isPrivate") or owner == title:  # only we see our private ones, and GitHub shows owner/owner as a person's profile
+            continue
         sure = get_sureness(item, names, organiser, pair)
         if sure:
             sure_by_search[name] = sure
-        if not item["isEmpty"] and not item.get("isPrivate") and name.split("/")[0] not in organisers:  # we only see private ones that are ours
+        if not item["isEmpty"] and owner not in organisers:
             similar = any(item["nameWithOwner"] in found[text] for text in words)
             if sure or similar:
                 add(make_rival(item, sure or "similar"))
@@ -342,8 +370,23 @@ def scan(project, extra=(), places=()):
     team = {person.lower() for person, value in list_values(read_board(project), "member").items() if value["in"]}
     every = sorted((rival for name, rival in rivals.items() if name.split("/")[0].lower() not in team), key=get_relevance, reverse=True)[:KEPT]
     put(project, "rivals", every)
-    put(project, "scanned", {"time": now, "words": words, "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named")})
+    put(project, "scanned", {"time": now, "words": words, "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named"), "commits": cross_check})
     return every
+
+
+def scan_if_old(project):
+    """New teams appear until the last day. This needs no tokens, so it happens by itself."""
+    brief, scanned = get(project, "brief"), get(project, "scanned")
+    if not brief or not scanned or get_phase(brief) != "build" or not is_old(brief, scanned["time"]):
+        return
+    before = {rival["name"] for rival in get(project, "rivals", [])}
+    print("Many teams publish their code late, so I look for rivals once more...", flush=True)
+    try:
+        new = [rival["name"] for rival in scan(project) if rival["name"] not in before]
+    except ValueError as error:  # GitHub is away. That is no reason to stop
+        print(f"  That didn't work: {error}", flush=True)
+    else:
+        print(f"  {len(new)} new" + (f", such as {', '.join(new[:3])}" if new else ""), flush=True)
 
 
 def count_sure(rivals):
@@ -359,8 +402,12 @@ def describe_coverage(rivals, scanned):
         return text + (f" Without the lists, our search would have missed {1 - seen / checked:.0%} of the entries." if checked >= ENOUGH else "")
     text = (f"{count['listed']} entries were found on the web. " if count["listed"] else "") + (others if count["listed"] else others.replace(" more", "", 1))
     known, found = scanned.get("seen_named", 0), scanned.get("found_named", 0)
+    in_commits, had = scanned.get("commits", [0, 0])
     if checked >= ENOUGH and known >= 3:  # what our search missed of the entries that we know from elsewhere is probably what it missed of all
         text += f" Of {checked} entries that we know from the web, our search had found {known}. So very roughly {round(found * checked / known / 10) * 10:,} teams may take part."
+    elif in_commits >= ENOUGH:
+        text += (f" To check this, a second search went through commit messages. It found {in_commits} teams, and the first one already had {'all' if had == in_commits else had} of them. "
+                 "But private projects, and teams that never name the hackathon or its product, stay hidden.")
     else:
         text += " Expect many more, because only about one entry in four mentions a hackathon on GitHub."
     return text + " No complete list is known yet."

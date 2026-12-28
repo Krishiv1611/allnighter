@@ -25,6 +25,7 @@ from allnighter.explore import describe_longlist, explore
 from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import hold_lock, keep_awake, stop
+from allnighter.find_rivals import scan_if_old
 from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, add_note, choose_idea, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
@@ -306,6 +307,7 @@ def do_round(project, night):
     night.last_step = step
     if night.same_check == 2:
         return f"The step '{step}' changes files of the project each time, so its result is always outdated. Add what your build writes to .gitignore."
+    scan_if_old(project)
     if step in ("check", "final"):
         night.number += 1
         print(f"\nRound {night.number}: {step}", flush=True)

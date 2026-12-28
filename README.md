@@ -195,7 +195,9 @@ The scan looks in four places, and shows for each rival how sure it is:
 3. **Posts** that teams wrote on dev.to with the hackathon's tag.
 4. **What your agent finds** with its web search, for example on YouTube.
 
-Most teams never mention the hackathon on GitHub, and many galleries open only after the deadline. So nobody can promise you all rivals. When there's no complete list, the scan estimates how many teams are still hidden.
+Most teams never mention the hackathon on GitHub, and many galleries open only after the deadline. So nobody can promise you all rivals. When there's no complete list, the scan estimates how many teams are still hidden, or checks itself with a second search through commit messages.
+
+Many teams publish late. So while you build with `allnighter run`, the scan repeats itself after a tenth of the hackathon's time, and at least three hours. This costs no tokens.
 
 Devpost doesn't let programs read its galleries. Open the gallery in your browser, copy everything, and paste it in the app on the page **Research**. For other lists: `allnighter scan --from <link or file>`.
 
@@ -252,7 +254,7 @@ Allnighter has no model of its own. It uses the agents on your laptop, with your
 | All other steps, such as building, repairing and the video | Your account's default model and effort | The model and effort in your Codex settings | The model and effort in your Antigravity settings |
 | Many small questions: the rank, the choice of proof, fresh eyes and summaries | Sonnet, default effort | Your model, low effort | Your model, low effort |
 
-In December 2026, Claude's default model was Opus 5.6.
+The app shows the exact version behind each name, as Claude Code and Codex report it, such as "Default: Opus 5.6". Antigravity doesn't say which model its default is.
 
 **You can choose others**, for each agent and each kind of work: in the app on the page **Agents**, or in a terminal:
 
