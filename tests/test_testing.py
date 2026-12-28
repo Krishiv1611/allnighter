@@ -155,6 +155,7 @@ def test_a_tester_sees_what_a_person_would_see(project):
     assert 'OK      {"run": "document.title"}: "Menus"' in text and "TROUBLE error in the page: broken is not defined" in text
     assert "Too short" not in text, "a reload begins again"
     assert (project / ".allnighter" / "check" / "browse.png").is_file()
+    assert '"wait" counts seconds' in browse(project, [{"wait": 1200}], address), "it would wait for 20 minutes"
     text = browse(project, [{"click": "Check"}, {"go": "/nowhere-to-be-found"}, {"click": "Never"}], address, is_phone=True)
     assert "FAILED" in text and "Never" not in text, "after a step that failed, the next ones say nothing"
     with pytest.raises(ValueError, match="Say where the project runs"):

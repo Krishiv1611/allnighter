@@ -4,7 +4,7 @@ A bug that you find tonight is worth points. The same bug, found by a judge, cos
 
 - Work with the running product. Reading alone is no test. Start it in the background, or let Allnighter start it.
 - If it has pages, use them in a real browser: write steps into .allnighter/steps.json, such as [{"type": "hello", "into": "Message"}, {"press": "Enter"}, {"see": "Sent"}], and run: allnighter browse .allnighter/steps.json
-  Also possible: click, scroll, wait, reload, back, offline, and run for JavaScript. With --phone it's a small screen. It prints what the page says and every error, and saves a picture. Look at that picture.
+  Also possible: click, scroll, wait (seconds), reload, back, offline, and run for JavaScript. With --phone it's a small screen. It prints what the page says and every error, and saves a picture. Look at that picture.
 - Do every numbered point below, and then what you think of yourself. When something looks odd, follow it until you know why.
 - Do every bug twice before you write it down. One that you can't repeat is a guess, so leave it out.
 - Change no file of the project, and repair nothing. Your own files go into .allnighter or a temporary folder. Test only this project on this laptop, never a service that belongs to others.

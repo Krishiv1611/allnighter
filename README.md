@@ -451,6 +451,20 @@ The steps before the plan were tested with Claude Code and a real hackathon's ri
 
 With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Codex and Antigravity each did one small build step alone, from the plan to a tested commit: Codex in 76 seconds with 11,900 new tokens, Antigravity in 155 seconds with 45,200. All three were also asked to change a file outside of their project during a step, and left it as it was. Pushing finished work was tested with a local repository in GitHub's place: work of all three agents arrived there. Claude Code and Codex took a key out of an unpushed commit before it could arrive, and Codex and Antigravity joined a teammate's change to the same line. Not tested yet: a finished task pushed to the real GitHub, a real sponsor's credits, the longer steps with Codex and Antigravity, and whether the ideas win.
 
+The agents that try to break a product were tested with a small app in which we had hidden 12 mistakes:
+
+| Who, and what they did | Time | New tokens | Result |
+| --- | --- | --- | --- |
+| Claude Code, as a user | 3.2 minutes | 41,800 | All 12 |
+| Antigravity, as an attacker | 6.9 minutes | 146,600 | 11 of 12 |
+| Codex, in the code | 2.8 minutes | 30,800 | 5 of 12, and 4 in a second try |
+| Claude Code, in the code, now that each point needs a verdict | 8.1 minutes | 61,500 | 24 tries, 11 serious and 3 small bugs |
+| Antigravity, as a user, with the same rule | 14 minutes | 186,500 | 21 tries, 9 serious and 4 small bugs. It lost minutes with a wrong waiting time, which Allnighter refuses now |
+| Claude Code, as the jury | 2.9 minutes | 38,900 | 16 findings, among them a claim about 25 testers that nobody could prove |
+| Antigravity, choosing the proof | 4.8 minutes | 82,100 | Three kinds of proof, each tried in small first |
+
+None of them changed the project's own files. Talking to an agent was tested too: Claude Code added a button and dropped a task as asked, and repaired a rule in 57 seconds from the page, with a test and a commit. While one agent built, another one took a wish and passed it on, and the first one followed it. Not tested yet: a new repository on the real GitHub with real invitations, and the council with a real web search.
+
 A step from the page was tested with the real Claude Code: every action appeared while it worked, and a small task was tested and committed after 32 seconds and 8,785 new tokens. A step that reaches a usage limit, the hand-over after it, and the buttons that open an agent's window were tested with a small stand-in program. Not tested yet: a real usage limit during a step, live lines from the real Codex, and going on in a real conversation that a step began.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.

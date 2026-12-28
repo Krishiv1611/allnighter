@@ -7,6 +7,7 @@ A demo is a list of steps:
 from contextlib import contextmanager
 
 STEP_TIMEOUT = 15_000  # milliseconds
+MOST_WAIT = 60  # seconds
 INSTALL = 'This needs the browser tools. Install them with: uv tool install "allnighter[video] @ git+https://github.com/Krishiv1611/allnighter.git"'
 
 
@@ -81,6 +82,8 @@ def do_step(page, address, step, before_action=lambda target: None, typing_delay
     elif "scroll" in step:
         page.mouse.wheel(0, step["scroll"])
     elif "wait" in step:
+        if step["wait"] > MOST_WAIT:  # an agent that thought of milliseconds waited 20 minutes
+            raise ValueError(f'"wait" counts seconds, and {MOST_WAIT} is the most. To wait for a text, use "see".')
         page.wait_for_timeout(step["wait"] * 1000)
     else:
         raise ValueError(f"I don't know this demo step: {step}")
