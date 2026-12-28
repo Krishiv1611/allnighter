@@ -65,7 +65,7 @@ def describe_agents(project, events):
         {
             "id": agent, "name": details["name"],
             "role": roles.get(agent, "builder"),
-            "here": agent in list_agents(project),
+            "here": agent in list_agents(project), "left_out": details.get("left_out", False),
             "last_heard": last_heard.get(agent),
         }
         for agent, details in AGENTS.items()

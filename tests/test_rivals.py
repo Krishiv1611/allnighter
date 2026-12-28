@@ -145,7 +145,7 @@ def ranked(project, monkeypatch):
     monkeypatch.setattr(judge, "fetch_cards", lambda *_: cards)
     questions = []
 
-    def ask_agent(agent, question):
+    def ask_agent(agent, question, **_):
         questions.append(question)
         return "Here it is:\n" + answer_for(question, 4, 6)
 
@@ -172,7 +172,7 @@ def test_a_rival_is_only_judged_again_together_with_the_strongest(project, ranke
 
 def test_one_lucky_score_does_not_reach_the_target(project, ranked, monkeypatch):
     scores = iter([9, 3, 3])
-    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question: ranked.append(1) or answer_for(question, next(scores), 6))
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: ranked.append(1) or answer_for(question, next(scores), 6))
     ranking = judge.rank(project, ["claude"])
     assert len(ranked) == 3 and (ranking["lowest"], ranking["highest"], ranking["rank"]) == (30, 90, 10)  # it asked once more to be sure
 
@@ -180,7 +180,7 @@ def test_one_lucky_score_does_not_reach_the_target(project, ranked, monkeypatch)
 def test_answers_that_arrived_are_kept_when_one_fails(project, ranked, monkeypatch):
     calls = []
 
-    def ask_agent(agent, question):
+    def ask_agent(agent, question, **_):
         calls.append(question)
         if len(calls) > 1:
             raise RuntimeError("You've hit your weekly limit")
@@ -198,6 +198,19 @@ class OneAfterAnother:
     def __enter__(self): return self
     def __exit__(self, *_): pass
     map = staticmethod(map)
+
+
+def test_one_judge_without_usage_does_not_end_the_doubt_about_a_lucky_score(project, ranked, monkeypatch):
+    scores = iter([9, 3, 3])
+
+    def ask_agent(agent, question, **_):
+        if agent == "codex":
+            raise RuntimeError("You've hit your weekly limit")
+        return answer_for(question, next(scores), 6)
+
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", ask_agent)
+    monkeypatch.setattr(judge, "ThreadPoolExecutor", OneAfterAnother)
+    assert judge.rank(project, ["codex", "claude"])["highest"] == 90 and next(scores, None) is None
 
 
 def test_the_judge_never_sees_names(project, ranked):

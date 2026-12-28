@@ -93,7 +93,7 @@ def test_the_models_come_from_the_programs(asked, monkeypatch, tmp_path):
     assert [(model["id"], model["name"]) for model in read_antigravity_models(listed)] == [("gemini-helium", "Gemini Helium"), ("gemini-4-hydrogen", "Gemini 4 Hydrogen"), ("other-model", "Other Model")]
     monkeypatch.setattr(models.subprocess, "run", lambda *_, **__: type("Result", (), {"stdout": "signed out"}))
     assert list_models("codex") == list_models("claude") == list_models("antigravity") == []
-    assert [agent["id"] for agent in describe_models()["agents"]] == ["claude", "codex", "antigravity"]
+    assert [agent["id"] for agent in describe_models()["agents"]] == ["claude", "antigravity"], "Codex is left out for now"
 
 
 def test_the_command_changes_one_thing_and_keeps_the_rest(asked, tmp_path, monkeypatch, capsys):

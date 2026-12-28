@@ -6,15 +6,16 @@ import time
 from pathlib import Path
 
 from allnighter.adopt import describe_better, describe_handover, describe_ours, hand_over
-from allnighter.agents import AGENTS
+from allnighter.agents import AGENTS, leave_out
 from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    SAVE_KINDS, SKIPPABLE, add_note, check_brief, choose_idea, describe_idea_time, describe_status, describe_time, finish_task, get_phase, get_start,
+    SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, describe_idea_time, describe_status, describe_time, edit_task, finish_task, get_phase, get_start,
     get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
 )
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
+from allnighter.notes import take_told
 from allnighter.people import play_solo, play_together
 from allnighter.push import push_work, take_stuck_push
 from allnighter.settings import read_settings
@@ -22,11 +23,12 @@ from allnighter.sponsors import describe_sponsors
 from allnighter.team_notes import allnighter_command
 from allnighter.team_save import list_saves
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
+from allnighter.testing import LOOKS, ask_for_round, find_look, list_found
 
 STEPS = Path(__file__).parent / "steps"
-STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "submission": "submit"}  # what a save finishes
+STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "test": "test", "submission": "submit", "jury": "jury"}  # what a save finishes
 MAX_FILES = 40  # names that a build step shows
-CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "video")  # steps in which an agent may call a paid API
+CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "test", "evidence", "video", "jury")  # steps in which an agent may call a paid API
 
 
 def get_person(project):
@@ -47,9 +49,9 @@ def list_installed_agents():
 
 
 def list_agents(project):
-    """The agents that may work in this project. Whoever plays solo uses only one of them."""
-    chosen = read_settings(project)["agents"]
-    return [agent for agent in list_installed_agents() if agent in chosen or not chosen]
+    """The agents that may work in this project. Whoever plays solo uses only the one that they chose."""
+    installed, chosen = list_installed_agents(), read_settings(project)["agents"]
+    return [agent for agent in installed if agent in chosen] if chosen else leave_out(installed)
 
 
 # ---------- What each step needs to know ----------
@@ -252,6 +254,38 @@ def describe_submit(project, board):
     ])
 
 
+def describe_test(project, board):
+    look = find_look(board, get_code_version(project)) or next(iter(LOOKS))
+    found, skipped = list_found(board), (board.get("check") or {}).get("skipped", [])
+    return "\n".join(filter(None, [
+        (STEPS / f"test_{look}.md").read_text(encoding="utf-8").strip() + "\n",
+        describe_build(project, board),
+        "Its demo: " + to_text(board["demo"]) if board.get("demo") else "",
+        "Python couldn't check: " + "; ".join(skipped) if skipped else "",
+        f"Testers found this before. Try what was repaired once more, and look around it, because a repair often breaks something else. Don't report the rest again:\n{found}" if found else "",
+    ]))
+
+
+def describe_jury(project, board):
+    problems, found = (board.get("final") or {}).get("problems", []), list_found(board)
+    return "\n".join(filter(None, [
+        describe_criteria(board),
+        "Rules: " + "; ".join(filter(None, [*board["brief"]["must"], board["brief"].get("old_code"), board["brief"].get("ai_use")])),
+        "How judges see it: " + to_text(board["brief"].get("judging") or "unknown"),
+        "The repository: " + ((run_git(project, "remote", "get-url", "origin") or "").strip() or "not on GitHub yet"),
+        "What we hand in, and how we say that we meet each rule: " + to_text(board.get("submission") or "nothing yet"),
+        "The team knows this already, so don't report it: " + "; ".join(problems) if problems else "",
+        describe_proof(project, board),
+        f"Found before:\n{found}" if found else "",
+    ]))
+
+
+def describe_evidence_step(project, board):
+    from allnighter.evidence_plan import make_plan_question
+
+    return make_plan_question(project, board, "Write into .allnighter/proof.json")
+
+
 def find_missing_work(project, board, person):
     """Finished work of teammates that our code doesn't have, as (teammate, their newest task, whether its code is on this laptop)."""
     newest = {}
@@ -279,7 +313,7 @@ def describe_missing_work(project, board, person):
 
 FACTS = {
     "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
-    "improve": describe_improve, "video": describe_video, "submit": describe_submit,
+    "evidence": describe_evidence_step, "test": describe_test, "improve": describe_improve, "video": describe_video, "submit": describe_submit, "jury": describe_jury,
 }
 
 
@@ -325,7 +359,7 @@ def make_step_text(project, agent, take=False, skip=()):
     if "brief" in board:
         frozen = " Feature freeze: no new features." if get_phase(board["brief"]) == "finish" else ""
         parts.append(f"{board['brief']['name']}: {describe_time(board['brief'])}.{frozen}")
-    if step in ("build", "check", "video", "submit"):
+    if step in ("build", "check", "test", "video", "submit"):
         parts.append(describe_missing_work(project, board, person))
     parts.append((STEPS / f"{step}.md").read_text(encoding="utf-8").strip())
     if task:
@@ -335,6 +369,8 @@ def make_step_text(project, agent, take=False, skip=()):
             parts.append((STEPS / "design.md").read_text(encoding="utf-8").strip())
         if not task.get("first") and list_open_tasks(board)[:1] and list_open_tasks(board)[0].get("first"):
             parts.append("Somebody else is building the main path right now. This task has files of its own, so touch no others, and don't rely on code that isn't there yet.")
+        if task.get("found_by"):
+            parts.append((STEPS / "repair.md").read_text(encoding="utf-8").strip())
         if task["kind"] == "evidence":
             parts.append((STEPS / "proof.md").read_text(encoding="utf-8").strip())
         parts.append(f"NOW\nYour task: {to_text(pick(task, 'id', 'title', 'done_when', 'kind', 'files', 'notes'))}\n{describe_build(project, board)}")
@@ -357,6 +393,8 @@ def run_next(project, options):
     if get(project, f"person/{person}") != {"agents": agents}:
         put(project, f"person/{person}", {"agents": agents})
     print(make_step_text(project, options.agent, options.take, options.skip.split(",")))
+    if told := take_told(project):
+        print("\n" + told)
     share(project)
 
 
@@ -374,7 +412,15 @@ def run_read(project, options):
     print("Saved as text, without the lines that repeat. Next, tell an agent: do the next hackathon step")
 
 
+def need_no_message(project):
+    """What a person said while this agent worked comes before the end of its step. Afterwards some agents ignore it."""
+    if told := take_told(project):
+        raise ValueError(told + "\nNothing is saved yet. First do what this changes in your work, then run the same command again.")
+
+
 def run_save(project, options):
+    if options.kind in ("ours", "hunt", "winners", "ideas", "test", "jury"):  # only the agent of a step saves these
+        need_no_message(project)
     text = sys.stdin.read() if options.file == "-" else Path(options.file).read_text(encoding="utf-8-sig")
     try:
         value = json.loads(text)
@@ -526,7 +572,7 @@ def run_solo(project, options):
     if options.off:
         print(play_together(project))
         return
-    agents = list_installed_agents()
+    agents = leave_out(list_installed_agents())
     if not agents:
         raise ValueError("Install Claude Code, Codex or Antigravity first.")
     print(play_solo(project, options.agent or agents[0]))
@@ -546,9 +592,9 @@ def run_eyes(project, options):
 def run_rank(project, options):
     from allnighter.judge import describe_ranking, rank, sort_judges
 
-    judges = options.judge or sort_judges(project, list_agents(project))[:1]
+    judges = options.judge or sort_judges(project, list_agents(project))
     if not judges:
-        raise ValueError("Install Claude Code, Codex or Antigravity first. One of them is the judge.")
+        raise ValueError("Install Claude Code, Codex or Antigravity first. They are the judges.")
     print(describe_ranking(rank(project, judges, options.rivals), rows=options.rows))
     share(project)
 
@@ -569,7 +615,32 @@ def run_check(project, options):
     return 1 if result["problems"] else 0
 
 
+def run_browse(project, options):
+    from allnighter.browse import browse
+
+    text = sys.stdin.read() if options.file == "-" else Path(options.file).read_text(encoding="utf-8-sig")
+    try:
+        steps = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"This isn't valid JSON: {error}")
+    print(browse(project, steps, options.url, options.phone))
+
+
+def run_repo(project, options):
+    from allnighter.people import save_usual_team
+    from allnighter.repository import set_name
+
+    if options.team is not None:
+        save_usual_team(options.team)
+    print(set_name(project, options.name))
+    share(project)
+
+
 def run_done(project, options):
+    need_no_message(project)
+    if run_git(project, "status", "--porcelain") and get(project, "asked_to_commit") != options.task:  # only once, because the changes can be somebody else's
+        put(project, "asked_to_commit", options.task)
+        raise ValueError("The task isn't done yet, because some changes aren't committed. Commit those that belong to it, then run the same command again. If none of them does, just run it again.")
     finish_task(project, options.task, options.result, get_person(project))
     print(f"Task {options.task} is done.")
     if run_git(project, "status", "--porcelain"):
@@ -588,6 +659,40 @@ def run_push(project, options):
     else:
         print(push_work(project, get_person(project)) or "Everything is on GitHub already, or this branch has no repository there.")
     share(project)
+
+
+def run_task(project, options):
+    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person))
+    share(project)
+
+
+def run_show(project, options):
+    board = read_board(project)
+    parts = {key: value for key, value in board.items() if key == options.part or key.startswith(options.part + "/")}
+    if not parts:
+        raise ValueError(f"The plan has no {options.part}. It has: {', '.join(sorted({key.partition('/')[0] for key in board}))}")
+    print(json.dumps(parts.get(options.part, parts), ensure_ascii=False, indent=1))
+
+
+def run_how(project, options):
+    """How a step is done, for an agent that answers a person. Nothing is claimed."""
+    print((STEPS / f"{options.step}.md").read_text(encoding="utf-8").strip())
+
+
+def run_talk(project, options):
+    from allnighter.talk import answer, make_talk_text, say
+
+    if options.show:
+        print(make_talk_text(project, options.show))
+        return
+    print(answer(project, options.answer or say(project, options.text, "", options.agent), options.busy))
+    share(project)
+
+
+def run_tell(project, options):
+    from allnighter.talk import tell
+
+    print(tell(project, options.text))
 
 
 def run_note(project, options):
@@ -619,7 +724,8 @@ def run_evidence(project, options):
         agents = sort_judges(project, list_agents(project))
         if not agents:
             raise ValueError("Install Claude Code, Codex or Antigravity first. One of them suggests the proof.")
-        plan_proof(project, agents[0])
+        text = Path(options.file).read_text(encoding="utf-8-sig") if options.file else ""
+        plan_proof(project, agents[0], text)
         put(project, "claim/evidence", "")  # the step is finished, so nobody has to wait for it
         print(describe_proof_plan(project))
     elif options.action == "add":
@@ -690,6 +796,9 @@ def run_loop(project, options):
     if options.hunt:
         hunt_again(project)
         options.rounds = 1
+    if options.test:
+        ask_for_round(project)
+        options.rounds = len(LOOKS)
     print(run(project, agents, get_person(project), options.rounds, options.hours, options.max_tokens))
     if options.rounds > 1 and (waiting := list_waiting(read_board(project), get_code_version(project))):
         print("Only you can do this:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting))
@@ -757,22 +866,48 @@ def add_commands(commands, get_project):
     scanning.add_argument("--from", dest="places", action="append", metavar="LIST", help="a gallery's link, a saved page, a file with one entry in each line, or a GitHub project such as owner/name")
     scanning.add_argument("--try", dest="tries", nargs="+", metavar="CLUE", help='see what a search would bring, such as "acme-sdk" or "acme + vercel"')
     scanning.add_argument("--clue", dest="clues", nargs="+", metavar="CLUE", help="let this and every later scan use these searches too")
+    talking = add("talk", run_talk, "say something to an agent, at any step: a question, a wish or a change")
+    talking.add_argument("text", nargs="?", default="")
+    talking.add_argument("--agent", choices=AGENTS, default="")
+    talking.add_argument("--show", metavar="ID", help="what the agent reads (the agent itself uses this)")
+    talking.add_argument("--answer", metavar="ID", help="let an agent answer this message (the page uses this)")
+    talking.add_argument("--busy", action="store_true", help="something else runs, so the agent changes only the plan")
+    add("tell", run_tell, "say something to the agent that works right now").add_argument("text")
+    changing = add("task", run_task, "add a task, or change one")
+    changing.add_argument("task", metavar="ID", help='its ID, or "new"')
+    changing.add_argument("--title")
+    changing.add_argument("--done-when", help="what a person sees when it's done")
+    changing.add_argument("--kind", choices=TASK_KINDS)
+    changing.add_argument("--notes")
+    changing.add_argument("--person", help="who of the team does it")
+    changing.add_argument("--next", action="store_true", help="before the other tasks")
+    changing.add_argument("--drop", action="store_true", help="take it off the plan")
+    add("show", run_show, "print a part of the plan, such as idea or brief").add_argument("part")
+    add("how", run_how, "print how a step is done").add_argument("step", choices=sorted(path.stem for path in STEPS.glob("*.md")))
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
     done = add("done", run_done, "finish a task")
     done.add_argument("task")
     done.add_argument("result", help="what works now, and how you checked it")
     checking = add("check", run_check, "build, test, try the demo and look for secrets")
+    browsing = add("browse", run_browse, "use the project in a real browser, and see what it says")
+    browsing.add_argument("file", help="the steps as JSON, or - to read them from the input")
+    browsing.add_argument("--url", default="", help="where the project runs, if it isn't the address of the saved demo")
+    browsing.add_argument("--phone", action="store_true", help="on a small screen")
+    naming = add("repo", run_repo, "put the project on GitHub under this name with your usual team in it, or give its repository another name")
+    naming.add_argument("name")
+    naming.add_argument("--team", metavar="NAMES", help='your usual team from now on, such as "asha, ravi". Empty means nobody')
     checking.add_argument("--final", action="store_true", help="look as a judge would: the public repository, every link and a fresh copy")
 
     ranking = add("rank", run_rank, "score our project against the rivals")
-    ranking.add_argument("--judge", action="append", choices=AGENTS, help="which agent judges; repeat it for several")
-    ranking.add_argument("--rivals", type=int, default=30, help="how many rivals to score; each new one costs about 700 tokens, once")
+    ranking.add_argument("--judge", action="append", choices=AGENTS, help="which agent judges; repeat it for several. All of yours by default")
+    ranking.add_argument("--rivals", type=int, default=30, help="how many rivals to score; each new one costs about 1,500 tokens for each judge, once")
     ranking.add_argument("--rows", type=int, default=10, help="how many lines of the table to show")
 
     evidence = add("evidence", run_evidence, "collect proof that Python checks")
     actions = evidence.add_subparsers(dest="action", required=True, metavar="action")
-    actions.add_parser("plan", help="choose the best proof for this project, and turn it into tasks")
+    planning = actions.add_parser("plan", help="choose the best proof for this project, and turn it into tasks")
+    planning.add_argument("file", nargs="?", help="suggestions that an agent wrote down; without it, one agent is asked for some")
     adding = actions.add_parser("add", help="a merged pull request, a page or a file")
     adding.add_argument("claim")
     adding.add_argument("proof")
@@ -802,7 +937,7 @@ def add_commands(commands, get_project):
     solo.add_argument("--off", action="store_true", help="let all of your agents work again, for example with a team")
     models = add("models", run_models, "choose the model and the effort of each agent, on this laptop")
     models.add_argument("agent", nargs="?", choices=tuple(AGENTS))
-    models.add_argument("kind", nargs="?", choices=("think", "work", "quick"), default="work", help="think: the idea and the plan. work: all other steps. quick: small questions")
+    models.add_argument("kind", nargs="?", choices=("think", "work", "quick"), default="work", help="think: deciding and testing. work: all other steps. quick: summaries")
     models.add_argument("--model", help="a name that the agent knows, such as opus")
     models.add_argument("--effort", help="low, medium, high, xhigh or max")
     models.add_argument("--default", action="store_true", help="go back to Allnighter's choice")
@@ -819,6 +954,7 @@ def add_commands(commands, get_project):
     loop.add_argument("--rounds", type=int, default=500, help="stop after this many steps; the hours and tokens usually end it first")
     loop.add_argument("--stop", action="store_true", help="end the run in this folder, also one whose window is closed")
     loop.add_argument("--hunt", action="store_true", help="let an agent look for more rivals now, and nothing else")
+    loop.add_argument("--test", action="store_true", help="let agents try to break the project now, in three sessions")
     loop.add_argument("--hours", type=float, default=3)
     loop.add_argument("--agents", help="for example claude,codex; all installed ones by default")
-    loop.add_argument("--max-tokens", type=int, default=1_000_000, help="stop after this many new tokens")
+    loop.add_argument("--max-tokens", type=int, default=3_000_000, help="stop after this many new tokens")

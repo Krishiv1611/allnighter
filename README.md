@@ -15,8 +15,9 @@ You connect your agents once. After that, they pass context to each other by the
 1. Download `Allnighter-Setup-<version>.exe` from the [newest release](https://github.com/Krishiv1611/allnighter/releases/latest) and open it. It installs for your account only, so it needs no admin rights.
 2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**.
 3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
-4. Type the hackathon's name and press **Start it**. It gets a folder of its own. If you have begun already, open your project's folder instead, or paste its address on GitHub.
-5. On the page **Team**, press **Share it with my team**. You see who gets access to what before anything is shared.
+4. Type the hackathon's name and press **Start it**. It gets a folder of its own, and a private repository on GitHub. You need no idea for that: give the repository any name, and change it later. If you have begun already, open your project's folder instead, or paste its address on GitHub.
+5. Type your teammates' GitHub names there too. GitHub invites them to this repository and to every later one, until you change the names. The page says what they can read before you press the button.
+6. A teammate pastes the repository's address on their own first page, and then presses **Share it with my team** on the page **Team**.
 
 The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open the newest setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
 
@@ -37,7 +38,7 @@ If your terminal can't find `allnighter`, run `uv tool update-shell` and open a 
 
 That's all. Restart any agent that is already open, then use your agents as usual.
 
-**Codex needs one approval in each project:** open it there, trust the folder, type `/hooks` and approve Allnighter.
+**Codex gets no steps for now.** In our tests it found 5 of 12 mistakes that we had hidden in a small app. Claude Code found all 12, and Antigravity 11. So Claude Code and Antigravity do the hackathon's steps, unless Codex is your only agent or you choose it yourself, with `allnighter solo codex` or `allnighter run --agents codex`. You can still use it by hand, and it shares the same memory. For that it needs one approval in each project: open it there, trust the folder, type `/hooks` and approve Allnighter.
 
 ## The app
 
@@ -58,13 +59,23 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | **Research** | What past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
-| **Check** | What works on the newest code, what doesn't, and pictures of the demo on a computer and a phone. |
+| **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. |
 | **Rank** | Your place, how your score changed, and where points are missing. |
 | **Video** | The finished video, and every scene as a picture. |
-| **Submit** | The answers for the form, every rule you have to meet, and what a stranger would run into. A rule gets a tick only if Python could open its link. |
-| **Team** | Who is in and who is working right now with which agent. Here you add and remove teammates, or switch to solo. It also keeps the decisions that every agent hears. |
+| **Submit** | The answers for the form, every rule you have to meet, what a stranger would run into, and what our own jury says. A rule gets a tick only if Python could open its link. |
+| **Team** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps the decisions that every agent hears. |
 | **Agents** | What each agent did, what is proven, and each agent's role, model and effort. **Open** starts an agent in this project. |
+
+### Say something at any step
+
+**Talk to an agent** stands on every page. Ask something, wish for a feature, or change the plan, the idea or the video: "Add an export as CSV, before the other tasks", "Make the opening of the video shorter", "Why did we lose points for design?"
+
+- **If nothing else runs**, the agent does it now, tests it and commits it. Only big wishes become tasks.
+- **If a step runs**, the project belongs to that agent. So yours answers and changes the plan, and passes on what concerns the running step. The working agent hears it with its next action. In our tests that took from a few seconds to about a minute. If it doesn't hear it in between, it gets your message before it may finish.
+- The agent tells you if a wish costs points, breaks a rule or doesn't fit into the time. Then you decide.
+
+You can send up to three messages at once. In a terminal: `allnighter talk "Add an export as CSV"`.
 
 ### Talk to your agents as always
 
@@ -110,12 +121,14 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | Research | Past winners show what these judges like. |
 | Idea | Agents read what up to 100 rivals build, think of about 20 ideas and test the best ones. You get three. Every agent on your laptop then says why each could lose. The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files, starting with one path that works from start to end. Every agent of every teammate takes the next free task, and hears when a teammate's finished code is missing. |
-| Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. |
-| Proof | Allnighter chooses the proof that would convince these judges, and makes tasks from it. This happens before the building starts, because real users and long runs take time. |
+| Proof | An agent looks at the rivals and the judges, tries proof in small, and suggests the kinds that would convince them. Python chooses, and makes tasks from it. This happens before the building starts, because real users and long runs take time. |
+| Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. Agents repair what fails, each time with a test. |
+| Test | Three agents try to break it: one as a real user, one as an attacker, and one reads the code and tests its tests. The agents that built the least of it do this. What they find is repaired, and then they look again. |
 | Fresh eyes | An agent that knows nothing about the project sees only its pictures, and says what it doesn't understand. |
 | Rank and improve | Our project is scored against its rivals, and the weakest points are fixed. This repeats until we reach the target rank, or until the score stops rising. |
 | Video and submission | The demo video, the answers for the form and a pitch with likely questions are made from what was proven. |
 | A stranger's look | Python opens your public repository and every link without your login, and installs and tests a fresh copy, as a judge would. |
+| Our own jury | An agent follows the README, uses the project, watches the video and checks every claim, with the hackathon's own criteria. What it finds is repaired. |
 
 In the last part of the time, new features stop and only fixing, the video and the submission are left. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
 
@@ -159,6 +172,14 @@ Your project then asks Allnighter instead of the API. A new question goes to the
 
 This works for APIs that your code calls over HTTPS and whose address you can set with a variable. Servers and databases of a sponsor can't be saved this way, so there the agents only get rules.
 
+### Agents that try to break it
+
+A check finds only what somebody thought of before. So after it, agents look for more, in three sessions with different eyes. Each one gets a list of points, must try every one of them, and say for each what it did and whether it was fine. Whatever wasn't fine must be reported as a bug. A bug counts only with the steps to repeat it. It becomes a task, and is done only with a test that fails without the repair.
+
+They look again until a round finds nothing serious: up to three rounds, or fewer in a short hackathon. In the last two hours nobody looks for new bugs, because a repair could break what works. You can start a round at any time on the page **Check**, or with `allnighter run --test`.
+
+For this, agents use your product in a real browser: `allnighter browse steps.json` clicks, types, reloads and goes offline, and shows what stands on the page.
+
 ### Several hackathons
 
 Each hackathon gets a folder of its own, so rules, rivals, ideas and proof never mix. Only your lessons and what Allnighter knows about your team travel with you. If one project takes part in a second hackathon, run `allnighter fresh`, or use the button on the page **Rules**. The old plan moves to `.allnighter/old`, and the code stays. If somebody saves the rules of another hackathon by mistake, Allnighter refuses and explains the choice.
@@ -174,12 +195,21 @@ After the deadline, write down what you would do differently: `allnighter learn 
 ### Let the agents work alone
 
 ```bash
-allnighter run --hours 3 --max-tokens 500000
+allnighter run --hours 3 --max-tokens 3000000
 ```
 
 It does step after step with whichever installed agent still has usage left, and stops after the step that reaches your limits. It never submits or posts anything.
 
 It stops when you must choose the idea. If you brought your own, it goes on with that one and tells you if the council prefers another. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails or reaches its limit, another one takes over, reads what was done, and goes on from there. `allnighter run --stop` ends it, also from another window.
+
+### A repository before you have an idea
+
+```bash
+allnighter repo night-owls --team "asha, ravi"   # a private repository, with your team in it
+allnighter repo safeplate                        # later: another name for it
+```
+
+`--team` is needed only once. Allnighter keeps the names on your laptop, and every new repository includes them. After a new name, old links and your teammates' copies go on working.
 
 ### Finished work goes to GitHub
 
@@ -219,7 +249,7 @@ The judge doesn't know which project is ours, and it is an agent that wrote as l
 
 ### Proof that wins
 
-You don't have to know which proof is best. Before the building starts, one agent suggests six proofs for your project, and Python chooses at most three. It compares the judging criteria, the time that is left, how much work it is for you, and how easily a judge could doubt it. At least one needs no person at all, if possible.
+You don't have to know which proof is best. Before the building starts, an agent looks at the strongest rivals and past winners, tries in small what could work, and suggests eight proofs for your project. Python chooses at most three. It compares the judging criteria, the time that is left, how much work it is for you, and how easily a judge could doubt it. At least one needs no person at all, if possible.
 
 It also reads what the rivals show: real users, experts, merged pull requests, long runs, benchmarks and hard tests. When strong rivals show a kind of proof that you don't have, it chooses again and adds a task. The page **Proof** explains each choice, and what wasn't chosen.
 
@@ -249,9 +279,11 @@ A look is one web page that draws everything: layout, type, motion, captions, an
 
 Allnighter also tells you which criteria and sponsor's tools the video never mentions.
 
-### How it saves tokens
+### Quality first, then tokens
 
-- Python does everything that needs no AI: reading pages, scanning, checking, ranking maths, evidence and rendering.
+An agent works on every step that needs judgement, with high effort where something is decided or tested, and all of your agents score the rank. Tokens are saved only where the result stays the same:
+
+- Python does what needs no judgement: scanning, building, counting, ranking maths, checking links and proof, and rendering.
 - Each agent receives one short step with only the facts it needs, and `allnighter run` starts a new short session for it.
 - Work that goes nowhere is stopped: after two tries without a result, the step or task is left out or given to you.
 - What one agent learned is saved for all, so nobody reads the same page or scores the same rival twice.
@@ -262,9 +294,9 @@ Allnighter has no model of its own. It uses the agents on your laptop, with your
 
 | What | Claude Code | Codex | Antigravity |
 | --- | --- | --- | --- |
-| Looking for ideas, the council, and the steps Idea and Plan | Your account's default model, high effort | Your model, high effort | Your model, high effort |
-| All other steps, such as building, repairing and the video | Your account's default model and effort | The model and effort in your Codex settings | The model and effort in your Antigravity settings |
-| Many small questions: the rank, the choice of proof, fresh eyes and summaries | Sonnet, default effort | Your model, low effort | Your model, low effort |
+| Deciding and testing: ideas, the council, the plan, proof, the testers, the rank, improving, fresh eyes and our own jury | Your account's default model, high effort | Your model, high effort | Your model, high effort |
+| All other steps, such as building, repairing, the video, and answers to you | Your account's default model and effort | The model and effort in your Codex settings | The model and effort in your Antigravity settings |
+| Small questions that decide nothing: summaries, and trying a model that you choose | Sonnet, default effort | Your model, low effort | Your model, low effort |
 
 The app shows the exact version behind each name, as Claude Code and Codex report it, such as "Default: Opus 5.6". Antigravity doesn't say which model its default is.
 
@@ -272,8 +304,8 @@ The app shows the exact version behind each name, as Claude Code and Codex repor
 
 ```bash
 allnighter models                                             # what is used now
-allnighter models claude think --model opus --effort max      # the idea and the plan
-allnighter models codex work --effort medium                  # all other steps
+allnighter models claude think --model opus --effort max      # deciding and testing
+allnighter models antigravity work --effort medium            # all other steps
 allnighter models claude quick --default                      # small questions, back to our choice
 ```
 
@@ -357,6 +389,11 @@ You don't need these every day.
 | `allnighter models` | Shows and changes the model and the effort of each agent |
 | `allnighter credits` | Shows how much of each API's limit your team has used |
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
+| `allnighter talk "..."` | Says something to an agent, also while another one works |
+| `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
+| `allnighter show idea` | Prints a part of the plan |
+| `allnighter run --test` | Lets agents try to break the project now |
+| `allnighter repo <name>` | Puts the project on GitHub with your team in it, or renames its repository |
 | `allnighter eyes` | Lets an agent look at your product's pictures or video as a stranger |
 | `allnighter team list` | Shows who is in and who is working |
 | `allnighter push` | Puts your commits on GitHub now. `--off` and `--on` decide whether finished work goes there by itself |

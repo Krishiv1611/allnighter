@@ -185,6 +185,21 @@ def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, da
     assert worker.started is None
 
 
+def test_the_page_shows_what_the_testers_and_the_jury_found(project):
+    look = {"time": 1, "agent": "codex", "summary": "It crashes.", "tried": ["empty: it crashed"], "found": 2, "serious": 1}
+    put(project, "test", {"round": 1, "looks": {"code": look, "user": look}, "time": 1, "code_version": "v", "serious": 2, "again": False})
+    put(project, "jury", {**look, "code_version": "v", "round": 1})
+    plan = open_app(project).get("/api/plan").json()
+    assert [item["name"] for item in plan["test"]["looks"]] == ["Used it like a real user", "Read its code and its tests"]
+    assert plan["jury"]["summary"] == "It crashes." and plan["repository"] == ""
+
+
+def test_the_page_names_the_repository(project, monkeypatch):
+    names = []
+    monkeypatch.setattr(plan_page, "set_name", lambda _, name: names.append(name) or "asha/night-owls is on GitHub now.")
+    assert press(open_app(project), "repository", name=" Night Owls ")["said"].startswith("asha/night-owls") and names == ["Night Owls"]
+
+
 def test_another_agent_hunts_if_the_chosen_one_cannot_use_github(project, worker, monkeypatch):
     monkeypatch.setattr(plan_page, "list_agents", lambda _: ["claude", "codex"])
     press(open_app(project, worker), "start", what="hunt", agent="codex")
@@ -195,6 +210,7 @@ def test_another_agent_hunts_if_the_chosen_one_cannot_use_github(project, worker
     ({"what": "step", "agent": "claude"}, [["run", "--rounds", "1", "--agents", "claude"]]),
     ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--hours", "2.5", "--max-tokens", "90000"]]),
     ({"what": "check"}, [["check"]]), ({"what": "scan"}, [["scan"]]),
+    ({"what": "test"}, [["run", "--test"]]),
     ({"what": "hunt", "agent": "claude"}, [["run", "--hunt", "--agents", "claude"]]),
     ({"what": "scan", "link": "https://hacks.example/showcase"}, [["scan", "--from", "https://hacks.example/showcase"]]),
 ])
@@ -429,8 +445,8 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.get_by_label("How anyone can see that it's done").fill("It works")
             page.get_by_role("button", name="Add task").click()
             page.get_by_role("heading", name="Free to take (1)").wait_for()
-            page.get_by_label('Which agent does "Login"').select_option("codex")
-            wait_for(lambda: any(task.get("agent") == "codex" for key, task in read_board(project).items() if key.startswith("task/")))
+            page.get_by_label('Which agent does "Login"').select_option("antigravity")
+            wait_for(lambda: any(task.get("agent") == "antigravity" for key, task in read_board(project).items() if key.startswith("task/")))
             page.locator(".task", has_text="Login").get_by_role("button", name="Done", exact=True).click()
             page.get_by_role("heading", name="Done (1)").wait_for()
 

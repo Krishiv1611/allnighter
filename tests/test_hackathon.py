@@ -14,6 +14,7 @@ from allnighter.hackathon import (
     is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
 )
 from allnighter.team_save import make_commit
+from allnighter.testing import LOOKS
 from tests.helpers import read_note, run_hook
 
 BRIEF = {
@@ -30,6 +31,7 @@ PROPOSED = {
     "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "read one menu, 9 of 10 dishes right",
 }
 TASK = {"title": "Main path", "done_when": "it works", "kind": "feature"}
+TESTED = {"round": 1, "looks": {look: {} for look in LOOKS}, "time": 0, "code_version": "v1", "serious": 0, "again": False}  # and nothing was found
 
 
 @pytest.fixture
@@ -192,6 +194,8 @@ def test_the_steps_come_in_order(project):
     shared.put(project, "check", {"code_version": "v1", "problems": ["broken"]})
     assert step() == "fix"
     shared.put(project, "check", {"code_version": "v1", "problems": []})
+    assert step() == "test"  # what the check can't find
+    shared.put(project, "test", TESTED)
     assert step() == "rank"
     shared.put(project, "rival_proof", {"strong": ["tests", "users"]})
     assert step() == "evidence"  # strong rivals show a kind of proof that nobody has thought about
@@ -210,6 +214,8 @@ def test_the_steps_come_in_order(project):
     shared.put(project, "final", {**broken, "tries": {"In a fresh copy, pytest fails": 1}})
     assert step() == "fix"  # one repair, and then a person must look
     shared.put(project, "final", {**broken, "tries": {"In a fresh copy, pytest fails": 2}})
+    assert step() == "jury"
+    shared.put(project, "jury", {"code_version": "v1", "serious": 1, "round": 1})
     assert step() == "done"
 
 
@@ -217,7 +223,7 @@ def test_a_stranger_sees_the_product_before_the_first_ranking(project):
     prepare(project)
     shared.put(project, "task/1", {**TASK, "status": "done", "order": 1})
     shared.put(project, "check", {"code_version": "v1", "problems": [], "pictures": True})
-    shared.put(project, "skipped", ["evidence"])
+    shared.put(project, "skipped", ["evidence", "test"])
     assert choose_step(shared.read_board(project), "v1") == "eyes"
 
 
@@ -238,7 +244,7 @@ def test_a_step_can_be_skipped_for_the_whole_team(project):
     prepare(project)
     shared.put(project, "task/1", {**TASK, "status": "done", "order": 1})
     shared.put(project, "check", {"code_version": "v1", "problems": []})
-    shared.put(project, "skipped", ["evidence"])
+    shared.put(project, "skipped", ["evidence", "test"])
     assert choose_step(shared.read_board(project), "v1") == "rank"
     assert choose_step(shared.read_board(project), "v1", skip={"rank"}) == "video"
 
@@ -256,7 +262,7 @@ def test_a_problem_that_stays_cannot_stop_the_project(project):
     shared.put(project, "check", check)
     assert choose_step(shared.read_board(project), "v1") == "fix"
     shared.put(project, "check", {**check, "tries": {"npm test failed": 3}})
-    assert choose_step(shared.read_board(project), "v1") == "rank"
+    assert choose_step(shared.read_board(project), "v1") == "test"
     assert "Still broken after several tries: npm test failed" in describe_status(shared.read_board(project), "v1")
 
 

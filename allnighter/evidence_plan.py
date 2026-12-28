@@ -1,7 +1,7 @@
 """`allnighter evidence plan`: choose the proof that would convince these judges, and turn it into tasks.
 
-An agent knows which proof fits a project, but it likes big promises. So it only
-suggests, in one short question, and answers a few yes-or-no facts about each proof.
+An agent looks at the project, the rivals and the judges, and knows which proof fits. But it likes
+big promises. So it only suggests, and answers a few yes-or-no facts about each proof.
 Python decides. It compares the criteria's weights, how hard a proof is to doubt, the
 time that is left and what strong rivals can prove. When strong rivals show a new kind
 of proof, the choice is made again.
@@ -16,7 +16,8 @@ from allnighter.evidence import describe_evidence, is_running
 from allnighter.hackathon import HOUR, add_tasks, get_freeze_time, needs_proof_plan, one_line, read_tasks
 from allnighter.proof_kinds import KINDS, get_kind
 
-SUGGESTIONS = 6
+SUGGESTIONS = 8
+ANSWER_TIMEOUT = 600  # seconds, because it searches the web
 MAX_CHOSEN = 3  # one strong proof beats ten claims, and each one costs time
 MINUTES_EACH = 90  # that we ask from each person for all proof together
 OUTSIDERS = ("users", "expert", "merged")  # these results always come from people we don't control, so a person of the team has to ask them
@@ -39,7 +40,7 @@ What the rivals' own pages claim (nobody checked it):
 {rivals}
 
 Kinds: {names}
-Answer with only a JSON list with {count} entries:
+{answer} a JSON list with {count} entries:
 [{{"kind": "one of the kinds", "claim": "what we could say afterwards, with N instead of every result that we don't know yet, at most 20 words",
 "how": "what exactly to do, with sample size and comparison, at most 60 words", "criteria": ["the 1 or 2 criteria it helps most"],
 "hours": 2.0, "minutes": 0, "chance": 80, "outsider": false, "repeatable": true, "compared": true, "doubt": "why a judge could doubt it, at most 15 words"}}]
@@ -81,12 +82,19 @@ def compare_proof(board):
 
 # ---------- Asking for suggestions ----------
 
-def make_plan_question(project, board, hours, missing):
+def find_new_kinds(board):
+    """Kinds of proof that strong rivals show, and that we neither have nor thought about before."""
+    old, covered = board.get("proof_plan"), find_covered(board)
+    return [kind for kind in (board.get("rival_proof") or {}).get("strong", []) if old and kind not in covered and kind not in old["seen"]]
+
+
+def make_plan_question(project, board, answer="Answer with only"):
+    hours, missing = max(0, get_freeze_time(board["brief"]) - time.time()) / HOUR, find_new_kinds(board)
     brief, idea, rivals = board["brief"], board.get("idea") or {}, board.get("rival_proof") or {}
     total = sum(item["weight"] for item in brief["criteria"])
     claims = [f"- {kind}: {found['count']} of {rivals['of']}, such as: " + " | ".join(item["text"] for item in found["examples"]) for kind, found in rivals.get("kinds", {}).items()]
     return QUESTION.format(
-        count=SUGGESTIONS, hours=hours, names="; ".join(f"{kind} ({meaning})" for kind, meaning in KINDS.items()),
+        count=SUGGESTIONS, hours=hours, answer=answer, names="; ".join(f"{kind} ({meaning})" for kind, meaning in KINDS.items()),
         kinds=f"Strong rivals now show this, and we don't: {', '.join(missing)}. Suggest at least two proofs of each of these kinds." if missing else "Use at least 4 of the kinds.",
         criteria="; ".join(f"{item['name']} {100 * item['weight'] / total:.0f}% ({item.get('means', '')})" for item in brief["criteria"]),
         rules="; ".join(filter(None, [*brief["must"], brief.get("old_code"), brief.get("ai_use"), brief.get("judging")]))[:1500],
@@ -179,27 +187,45 @@ def make_proof_task(proof):
     }
 
 
-def plan_proof(project, agent):
-    """Choose the proof to collect, and add it to the tasks. Returns the saved plan."""
+def begin_plan(board):
+    """The plan so far, which has now seen all that the rivals show."""
+    old = board.get("proof_plan") or {"chosen": [], "others": []}
+    return {**old, "time": time.time(), "seen": sorted({*(board.get("rival_proof") or {}).get("strong", []), *old.get("seen", [])})}
+
+
+def is_settled(project):
+    """Rivals show something new, but we have it already. Then nobody has to choose again."""
+    board = read_board(project)
+    if "proof_plan" not in board or not needs_proof_plan(board) or find_new_kinds(board):
+        return False
+    put(project, "proof_plan", begin_plan(board))
+    return True
+
+
+def ask_for_suggestions(project, board, agent):
     from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
 
+    question, criteria = make_plan_question(project, board), board["brief"]["criteria"]
+    try:
+        return read_suggestions(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, search=True), criteria)
+    except ValueError:  # agents sometimes write more than the JSON, so ask once more
+        return read_suggestions(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, search=True), criteria)
+
+
+def plan_proof(project, agent, text=""):
+    """Choose the proof to collect, and add it to the tasks. Returns the saved plan.
+
+    text: the suggestions that an agent wrote down after it looked at the project. Without them, one agent is asked for some.
+    """
     board = read_board(project)
     if "idea" not in board:
         raise ValueError("Choose the idea first, because the proof depends on it.")
-    brief, rivals, old = board["brief"], board.get("rival_proof") or {}, board.get("proof_plan")
-    covered, strong = find_covered(board), rivals.get("strong", [])
-    missing = [kind for kind in strong if old and kind not in covered and kind not in old["seen"]]
-    plan = {**(old or {"chosen": [], "others": []}), "time": time.time(), "seen": sorted({*strong, *(old or {}).get("seen", [])})}
-    if old and needs_proof_plan(board) and not missing:  # rivals show something new, but we have it already
-        put(project, "proof_plan", plan)
-        return plan
-
+    if is_settled(project):
+        return get(project, "proof_plan")
+    brief, rivals = board["brief"], board.get("rival_proof") or {}
+    covered, missing, plan = find_covered(board), find_new_kinds(board), begin_plan(board)
     hours = max(0, get_freeze_time(brief) - time.time()) / HOUR
-    question = make_plan_question(project, board, hours, missing)
-    try:
-        suggestions = read_suggestions(ask_agent(agent, question), brief["criteria"])
-    except ValueError:  # agents sometimes write more than the JSON, so ask once more
-        suggestions = read_suggestions(ask_agent(agent, question), brief["criteria"])
+    suggestions = read_suggestions(text, brief["criteria"]) if text else ask_for_suggestions(project, board, agent)
     for proof in suggestions:
         proof["value"] = get_value(proof, brief["criteria"], rivals)
     minutes = MINUTES_EACH * (1 if board.get("solo") else max(1, len(list_values(board, "person"))))

@@ -18,7 +18,7 @@ const ACTIONS = {
   received: "sent this work from a friend",
 };
 
-let chosenAgent = "codex"; // for the optional command
+let chosenAgent = "claude"; // for the optional command
 let chosenTask = null; // the page keeps showing this task until you choose another one
 let shownTask = null;
 let shownGoal = "";
@@ -100,6 +100,7 @@ function makeTimelineItem(event) {
 // ---------- Agents and tasks ----------
 
 function describeAgent(agent) {
+  if (agent.left_out && !agent.here) return "Left out for now: it found far fewer mistakes than the others in our tests, so it gets no steps.";
   if (agent.last_heard) {
     const time = new Date(agent.last_heard * 1000);
     const day = time.toDateString() === new Date().toDateString() ? "" : `${time.toLocaleDateString()} `;
@@ -158,7 +159,7 @@ function showTasks(tasks, currentId) {
 }
 
 function showCommand(agents) {
-  find("next-agents").replaceChildren(...agents.map((agent) => {
+  find("next-agents").replaceChildren(...agents.filter((agent) => agent.here || !agent.left_out).map((agent) => {
     const button = makeElement("button", "", agent.name);
     button.type = "button";
     button.setAttribute("aria-pressed", agent.id === chosenAgent);

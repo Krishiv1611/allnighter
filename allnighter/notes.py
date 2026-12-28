@@ -10,14 +10,16 @@ import time
 from pathlib import Path
 
 from allnighter.agents import AGENTS
+from allnighter.board import list_values, read_board
 from allnighter.briefing import write_task_file
 from allnighter.hackathon import make_board_note
 from allnighter.proof import is_test_command
 from allnighter.roles import describe_role
 from allnighter.room_state import list_friend_handoffs, make_room_note
 from allnighter.settings import get_saved_role, get_test_commands
+from allnighter.storage import read_events
 from allnighter.team_notes import make_team_changes_note, make_team_note
-from allnighter.tasks import OUR_PROMPT, RUN_PROMPT, find_tasks, get_requests, was_cut_off
+from allnighter.tasks import OUR_PROMPT, OUR_PROMPTS, RUN_PROMPT, TALK_COMMAND, TOGETHER_PROMPT, find_tasks, get_requests, was_cut_off
 
 ONE_WEEK = 7 * 24 * 60 * 60
 TEN_MINUTES = 10 * 60
@@ -72,7 +74,7 @@ def find_news(session_id, last_message, events):
     def is_on_the_board(task):
         """What a step of `allnighter run` achieved is on the board already. It is news only if it was cut off, or if a person went on with it."""
         prompts = [event["text"] for event in task["events"] if event["kind"] == "prompt"]
-        return bool(prompts) and prompts[-1].startswith(RUN_PROMPT) and not was_cut_off(task)
+        return bool(prompts) and prompts[-1].startswith(OUR_PROMPTS) and not was_cut_off(task)
 
     tasks = [task for task in find_tasks(events) if not is_on_the_board(task) and any(is_news(event) for event in task["events"])]
     with_work = [task for task in tasks if task["has_work"]]
@@ -136,6 +138,44 @@ def make_activity_note(project, session_id, events):
     return activity if is_new(project, session_id, activity) else ""
 
 
+# ---------- What a person says while an agent works ----------
+
+def told_folder(project):
+    """One file for each message, because several agents can write and read at the same moment."""
+    return Path(project) / ".allnighter" / "told"
+
+
+def may_change_project(project, session):
+    """True for a session that does a step, and for an agent that answers a person while nothing else runs."""
+    prompts = [event["text"] for event in session if event["kind"] == "prompt"]
+    talk = TALK_COMMAND.match(prompts[0]) if prompts else None
+    if talk:
+        return any(key.endswith(f"/{talk[1]}") and value.get("alone") for key, value in list_values(read_board(project), "talk").items())
+    return any(prompt.startswith((RUN_PROMPT, TOGETHER_PROMPT)) for prompt in prompts)
+
+
+def hear(project, session_id):
+    """What the person said to the working agent. It's called after every action, so it must be fast when there is nothing."""
+    if not any(told_folder(project).glob("*.txt")) or not may_change_project(project, [event for event in read_events(project) if event["session_id"] == session_id]):
+        return ""
+    return take_told(project)
+
+
+def take_told(project):
+    """Every message that nobody has heard yet, once. Without hooks, such as in Codex before a person approves them, an agent gets them with its next command."""
+    lines = []
+    for path in sorted(told_folder(project).glob("*.txt")):
+        try:
+            lines.append(f"- {path.read_text(encoding='utf-8')}")
+            path.unlink()
+        except OSError:
+            pass  # another agent was faster
+    return "\n".join([
+        "Allnighter: the person you work for says this to you right now. If it's about your step, follow it, also if it changes what you planned. "
+        'Otherwise save it, so that it isn\'t lost, and go on with your step: allnighter task new --title "..." --done-when "..." --kind feature', *lines,
+    ]) if lines else ""
+
+
 def make_note(project, agent, session_id, prompt, events):
     """Return everything this agent should hear with this message, or ""."""
     session = [event for event in events if event["session_id"] == session_id]
@@ -144,7 +184,7 @@ def make_note(project, agent, session_id, prompt, events):
         role = get_saved_role(project, agent)
         if not session and role != "builder":  # every agent already works like a Builder
             notes.append(describe_role(project, role))
-        if not prompt.startswith(RUN_PROMPT):  # its step says everything it needs
+        if not prompt.startswith(OUR_PROMPTS):  # its step says everything it needs
             notes.append(make_task_note(project, session, session_id, events))
     notes.append(make_activity_note(project, session_id, events))
     team_note = make_team_note(project)

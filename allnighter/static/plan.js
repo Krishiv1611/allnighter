@@ -8,29 +8,31 @@ const STEPS = {
   research: ["Find out what wins here", "An agent studies past winners, and what they had in common."],
   explore: ["Look for the idea that wins", "Agents read what the rivals build, suggest about 20 ideas from different starting points, and judge them. This takes a few minutes."],
   idea: ["Test the best ideas", "An agent looks for people who have the problem, opens the closest rivals, tries the riskiest part, and keeps three ideas."],
-  council: ["Let the agents attack the ideas", "Every agent on this laptop judges the ideas once, in a fresh session, and says why each could lose."],
+  council: ["Let the agents attack the ideas", "Every agent on this laptop looks on the web for what exists already, judges the ideas, and says why each could lose."],
   choose: ["Choose what to build", "Compare the ideas, vote, talk about them, and choose one."],
   plan: ["Split the work", "An agent makes tasks that don't touch the same files, so all of you can work at once."],
   build: ["Build the next task", "The agent takes the next free task, and starts with yours."],
-  check: ["Check that everything works", "Builds the project, runs its tests, tries the demo and looks for leaked keys. This needs no AI."],
+  check: ["Check that everything works", "Builds the project, runs its tests, tries the demo and looks for leaked keys. After this, agents try to break it."],
+  test: ["Try to break it", "An agent that didn't build it looks for bugs: as a real user, as an attacker, or in the code. What it finds is repaired, and then agents look again."],
   fix: ["Fix what the check found", "An agent repairs these problems."],
-  rank: ["Compare us with the rivals", "An agent scores every project with the hackathon's own criteria, without knowing which one is ours."],
-  improve: ["Improve our weakest point", "An agent works on the gap that costs the most points."],
-  evidence: ["Choose the proof that convinces", "An agent suggests proof for this project. Python chooses by the criteria, the time left and what strong rivals show, and turns it into tasks."],
+  rank: ["Compare us with the rivals", "All your agents score every project with the hackathon's own criteria, without knowing which one is ours."],
+  improve: ["Improve our weakest point", "An agent reads the code of the strongest rivals, uses our project like a judge, and plans what raises our rank the most."],
+  evidence: ["Choose the proof that convinces", "An agent looks at the project, the rivals and the judges, and tries proof in small. Python chooses by the criteria, the time left and what strong rivals show."],
   eyes: ["Let a stranger look at it", "An agent that knows nothing about the project sees only its pictures, and says what it doesn't understand."],
   video: ["Make the video", "An agent writes the story and designs a look for it. Python records the product and builds the file."],
   submit: ["Write the submission", "An agent prepares the README and every answer of the form. You submit it yourself."],
-  final: ["Look at it as a judge would", "Opens the public repository and every link, and installs a fresh copy. This needs no AI."],
+  final: ["Look at it as a stranger would", "Opens the public repository and every link, and installs a fresh copy. After this, an agent plays the jury."],
+  jury: ["Let an agent play the jury", "It follows the README in a fresh copy, watches the video, and checks every rule and every claim. What costs points is repaired."],
   done: ["Ready to submit", "Watch the video once more, copy the answers for the form, and submit it yourself. An hour early is best."],
   over: ["The deadline has passed", "Judges may still open your links, so keep the project online. Then get some sleep."],
 };
 const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", read: "Reading the hackathon", check: "Checking everything",
-  rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", preview: "Making preview pictures", video: "Making the video",
-  explore: "Looking for the idea that wins", council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a judge would",
+  rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", test: "Agents try to break the project", preview: "Making preview pictures", video: "Making the video",
+  explore: "Looking for the idea that wins", council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a stranger would",
   eyes: "A stranger looks at it", team: "Sharing this project with your team",
 };
-const WITHOUT_AGENT = { explore: "Look for ideas", check: "Run the check", rank: "Compare us now", council: "Ask the council", evidence: "Choose the proof", eyes: "Let a stranger look", final: "Look as a judge would" }; // Python starts these itself
+const WITHOUT_AGENT = { explore: "Look for ideas", check: "Run the check", rank: "Compare us now", council: "Ask the council", eyes: "Let a stranger look", final: "Look as a stranger would" }; // Python starts these itself
 
 let plan = null;
 
@@ -144,7 +146,7 @@ function getChosenAgent() {
 function showAgentChoice() {
   redraw("agent-choice", [plan.agents, getChosenAgent()], () => [
     makeElement("legend", "", "Who does it?"),
-    ...plan.agents.map((agent) => {
+    ...plan.agents.filter((agent) => agent.here || !agent.left_out).map((agent) => {
       const label = makeElement("label");
       const input = makeElement("input");
       Object.assign(input, { type: "radio", name: "agent", value: agent.id, checked: agent.id === getChosenAgent(), disabled: !agent.here });
@@ -382,7 +384,7 @@ function makeTask(task) {
   const owners = makeElement("div", "owners");
   owners.append(
     makeMenu(`Who does "${task.title}"`, [["", "Anyone"], ...people.map((name) => [name, name === "me" ? "You" : name])], task.person, change("person")),
-    makeMenu(`Which agent does "${task.title}"`, [["", "Any agent"], ...plan.agents.map((agent) => [agent.id, agent.name])], task.agent, change("agent")),
+    makeMenu(`Which agent does "${task.title}"`, [["", "Any agent"], ...plan.agents.filter((agent) => agent.here || !agent.left_out || agent.id === task.agent).map((agent) => [agent.id, agent.name])], task.agent, change("agent")),
   );
   const buttons = makeElement("div", "inline");
   buttons.append(
@@ -449,7 +451,13 @@ function showPeople() {
     return item;
   }));
   find("people-hint").hidden = !hasTeam;
-  find("no-team").hidden = hasTeam || Boolean(solo);
+  find("repository-text").textContent = plan.repository ? `This project is ${plan.repository}. If you know a better name now, change it. Your teammates' copies go on working.`
+    : "This project is only on this laptop. Your teammates need it on GitHub before they can join. No idea yet? Any name works, and you can change it later."
+      + (plan.usual_team.length && !solo ? ` GitHub invites your usual team to it: ${plan.usual_team.join(", ")}. They can read your unfinished work. You can change these names on Allnighter's first page.` : "");
+  find("repository-label").textContent = plan.repository ? "New name" : "Name of the private repository";
+  find("repository-button").textContent = plan.repository ? "Rename it" : "Create it on GitHub";
+  find("repository").placeholder = plan.repository.split("/")[1] || plan.name;
+  find("no-team").hidden = hasTeam || Boolean(solo) || !plan.repository; // first the repository, then the team
   find("member-form").hidden = Boolean(solo);
 
   find("solo-text").textContent = solo ? `You're playing solo with ${getAgentName(solo)}. The plan fits one person, nobody has to vote, and your other agents get no work here.`
@@ -494,6 +502,10 @@ connectForm("member-form", "plan/member/add", (fields) => {
   const name = fields.name.value.trim();
   const isSure = !plan.has_team || confirm(`Invite ${name} on GitHub? They may then change this project's repository, and read the team's private one.`);
   return isSure && { name };
+});
+connectForm("repository-form", "plan/repository", (fields) => {
+  const isSure = !plan.repository || confirm(`Rename ${plan.repository} on GitHub to ${fields.name.value.trim()}?`);
+  return isSure && { name: fields.name.value };
 });
 find("start-team").addEventListener("click", async () => {
   find("start-team").disabled = true;

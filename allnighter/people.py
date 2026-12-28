@@ -5,7 +5,10 @@ A person is on the board under three names:
   member/<name>          {"in": True} if somebody added them, {"in": False} if somebody removed them
   active/<name>/<what>   True while their app or one of their agents is at work (see say_active in board.py)
 """
+import json
+import re
 import time
+from pathlib import Path
 
 from allnighter import github
 from allnighter.agents import AGENTS
@@ -13,7 +16,7 @@ from allnighter.board import ACTIVE_LASTS, get, list_values, put, read_board, re
 from allnighter.git_tools import check_name
 from allnighter.hackathon import find_holder, read_tasks
 from allnighter.settings import read_settings, write_settings
-from allnighter.team_sync import read_team
+from allnighter.team_sync import read_team, write_json
 
 # ---------- Who is here ----------
 
@@ -111,6 +114,27 @@ def remove_member(project, name):
             put(project, f"task/{task_id}", {**board[f"task/{task_id}"], "person": ""})
     where = f" They can still open {team['repository'].removesuffix('-allnighter')} on GitHub. Change that in its settings, if you want to." if team else ""
     return f"{name} isn't in the team any more, and their open tasks are free.{where}"
+
+
+# ---------- The usual team ----------
+
+def usual_team_path():
+    return Path.home() / ".allnighter" / "usual_team.json"
+
+
+def read_usual_team():
+    """The GitHub names that every new repository of this laptop includes, until the person changes them."""
+    path = usual_team_path()
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def save_usual_team(text):
+    """GitHub must know each new name, because a wrong one would invite a stranger to unfinished work."""
+    known, names = read_usual_team(), re.findall(r"[^\s,;@]+", text)
+    for name in names:
+        check_name(name)
+    usual_team_path().parent.mkdir(exist_ok=True)
+    write_json(usual_team_path(), list(dict.fromkeys(name if name in known else github.find_person(Path.home(), name) for name in names)))
 
 
 # ---------- Playing alone ----------

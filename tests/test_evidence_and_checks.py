@@ -345,7 +345,7 @@ def test_what_a_stranger_finds_in_the_product_becomes_a_task(project, monkeypatc
     for name in ("desktop", "phone"):
         (project / ".allnighter" / "check" / f"{name}.png").write_bytes(b"x")
     asked = []
-    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, pictures: asked.append((question, [path.name for path in pictures])) or SEEN)
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, pictures, **_: asked.append((question, [path.name for path in pictures])) or SEEN)
     what, seen = fresh_eyes.look_with_fresh_eyes(project, "codex")
     assert what == "app" and asked[0][1] == ["desktop.png", "phone.png"] and "Impact" in asked[0][0]
     assert list_work(project)[-1]["kind"] in ("fix", "feature") and any(task["title"] == "Show a menu at the start" for task in list_work(project))
@@ -643,10 +643,9 @@ def test_one_step_that_worked_ends_with_the_agents_own_words(project, loop, monk
 
 
 def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
-    put(project, "proof_plan", None)
-    monkeypatch.setattr(autopilot, "choose_step", lambda *_: "evidence")
-    monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("evidence", None, ""))
-    monkeypatch.setattr(autopilot, "plan_proof", lambda *_: (_ for _ in ()).throw(RuntimeError("not signed in")))
+    monkeypatch.setattr(autopilot, "choose_step", lambda *_: "eyes")
+    monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("eyes", None, ""))
+    monkeypatch.setattr(autopilot, "look_with_fresh_eyes", lambda *_: (_ for _ in ()).throw(RuntimeError("not signed in")))
     with pytest.raises(ValueError, match="not signed in"):
         loop["run"](rounds=1)
 
@@ -922,10 +921,9 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
     loop["agent"] = agent
     monkeypatch.setattr(autopilot, "run_checks", run_checks)
     monkeypatch.setattr(autopilot, "rank", lambda *_: (_ for _ in ()).throw(ValueError("Write a README first.")))
-    put(project, "proof_plan", None)
-    monkeypatch.setattr(autopilot, "plan_proof", lambda *_: (_ for _ in ()).throw(ValueError("The agent suggested no usable proof.")))
+    put(project, "proof_plan", None)  # and the agents never save proof, bugs or a judgement
     monkeypatch.setattr(autopilot, "run_final_check", lambda project: put(project, "final", {"code_version": now["version"], "problems": []}) or {"problems": []})
-    assert "Everything is ready" in loop["run"](rounds=20)
+    assert "Everything is ready" in loop["run"](rounds=30)
     board = read_board(project)
     assert "video" in board and "submission" in board
     assert any("npm test failed" in item for item in list_waiting({**board, "final": {}}, now["version"]))  # nobody hides what is broken

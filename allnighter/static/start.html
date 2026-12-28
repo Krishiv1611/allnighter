@@ -29,6 +29,13 @@
             <form id="new-form">
               <label for="new-name">What is it called?</label>
               <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required>
+              <label for="new-repository">What should its repository be called?</label>
+              <input id="new-repository" name="repository" maxlength="80" placeholder="night-owls" autocomplete="off" aria-describedby="new-repository-hint">
+              <p id="new-repository-hint" class="hint">No idea yet? Any name works. You can change it on the page Team when you know what you build. Left empty, it gets the hackathon's name.</p>
+              <label class="check"><input name="on_github" type="checkbox" checked> Create it on GitHub too. It's private, and your teammates need it to join.</label>
+              <label for="new-friends">Who is in your team? Their GitHub names</label>
+              <input id="new-friends" name="friends" maxlength="400" placeholder="asha, ravi" autocomplete="off" aria-describedby="new-friends-hint">
+              <p id="new-friends-hint" class="hint">GitHub invites them to this repository and to every later one, until you change this. They can read your unfinished code, requests and plans, and so can the AI companies behind their agents. Left empty, you start alone.</p>
               <button class="main">Start it</button>
             </form>
             <h3>You have begun already?</h3>

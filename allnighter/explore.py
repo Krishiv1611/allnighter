@@ -23,7 +23,8 @@ SHOWN_RIVALS = 100
 IDEAS_EACH = 5
 BEST = 8  # of the long list, that the next step looks at
 TWINS = 0.6  # two ideas are the same if they share more of their words than this
-SLOW = 300  # seconds for one answer. These questions are long, and there are only a few of them
+SLOW = 600  # seconds for one answer. These questions are long, and there are only a few of them
+README_SHOWN = 1000  # characters of each rival. All of them stand in one question
 FACTS = ("name", "one_line", "user", "main_path", "different", "sponsors", "risk", "search")
 
 FIELD_QUESTION = """You help a hackathon team to understand its rivals before it chooses an idea. Below are {count} projects of this hackathon or like it, each with its number.
@@ -80,7 +81,7 @@ def describe_cards(cards):
     lines = []
     for number, card in enumerate(cards, 1):
         admits = f" ADMITS: {card['limits']}" if card.get("limits") else ""
-        lines.append(f"{number}. {one_line(card['description'], 140)} | {one_line(card['readme'], 330)}{admits}")
+        lines.append(f"{number}. {one_line(card['description'], 140)} | {one_line(card['readme'], README_SHOWN)}{admits}")
     return "\n".join(lines)
 
 

@@ -13,9 +13,10 @@ from fastapi.responses import FileResponse
 from allnighter import evidence
 from allnighter.adopt import hand_over
 from allnighter.agent_window import open_from_page
-from allnighter.agents import AGENTS
+from allnighter.agents import AGENTS, leave_out
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
+from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
 from allnighter.final_check import find_links
@@ -25,19 +26,24 @@ from allnighter.hackathon import (
     SKIPPABLE, add_note, change_deadline, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_phase, get_start,
     is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, read_tasks, save_tasks, skip_step,
 )
+from allnighter.jobs import Worker
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.models import describe_models, save_choice
-from allnighter.people import add_member, describe_people, play_solo, play_together, remove_member
+from allnighter.people import add_member, describe_people, play_solo, play_together, read_usual_team, remove_member
+from allnighter.repository import set_name
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
 from allnighter.sponsors import COUNTS, get_share
+from allnighter.talk import describe_talk, list_messages, say
 from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
+from allnighter.testing import LOOKS
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
 
 MAX_RIVALS = 60  # that the page lists
-PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "fix": "check", "improve": "rank", "final": "submit"}  # small steps inside a big one
+MOST_TALKS = 3  # messages that agents answer at the same moment
+PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit"}  # small steps inside a big one
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
     "sample": "video/sample/voice.mp3",
@@ -91,7 +97,7 @@ def describe_answers(board, version):
     return answers
 
 
-def describe_plan(project, worker):
+def describe_plan(project, worker, talks={}):  # noqa: B006 (only read)
     rows = read_rows(project)
     board = read_board(project)
     follow_team(project, board)
@@ -102,13 +108,15 @@ def describe_plan(project, worker):
         "name": Path(project).name,
         "me": get_person(project),
         "has_team": read_team(project) is not None,
+        "repository": get_own_name(project), "usual_team": read_usual_team(),
         "people": describe_people(rows, board, get_person(project)),
         "solo": board.get("solo", ""),
         "lessons": list_lessons(board),
         "eyes": board.get("eyes", {}),
-        "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project)} for agent, details in AGENTS.items()],
-        "installed": list_installed_agents(),
+        "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project), "left_out": details.get("left_out", False)} for agent, details in AGENTS.items()],
+        "installed": leave_out(list_installed_agents()),
         "job": worker.describe(),
+        "talk": describe_talk(project, talks),
         "step": step,
         "part": ("video" if needs_fresh_eyes(board) == "video" else "check") if step == "eyes" else PART_OF.get(step, step),
         "holder": find_holder(rows, step),
@@ -145,6 +153,8 @@ def describe_plan(project, worker):
         "proof_plan": board.get("proof_plan"),
         "proof_kinds": compare_proof(board),
         "check": check and {**check, "is_old": check["code_version"] != version},
+        "test": describe_test(board.get("test")),
+        "jury": board.get("jury"),
         "video": board.get("video") and {**board["video"], "person": rows["video"]["person"]},
         "pictures": find_pictures(project),
         "voice": board.get("voice", ""),
@@ -154,6 +164,11 @@ def describe_plan(project, worker):
         "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
     }
+
+
+def describe_test(test):
+    """The looks of the last round of testing, in their order."""
+    return test and {**test, "looks": [{"name": LOOKS[look], **test["looks"][look]} for look in LOOKS if look in test["looks"]]}
 
 
 def describe_rivals(board):
@@ -183,8 +198,10 @@ def start_job(project, worker, data):
     if what == "hunt":
         agent = get_agent(project, data)
         return worker.start("hunt", [["run", "--hunt", *([] if AGENTS[agent].get("without_github") else ["--agents", agent])]])  # then another one does it
+    if what == "test":
+        return worker.start("test", [["run", "--test"]])
     if what == "loop":
-        hours, tokens = float(data.get("hours", 3)), int(data.get("tokens", 500_000))
+        hours, tokens = float(data.get("hours", 3)), int(data.get("tokens", 3_000_000))
         if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
             raise ValueError("Choose at most 48 hours and 20 million tokens.")
         return worker.start("loop", [["run", "--hours", str(hours), "--max-tokens", str(tokens)]])
@@ -256,10 +273,36 @@ def add_task(project, data):
     save_tasks(project, [{**task, "by_hand": bool(data.get("by_hand")), "added": True}])
 
 
+def start_talk(project, worker, talks, data):
+    """Each message gets an agent of its own, so the answer doesn't wait for the step that runs."""
+    if sum(not talk.job["ended"] for talk in talks.values()) >= MOST_TALKS:
+        raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
+    message = say(project, get_text(data, "text", 4000), get_text(data, "page", 20), get_text(data, "agent", 20))
+    talks[message] = Worker(project, f"talk/{message}.log", is_step=False)
+    is_busy = worker.job and not worker.job["ended"]
+    talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy else [])]])
+
+
+def need_no_talk(project, talks):
+    """An agent that does what a person asked for changes the project. A step would wait for it, and a check would see half of its work."""
+    for message in list_messages(project):
+        if message.get("alone") and message["id"] in talks and not talks[message["id"]].job["ended"]:
+            raise ValueError("An agent is doing what you asked for in the chat. Wait for its answer, or stop it there.")
+
+
+def stop_talk(talks, data):
+    if data.get("id") not in talks:
+        raise ValueError("Nobody works on this message any more.")
+    talks[data["id"]].stop()
+
+
 def add_plan(app, project, worker, our_page_only):
     """Add the plan's addresses to the page's server."""
+    talks = {}  # {ID of a message: the Worker that waits for its answer}
     actions = {
-        "start": lambda data: start_job(project, worker, data),
+        "talk": lambda data: start_talk(project, worker, talks, data),
+        "talk/stop": lambda data: stop_talk(talks, data),
+        "start": lambda data: need_no_talk(project, talks) or start_job(project, worker, data),
         "stop": lambda data: worker.stop(),
         "open": lambda data: open_from_page(project, worker.job, data),
         "read": lambda data: start_reading(project, worker, data),
@@ -277,6 +320,7 @@ def add_plan(app, project, worker, our_page_only):
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
         "free": lambda data: free(project, data),
         "skip": lambda data: skip_step(project, data.get("step"), bool(data.get("undo"))),
+        "repository": lambda data: set_name(project, get_text(data, "name", 80)),
         "team/look": lambda data: describe_agreement(*look_at_team(Path(project))[1:]),
         "member/add": lambda data: add_member(project, get_text(data, "name", 40)),
         "member/remove": lambda data: remove_member(project, get_text(data, "name", 40)),
@@ -293,7 +337,7 @@ def add_plan(app, project, worker, our_page_only):
 
     @app.get("/api/plan")
     def show_plan():
-        return describe_plan(project, worker)
+        return describe_plan(project, worker, talks)
 
     @app.get("/api/models")
     def show_models():

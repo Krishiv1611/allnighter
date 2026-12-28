@@ -1,7 +1,8 @@
 """`allnighter run`: do the next steps one after another, with whichever agent still has usage left.
 
 Each step is a new, short session, because a long one sends its whole history again
-with every action. Checks and rankings need no such session, so Python runs those itself.
+with every action. Python builds, tests, counts and asks for scores itself. After that, an
+agent goes further: testers after the check, a jury at the end.
 """
 import json
 import os
@@ -20,7 +21,7 @@ from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
 from allnighter.credits import saver
-from allnighter.evidence_plan import describe_proof_plan, plan_proof
+from allnighter.evidence_plan import is_settled
 from allnighter.explore import describe_longlist, explore
 from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
@@ -39,7 +40,9 @@ from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
 STEP_TIMEOUT = 45 * 60  # seconds
-THINK_HARD = ("idea", "plan")  # steps that get more effort, because every later step depends on them
+THINK_HARD = ("idea", "plan", "evidence", "test", "improve", "jury")  # steps that get more effort: what they miss, nobody finds later
+TESTERS = ("test", "jury")  # steps for an agent that didn't write the code
+RESULT_OF = {"test": "test", "jury": "jury", "evidence": "proof_plan"}  # these end only with a save. Changed code alone would start them again for ever
 REST = 30 * 60  # seconds before we try an agent again that reached its limit
 SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails again
 LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
@@ -122,7 +125,12 @@ def show_new_lines(project, output):
 def run_agent(project, agent, skip, step="", name=""):
     """Let one agent do one step. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
-    command, text = make_command(agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped, name=name), step)
+    return run_prompt(project, agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped, name=name), step, stop_file(project).exists)
+
+
+def run_prompt(project, agent, prompt, step, should_stop):
+    """One session without a person. Returns the same as run_agent."""
+    command, text = make_command(agent, prompt, step)
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     # It is opened twice, because the agent's place for writing and our place for reading would be the same otherwise.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, open(Path(folder, "output"), "wb") as file, open(Path(folder, "output"), "rb") as reader:
@@ -137,7 +145,7 @@ def run_agent(project, agent, skip, step="", name=""):
             pass  # it ended before it read anything, and its output says why
         late = time.time() + STEP_TIMEOUT
         try:
-            while process.poll() is None and time.time() < late and not stop_file(project).exists():
+            while process.poll() is None and time.time() < late and not should_stop():
                 time.sleep(0.2)
                 show_new_lines(project, reader)
         finally:  # also when the person presses Ctrl+C
@@ -153,7 +161,7 @@ def run_agent(project, agent, skip, step="", name=""):
     failed = process.returncode != 0 or not answer
     if was_stopped:
         tokens = tokens or TIMEOUT_TOKENS
-        answer = "It was stopped." if stop_file(project).exists() else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
+        answer = "It was stopped." if should_stop() else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
     return {"tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
 
 
@@ -182,9 +190,16 @@ def pick_agent(project, agents, resting, rounds_done, person):
     return min(ready, key=lambda agent: rounds_done.get(agent, 0))
 
 
+def pick_tester(project, agents, resting):
+    """The one that wrote the least of the code, because authors try what they thought of. Each look gets another agent, if there are enough."""
+    ready = [agent for agent in agents if resting.get(agent, 0) <= time.time()]
+    did = [item["agent"] for item in (get(project, "test") or {}).get("looks", {}).values()]
+    return min(sort_judges(project, ready), key=did.count, default=None)
+
+
 def look(project):
     """Changes whenever the code or the board really changed. A note alone, such as "I can't do this", is no progress."""
-    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing"))), default=0)
+    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/"))), default=0)
 
 
 def add_usage(project, person, agent, tokens):
@@ -195,13 +210,15 @@ def add_usage(project, person, agent, tokens):
 def ask_agents(project, step, agents, resting):
     """Steps where Python asks an agent only a short question. Returns "" if it worked, or the problem."""
     ready = [agent for agent in sort_judges(project, agents) if resting.get(agent, 0) <= time.time()]
-    if step in ("explore", "council"):
+    if step in ("explore", "council", "rank"):  # several opinions are better than one
         try:
             if step == "explore":
                 explore(project, ready)
                 print(describe_longlist(read_board(project)))
-            else:
+            elif step == "council":
                 print(describe_council(ask_council(project, ready)))
+            else:
+                print(describe_ranking(rank(project, ready)))
         except RuntimeError:  # nobody could answer, so the internet may be gone
             resting.update({agent: time.time() + SHORT_REST for agent in ready})
             raise
@@ -209,13 +226,7 @@ def ask_agents(project, step, agents, resting):
     problem = "No agent can work right now, because each one failed or reached its limit a moment ago."
     for agent in ready:
         try:
-            if step == "evidence":
-                plan_proof(project, agent)
-                print(describe_proof_plan(project))
-            elif step == "eyes":
-                print(describe_eyes(*look_with_fresh_eyes(project, agent)))
-            else:
-                print(describe_ranking(rank(project, [agent])))
+            print(describe_eyes(*look_with_fresh_eyes(project, agent)))
             return ""
         except RuntimeError as error:
             print(error, flush=True)
@@ -330,8 +341,13 @@ def do_round(project, night):
         join_team_work(project, night.person)
         print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
         return ""
+    if step == "evidence" and is_settled(project):
+        return ""
     workers = [agent for agent in night.builders if step != "hunt" or not AGENTS[agent].get("without_github")]
-    agent = pick_agent(project, workers, night.resting, night.rounds_done, night.person)
+    if step in TESTERS:
+        agent = pick_tester(project, workers, night.resting)
+    else:
+        agent = pick_agent(project, workers, night.resting, night.rounds_done, night.person)
     if agent is None and step == "hunt":
         return scan_alone(project, night)
     if agent is None:
@@ -350,7 +366,7 @@ def do_round(project, night):
     night.waiting_for = ""
     night.number += 1
     print(f"\nRound {night.number}: {step}", flush=True)
-    if step in ("explore", "council", "evidence", "eyes", "rank"):
+    if step in ("explore", "council", "eyes", "rank"):
         ask_for_step(project, night, step)
         return ""
     return let_agent_work(project, night, step, agent, started, name_step(step, task))
@@ -399,7 +415,8 @@ def ask_for_step(project, night, step):
 
 
 def let_agent_work(project, night, step, agent, started, name):
-    before = look(project)
+    look_at_result = (lambda: get(project, RESULT_OF[step])) if step in RESULT_OF else (lambda: look(project))
+    before = look_at_result()
     result = run_agent(project, agent, night.skip, step, name)
     held = release(project, f"{night.person}/{agent}", started)  # finished or not, someone else may go on now
     put(project, f"active/{night.person}/{agent}", False)  # an agent that crashed can't say so itself
@@ -429,7 +446,7 @@ def let_agent_work(project, night, step, agent, started, name):
             if night.tries[task_id] == 2:
                 set_aside(project, task_id, result["answer"])
                 night.idle[step] = 0
-    night.idle[step] = night.idle.get(step, 0) + 1 if look(project) == before else 0
+    night.idle[step] = night.idle.get(step, 0) + 1 if look_at_result() == before else 0
     if not night.idle[step]:
         return ""
     if any(night.resting.get(other, 0) <= time.time() for other in night.builders if other != agent):

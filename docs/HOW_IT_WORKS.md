@@ -84,7 +84,7 @@ These files run a hackathon:
 | `sources.py` | `allnighter read`: turns the hackathon's pages into short text |
 | `people.py` | Who is in the team, who is working right now, and playing solo |
 | `lessons.py` | `allnighter learn`: what one hackathon taught helps in the next one |
-| `council.py` | `allnighter council`: every agent attacks the proposed ideas once |
+| `council.py` | `allnighter council`: every agent attacks the proposed ideas once, and may look things up on the web |
 | `find_rivals.py` | `allnighter scan`: finds everybody who takes part, and says how sure and how complete that is |
 | `rival_lists.py` | Reads lists of entries: GitHub repositories, galleries, posts and files |
 | `competitors.py` | Makes a small card for each of the strongest rivals |
@@ -95,8 +95,12 @@ These files run a hackathon:
 | `evidence.py` | `allnighter evidence`: verifies pull requests and long runs, and lets a person confirm the rest |
 | `proof_kinds.py` | Finds six kinds of proof in the rivals' READMEs, without AI |
 | `evidence_plan.py` | `allnighter evidence plan`: chooses the proof for this project |
+| `testing.py` | The steps test and jury: which look is due, what counts as tried, and how findings become tasks |
+| `browse.py` | `allnighter browse`: an agent uses the product in a real browser |
 | `fresh_eyes.py` | `allnighter eyes`: an agent that knows nothing about the project says what it sees |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
+| `talk.py` | `allnighter talk`: a person says something at any step, and an agent answers or does it |
+| `repository.py` | `allnighter repo`: a private repository under any name, with the usual team in it |
 | `push.py` | `allnighter push`: puts finished commits on GitHub, after a search for keys |
 | `plan_page.py` | The hackathon's plan in the app: its data and its buttons |
 | `desktop.py` | The Windows app: its window, and the first page with all projects and tools |
@@ -194,10 +198,12 @@ Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: 
 ## How a hackathon runs
 
 ```text
-read -> (adopt) -> hunt -> research -> explore -> idea -> council -> choose -> plan -> evidence -> build -> check -> eyes -> rank -> video -> eyes -> submit -> final
-                                                                                            ^        |               |
-                                                                                            |       fix           improve
-                                                                                            +--------+---------------+
+read -> (adopt) -> hunt -> research -> explore -> idea -> council -> choose -> plan -> evidence
+
+build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> jury
+  ^        |        |                |                                 |        |
+  |       fix     repair          improve                             fix     repair
+  +--------+--------+----------------+---------------------------------+--------+
 ```
 
 `list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
@@ -218,6 +224,9 @@ read -> (adopt) -> hunt -> research -> explore -> idea -> council -> choose -> p
 - **How does the scan check itself?** It also searches the commit messages since the start, which know nothing of the READMEs. What this second search finds and the first one doesn't is added, and the scan says how many the first one had. For the IRIS 5 hackathon it had all 89. Private projects are in neither of them.
 - **How can it know how many are hidden?** It compares two sources that don't know each other. If our search had found 6 of 12 entries that we know from the web, it probably misses about half of all. In tests with 25 known entries, the typical estimate was within a quarter of the real number, but single ones were up to two thirds off.
 - **What if rivals have better proof?** Each scan and each comparison looks for six kinds of proof in the rivals' READMEs. When strong rivals show a kind that nobody of us works on, the step "evidence" is due again. These are the rivals' own claims, so they decide only what we collect, and never count as facts.
+- **Why do agents test after Python's check?** The check repeats what somebody wrote down. A tester thinks of what nobody wrote down. Whoever built something tests the cases that they thought of, so the agents that edited least do it. Three sessions with one job each find more than one session with three jobs.
+- **How do we know that a tester really tested?** It gets a list of points, and can't save its result before each one has a line that says what it did, and OK, BUG or SKIP. It also can't save more lines with BUG than bugs, because one agent saw some and then left them out. A bug needs its steps, what should happen and what happened. The next agent repeats these steps before it repairs anything, so an invented bug is noticed there. In a test, we hid 12 mistakes in a small app. Claude Code found all 12, and Antigravity 11. Codex found 5, and 4 in a second try, so it gets no steps for now (`left_out` in `agents.py`).
+- **When does the testing stop?** When a round finds nothing serious, or after one to three rounds, depending on the hackathon's length. A tester always finds something, so without a limit the project would never be finished. New work of the team starts the count again.
 - **Why fresh eyes?** Whoever built a page can't see it as a stranger. So an agent gets only the pictures, in an empty folder. It gives no score, so it can't flatter us. What it doesn't understand becomes a task.
 - **Why so many ideas from separate questions?** One agent that is asked for 20 ideas repeats itself. So each question starts from another place, and Python drops twins. The council then sees all of them in a mixed order, without where they came from.
 - **Why must an idea quote people?** An agent can make any problem sound real. So each idea needs two quotes with links, and Python looks for the exact words on the page. "Not found" and "the site is closed to programs" are shown to you, not hidden.
@@ -228,9 +237,9 @@ read -> (adopt) -> hunt -> research -> explore -> idea -> council -> choose -> p
 - **Why can't a teammate's address be used at once?** The project's key is sent to that address. A changed board could send it to a stranger, so each person types or confirms the address on their own laptop.
 - **What does the check do beyond the demo?** It also presses up to 12 buttons on the first page, and reports each one after which nothing changes: not the page, not the address, no request. It leaves out names like "Delete" or "Pay", and presses nothing on a public address.
 - **What changes in solo mode?** One value on the board, and one setting that lists the allowed agents. The plan's facts then say "one person, alone with Claude Code", and the council asks this agent twice, with the ideas in another order.
-- **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. Each agent is asked only once, because the idea matters more than anything else and one question is cheap.
+- **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. It may look things up on the web first, because an objection without a source is only an opinion.
 - **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
-- **Which model does an agent use?** There are three kinds of work: what decides everything (idea and plan), all other steps, and small questions. Each has a default in `agents.py`. A person's own choice is in `~/.allnighter/models.json`, because it depends on their accounts and not on the hackathon. It is tried with one question first. The menus get the exact versions from the agents' own programs, so they are never out of date. With more effort, an answer also gets three times as long.
+- **Which model does an agent use?** There are three kinds of work: deciding and testing, all other steps, and small questions such as summaries. Whatever decides the result gets high effort. Each has a default in `agents.py`. A person's own choice is in `~/.allnighter/models.json`, because it depends on their accounts and not on the hackathon. It is tried with one question first. The menus get the exact versions from the agents' own programs, so they are never out of date. With more effort, an answer also gets three times as long.
 - **What keeps an agent inside the project?** Every edit goes through the hook. If Allnighter started the session, the hook compares the file's real place with the project's folder and the temporary folder, and refuses everything else. `..` and links don't get around it, because the real place counts. A command could still write elsewhere, so the step's text forbids that too.
 - **Why is it cheap?** A rival's score is saved with a fingerprint of its card and the criteria. Only new rivals and our own project are scored again. The judge also runs without tools or plugins. In one test, that lowered one question from about 77,500 tokens to about 1,000.
 - **When does the loop stop?** At the target rank, when the last improvements didn't raise the score, at the token or time limit, or when a person must choose the idea. One lucky score isn't enough: at the target, the judge is asked up to three times.
@@ -250,9 +259,12 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 - **Why is there a hidden console?** Every Git command would flash a black window otherwise. Setup can't close such a program, so it asks people to close Allnighter first.
 - **Why does it run on each laptop and not on a website?** Agents and their usage limits belong to a person's laptop, and a website can't start them. A website would also need sign-in and a server that holds the team's private plan.
 - **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
+- **How is everybody in a new project from the start?** The first page keeps your teammates' GitHub names in `~/.allnighter/usual_team.json`. `repository.py` creates the repository, and `team.py` invites them to it and to the team's private one. GitHub must know each name, because a wrong one would invite a stranger.
 - **How does it know who is online?** Each open app and each agent's hook writes a sign of life to the board, at most every 3 minutes. It travels like everything else. After 12 minutes without one, a person counts as away, unless an agent of theirs still holds a task.
 - **What can a button start?** Only a short list of fixed commands. A page can't send a command of its own, and long runs of your own programs start in a terminal.
-- **Why is there no chat in the app?** Claude Code, Codex and Antigravity each have a good one, with approvals and changes to look at. A copy would be worse, and would need the inside of three products. So `agent_window.py` opens the real one, in the project's folder. A task's title becomes part of that command line, so `name_step` takes out every sign that could start another program.
+- **What happens when I say something in the app?** `talk.py` starts a short session for each message. It gets the plan, the last messages and yours. Only one agent at a time may change the project, so it takes the same lock as `allnighter run`. If the lock is free, the agent does what you want at once. If not, it may only change the plan, and the hook refuses its edits to the code.
+- **How does a working agent hear me?** `allnighter tell` puts the words into a file. After each action of the working agent, its hook looks for such a file and hands the words over, once. If the step ends before that, the next step's agent hears them. Your own conversations with an agent never get them.
+- **Why isn't this a copy of the agents' own chats?** Claude Code, Codex and Antigravity each have a good one, with approvals and changes to look at. A copy would be worse, and would need the inside of three products. So `agent_window.py` opens the real one, in the project's folder. A task's title becomes part of that command line, so `name_step` takes out every sign that could start another program.
 - **How does the page know what a working agent does?** Claude Code and Codex print one line of JSON for each action. `run_agent` reads these lines while the agent works, and `describe_line` in `agents.py` turns each one into words.
 - **When does a step count as failed?** When its agent ends with an error or without an answer, for example at a usage limit. `allnighter run --rounds 1` then ends with an error too, so the page says "It didn't work" and the reason.
 - **What happens to a running job?** It is a separate program with its own log. "Stop" ends it and everything it started. Closing the app does the same.

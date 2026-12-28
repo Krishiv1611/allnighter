@@ -24,6 +24,7 @@ from allnighter.hackathon import get_needed_rank
 BATCH = 8  # cards in one question
 RIVALS_EACH_TIME = 4  # strong rivals we send along again, so that our new score is comparable
 SURE = 3  # answers about us, before one lucky score may end the improving
+ANSWER_TIMEOUT = 600  # seconds, because the judges read a lot and think hard
 
 QUESTION = """You are a strict hackathon judge. Score each project from 0 to 10 on each criterion.
 5 is an average entry and 9 or more is rare. Judge only what is shown. Lower the score when a claim has no proof.
@@ -79,9 +80,9 @@ def ask_judge(agent, cards, criteria):
 
     question, letters = make_question(cards, criteria)
     try:
-        return read_answer(ask_agent(agent, question), letters, criteria)
+        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True), letters, criteria)
     except ValueError:  # agents sometimes forget a project, so ask once more
-        return read_answer(ask_agent(agent, question), letters, criteria)
+        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True), letters, criteria)
 
 
 def get_total(scores, criteria):
@@ -124,8 +125,8 @@ def rank(project, judges, count=CARDS):
     groups = groups or [[cards[name] for name in strongest[:RIVALS_EACH_TIME]]]
 
     questions = [(judge, group) for judge in judges for group in groups]
-    print(f"  {', '.join(judges)}: {len(new)} new rivals and ours, in {len(questions)} short questions...", flush=True)
-    our_results, failures = [], []
+    print(f"  {', '.join(judges)}: {len(new)} new rivals and ours, in {len(questions)} questions...", flush=True)
+    our_results, failures, able = [], [], []
 
     def try_question(question):
         try:
@@ -146,14 +147,16 @@ def rank(project, judges, count=CARDS):
             put(project, f"score/{name}", known[name])
 
     with ThreadPoolExecutor(3) as workers:
-        for results in workers.map(try_question, questions):
+        for (judge, _), results in zip(questions, workers.map(try_question, questions)):
             add(results)
+            able += [] if isinstance(results, Exception) else [judge]
     if not our_results:
         raise failures[0]
-    while len(our_results) < SURE and not failures and get_place(our_results, known, criteria) <= get_needed_rank(board["brief"], len(known) + 1):
+    before = len(failures)
+    while len(our_results) < SURE and len(failures) == before and get_place(our_results, known, criteria) <= get_needed_rank(board["brief"], len(known) + 1):
         print("  We reached the target. I ask again, because one score can be luck...", flush=True)
         strongest = sorted(known, key=lambda name: get_total(known[name]["scores"], criteria), reverse=True)
-        add(try_question((judges[0], [cards[name] for name in strongest[:RIVALS_EACH_TIME]])))
+        add(try_question((able[0], [cards[name] for name in strongest[:RIVALS_EACH_TIME]])))
     if failures:
         print(f"  {len(failures)} questions got no answer, so some rivals may be missing this time. {failures[0]}")
     return save_ranking(project, board, criteria, ours, our_results, known, cards)

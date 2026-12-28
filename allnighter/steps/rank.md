@@ -1,2 +1,2 @@
 STEP: Rank us against the rivals. Run: allnighter rank
-An agent that didn't write the code scores short cards without names. Then run allnighter next again.
+Every agent on this laptop scores the projects without their names, and Python counts. Then run allnighter next again.

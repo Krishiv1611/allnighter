@@ -12,12 +12,12 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from allnighter.agents import AGENTS
+from allnighter.agents import AGENTS, leave_out
 
 KINDS = {
-    "think": ("Finding the idea and planning", "The search for ideas, the council, and the steps Idea and Plan. They decide the most."),
-    "work": ("All other steps", "Reading, research, building, repairs, the video and the submission. They use the most tokens."),
-    "quick": ("Small questions", "Scores for rivals, the choice of proof, fresh eyes and summaries. There are many of them."),
+    "think": ("Deciding and testing", "The idea, the council, the plan, testing, the ranking, the choice of proof and our own jury. What they miss, nobody finds later."),
+    "work": ("All other steps", "Reading, research, building, repairs, the video and the submission. They write the most."),
+    "quick": ("Small questions", "Only summaries and tries. Nothing that decides your result."),
 }
 LIST_TIMEOUT = 30  # seconds
 known = {}  # {agent: its models}, because asking the programs takes seconds
@@ -123,7 +123,7 @@ def list_models(agent):
 
 def describe_models():
     """For the page: each installed agent with its models, what is chosen, and the defaults."""
-    choices, here = read_choices(), [agent for agent in AGENTS if shutil.which(AGENTS[agent]["program"])]
+    choices, here = read_choices(), leave_out([agent for agent in AGENTS if shutil.which(AGENTS[agent]["program"])])
     with ThreadPoolExecutor(len(AGENTS)) as pool:
         models = dict(zip(here, pool.map(list_models, here)))
     return {
@@ -141,7 +141,7 @@ def describe_choices():
     lines = []
     for kind, (name, text) in KINDS.items():
         lines.append(f"{kind}: {name}. {text}")
-        for agent in AGENTS:
+        for agent in leave_out(AGENTS):
             choice, chosen = get_choice(agent, kind), read_choices().get(agent, {}).get(kind)
             lines.append(f"  {AGENTS[agent]['name']}: model {choice.get('model', 'its own')}, effort {choice.get('effort', 'its own')}{' (your choice)' if chosen else ''}")
     return "\n".join([*lines, "Change one: allnighter models claude work --model sonnet --effort medium. Go back: allnighter models claude work --default"])

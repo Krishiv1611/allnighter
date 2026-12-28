@@ -65,6 +65,31 @@ def test_each_hackathon_gets_a_folder_of_its_own(start, tmp_path, monkeypatch):
     assert ask(start, "new", name="Third") == {}
 
 
+def test_a_new_hackathon_gets_the_name_that_the_person_wants(start, tmp_path, monkeypatch):
+    made = []
+    monkeypatch.setattr(desktop, "pick_folder", lambda title: str(tmp_path))
+    monkeypatch.setattr("allnighter.github.sign_in", lambda _: "asha")
+    monkeypatch.setattr("allnighter.github.find_repository", lambda _, name: {"full_name": name} if name == "asha/taken" else None)
+    monkeypatch.setattr("allnighter.repository.create", lambda project, name: made.append((project, name)))
+    monkeypatch.setattr("allnighter.github.find_person", lambda _, name: {"RAVI": "ravi", "krish": "krish"}[name])
+    ask(start, "new", name="Kiro Hack 2027", repository="Night Owls", on_github=True, friends="@RAVI, krish")
+    assert start.get("/api/start").json()["friends"] == ["ravi", "krish"], "the next hackathon has the same team"
+    assert made == [(tmp_path / "Night-Owls", "Night-Owls")] and (tmp_path / "Night-Owls" / ".git").is_dir()
+    assert "called taken on GitHub already" in ask(start, "new", 400, name="Kiro", repository="taken", on_github=True)["detail"]
+    assert not (tmp_path / "taken").exists(), "problems show up before anything is made"
+    assert "isn't a GitHub name" in ask(start, "new", 400, name="Kiro", repository="late", on_github=True, friends="../x")["detail"]
+    ask(start, "new", name="Kiro Hack 2027", repository="quiet")
+    assert start.get("/api/start").json()["friends"] == ["ravi", "krish"], "a project without GitHub changes nothing"
+    assert len(made) == 1 and (tmp_path / "quiet").is_dir(), "without GitHub if the person doesn't want it"
+
+    def fail(*_):
+        raise ValueError("GitHub didn't answer in time.")
+
+    monkeypatch.setattr("allnighter.repository.create", fail)
+    said = ask(start, "new", 400, name="Kiro", repository="late", on_github=True, friends="")["detail"]
+    assert "is ready in" in said and "didn't answer" in said and "page Team" in said
+
+
 def test_a_folder_that_holds_everything_is_no_project(start, tmp_path, monkeypatch):
     assert "doesn't exist" in ask(start, "open", 400, folder=str(tmp_path / "gone"))["detail"]
     assert "doesn't exist" in ask(start, "open", 400, folder="")["detail"]
@@ -76,11 +101,12 @@ def test_a_folder_that_holds_everything_is_no_project(start, tmp_path, monkeypat
 def test_a_project_is_copied_from_github(start, tmp_path, monkeypatch):
     commands = []
     monkeypatch.setattr("allnighter.git_tools.git", lambda *arguments, **_: commands.append(arguments))
+    monkeypatch.setattr("allnighter.github.accept_invitation", lambda _, name: commands.append(name))
     monkeypatch.setattr(desktop, "pick_folder", lambda title: str(tmp_path))
     for link in ("--upload-pack=calc", "ext::sh -c calc", "https://github.com/owner", "file:///c:/x/y"):
         assert "Paste the project's address" in ask(start, "copy", 400, link=link)["detail"]
     assert ask(start, "copy", link="https://github.com/krish/shop.git") == {"folder": str(tmp_path / "shop")}, "the page opens it next"
-    assert commands == [(str(tmp_path), "clone", "--", "https://github.com/krish/shop.git", str(tmp_path / "shop"))]
+    assert commands == ["krish/shop", (str(tmp_path), "clone", "--", "https://github.com/krish/shop.git", str(tmp_path / "shop"))]
     (tmp_path / "shop").mkdir()
     assert "exists already" in ask(start, "copy", 400, link="https://github.com/krish/shop")["detail"]
 

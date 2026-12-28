@@ -16,6 +16,7 @@ from allnighter.code_version import get_code_version, list_changed_names, run_gi
 from allnighter.settings import read_settings, write_settings
 from allnighter.sponsors import check_first_task, check_idea_use, check_sponsors, describe_sponsor, list_focus
 from allnighter.team_notes import allnighter_command
+from allnighter.testing import find_look, has_time, needs_jury, save_findings
 
 HOUR = 60 * 60
 WORK_LASTS = 45 * 60  # after this long without a sign of life, another agent may take over a step or a task
@@ -26,13 +27,14 @@ MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "video")  # one agent is enough for these, and the others go on with what comes next
-SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "eyes", "rank", "improve", "video")
+SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "test", "eyes", "rank", "improve", "video", "jury")
 FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
 ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
+    "proof.json", "steps.json", "test.json", "jury.json", "idea.json", "talk", "told",
 )
 NO_ANSWER = re.compile(r"\W*(no|none|to ?do|tbd|later|pending|soon|n/?a|not yet|unknown|x+)?\W*", re.IGNORECASE)
 NOBODY = re.compile(r"\W*(every(one|body)|any(one|body)|all|people|users)\W*", re.IGNORECASE)
@@ -268,6 +270,8 @@ def save(project, kind, value, is_same=False):
         from allnighter.adopt import save_ours  # it needs this file
 
         return save_ours(project, value)
+    if kind in ("test", "jury"):
+        return save_findings(project, kind, value)
     if kind == "brief":
         value = check_brief(value)
         if not is_same:
@@ -300,13 +304,13 @@ def save(project, kind, value, is_same=False):
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "demo", "submission")
+SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "demo", "test", "submission", "jury")
 
 
 def leave_idea(project, old):
     """Another idea needs its own plan, proof, rank, video and submission. The code and the finished tasks stay."""
     board = read_board(project)
-    for key in ("demo", "proof_plan", "ranking", "history", "video", "submission", "final"):
+    for key in ("demo", "test", "proof_plan", "ranking", "history", "video", "submission", "final", "jury"):
         if key in board:
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
@@ -347,6 +351,28 @@ def read_tasks(board):
     """{id: task}. What became of a task has its own key, so giving it to someone else can't open it again."""
     results = list_values(board, "result")
     return {task_id: {**task, **results.get(task_id, {})} for task_id, task in list_values(board, "task").items()}
+
+
+def edit_task(project, task_id, drop=False, is_next=False, **changes):
+    """What a person wishes becomes a task ("new"), or changes one. Returns what to tell the agent."""
+    changes = {name: value for name, value in changes.items() if value}
+    if task_id == "new":
+        task_id = add_tasks(project, [{"kind": "feature", **changes, "added": True}])[0]
+    board = read_board(project)
+    task = read_tasks(board).get(task_id)
+    if task is None:
+        raise ValueError(f"There is no task {task_id}.")
+    if task["status"] != "open":
+        raise ValueError(f"Task {task_id} is {task['status']} already. Make a new one: allnighter task new")
+    if changes.get("kind", "fix") not in TASK_KINDS:
+        raise ValueError(f"The kind of a task is one of: {', '.join(TASK_KINDS)}")
+    if is_next:
+        changes["order"] = min(other["order"] for other in read_tasks(board).values() if other["status"] == "open") - 1
+    put(project, f"task/{task_id}", {**board[f"task/{task_id}"], **changes})
+    if drop:
+        put(project, f"result/{task_id}", {"status": "dropped", "result": "A person didn't want it any more", "time": time.time()})
+        return f"Task {task_id} is off the plan: {one_line(task['title'])}"
+    return f"Task {task_id} is in the plan: {one_line(changes.get('title', task['title']))}"
 
 
 def finish_task(project, task_id, result, person=""):
@@ -570,6 +596,8 @@ def list_due_steps(board, version):
         yield "over"
     if board.get("hunt") == "again" and phase == "build":  # a person asked for it
         yield "hunt"
+    if (board.get("test") or {}).get("again"):  # the same
+        yield "test"
     if "idea" not in board and "ours" not in board and ("handover" in board or phase == "finish"):
         yield "adopt"
     if phase == "build":
@@ -601,6 +629,8 @@ def list_due_steps(board, version):
         yield "check"
     if list_fixable(check, phase):
         yield "fix"
+    if has_time(board, "test") and find_look(board, version):
+        yield "test"
     if phase == "build":
         if needs_fresh_eyes(board) == "app":
             yield "eyes"
@@ -619,6 +649,8 @@ def list_due_steps(board, version):
         yield "final"
     elif list_fixable({**final, "problems": final.get("repairable", [])}, "finish"):
         yield "fix"
+    if has_time(board, "jury") and needs_jury(board, version):
+        yield "jury"
     yield "done"
 
 

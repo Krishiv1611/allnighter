@@ -15,9 +15,10 @@ SHOWN_LINES = 80
 
 
 class Worker:
-    def __init__(self, project):
+    def __init__(self, project, log="job.log", is_step=True):
         self.project = Path(project)
-        self.log = self.project / ".allnighter" / "job.log"
+        self.log = self.project / ".allnighter" / log
+        self.is_step = is_step  # the plan waits for it, so it must be free again when this job is stopped
         self.lock = threading.Lock()
         self.process = None
         self.job = None  # {"name", "started", "ended", "result"}
@@ -27,8 +28,9 @@ class Worker:
         with self.lock:
             if self.job and not self.job["ended"]:
                 raise ValueError("Something is already running. Wait for it, or stop it first.")
+            self.log.parent.mkdir(exist_ok=True)
+            self.log.write_text("", encoding="utf-8")  # first, because the page reads it as soon as there is a job
             self.job = {"name": name, "started": time.time(), "ended": None, "result": ""}
-            self.log.write_text("", encoding="utf-8")
         threading.Thread(target=self.run, args=[self.job, commands], daemon=True).start()
 
     def run(self, job, commands):
@@ -57,6 +59,8 @@ class Worker:
                 self.job["result"] = "stopped"
                 if self.process and self.process.poll() is None:
                     stop(self.process)
+                if not self.is_step:
+                    return
                 person = get_person(self.project)
                 release(self.project, f"{person}/", self.job["started"])  # the stopped agent can't do it
                 for agent in AGENTS:  # nor say that it has stopped. If another window of this agent is open, it soon shows up again

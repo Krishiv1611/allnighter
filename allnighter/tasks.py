@@ -10,8 +10,11 @@ import time
 CONTINUE_PROMPT = "Read .allnighter/handoff.md and continue the task described there."
 RUN_PROMPT = "Run this command and do exactly the one step that it describes, then stop"  # how `allnighter run` starts an agent
 TOGETHER_PROMPT = "Run this command and do the one step that it describes together with me"  # how the page opens an agent for a step
-NAMES_STEP = "This step: "  # the end of both prompts, so that others see the step's name and not our instructions
-STEP_PROMPT = re.compile(rf"(?:{RUN_PROMPT}|{TOGETHER_PROMPT}).*?\s{NAMES_STEP}", re.DOTALL)
+TALK_PROMPT = "Run this command and answer the person's message that it shows, then stop"  # how a message from the page reaches an agent
+OUR_PROMPTS = (RUN_PROMPT, TALK_PROMPT)  # nobody watches these sessions, because we started them
+NAMES_STEP = "This step: "  # the end of these prompts, so that others see the step's name and not our instructions
+STEP_PROMPT = re.compile(rf"(?:{RUN_PROMPT}|{TOGETHER_PROMPT}|{TALK_PROMPT}).*?\s{NAMES_STEP}", re.DOTALL)
+TALK_COMMAND = re.compile(rf"{TALK_PROMPT}: .* talk --show (\w+)")
 OUR_PROMPT = re.compile(
     re.escape(CONTINUE_PROMPT) + r"(?: This is Allnighter task (?P<task>\d+)\.)?(?: Your role is (?P<role>\w+)\.)?\s*"
 )

@@ -14,11 +14,16 @@ from allnighter.models import get_choice, make_options
 
 ANSWER_TIMEOUT = 120  # seconds
 PICTURE_COSTS = 6000  # characters that cost about as much as one picture
+SEARCH_COSTS = 40_000  # the same for an answer that needs the web. Measured once with Codex
+WEB_TOOLS = "WebSearch,WebFetch"
 spent = []  # (agent, tokens) of each question, for the token limit of `allnighter run`. About 4 characters are a token
 
 
-def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False, choice=None):
-    """think: this answer decides a lot, so it gets the model and the effort for that. choice: use exactly these instead."""
+def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False, choice=None, search=False):
+    """think: this answer decides a lot, so it gets the model and the effort for that. choice: use exactly these instead.
+
+    search: the agent may look on the web, because it can't know what exists today. Antigravity always can.
+    """
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise RuntimeError(f"{AGENTS[agent]['name']} is not installed.")
@@ -38,6 +43,13 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
                 command[command.index("--tools") + 1] = "Read"
             if agent == "codex":
                 command[-1:-1] = [f"--image={name}" for name in names]
+        if search:
+            asked += SEARCH_COSTS
+            if agent == "claude":
+                command[command.index("--tools") + 1] = WEB_TOOLS
+                command[1:1] = [f"--allowedTools={WEB_TOOLS}"]
+            if agent == "codex":
+                command[1:1] = ["-c", 'web_search="live"']
         if agent == "antigravity":  # it takes the question as an argument
             command.append(question)
             question = ""

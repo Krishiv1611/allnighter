@@ -22,8 +22,8 @@ SECONDS_TO_START = 30
 TOOLS = {
     "git": ("Git", "Saves every step of your project.", "Git.Git", "git", "", True),
     "gh": ("GitHub's tool", "Shares the plan with your team, and finds rivals.", "GitHub.cli", "gh", "gh auth login --web --git-protocol https", False),
-    "claude": ("Claude Code", "An agent. You need at least one of these three.", "Anthropic.ClaudeCode", "claude", "claude", False),
-    "codex": ("Codex", "An agent.", "OpenAI.Codex", "codex", "codex", False),
+    "claude": ("Claude Code", "An agent. You need this one or Antigravity.", "Anthropic.ClaudeCode", "claude", "claude", False),
+    "codex": ("Codex", "An agent. It gets no steps for now, so you don't need it.", "OpenAI.Codex", "codex", "codex", False),
     "antigravity": ("Antigravity", "An agent.", "Google.AntigravityCLI", "agy", "agy", False),
     "ffmpeg": ("ffmpeg", "Builds the demo video.", "Gyan.FFmpeg", "ffmpeg", "", False),
 }
@@ -156,14 +156,24 @@ def open_project(folder, start_git, start_port):
     return {"address": servers[str(project)][1]}
 
 
-def start_hackathon(name, start_port):
-    """A new folder for each hackathon, so that its rules, rivals and ideas never mix with those of another one."""
+def start_hackathon(name, repository, on_github, friends, start_port):
+    """A new folder for each hackathon, so that its rules, rivals and ideas never mix with those of another one.
+
+    repository: what its folder and its repository are called. Nobody has an idea yet, so it can be any name.
+    friends: the GitHub names of the usual team. This hackathon and every later one includes them.
+    """
+    from allnighter import github
     from allnighter.code_version import run_git
+    from allnighter.people import save_usual_team
+    from allnighter.repository import create, need_free_name, read_name
     from allnighter.settings import find_project
 
-    folder = re.sub(r"[^\w]+", "-", name.strip().lower()).strip("-_")[:60]
-    if not folder:
+    if not re.search(r"\w", name):
         raise ValueError("Write the hackathon's name first.")
+    folder = read_name(repository) if repository.strip() else read_name(name.lower())
+    if on_github:  # problems must show up before anything is made
+        need_free_name(Path.home(), github.sign_in(Path.home()), folder)
+        save_usual_team(friends)
     parent = pick_folder("Where should the folder of this hackathon go?")
     if not parent:
         return {}
@@ -173,11 +183,18 @@ def start_hackathon(name, start_port):
     if project.exists():
         raise ValueError(f"{project} exists already. Open it instead.")
     project.mkdir()
-    return open_project(str(project), True, start_port)
+    answer = open_project(str(project), True, start_port)
+    if on_github:
+        try:
+            create(project, folder)
+        except ValueError as error:
+            raise ValueError(f"The project is ready in {project}, but GitHub didn't do everything. {error} Open it below, and go on with that on its page Team.")
+    return answer
 
 
 def copy_project(link):
     """Get a project from GitHub, into a folder that the person chooses. Returns the new folder, or "" if they chose none."""
+    from allnighter import github
     from allnighter.git_tools import git
 
     link = link.strip().removesuffix("/")
@@ -191,6 +208,11 @@ def copy_project(link):
     project = Path(parent).resolve() / link.rpartition("/")[2].removesuffix(".git")
     if project.exists():
         raise ValueError(f"{project} exists already. Open it instead.")
+    if link.startswith("https://github.com/"):
+        try:
+            github.accept_invitation(parent, link.removeprefix("https://github.com/").removesuffix(".git"))
+        except ValueError:
+            pass  # without GitHub's tool, a public project can still be copied
     git(parent, "clone", "--", link, str(project), timeout=900)
     return str(project)
 
@@ -203,6 +225,7 @@ def create_start_app():
     from fastapi.staticfiles import StaticFiles
     from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+    from allnighter.people import read_usual_team
     from allnighter.setup_project import read_projects, remember_project
     from allnighter.web import STATIC_FOLDER, check_our_page
 
@@ -210,7 +233,7 @@ def create_start_app():
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
     app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
     actions = {
-        "new": lambda data: start_hackathon(str(data["name"]), app.state.port),
+        "new": lambda data: start_hackathon(str(data["name"]), str(data.get("repository", "")), data.get("on_github") is True, str(data.get("friends", "")), app.state.port),
         "pick": lambda data: {"folder": pick_folder("Choose your project's folder")},
         "open": lambda data: open_project(data["folder"], data.get("start_git") is True, app.state.port),
         "copy": lambda data: {"folder": copy_project(data["link"])},
@@ -225,7 +248,7 @@ def create_start_app():
 
     @app.get("/api/start")
     def show_start():
-        return {"app": "Allnighter", "version": version("allnighter"), "projects": [describe_known_project(folder) for folder in read_projects()], "tools": describe_tools()}
+        return {"app": "Allnighter", "version": version("allnighter"), "projects": [describe_known_project(folder) for folder in read_projects()], "tools": describe_tools(), "friends": read_usual_team()}
 
     @app.post("/api/start/{action}", dependencies=[Depends(check_our_page)])
     def do_action(action: str, data: dict = Body()):

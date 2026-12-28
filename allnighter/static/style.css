@@ -461,6 +461,23 @@ th.number, td.number { padding-right: 20px; }
 .tools li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
 .tools .status { margin-left: 10px; }
 
+/* ---------- Talk to an agent ---------- */
+
+.talk-open { position: fixed; right: 24px; bottom: 20px; z-index: 4; min-height: 50px; padding: 0 22px; border-color: var(--night); border-radius: 99px; background: #ffe14f; box-shadow: 0 4px 0 #a08a1c, 0 10px 24px rgb(0 0 0 / 0.35); color: var(--night); }
+.talk-open:hover:enabled { background: #fff0a0; }
+.talk-open.has-news { background: #7fe0c3; box-shadow: 0 4px 0 #3f8a74, 0 10px 24px rgb(0 0 0 / 0.35); }
+.talk { position: fixed; inset: 0 0 0 auto; z-index: 4; display: flex; flex-direction: column; gap: 14px; width: min(430px, 100vw); padding: 20px; background: var(--night); box-shadow: -12px 0 40px rgb(0 0 0 / 0.4); }
+.talk header { display: flex; align-items: baseline; justify-content: space-between; }
+.talk ul { flex: 1; display: grid; align-content: start; gap: 22px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.talk li { display: grid; gap: 10px; }
+.said { justify-self: end; max-width: 88%; padding: 10px 14px; border-radius: 14px 14px 3px 14px; background: #ffe14f; color: var(--night); white-space: pre-line; }
+.reply p { white-space: pre-line; }
+.reply.working p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.reply.failed p { color: var(--bad); }
+.talk form { margin: 0; justify-items: stretch; }
+.talk-send { display: flex; gap: 10px; }
+.talk-send select { flex: 1; min-width: 0; }
+
 @media (max-width: 1180px) {
   .home { grid-template-columns: minmax(0, 1fr); }
   .laptop { position: static; max-width: 560px; }

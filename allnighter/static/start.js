@@ -63,7 +63,8 @@ function makeTool(tool) {
   return item;
 }
 
-function showStart({ projects, tools, version }) {
+function showStart({ projects, tools, version, friends }) {
+  find("new-friends").defaultValue = friends.join(", "); // the browser keeps what the person has typed
   redraw("projects", projects, () => (projects.length ? projects.map(makeProject) : [makeElement("li", "nobody", "No project yet. The ones that you open appear here.")]));
   const agents = tools.filter((tool) => ["claude", "codex", "antigravity"].includes(tool.id) && tool.state === "ready");
   const missing = tools.filter((tool) => tool.state !== "ready" && !["claude", "codex", "antigravity"].includes(tool.id));
@@ -102,7 +103,11 @@ async function begin(action, data) {
 find("pick").addEventListener("click", () => begin("pick", {}));
 find("new-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  begin("new", { name: event.target.elements.name.value });
+  const { name, repository, on_github: onGitHub, friends } = event.target.elements;
+  begin("new", { name: name.value, repository: repository.value, on_github: onGitHub.checked, friends: friends.value });
+});
+find("new-form").elements.on_github.addEventListener("change", (event) => {
+  find("new-friends").disabled = !event.target.checked;
 });
 find("copy-form").addEventListener("submit", (event) => {
   event.preventDefault();

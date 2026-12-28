@@ -154,9 +154,9 @@ def read_last_reply(transcript_path):
 CODEX_LIMITS = 'permissions={step={extends=":workspace",network={enabled=true},filesystem={":workspace_roots"={".git"="write"}}}}'
 
 # "think", "work" and "quick" are the three kinds of work, each with the model and the effort that it gets by default.
-# Think is for what decides the whole hackathon: the idea and the plan. Quick is for the many small questions, such as a
-# score for a rival. Work is every other step. What isn't named here is up to the agent's own settings, which means its
-# best model. A person can choose something else for each of them, see models.py.
+# Think is for what decides the result: the idea, the plan, testing, scores and proof. Quick is only for summaries and
+# tries. Work is every other step. What isn't named here is up to the agent's own settings, which means its best model.
+# A person can choose something else for each of them, see models.py.
 AGENTS = {
     "claude": {
         "name": "Claude Code",
@@ -186,6 +186,7 @@ AGENTS = {
     "codex": {
         "name": "Codex",
         "program": "codex",
+        "left_out": True,  # for now: it found 5 of 12 mistakes that we hid in an app, the others 12 and 11. Delete this line to use it again
         "open_options": [],
         "resume_options": ["resume"],
         "without_github": True,  # its sandbox hides the person's sign-in, and that's good
@@ -225,6 +226,11 @@ AGENTS = {
         "reviewer_options": [],
     },
 }
+
+
+def leave_out(agents):
+    """Without those that don't work well enough right now, unless a person has nothing else."""
+    return [agent for agent in agents if not AGENTS[agent].get("left_out")] or list(agents)
 
 
 def make_answer(agent, event_name, text):

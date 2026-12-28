@@ -29,7 +29,7 @@ def ask(project, monkeypatch):
     """Set ask["answer"] to the agent's suggestions. ask["questions"] shows what it was asked."""
     calls = {"answer": [suggest()], "questions": []}
 
-    def ask_agent(agent, question):
+    def ask_agent(agent, question, **_):
         calls["questions"].append(question)
         return calls["answer"] if isinstance(calls["answer"], str) else json.dumps(calls["answer"])
 
@@ -69,7 +69,7 @@ def test_a_folder_full_of_tests_or_benchmarks_counts_too():
 
 
 def test_a_judge_sees_results_that_stand_far_down():
-    card = make_card("a/b", "word " * 900 + "\n\n94% accuracy on 200 menus.", ["a"])
+    card = make_card("a/b", "word " * 1800 + "\n\n94% accuracy on 200 menus.", ["a"])
     assert "[further down] 94% accuracy on 200 menus." in card["readme"] and card["proof"] == {"benchmark": "94% accuracy on 200 menus."}
 
 

@@ -30,8 +30,9 @@ function showEyes(what) {
 function showCheck() {
   const { check, pictures } = plan;
   showEyes("app");
+  showTest();
   find("start-check").disabled = isJobRunning();
-  find("check-text").textContent = !check ? "Not checked yet. This needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
+  find("check-text").textContent = !check ? "Not checked yet. This part needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
     : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : `${describePassed(check)}, on the newest code.`;
   redraw("check-list", check, () => (check ? [
     ...check.problems.map((text) => makeChecked("Failed", "Problem", text)),
@@ -44,6 +45,30 @@ function showCheck() {
     ...(pictures.desktop ? [makePicture("desktop", "Our project on a computer")] : []),
     ...(pictures.phone ? [makePicture("phone", "Our project on a phone")] : []),
   ]);
+}
+
+// ---------- What agents found that tried to break it ----------
+
+function makeLook(name, look) {
+  const [status, text] = look.serious ? ["Failed", `${look.serious} serious`] : look.found ? ["Outdated", `${look.found} small`] : ["Proven", "Nothing found"];
+  const who = look.agent ? `${getAgentName(look.agent)}, ` : "";
+  const item = makeChecked(status, text, name, `${who}${describeAgo(look.time)}: ${look.summary}`);
+  const details = makeElement("details");
+  const list = makeElement("ul", "plain-list");
+  list.append(...makeItems(look.tried));
+  details.append(makeElement("summary", "", `${look.tried.length} things that it tried`), list);
+  item.append(details);
+  return item;
+}
+
+function showTest() {
+  const { test, brief, step } = plan;
+  const looks = test?.looks || [];
+  find("start-test").disabled = isJobRunning() || !brief;
+  find("test-text").textContent = !test ? "Nobody tried yet. This happens by itself when the tasks are done and the check has passed."
+    : step === "test" ? `Round ${Math.max(1, test.round)} is going on.`
+    : test.serious ? `Round ${test.round} found serious problems. They are tasks now, and agents test again after the repair.` : `Round ${test.round} found nothing serious.`;
+  redraw("test-list", [looks, Math.floor(Date.now() / 60000)], () => looks.map((look) => makeLook(look.name, look)));
 }
 
 // ---------- Proof ----------
@@ -238,9 +263,11 @@ function showSubmission() {
     return item;
   }));
   find("start-final").disabled = isJobRunning();
-  find("final-text").textContent = !final ? "Python opens your public repository and every link, and installs a fresh copy. This needs no AI."
+  find("final-text").textContent = !final ? "Python opens your public repository and every link, and installs a fresh copy. After that, an agent plays the jury."
     : final.is_old ? "The code changed since the last look." : final.problems.length ? "A stranger still runs into these:" : "A stranger can open, install and test everything.";
   redraw("final-list", final, () => (final?.problems || []).map((text) => makeChecked("Failed", "Problem", text)));
+  find("jury-block").hidden = !plan.jury;
+  redraw("jury", [plan.jury, Math.floor(Date.now() / 60000)], () => (plan.jury ? [makeLook(plan.jury.round > 1 ? "Second look, after the repairs" : "First look", plan.jury)] : []));
 }
 
 // ---------- Roles of your own, on the page Agents ----------
@@ -293,6 +320,7 @@ connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, te
 connectStart("start-evidence", "evidence-result", () => ({ what: "evidence" }));
 connectStart("start-rank", "rank-result", () => ({ what: "rank" }));
 connectStart("start-check", "check-result", () => ({ what: "check" }));
+connectStart("start-test", "test-result", () => ({ what: "test" }));
 connectStart("start-final", "final-result", () => ({ what: "final" }));
 connectStart("start-preview", "video-result", () => ({ what: "preview" }));
 connectStart("start-video", "video-result", () => ({ what: "video" }));

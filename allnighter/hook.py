@@ -20,14 +20,15 @@ from allnighter.board import put, renew, say_active
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
 from allnighter.hackathon import WORK_LASTS
-from allnighter.notes import get_role, make_activity_note, make_note
+from allnighter.notes import get_role, hear, make_activity_note, make_note, may_change_project
 from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
 from allnighter.settings import find_project, get_test_commands
 from allnighter.storage import read_events, save_event
-from allnighter.tasks import RUN_PROMPT, split_into_turns
+from allnighter.tasks import OUR_PROMPTS, TALK_PROMPT, split_into_turns
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
+HEARS = {"claude": ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"), "codex": ("UserPromptSubmit", "PostToolUse"), "antigravity": ("PreInvocation",)}  # events whose answer reaches the agent
 ALLNIGHTER_FILE = re.compile(r"\.allnighter[\\/]+(tasks|room)[\\/]+(\d+)\.md")
 
 
@@ -83,9 +84,20 @@ def check_edit(project, agent, data):
     if not can_edit(project, role):
         return f"your role is {role.capitalize()}, so you can't edit files. Report the problem instead."
     # Nobody watches a step that we started. In a session of their own, a person decides what an agent may change.
-    is_ours = any(event["kind"] == "prompt" and event["text"].startswith(RUN_PROMPT) for event in session)
-    outside = find_outside(project, agent, data) if is_ours else None
-    return f"{outside} is outside this project. Change only files in {project}. To try something out, use the temporary folder." if outside else ""
+    prompts = [event["text"] for event in session if event["kind"] == "prompt"]
+    outside = find_outside(project, agent, data) if any(prompt.startswith(OUR_PROMPTS) for prompt in prompts) else None
+    if outside:
+        return f"{outside} is outside this project. Change only files in {project}. To try something out, use the temporary folder."
+    if prompts and prompts[0].startswith(TALK_PROMPT) and not may_change_project(project, session) and changes_code(project, agent, data):
+        return "another agent changes this project right now. Make a task of it, or pass it on: allnighter tell \"...\""
+    return ""
+
+
+def changes_code(project, agent, data):
+    """False if this edit changes only Allnighter's own files, such as the video's story, or something outside the project."""
+    edit, home = read_message(agent, "PostToolUse", data), Path(project).resolve()
+    paths = [Path(data.get("cwd") or project, name).resolve() for name in edit["text"].split(", ")] if edit else []
+    return any(path.is_relative_to(home) and not path.is_relative_to(home / ".allnighter") for path in paths)
 
 
 def handle_prompt(project, event):
@@ -105,25 +117,16 @@ def handle_prompt(project, event):
     return make_note(project, event["agent"], event["session_id"], event["text"], events)
 
 
-def handle(agent, event_name, message):
-    """Save what happened. Return what the agent should see, or ""."""
-    data = json.loads(message)
-    project = find_project(data.get("cwd") or Path.cwd())
-    if project is None:
-        return make_answer(agent, event_name, "")
-
-    if event_name == "PreToolUse":  # we only receive this for tools that edit files
-        problem = check_edit(project, agent, data)
-        return make_refusal(agent, problem) if problem else make_answer(agent, event_name, "")
-
+def record(project, agent, event_name, data):
+    """Save what happened. Returns a note for the agent, or ""."""
     event = read_message(agent, event_name, data)
     is_edit = event is not None and event["kind"] == "edit"
     if event_name == "PostToolUse" and not is_edit:
         record_opened_task(project, agent, data)
     if event is None:
-        return make_answer(agent, event_name, "")
+        return ""
     if event["kind"] == "prompt":
-        return make_answer(agent, event_name, handle_prompt(project, event))
+        return handle_prompt(project, event)
 
     if event["kind"] == "command" and is_test_command(event["text"], get_test_commands(project)):
         event["code_version"] = get_code_version(project)
@@ -137,7 +140,23 @@ def handle(agent, event_name, message):
         say_active(project, person, agent)
     if team:
         start_saving(project, now=event["kind"] == "stopped")
-    return make_answer(agent, event_name, "")
+    return ""
+
+
+def handle(agent, event_name, message):
+    """Return what the agent should see, or ""."""
+    data = json.loads(message)
+    project = find_project(data.get("cwd") or Path.cwd())
+    if project is None:
+        return make_answer(agent, event_name, "")
+
+    if event_name == "PreToolUse":  # we only receive this for tools that edit files
+        problem = check_edit(project, agent, data)
+        return make_refusal(agent, problem) if problem else make_answer(agent, event_name, "")
+
+    note = record(project, agent, event_name, data)
+    told = hear(project, data.get("session_id") or data.get("conversationId", "")) if event_name in HEARS[agent] else ""
+    return make_answer(agent, event_name, "\n\n".join(filter(None, [note, told])))
 
 
 def log_error():

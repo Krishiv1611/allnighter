@@ -3,7 +3,7 @@ STEP: Split the work so that every teammate's agents have something to do.
 1. Write .allnighter/tasks.json, a list of 5 to 12 tasks. Each one costs a new session, so make it worth one: about 1 to 3 hours of a person's work. Join small things that belong together.
 
 [{"title": "...", "done_when": "something that anyone can check", "kind": "feature", "files": ["folders it owns"],
-  "person": "GitHub name or empty", "agent": "claude, codex, antigravity or empty", "first": true, "by_hand": false, "notes": "only what isn't obvious"}]
+  "person": "GitHub name or empty", "agent": "claude, antigravity or empty", "first": true, "by_hand": false, "notes": "only what isn't obvious"}]
 
 2. Rules:
 - "first": true only for the ugly but complete main path on one laptop. Nothing else starts before it, so begin it with the riskiest part. It must work before half of the time is over.

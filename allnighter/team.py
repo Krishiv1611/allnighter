@@ -10,7 +10,7 @@ from allnighter import github
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.git_tools import git
-from allnighter.people import add_member, describe_people, remove_member
+from allnighter.people import add_member, describe_people, read_usual_team, remove_member
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
 from allnighter.setup_project import keep_out_of_git, turn_on
@@ -57,12 +57,12 @@ def find_team_repository(project, name):
     return team_name, False
 
 
-def invite_missing_people(project, team_name, people, me):
-    already_in = {person.lower() for person in github.find_people(project, team_name)}
+def invite_missing_people(project, repository, people, me):
+    already_in = {person.lower() for person in github.find_people(project, repository)}
     for person in people:
         if person.lower() not in already_in and person.lower() != me.lower():
-            github.invite(project, team_name, person)
-            print(f"Invited {person}.")
+            github.invite(project, repository, person)
+            print(f"Invited {person} to {repository}.")
 
 
 def look_at_team(project):
@@ -76,9 +76,12 @@ def look_at_team(project):
         raise ValueError("You're playing solo here. To share with a team, first run: allnighter solo --off")
     me = github.sign_in(project)
     name = github.find_project_name(project)
-    left = {person.lower() for person, value in list_values(read_board(project), "member").items() if not value["in"]}
-    people = [person for person in github.find_people(project, name) if person.lower() not in left]
-    return me, people, *find_team_repository(project, name)
+    members = list_values(read_board(project), "member")
+    left = {person.lower() for person, value in members.items() if not value["in"]}
+    people = github.find_people(project, name)
+    known = {person.lower() for person in people}
+    people += [person for person in read_usual_team() if person in members and person.lower() not in known]  # not accepted yet, or never invited
+    return me, [person for person in people if person.lower() not in left], *find_team_repository(project, name)
 
 
 def describe_agreement(people, team_name, is_new):
@@ -91,20 +94,15 @@ def describe_agreement(people, team_name, is_new):
     return text
 
 
-def run_on(options):
+def start_team(project, me, people, team_name, is_new):
+    """From now on, these people share the work on this project. Whoever calls this has our person's agreement."""
     from allnighter.cli import connect_agents
-
-    project = Path.cwd()
-    me, people, team_name, is_new = look_at_team(project)
-    print(describe_agreement(people, team_name, is_new))
-    if not options.yes and not said_yes("Agree?"):
-        print("Nothing was created or saved.")
-        return 0
 
     if is_new:
         github.create_private_repository(project, team_name)
     if github.find_repository(project, team_name)["permissions"]["admin"]:
-        invite_missing_people(project, team_name, people, me)
+        for repository in (team_name.removesuffix("-allnighter"), team_name):
+            invite_missing_people(project, repository, people, me)
 
     connect_agents(project)
     write_json(allnighter_file(project, "team.json"), {
@@ -116,6 +114,16 @@ def run_on(options):
         if person.lower() not in known:
             put(project, f"member/{person}", {"in": True})  # so that everybody sees who still has to join
     start_saving(project, now=True)
+
+
+def run_on(options):
+    project = Path.cwd()
+    me, people, team_name, is_new = look_at_team(project)
+    print(describe_agreement(people, team_name, is_new))
+    if not options.yes and not said_yes("Agree?"):
+        print("Nothing was created or saved.")
+        return 0
+    start_team(project, me, people, team_name, is_new)
     print(f"\nYou're in the team as {me}. Your teammates run the same command: allnighter team on")
     return 0
 

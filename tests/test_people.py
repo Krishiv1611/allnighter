@@ -27,7 +27,7 @@ def project(tmp_path):
 @pytest.fixture(autouse=True)
 def two_agents_are_installed(monkeypatch):
     for module in (hack_commands, plan_page):
-        monkeypatch.setattr(module, "list_installed_agents", lambda: ["claude", "codex"])
+        monkeypatch.setattr(module, "list_installed_agents", lambda: ["claude", "antigravity"])
 
 
 def look(project, me="me"):
@@ -168,7 +168,7 @@ def test_solo_uses_one_agent_and_plans_for_one_person(project, monkeypatch, caps
     turn_on(project, ["pytest"], [])  # connecting again keeps the choice
     assert hack_commands.list_agents(project) == ["claude"]
     assert main(["solo", "--off"]) == 0
-    assert hack_commands.list_agents(project) == ["claude", "codex"] and "alone with" not in hack_commands.describe_plan(project, read_board(project))
+    assert hack_commands.list_agents(project) == ["claude", "antigravity"] and "alone with" not in hack_commands.describe_plan(project, read_board(project))
 
 
 def test_solo_and_a_team_exclude_each_other(both_in_team):
@@ -208,3 +208,12 @@ def test_after_the_deadline_the_agent_asks_what_was_learned(project):
     put(project, "brief", {**get(project, "brief"), "started": time.time() - 7200, "deadline_time": time.time() - 3600})
     text = hack_commands.make_step_text(project, "claude")
     assert "allnighter learn" in text and "0 of" in text
+
+
+def test_codex_is_left_out_unless_somebody_wants_it(project, monkeypatch):
+    for installed, used in ((["claude", "codex", "antigravity"], ["claude", "antigravity"]), (["codex"], ["codex"])):  # better than nothing
+        monkeypatch.setattr(hack_commands, "list_installed_agents", lambda installed=installed: installed)
+        assert hack_commands.list_agents(project) == used
+    monkeypatch.setattr(hack_commands, "list_installed_agents", lambda: ["claude", "codex"])
+    play_solo(project, "codex")
+    assert hack_commands.list_agents(project) == ["codex"]

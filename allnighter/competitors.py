@@ -18,7 +18,7 @@ from allnighter.safe_files import has_secret_name
 LOOKED_AT = 120  # rivals whose README and file names we read. That costs no tokens
 SHOWN = 40  # rivals that an agent reads about after a scan
 CARDS = 30  # of these, how many a judge scores, unless the person wants more
-README_LENGTH = 2500  # characters that a judge sees
+README_LENGTH = 5000  # characters that a judge sees
 
 # What a strong README shows. We look for the same things in our own.
 SIGNALS = {
@@ -89,7 +89,7 @@ def fetch_card(project, rival):
     path = cards_folder(project) / f"{rival['name'].replace('/', '__')}.json"
     if path.exists():
         card = json.loads(path.read_text(encoding="utf-8"))
-        if card["pushed"] == rival["pushed"] and "limits" in card:  # an older version of Allnighter saved none
+        if card["pushed"] == rival["pushed"] and card.get("length") == README_LENGTH:  # an older version of Allnighter read less
             return card
     try:
         readme = run_gh(project, "api", f"repos/{rival['name']}/readme", "-H", "Accept: application/vnd.github.raw")
@@ -103,7 +103,7 @@ def fetch_card(project, rival):
         return None
     files = [item["path"] for item in tree if item["type"] == "blob"]
     card = make_card(rival["name"], readme, files, rival["description"], rival["homepage"], rival["license"])
-    card["pushed"] = rival["pushed"]
+    card.update(pushed=rival["pushed"], length=README_LENGTH)
     path.write_text(json.dumps(card), encoding="utf-8")
     return card
 

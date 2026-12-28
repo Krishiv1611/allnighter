@@ -262,6 +262,14 @@
           <div id="shots" class="shots"></div>
         </section>
       </div>
+      <section aria-labelledby="test-title">
+        <h2 id="test-title">What the testers found</h2>
+        <p id="test-text"></p>
+        <button id="start-test" type="button">Let agents try to break it</button>
+        <p id="test-result" class="result bad" role="status"></p>
+        <p class="hint">Three sessions, by the agents that built the least of it: one uses it like a real user, one attacks it, and one reads its code and tests its tests. What they find becomes tasks.</p>
+        <ul id="test-list" class="checks"></ul>
+      </section>
       <section id="eyes-app-block" aria-labelledby="eyes-app-title" hidden>
         <h2 id="eyes-app-title">What a stranger saw</h2>
         <p class="hint">An agent that knows nothing about the project looked at these pictures. Its advice became tasks. Drop one if it's wrong.</p>
@@ -405,9 +413,14 @@
           <section aria-labelledby="final-title">
             <h2 id="final-title">What a stranger gets</h2>
             <p id="final-text"></p>
-            <button id="start-final" type="button">Look as a judge would</button>
+            <button id="start-final" type="button">Look as a stranger would</button>
             <p id="final-result" class="result bad" role="status"></p>
             <ul id="final-list" class="checks"></ul>
+          </section>
+          <section id="jury-block" aria-labelledby="jury-title" hidden>
+            <h2 id="jury-title">What our own jury says</h2>
+            <p class="hint">An agent followed the README, watched the video and checked every claim. It's an AI's opinion, not the jury's. What it found became tasks.</p>
+            <ul id="jury" class="checks"></ul>
           </section>
         </div>
       </div>
@@ -425,6 +438,13 @@
             <label for="member">Add a teammate, with their GitHub name</label>
             <input id="member" name="name" maxlength="39" pattern="\s*[A-Za-z0-9][A-Za-z0-9\-]*\s*" title="Letters, numbers and dashes" autocomplete="off" required>
             <button>Add to the team</button>
+          </form>
+          <h3>Its repository on GitHub</h3>
+          <p id="repository-text"></p>
+          <form id="repository-form">
+            <label id="repository-label" for="repository"></label>
+            <input id="repository" name="name" maxlength="80" autocomplete="off" required>
+            <button id="repository-button"></button>
           </form>
           <div id="no-team" class="notice-box" hidden>
             <p><b>Only this laptop sees this plan.</b> To share it, each of you presses this once in your own copy of the project. The project's owner goes first.</p>
@@ -583,7 +603,7 @@
           <summary>Let the agents go on alone</summary>
           <form id="loop-form" class="inline">
             <label>Hours <input name="hours" type="number" min="0.5" max="48" step="0.5" value="3" required></label>
-            <label>New tokens at most <input name="tokens" type="number" min="10000" max="20000000" step="10000" value="500000" required></label>
+            <label>New tokens at most <input name="tokens" type="number" min="10000" max="20000000" step="10000" value="3000000" required></label>
             <button>Start</button>
           </form>
           <p class="hint">Step after step, with every agent on this laptop. They stop after the step that reaches a limit, and when a decision is yours. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
@@ -607,6 +627,24 @@
     </section>
   </main>
 
+  <!-- ==================== Talk to an agent, on every page ==================== -->
+  <button id="talk-open" class="talk-open" type="button">Talk to an agent</button>
+  <aside id="talk" class="talk dark" aria-labelledby="talk-title" hidden>
+    <header>
+      <h2 id="talk-title">Talk to an agent</h2>
+      <button id="talk-close" class="quiet" type="button">Close</button>
+    </header>
+    <p id="talk-empty" class="hint">Ask anything, wish for a feature, or change the plan, the idea or the video. If nothing else runs, the agent does it now. If a step runs, it changes the plan, or tells the agent that works on it.</p>
+    <ul id="talk-list" aria-live="polite"></ul>
+    <form id="talk-form">
+      <label for="talk-text">What do you want?</label>
+      <textarea id="talk-text" name="text" rows="3" maxlength="4000" required></textarea>
+      <div class="talk-send">
+        <select id="talk-agent" name="agent" aria-label="Who answers"></select>
+        <button>Send</button>
+      </div>
+    </form>
+  </aside>
   <script src="/static/base.js"></script>
   <script src="/static/pages.js"></script>
   <script src="/static/work.js"></script>
@@ -615,6 +653,7 @@
   <script src="/static/results.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/models.js"></script>
+  <script src="/static/talk.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 STEP: Do this one task.
 
 - Do only this task, with the least code that meets "done when". If the task names files, change only those. Create new files where the task needs them. The facts below replace a tour of the project.
-- Test it for real. Run the project's tests, and add one small test for new logic.
+- Test it for real, as its user would: the normal case, nothing, something wrong, and the same thing twice. Run the project's tests, and add tests for the new logic that would fail without it.
+- When something fails, say so to the user of the product. Never hide it behind an empty catch or a made-up result.
 - Keep secrets in .env, and make sure that Git ignores it.
 - If you made a decision that others need, save it: allnighter note "..."
 - Commit it with a clear message, because teammates get finished work from your commit. Never use git push yourself: the next command does it, after a search for keys.
