@@ -74,7 +74,43 @@ def test_a_common_name_needs_the_organiser_too():
     assert judge("Made for the Contoso AI Agents Hackathon", stargazerCount=50_000) == ""  # a famous project that only mentions it
 
 
+def test_a_first_the_is_left_out():
+    names = find_rivals.make_pattern(["The IRIS 5 Hackathon"])
+    assert names.search("an entry for the iris 5 hackathon") and names.search("iris5-hackathon")
+    assert find_rivals.split_name("The") == ["the"]
+
+
+@pytest.mark.parametrize("name, organiser, product", [
+    ("The IRIS 5 Hackathon", "Sign-Speak", "iris 5"), ("Sign-Speak IRIS 5 Challenge 2026", "Sign-Speak", "iris 5"), ("Kiro Hackathon", "Kiro", ""), ("The Hackathon", "", ""),
+])
+def test_the_product_is_what_is_left_of_the_name(name, organiser, product):
+    assert find_rivals.get_product({"name": name, "organiser": organiser}) == product
+
+
 # ---------- The scan ----------
+
+@pytest.mark.parametrize("before, is_found", [(0, True), (2, False)])
+def test_naming_the_new_product_and_its_organiser_is_enough(project, github, monkeypatch, before, is_found):
+    put(project, "brief", {**BRIEF, "name": "The IRIS 5 Hackathon", "organiser": "Sign-Speak"})
+    github["found"] = {'"iris 5" "Sign-Speak"': [make_item("a/counter", "Built on Sign-Speak IRIS.5"), make_item("b/flowers", "iris 5 features")]}
+    real = find_rivals.ask_graph
+
+    def ask_graph(where, query, words=""):
+        answer = real(where, query, words=words)
+        is_earlier = words and words.split("created:")[1] < find_rivals.write_time(BRIEF["started"] - 100 * 24 * HOUR)
+        return {"search": {"repositoryCount": before, "nodes": []}} if is_earlier else answer
+
+    monkeypatch.setattr(find_rivals, "ask_graph", ask_graph)
+    assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project)] == ([("a/counter", "named")] if is_found else [])
+
+
+def test_projects_of_our_team_are_no_rivals(project, github):
+    put(project, "member/Asha", {"in": True})
+    put(project, "member/ravi", {"in": False})
+    put(project, "rivals", [{"name": "asha/older", "description": "", "stars": 0, "pushed": ""}])
+    github["found"] = {"raghack": [make_item(name, "Contoso RAG Hack", isPrivate=name == "us/secret") for name in ("asha/try", "us/secret", "ravi/app", "b/app")]}
+    assert {rival["name"] for rival in find_rivals.scan(project)} == {"ravi/app", "b/app"}
+
 
 def test_the_organisers_list_is_found_and_read(project, github):
     github["issues"] = [make_issue(number, f"team{number}", f"Code: https://github.com/team{number}/app. Made with https://github.com/contoso/template") for number in range(12)]
@@ -252,7 +288,7 @@ def test_what_an_agent_found_on_the_web_says_how_much_is_hidden(project, github)
     github["found"] = {"raghack": [make_item(name, "raghack contoso") for name in [*names[:6], "x/1", "x/2"]]}  # our search knew half of them
     rivals = find_rivals.scan(project, places=[str(project / "entries.txt")])
     text = find_rivals.describe_coverage(rivals, get(project, "scanned"))
-    assert len(rivals) == 14 and "Of 12 entries that we know from the web, our search had found only 6" in text and "roughly 20 teams" in text
+    assert len(rivals) == 14 and "Of 12 entries that we know from the web, our search had found 6" in text and "roughly 20 teams" in text
 
 
 def test_reading_the_hackathon_keeps_links_to_possible_lists(project, monkeypatch):

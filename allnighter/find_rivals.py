@@ -5,6 +5,7 @@ That's why we start with lists of entries (rival_lists.py), and say how sure we 
 
 - listed: on a list of entries, such as the organiser's or a gallery.
 - named: the project itself names this hackathon and its organiser in any spelling, or its team wrote a post with the hackathon's tag.
+  Many teams only write "Built on Sign-Speak IRIS 5". That counts too, if hardly any project named both before the hackathon.
 - likely: it names only one of them, together with a hackathon. Many of these are something else.
 - similar: it does something similar. It may not take part at all.
 
@@ -19,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from allnighter.board import get, put
+from allnighter.board import get, list_values, put, read_board
 from allnighter.competitors import SIGNALS, get_own_name
 from allnighter.github import ask, ask_graph
 from allnighter.hackathon import HOUR, read_begin
@@ -36,16 +37,27 @@ FAMOUS = 1000  # stars. Such a project was hardly made at a hackathon, so real e
 MOST_LISTS = 8  # GitHub projects behind the hackathon's links that we look into
 ENOUGH = 10  # listed entries with code, before we say how much our own search misses
 YEAR = re.compile(r"(?:19|20)\d\d")
-FACTS = """nameWithOwner description createdAt pushedAt isFork isEmpty stargazerCount homepageUrl licenseInfo{spdxId}
+EVENT_WORDS = {"hackathon", "hackathons", "hack", "hacks", "hackfest", "challenge", "contest", "competition", "buildathon"}
+RISE = 3  # so many times more projects than before the hackathon must name its organiser and product
+FACTS = """nameWithOwner description createdAt pushedAt isFork isEmpty isPrivate stargazerCount homepageUrl licenseInfo{spdxId}
  repositoryTopics(first:15){nodes{topic{name}}} readme:object(expression:"HEAD:README.md"){... on Blob{text}}"""
 SEARCH = "query($words:String!){search(query:$words,type:REPOSITORY,first:%d){repositoryCount nodes{... on Repository{%s}}}}" % (PAGE, FACTS)
+COUNT = "query($words:String!){search(query:$words,type:REPOSITORY,first:1){repositoryCount}}"
+WHERE = "in:name,description,readme,topics"
 
 
 # ---------- The hackathon's name, as people write it ----------
 
 def split_name(name):
-    """The words of a name without its year: "RAG Hack 2026" becomes rag, hack."""
-    return [word for word in re.findall(r"[^\W_]+", name.lower()) if not YEAR.fullmatch(word)]
+    """The words of a name without its year and a first "the", which many people leave out: "The RAG Hack 2026" becomes rag, hack."""
+    words = [word for word in re.findall(r"[^\W_]+", name.lower()) if not YEAR.fullmatch(word)]
+    return words[1:] if len(words) > 1 and words[0] == "the" else words
+
+
+def get_product(brief):
+    """What the hackathon is about, or "": The IRIS 5 Hackathon by Sign-Speak is about "iris 5"."""
+    known = EVENT_WORDS | {*split_name(brief.get("organiser", ""))}
+    return " ".join(word for word in split_name(brief["name"]) if word not in known)
 
 
 def spell_name(name):
@@ -83,6 +95,18 @@ def write_time(moment):
     return datetime.fromtimestamp(moment, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def is_new_pair(project, workers, words, first, last):
+    """Do many more projects use these words than in the same time before? "gemini" with "google" doesn't say who takes part."""
+    def count(part):
+        return ask_graph(project, COUNT, words=f"{words} {WHERE} created:{write_time(part[0])}..{write_time(part[1])}")["search"]["repositoryCount"]
+
+    try:
+        now, before = workers.map(count, [(first, last), (2 * first - last, first)])
+    except ValueError:
+        return False  # GitHub is busy. The other searches still work
+    return now > 0 and now >= RISE * before
+
+
 def split_time(first, last, total):
     """Parts of this time that should each fit into one answer."""
     parts = min(math.ceil(total / (PAGE * 0.6)), 12, int((last - first) / SHORTEST))
@@ -101,7 +125,7 @@ def search(project, workers, searches, first, last):
     def look(part):
         words, begin, end = part
         try:
-            return ask_graph(project, SEARCH, words=f"{words} in:name,description,readme,topics created:{write_time(begin)}..{write_time(end)}")["search"]
+            return ask_graph(project, SEARCH, words=f"{words} {WHERE} created:{write_time(begin)}..{write_time(end)}")["search"]
         except ValueError as error:
             return error
 
@@ -166,11 +190,13 @@ def read_text(item):
     return " ".join([item["nameWithOwner"], item["description"] or "", topics, (item["readme"] or {}).get("text") or ""]).lower()
 
 
-def get_sureness(item, names, organiser):
-    """Return "named", "likely" or "" from the project's own words. `names` is a pattern."""
+def get_sureness(item, names, organiser, pair=()):
+    """Return "named", "likely" or "" from the project's own words. `names` is a pattern, and `pair` the ones of organiser and product."""
     text, organiser = read_text(item), organiser.lower()
     if item["stargazerCount"] >= FAMOUS:
         return ""
+    if pair and all(pattern.search(text) for pattern in pair):
+        return "named"
     if names and names.search(text):
         return "named" if organiser in text else "likely"  # many events are called "AI Agents Hackathon"
     who = re.escape(organiser)
@@ -268,6 +294,8 @@ def scan(project, extra=(), places=()):
             by_name[f'hackathon "{organiser}"'] = ORGANISER_REQUESTS
     rivals = {rival["name"]: {"sure": "similar", "shows": 0, "page": "", **rival} for rival in get(project, "rivals", [])}  # version 0.2.0 didn't save these
     own_name = get_own_name(project)
+    product = get_product(brief) if brief else ""
+    both, pair = f'"{product}" "{organiser}"', ()
 
     def add(rival):
         known = rivals.get(rival["name"])
@@ -279,6 +307,8 @@ def scan(project, extra=(), places=()):
         posting = workers.submit(read_posts, project, tags, write_time(first))  # slow, so meanwhile we do the rest
         known_lists = list(dict.fromkeys([*places, *before.get("lists", {}), *(find_lists(project, brief, names, organiser) if brief else [])]))
         entries, lists, problems = read_lists(project, workers, known_lists, write_time(first))
+        if product and organiser and is_new_pair(project, workers, both, first, last):
+            by_name[both], pair = NAME_REQUESTS, (make_pattern([product]), make_pattern([organiser]))
         found, problem = search(project, workers, {**by_name, **{text: IDEA_REQUESTS for text in words}}, first, last)
         items = {item["nameWithOwner"].lower(): item for part in found.values() for item in part.values()}
         if problem and not items and not entries and not rivals:
@@ -291,10 +321,10 @@ def scan(project, extra=(), places=()):
     organisers = {place.split("/")[0].lower() for place in lists if re.fullmatch(r"[\w-]+/[\w.-]+", place)} | {squeeze(organiser)}
     sure_by_search = {}
     for name, item in items.items():
-        sure = get_sureness(item, names, organiser)
+        sure = get_sureness(item, names, organiser, pair)
         if sure:
             sure_by_search[name] = sure
-        if not item["isEmpty"] and name.split("/")[0] not in organisers:
+        if not item["isEmpty"] and not item.get("isPrivate") and name.split("/")[0] not in organisers:  # we only see private ones that are ours
             similar = any(item["nameWithOwner"] in found[text] for text in words)
             if sure or similar:
                 add(make_rival(item, sure or "similar"))
@@ -309,7 +339,8 @@ def scan(project, extra=(), places=()):
         else:  # no code that we can see, but the team takes part
             add({"name": entry["name"], "title": entry["name"], "description": entry["description"], "stars": 0, "pushed": "", "homepage": "", "license": "", "sure": "listed", "shows": 0, "page": entry["page"] or "https://github.com/" + entry["repo"]})
     seen = [sure_by_search.get(entry["repo"].lower()) for entry in entries]
-    every = sorted(rivals.values(), key=get_relevance, reverse=True)[:KEPT]
+    team = {person.lower() for person, value in list_values(read_board(project), "member").items() if value["in"]}
+    every = sorted((rival for name, rival in rivals.items() if name.split("/")[0].lower() not in team), key=get_relevance, reverse=True)[:KEPT]
     put(project, "rivals", every)
     put(project, "scanned", {"time": now, "words": words, "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named")})
     return every
@@ -322,14 +353,14 @@ def count_sure(rivals):
 def describe_coverage(rivals, scanned):
     """Say honestly how complete this is. Returns a few sentences for a person or an agent."""
     count, checked, seen = count_sure(rivals), scanned.get("checked", 0), scanned.get("seen", 0)
-    others = f"{count['named']} more name this hackathon themselves, and {count['likely']} may belong to it."
+    others = f"{count['named']} more name this hackathon or its product themselves, and {count['likely']} may belong to it."
     if scanned.get("lists"):
         text = f"{count['listed']} are on this hackathon's lists of entries. {others}"
         return text + (f" Without the lists, our search would have missed {1 - seen / checked:.0%} of the entries." if checked >= ENOUGH else "")
     text = (f"{count['listed']} entries were found on the web. " if count["listed"] else "") + (others if count["listed"] else others.replace(" more", "", 1))
     known, found = scanned.get("seen_named", 0), scanned.get("found_named", 0)
     if checked >= ENOUGH and known >= 3:  # what our search missed of the entries that we know from elsewhere is probably what it missed of all
-        text += f" Of {checked} entries that we know from the web, our search had found only {known}. So very roughly {round(found * checked / known / 10) * 10:,} teams may take part."
+        text += f" Of {checked} entries that we know from the web, our search had found {known}. So very roughly {round(found * checked / known / 10) * 10:,} teams may take part."
     else:
         text += " Expect many more, because only about one entry in four mentions a hackathon on GitHub."
     return text + " No complete list is known yet."

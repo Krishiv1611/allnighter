@@ -191,13 +191,15 @@ allnighter rank        # scores us against the 30 strongest ones
 The scan looks in four places, and shows for each rival how sure it is:
 
 1. **Lists of entries.** It finds the organiser's own GitHub list by itself, and reads galleries that allow it. Only this can find everybody.
-2. **GitHub.** It searches every spelling of the hackathon's name, and splits busy days until nothing is cut off.
+2. **GitHub.** It searches every spelling of the hackathon's name, and splits busy days until nothing is cut off. Projects that only name the organiser and its new product count too, such as "Built on Sign-Speak IRIS 5", if hardly any project did that before the hackathon.
 3. **Posts** that teams wrote on dev.to with the hackathon's tag.
 4. **What your agent finds** with its web search, for example on YouTube.
 
 Most teams never mention the hackathon on GitHub, and many galleries open only after the deadline. So nobody can promise you all rivals. When there's no complete list, the scan estimates how many teams are still hidden.
 
 Devpost doesn't let programs read its galleries. Open the gallery in your browser, copy everything, and paste it in the app on the page **Research**. For other lists: `allnighter scan --from <link or file>`.
+
+Your team's own projects are never counted as rivals. A project that is much older than the hackathon can be missed.
 
 The judge doesn't know which project is ours, and it is an agent that wrote as little of our code as possible. The rank is an AI's estimate from READMEs and file lists. It shows what to fix, but it doesn't predict the result. Only rivals with public code are scored.
 
