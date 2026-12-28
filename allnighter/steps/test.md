@@ -11,7 +11,8 @@ A bug that you find tonight is worth points. The same bug, found by a judge, cos
 - Don't spend a sponsor's credits on hundreds of calls.
 
 Then write .allnighter/test.json and run: allnighter save test .allnighter/test.json
-{"summary": "how good it is and what worries you most, in 2 sentences",
+{"look": "user, attacker or code: your look, see below",
+ "summary": "how good it is and what worries you most, in 2 sentences",
  "tried": ["1. OK: what you did for point 1 below, and what happened", "1. BUG: something else that you did for point 1, and what went wrong", "5. SKIP: why point 5 doesn't fit this project", "9. OK: your own ideas"],
  "bugs": [{"title": "what goes wrong, for whom", "severity": "serious", "steps": "exact steps or a command that anyone can repeat", "expected": "what should happen", "happened": "what happens, word for word", "where": "file and line, if you know it"}]}
 

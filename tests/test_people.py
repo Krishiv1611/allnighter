@@ -34,6 +34,10 @@ def look(project, me="me"):
     return {person["name"]: person for person in describe_people(read_rows(project), read_board(project), me)}
 
 
+def name_work(person):
+    return [(work["agent"], work["step"], work["title"]) for work in person["work"]]
+
+
 def make_older(project, key, minutes):
     with board.open_board(project) as connection:
         connection.execute("UPDATE board SET time = time - ? WHERE key = ?", (minutes * 60, key))
@@ -56,7 +60,7 @@ def test_teammates_see_who_works_on_what(both_in_team, repositories):
 
     seen = look(asha, "asha")
     assert list(seen) == ["asha", "krish", "ravi"]  # we come first
-    assert (seen["krish"]["status"], seen["krish"]["work"]) == ("working", [{"agent": "claude", "step": "build", "title": "Main path"}])
+    assert (seen["krish"]["status"], name_work(seen["krish"])) == ("working", [("claude", "build", "Main path")])
     assert (seen["asha"]["status"], seen["ravi"]["status"]) == ("online", "invited")
 
 
@@ -69,7 +73,7 @@ def test_a_closed_laptop_is_away_after_some_minutes(project):
         make_older(project, key, 15)
     assert look(project)["asha"]["status"] == "away"
     claim(project, "claim/idea", "asha/codex", 60)  # one long command gives no sign of life for a while
-    assert look(project)["asha"]["work"] == [{"agent": "codex", "step": "idea", "title": ""}]
+    assert name_work(look(project)["asha"]) == [("codex", "idea", "")]
     put(project, "active/asha/codex", False)
     assert look(project)["asha"]["status"] == "away"
 
@@ -82,10 +86,10 @@ def test_a_name_that_starts_like_another_is_another_person(project):
 
 def test_an_agents_session_is_a_sign_of_life(project):
     run_hook(project, "claude", "UserPromptSubmit", {"session_id": "s1", "prompt": "Add a login"})
-    assert look(project)["me"]["work"] == [{"agent": "claude", "step": "", "title": ""}]
+    assert [(work["agent"], work["what"]) for work in look(project)["me"]["work"]] == [("claude", "Add a login")], "teammates read what it is about"
     written = read_rows(project)["active/me/claude"]["time"]
-    run_hook(project, "claude", "UserPromptSubmit", {"session_id": "s1", "prompt": "And a logout"})
-    assert read_rows(project)["active/me/claude"]["time"] == written  # not with every message
+    run_hook(project, "claude", "PostToolUse", {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {}})
+    assert read_rows(project)["active/me/claude"]["time"] == written  # not with every action
     run_hook(project, "claude", "Stop", {"session_id": "s1", "last_assistant_message": "Done"})
     assert look(project)["me"]["work"] == []
 

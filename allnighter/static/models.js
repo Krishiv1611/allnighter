@@ -1,4 +1,4 @@
-// Which model and how much effort each agent uses, for each kind of work.
+// Which model and how much effort each agent uses: for each kind of work, and for single steps.
 
 let models = null; // asked for once, because the agents' programs need some seconds to list them
 const EFFORTS = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
@@ -23,11 +23,29 @@ function drawModels() {
     part.append(makeElement("h3", "", kind.name), makeElement("p", "detail", kind.text), ...models.agents.map((agent) => makeChoice(agent, kind)));
     return part;
   }));
+  drawStepModels();
+}
+
+function drawStepModels() {
+  find("step-models").replaceChildren(...models.stages.map((stage) => {
+    const part = makeElement("section");
+    part.append(makeElement("h4", "", stage.name), ...stage.steps.map((step) => {
+      const row = makeElement("div", "step-model");
+      row.append(makeElement("b", "", step.name), ...models.agents.map((agent) => makeChoice(agent, step)));
+      return row;
+    }));
+    return part;
+  }));
+}
+
+// What counts for a step until the person chooses something for it: their choice for its kind of work, or our default.
+function getBefore(agent, kind) {
+  return { ...agent.defaults[kind.kind || kind.id], ...(kind.kind && agent.chosen[kind.kind]) };
 }
 
 function makeChoice(agent, kind, said = "", isBad = false) {
   const row = makeElement("div", "choice");
-  const [chosen, defaults] = [agent.chosen[kind.id], agent.defaults[kind.id]];
+  const [chosen, defaults] = [agent.chosen[kind.id], getBefore(agent, kind)];
   const result = makeElement("p", isBad ? "result bad" : "result", said);
   result.setAttribute("role", "status");
 
@@ -54,6 +72,7 @@ function makeChoice(agent, kind, said = "", isBad = false) {
       newRow = makeChoice(agent, kind, error.message, true);
     }
     row.replaceWith(newRow);
+    if (!kind.kind) drawStepModels(); // their defaults show what counts for them now
     newRow.querySelector(name === "model" ? "label select" : "label + label select").focus(); // people who use the keyboard stay at their place
   }
 

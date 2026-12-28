@@ -285,6 +285,8 @@ def run_checks(project):
         "tries": count_tries(rows, problems), "pictures": was_shown,
         "tested": bool(commands) or demo_works,  # otherwise "no problems" says little about the project
     }
+    if not problems and not run_git(project, "status", "--porcelain", "--untracked-files=no"):
+        put(project, "good", (run_git(project, "rev-parse", "HEAD") or "").strip())  # whoever breaks something later can compare with it
     put(project, "check", result)
     return result
 

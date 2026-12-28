@@ -3,7 +3,8 @@ import os
 import re
 import shutil
 import subprocess
-from contextlib import contextmanager
+import time
+from contextlib import ExitStack, contextmanager
 from functools import cache
 
 # Nobody may be watching, so Git must fail instead of waiting for a password.
@@ -68,6 +69,22 @@ def hold_lock(path, problem):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise ValueError(problem)
+        yield
+
+
+@contextmanager
+def wait_for_lock(path, seconds, problem):
+    """The same, but it waits for its turn."""
+    late = time.time() + seconds
+    with ExitStack() as held:
+        while True:
+            try:
+                held.enter_context(hold_lock(path, problem))
+                break
+            except ValueError:
+                if time.time() > late:
+                    raise
+                time.sleep(0.2)
         yield
 
 

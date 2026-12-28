@@ -36,7 +36,7 @@ function showEverything(newPlan) {
   document.title = `${PAGES.find(({ page }) => page === getPage()).name} - ${plan.name}`;
   find("project-name").textContent = plan.name;
   for (const show of [
-    showJob, showTime, showNow, placeNow, showBusy, showPageLinks, showStates, showLid, showRules, showResearch, showIdeas, showPlanTasks,
+    showJob, showTime, showNow, placeNow, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
     showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showNotes, showRoles, showModels, showTalk,
   ]) show();
 }

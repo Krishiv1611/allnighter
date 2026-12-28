@@ -17,6 +17,7 @@ STEP: Split the work so that every teammate's agents have something to do.
 - Kinds: feature, design, fix, evidence. Start evidence that needs hours or other people early.
 - One task writes the README (screenshot, measured results, how it works, install steps), and saves the demo steps (see below). AI judges compare the README with the code.
 - Leave the last 15% of the time free. Allnighter freezes features then.
+- If the team found something out (see below), decide about each finding, and build the plan on what is worth it.
 
 3. The demo steps are used for checks and for the video. Python knows go, click, type (with into), press, see, scroll (pixels) and wait (seconds). A name is the visible text, or css=... for anything without one. After a click, "see" must name something that wasn't there before. Save them when the main path works: allnighter save demo .allnighter/demo.json
 {"url": "http://localhost:3000, later the public address", "steps": [{"click": "Try it"}, {"type": "My dog ate chocolate", "into": "Describe the problem"}, {"press": "Enter"}, {"see": "Urgent"}]}

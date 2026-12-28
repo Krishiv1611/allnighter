@@ -13,6 +13,7 @@ from allnighter.board import put, read_board
 from allnighter.competitors import find_similar, mark_as_data
 from allnighter.hackathon import describe_time
 from allnighter.judge import get_total, read_answer
+from allnighter.locks import only_one_member
 from allnighter.sponsors import describe_sponsors
 
 ANSWER_TIMEOUT = 600  # seconds, because they search the web
@@ -54,6 +55,7 @@ def make_council_question(board):
     ), letters
 
 
+@only_one_member("council")
 def ask_council(project, agents):
     board = read_board(project)
     if not board.get("ideas"):
@@ -63,7 +65,7 @@ def ask_council(project, agents):
     return council
 
 
-def judge_ideas(board, agents, timeout=ANSWER_TIMEOUT):
+def judge_ideas(board, agents, timeout=ANSWER_TIMEOUT, step="council"):
     """Ask every agent once. Returns {idea: {"total", "said"}}. An agent that can't answer is left out."""
     from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
 
@@ -75,7 +77,7 @@ def judge_ideas(board, agents, timeout=ANSWER_TIMEOUT):
     def ask_one(agent):
         question, letters = make_council_question(board)
         try:
-            return agent, read_answer(ask_agent(agent, question, timeout=timeout, think=True, search=True), letters, criteria, WORDS)
+            return agent, read_answer(ask_agent(agent, question, timeout=timeout, think=True, search=True, step=step), letters, criteria, WORDS)
         except (RuntimeError, ValueError) as error:
             print(f"  {AGENTS[agent]['name']} couldn't judge: {error}")
             return agent, None

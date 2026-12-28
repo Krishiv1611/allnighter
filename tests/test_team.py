@@ -497,7 +497,7 @@ def test_the_board_reaches_every_teammate(both_in_team, repositories):
 
 def test_the_board_is_not_sent_to_a_public_repository(both_in_team, repositories, monkeypatch):
     krish, _ = both_in_team
-    monkeypatch.setattr(team_sync, "is_private", lambda *arguments: False)
+    monkeypatch.setattr(team_sync, "find_repository", lambda *arguments: {"private": False})
     board.put(krish, "idea", {"name": "secret plan"})
     assert save_for_team(krish) is False
     assert git(krish, "ls-remote", repositories["team"], "refs/allnighter-board/*") == ""
@@ -534,9 +534,7 @@ def test_a_step_that_a_teammates_agent_began_is_not_started_again(both_in_team, 
     work_halfway(krish)
     save_for_team(krish)
     prepare(asha, TASK)
-    assert "krish" not in make_step_text(asha, "codex")
-    sync(asha, repositories)
-    text = make_step_text(asha, "codex")
+    text = make_step_text(asha, "codex")  # taking a step gets the newest work of the team first
     command = re.search(r"FIRST: krish's agent began this already.* with: git (diff \S+)", text)[1]
     before = look_at(asha)
     assert "return 'half'" in git(asha, *command.split()) and look_at(asha) == before

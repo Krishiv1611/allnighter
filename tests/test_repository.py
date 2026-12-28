@@ -111,7 +111,7 @@ def test_a_better_name_later_also_moves_the_teams_repository(folder, hub):
     write_json(allnighter_file(folder, "team.json"), {"repository": "asha/night-owls-allnighter", "url": "x", "me": "asha"})
     hub.repos["asha/safeplate"] = {**hub.repos["asha/night-owls"]}  # GitHub leads from a name of the past to the one of today
     assert "asha/night-owls is called asha/safeplate now" in repository.set_name(folder, "safeplate")
-    assert hub.calls[-2:] == ["repo rename safeplate --yes", "repo rename safeplate-allnighter --repo asha/night-owls-allnighter --yes"]
+    assert hub.calls[-2:] == ["repo rename safeplate-allnighter --repo asha/night-owls-allnighter --yes", "repo rename safeplate --yes"]  # late joiners look for the team by the new name
     assert read_team(folder) == {"repository": "asha/safeplate-allnighter", "url": "https://github.com/asha/safeplate-allnighter.git", "me": "asha"}
 
 

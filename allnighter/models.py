@@ -1,7 +1,8 @@
-"""Which model and how much effort an agent uses, for each kind of work.
+"""Which model and how much effort an agent uses, for each kind of work and for each step.
 
 The defaults are in agents.py. What a person chose instead is kept in their home folder,
 because it depends on their accounts and counts for all their hackathons.
+A choice for one step counts more than one for its kind of work.
 """
 import json
 import os
@@ -19,6 +20,17 @@ KINDS = {
     "work": ("All other steps", "Reading, research, building, repairs, the video and the submission. They write the most."),
     "quick": ("Small questions", "Only summaries and tries. Nothing that decides your result."),
 }
+STAGES = {  # every step of which a person can choose the model
+    "Find the idea": {
+        "read": "Read the rules", "hunt": "Find the rivals", "research": "Study past winners", "adopt": "Take over your project", "scout": "Research for you, and scouting",
+        "explore": "Look for ideas", "idea": "Test the best ideas", "council": "Attack the ideas", "name": "Suggest a name",
+    },
+    "Plan and build": {"plan": "Plan", "build": "Build", "fix": "Repair", "talk": "Answer you"},
+    "Test and prove": {"test": "Try to break it", "eyes": "Look at it like a stranger", "evidence": "Choose the proof"},
+    "Compare and hand in": {"rank": "Compare with the rivals", "improve": "Choose what to improve", "video": "Make the video", "submit": "Write the submission", "jury": "Play the jury"},
+}
+STEPS = {step: name for steps in STAGES.values() for step, name in steps.items()}
+THINK_HARD = ("scout", "explore", "idea", "council", "plan", "test", "eyes", "evidence", "rank", "improve", "jury")  # steps that get more effort: what they miss, nobody finds later
 LIST_TIMEOUT = 30  # seconds
 known = {}  # {agent: its models}, because asking the programs takes seconds
 
@@ -30,13 +42,18 @@ def models_path():
 
 
 def read_choices():
-    """What the person chose, as {agent: {kind: {"model", "effort"}}}. What is missing keeps its default."""
+    """What the person chose, as {agent: {kind or step: {"model", "effort"}}}. What is missing keeps its default."""
     path = models_path()
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def get_choice(agent, kind):
-    return {**AGENTS[agent][kind], **read_choices().get(agent, {}).get(kind, {})}
+def find_kind(step):
+    return "think" if step in THINK_HARD else "work"
+
+
+def get_choice(agent, kind, step=""):
+    chosen = read_choices().get(agent, {})
+    return {**AGENTS[agent][kind], **chosen.get(kind, {}), **chosen.get(step, {})}
 
 
 def make_options(agent, choice):
@@ -47,9 +64,9 @@ def make_options(agent, choice):
 # ---------- Choosing ----------
 
 def save_choice(agent, kind, model="", effort=""):
-    """Use this from now on. Empty means the default. A choice that doesn't work would stop every step, so it is tried first."""
-    if agent not in AGENTS or kind not in KINDS:
-        raise ValueError(f"Choose an agent ({', '.join(AGENTS)}) and a kind of work ({', '.join(KINDS)}).")
+    """Use this from now on, for a kind of work or for one step. Empty means the default. A choice that doesn't work would stop every step, so it is tried first."""
+    if agent not in AGENTS or kind not in (*KINDS, *STEPS):
+        raise ValueError(f"Choose an agent ({', '.join(AGENTS)}), and a kind of work ({', '.join(KINDS)}) or a step ({', '.join(STEPS)}).")
     if model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/\[\]-]{0,99}", model):
         raise ValueError("A model's name has only letters, digits, dots and dashes, such as opus.")
     if effort and effort not in AGENTS[agent]["efforts"]:
@@ -59,7 +76,8 @@ def save_choice(agent, kind, model="", effort=""):
         from allnighter.agent_model import ask_agent  # it is slow to load, and it needs this file
 
         try:
-            ask_agent(agent, "Reply with only the word ready.", choice={**AGENTS[agent][kind], **chosen})
+            before = AGENTS[agent][kind] if kind in KINDS else get_choice(agent, find_kind(kind))
+            ask_agent(agent, "Reply with only the word ready.", choice={**before, **chosen})
         except RuntimeError as error:
             raise ValueError(f"Nothing was changed. {error}")
     choices, path = read_choices(), models_path()
@@ -128,9 +146,10 @@ def describe_models():
         models = dict(zip(here, pool.map(list_models, here)))
     return {
         "kinds": [{"id": kind, "name": name, "text": text} for kind, (name, text) in KINDS.items()],
+        "stages": [{"name": stage, "steps": [{"id": step, "name": name, "kind": find_kind(step)} for step, name in steps.items()]} for stage, steps in STAGES.items()],
         "agents": [
             {"id": agent, "name": AGENTS[agent]["name"], "models": models[agent], "efforts": AGENTS[agent]["efforts"],
-             "defaults": {kind: AGENTS[agent][kind] for kind in KINDS}, "chosen": {kind: choices.get(agent, {}).get(kind, {}) for kind in KINDS}}
+             "defaults": {kind: AGENTS[agent][kind] for kind in KINDS}, "chosen": {name: choices.get(agent, {}).get(name, {}) for name in (*KINDS, *STEPS)}}
             for agent in here
         ],
     }
@@ -144,4 +163,6 @@ def describe_choices():
         for agent in leave_out(AGENTS):
             choice, chosen = get_choice(agent, kind), read_choices().get(agent, {}).get(kind)
             lines.append(f"  {AGENTS[agent]['name']}: model {choice.get('model', 'its own')}, effort {choice.get('effort', 'its own')}{' (your choice)' if chosen else ''}")
-    return "\n".join([*lines, "Change one: allnighter models claude work --model sonnet --effort medium. Go back: allnighter models claude work --default"])
+    for agent, chosen in read_choices().items():
+        lines += [f"{AGENTS[agent]['name']}, only the step {step}: {', '.join(chosen[step].values())} (your choice)" for step in STEPS if chosen.get(step)]
+    return "\n".join([*lines, "Change one, for a kind of work or for one step: allnighter models claude build --model sonnet --effort medium. Go back: allnighter models claude build --default"])

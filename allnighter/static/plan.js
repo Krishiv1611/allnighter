@@ -22,12 +22,13 @@ const STEPS = {
   video: ["Make the video", "An agent writes the story and designs a look for it. Python records the product and builds the file."],
   submit: ["Write the submission", "An agent prepares the README and every answer of the form. You submit it yourself."],
   final: ["Look at it as a stranger would", "Opens the public repository and every link, and installs a fresh copy. After this, an agent plays the jury."],
+  name: ["Find a real name", "An agent suggests names that no rival has. Then all of you say yes to one."],
   jury: ["Let an agent play the jury", "It follows the README in a fresh copy, watches the video, and checks every rule and every claim. What costs points is repaired."],
   done: ["Ready to submit", "Watch the video once more, copy the answers for the form, and submit it yourself. An hour early is best."],
   over: ["The deadline has passed", "Judges may still open your links, so keep the project online. Then get some sleep."],
 };
 const JOB_NAMES = {
-  step: "An agent is doing this step", loop: "The agents are working alone", read: "Reading the hackathon", check: "Checking everything",
+  step: "An agent is doing this step", loop: "The agents are working alone", first: "Your agents go for first place", replan: "An agent makes the plan better", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", test: "Agents try to break the project", preview: "Making preview pictures", video: "Making the video",
   explore: "Looking for the idea that wins", council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a stranger would",
   eyes: "A stranger looks at it", team: "Sharing this project with your team",
@@ -51,7 +52,8 @@ function describeAgo(seconds) {
 }
 
 function getAgentName(id) {
-  return plan.agents.find((agent) => agent.id === id)?.name || id;
+  const [name] = id.split("+"); // "claude+chat" is a second thing that Claude Code does beside its step
+  return plan.agents.find((agent) => agent.id === name)?.name || (name === "allnighter" ? "Allnighter" : name);
 }
 
 // "krish/claude" becomes "krish's Claude Code", or "Your Claude Code".
@@ -119,20 +121,7 @@ function showTime() {
 }
 
 function isAnyoneWorking() {
-  return Boolean(plan.holder || plan.tasks.some((task) => task.holder) || isJobRunning());
-}
-
-function showBusy() {
-  const rows = plan.tasks.filter((task) => task.holder).map((task) => [describeHolder(task.holder), task.title]);
-  if (plan.holder) rows.unshift([describeHolder(plan.holder), STEPS[plan.step][0]]);
-  for (const person of plan.people) {
-    for (const { agent, step } of person.work) if (!step) rows.push([describeHolder(`${person.name}/${agent}`), "In a session of its own"]);
-  }
-  redraw("busy", rows, () => (rows.length ? rows.map(([who, what]) => {
-    const item = makeElement("li");
-    item.append(makeElement("b", "", who), makeElement("span", "", what));
-    return item;
-  }) : [makeElement("li", "nobody", "Nobody is working right now.")]));
+  return Boolean(plan.people.some((person) => person.work.length) || isJobRunning());
 }
 
 // ---------- The next step ----------
@@ -438,7 +427,8 @@ function showPeople() {
     const words = makeElement("div");
     words.append(
       makeElement("b", "", name), makeElement("span", `status ${person.status}`, states[person.status]),
-      ...person.work.map(({ agent, step, title }) => makeElement("span", "work", `${getAgentName(agent)}: ${title || STEPS[step]?.[0] || "in a session of its own"}`)),
+      ...person.work.map((work) => makeElement("span", "work", describeWork(work))),
+      ...(plan.old.includes(person.name) ? [makeElement("span", "notice", "Has an old Allnighter, which doesn't see who does what. They should install the new one now.")] : []),
     );
     if (person.status === "invited") words.append(makeElement("span", "detail", hasTeam ? "They have to accept GitHub's invitation, and run: allnighter team on" : "On your list. They can't see this plan yet."));
     else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${used.toLocaleString()} new tokens used by the loop`].filter(Boolean).join(", ")));

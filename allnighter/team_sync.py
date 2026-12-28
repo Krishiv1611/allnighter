@@ -11,10 +11,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from allnighter.board import has_new_values, receive_board, send_board
+from allnighter.board import has_new_values, receive_board
 from allnighter.code_version import list_changed_names
 from allnighter.git_tools import DETACHED
-from allnighter.github import is_private
+from allnighter.github import find_repository
+from allnighter.locks import notice_locks, send_board
 from allnighter.shared_handoff import make_shared_handoff
 from allnighter.storage import read_events
 from allnighter.tasks import ONE_DAY, find_tasks
@@ -102,8 +103,11 @@ def save_for_team(project):
     try:
         if not unsent and not has_new_values(project, state.get("board_sent", 0)):
             return True
-        if not is_private(project, team["repository"]):
+        repository = find_repository(project, team["repository"])
+        if not repository or not repository["private"]:
             raise ValueError(f"{team['repository']} isn't private, so Allnighter sent nothing.")
+        if repository.get("id") != team.get("id", repository.get("id")):  # this name belongs to another project by now
+            raise ValueError(f"{team['repository']} is another repository now, so Allnighter sent nothing. It finds the new address in a few minutes, while the app is open.")
         state["board_sent"] = send_board(project, team["url"], team["me"], state.get("board_sent", 0))
         for task, last_event in unsent:
             if read_team(project) is None:  # the person has just turned it off
@@ -197,6 +201,7 @@ def fetch_everything(project):
         try:
             fetch_team(project, team["url"])
             receive_board(project, team["me"])
+            notice_locks(project)
         except ValueError:
             pass  # offline: the saves we already have are still useful
 

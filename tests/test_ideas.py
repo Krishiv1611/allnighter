@@ -317,7 +317,7 @@ def test_a_teammates_old_files_go_too(project):
 @pytest.mark.parametrize("agent, quick, careful", [
     ("claude", ["--model", "sonnet", "-p"], ["--effort", "high", "-p"]),
     ("codex", ["-c", "model_reasoning_effort=low", "exec"], ["-c", "model_reasoning_effort=high", "exec"]),
-    ("antigravity", ["--effort", "low", "-p"], ["--effort", "high", "-p"]),
+    ("antigravity", ["--effort", "low", "--settings"], ["--effort", "high", "--settings"]),
 ])
 def test_the_idea_gets_the_best_model_and_small_questions_a_cheap_one(monkeypatch, agent, quick, careful):
     from allnighter import agent_model

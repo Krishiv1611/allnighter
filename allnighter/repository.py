@@ -49,6 +49,8 @@ def create(project, name):
         raise ValueError("This project has a repository already, but not on GitHub. Allnighter leaves that as it is.")
     me = github.sign_in(project)
     need_free_name(project, me, name)
+    if get(project, "idea") is None and get(project, "ours") is None:
+        put(project, "working_name", name)  # after the idea is chosen, the team hears suggestions for the real one
     make_first_commit(project, name)
     github.run_gh(project, "repo", "create", name, "--private", "--source", ".", "--remote", "origin")
     send(project)
@@ -69,11 +71,12 @@ def rename(project, name):
     if not github.find_repository(project, old)["permissions"]["admin"]:
         raise ValueError(f"Only {owner}, who owns {old}, can change its name.")
     need_free_name(project, owner, name)
-    github.run_gh(project, "repo", "rename", name, "--yes")
     team, new_team = read_team(project), f"{owner}/{name}-allnighter"
-    if team and team["repository"].lower() == f"{old}-allnighter".lower():  # teammates who join later look for it under this name
+    if team and team["repository"].lower() == f"{old}-allnighter".lower():  # teammates who join later look for it under this name, so it comes first
+        need_free_name(project, owner, f"{name}-allnighter")
         github.run_gh(project, "repo", "rename", f"{name}-allnighter", "--repo", team["repository"], "--yes")
         write_json(allnighter_file(project, "team.json"), {**team, "repository": new_team, "url": f"https://github.com/{new_team}.git"})
+    github.run_gh(project, "repo", "rename", name, "--yes")
     return f"{old} is called {owner}/{name} now. Old links and your teammates' copies go on working. The folder on this laptop keeps its name."
 
 

@@ -32,6 +32,7 @@
       <a class="brand" href="#/tonight">Allnighter</a>
       <span id="project-name" class="project"></span>
       <a id="all-projects" class="project" hidden>All projects</a>
+      <a id="side-team" class="side-team" href="#/tonight"></a>
     </div>
     <div id="side-time" class="side-time" hidden>
       <b id="side-left"></b>
@@ -62,6 +63,27 @@
         </div>
       </header>
 
+      <section id="first" class="to-first" aria-labelledby="first-title" hidden>
+        <div>
+          <h2 id="first-title" class="vinyl"></h2>
+          <p id="first-text"></p>
+          <dl id="first-facts" class="facts"></dl>
+          <p id="first-old" class="notice" hidden></p>
+        </div>
+        <div>
+          <form id="first-form">
+            <div class="inline">
+              <label>Hours <input name="hours" type="number" min="0.5" max="48" step="0.5" value="6" required></label>
+              <label>New tokens at most <input name="tokens" type="number" min="10000" max="20000000" step="10000" value="3000000" required></label>
+            </div>
+            <button id="first-button" class="main"></button>
+          </form>
+          <button id="first-stop" type="button">Stop it for the whole team</button>
+          <label id="first-join-row" class="check"><input id="first-join" type="checkbox"> When a teammate starts this, my agents join with these limits</label>
+          <p class="hint">The limits count for this laptop. Your teammates' agents only join if they say so on their own laptops. Nothing is ever submitted or posted.</p>
+        </div>
+      </section>
+
       <div class="columns even">
         <section aria-labelledby="waiting-title">
           <h2 id="waiting-title">Waiting for one of you</h2>
@@ -69,9 +91,11 @@
           <ul id="waiting" class="todo"></ul>
         </section>
         <section aria-labelledby="busy-title">
-          <h2 id="busy-title">Happening now</h2>
+          <h2 id="busy-title">The team right now</h2>
           <p class="hint">Who works on what, on all of your laptops.</p>
           <ul id="busy" class="busy"></ul>
+          <h3 id="events-title">Just happened</h3>
+          <ul id="events" class="busy"></ul>
         </section>
       </div>
     </div>
@@ -127,6 +151,28 @@
 
     <!-- ==================== Research ==================== -->
     <div id="page-research" class="page" hidden>
+      <section class="columns" aria-labelledby="findings-title">
+        <div>
+          <h2 id="findings-title">What we found out</h2>
+          <p class="hint">Everybody in the team sees this at once, and so do their agents. Whoever plans next must decide about each point.</p>
+          <button id="replan" type="button" class="main" hidden></button>
+          <p id="replan-result" class="result" role="status"></p>
+          <ul id="findings" class="findings"></ul>
+        </div>
+        <div>
+          <form id="research-form">
+            <label for="topic">What should an agent look into?</label>
+            <textarea id="topic" name="topic" rows="3" maxlength="1000" placeholder="Which free dataset could prove that our captions are right?" required></textarea>
+            <button id="research-button">Look into it</button>
+            <p class="hint">It searches the web beside everything else that runs, and brings links. It can't change the project.</p>
+          </form>
+          <form id="finding-form">
+            <label for="finding">Do you know something that helps?</label>
+            <textarea id="finding" name="text" rows="2" maxlength="1500" placeholder="The jury's lead runs a school for the deaf" required></textarea>
+            <button>Tell the team</button>
+          </form>
+        </div>
+      </section>
       <div class="columns even">
         <section aria-labelledby="lessons-title">
           <h2 id="lessons-title">What winners did</h2>
@@ -189,6 +235,17 @@
         <p id="chosen-line" class="big"></p>
         <dl id="chosen-facts" class="facts wide"></dl>
         <details id="change-idea"><summary>Build another idea instead</summary><ul id="other-ideas" class="plain-list"></ul></details>
+      </section>
+      <section id="name-block" aria-labelledby="name-title" hidden>
+        <h2 id="name-title"></h2>
+        <p id="name-text" class="hint"></p>
+        <ul id="names" class="names"></ul>
+        <p id="name-result" class="result" role="status"></p>
+        <form id="name-form">
+          <label for="name">Or your own</label>
+          <input id="name" name="name" maxlength="40" autocomplete="off" required>
+          <button>Suggest and say yes</button>
+        </form>
       </section>
       <section id="ideas-block" aria-labelledby="ideas-title" hidden>
         <h2 id="ideas-title">The ideas to choose from</h2>
@@ -506,6 +563,11 @@
         <h2 id="models-title">Models and effort</h2>
         <p class="hint">"Default" fits the kind of work, or leaves it to the agent's own settings. Choose others if you like: a stronger model costs more of your limit, a smaller one makes it last longer. Each change is tried with one short question before it's saved. It counts on this laptop, for all your hackathons.</p>
         <div id="models" class="models"><p class="hint">Your agents are listing their models...</p></div>
+        <details>
+          <summary>Choose for single steps, such as planning or building</summary>
+          <p class="hint">What you choose here counts only for this step, and more than your choice above.</p>
+          <div id="step-models" class="step-models"></div>
+        </details>
       </section>
 
       <section id="room" class="block" aria-labelledby="room-title" hidden>
@@ -600,7 +662,7 @@
         <p id="start-result" class="result bad" role="status"></p>
         <div id="left-out" class="inline"></div>
         <details id="alone">
-          <summary>Let the agents go on alone</summary>
+          <summary>Let only this laptop's agents go on alone</summary>
           <form id="loop-form" class="inline">
             <label>Hours <input name="hours" type="number" min="0.5" max="48" step="0.5" value="3" required></label>
             <label>New tokens at most <input name="tokens" type="number" min="10000" max="20000000" step="10000" value="3000000" required></label>
@@ -650,6 +712,8 @@
   <script src="/static/work.js"></script>
   <script src="/static/plan.js"></script>
   <script src="/static/idea.js"></script>
+  <script src="/static/findings.js"></script>
+  <script src="/static/first.js"></script>
   <script src="/static/results.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/models.js"></script>

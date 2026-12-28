@@ -21,6 +21,7 @@ from allnighter.board import list_values, put, read_board
 from allnighter.browser import INSTALL, do_step, open_browser
 from allnighter.evidence import find_unproven_numbers
 from allnighter.code_version import get_code_version
+from allnighter.locks import only_one_member
 from allnighter.look import LOOKS, look_folder
 from allnighter.music import find_problems as find_music_problems, make_filter, make_music
 from allnighter.own_app import running
@@ -433,6 +434,7 @@ def make_preview(project, story):
     return folder / "overview.png", hints
 
 
+@only_one_member("video")
 def make_video(project, story, silent=False):
     """Returns (the file, its length in seconds)."""
     project, board = Path(project), read_board(project)

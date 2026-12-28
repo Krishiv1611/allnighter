@@ -4,6 +4,7 @@ Each teammate opens the page on their own laptop. Everything on it comes from th
 board, so all of them see the same plan, and each one uses their own agents.
 """
 import re
+import secrets
 import time
 from pathlib import Path
 
@@ -21,18 +22,22 @@ from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
 from allnighter.final_check import find_links
 from allnighter.find_rivals import describe_coverage
+from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, add_note, change_deadline, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_phase, get_start,
-    is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, read_tasks, save_tasks, skip_step,
+    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_phase, get_start,
+    is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, skip_step,
 )
 from allnighter.jobs import Worker
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.models import describe_models, save_choice
-from allnighter.people import add_member, describe_people, play_solo, play_together, read_usual_team, remove_member
+from allnighter.naming import vote
+from allnighter.people import add_member, describe_people, find_old_versions, play_solo, play_together, read_usual_team, remove_member
 from allnighter.repository import set_name
+from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
+from allnighter.settings import read_settings
 from allnighter.sources import has_sources
 from allnighter.sponsors import COUNTS, get_share
 from allnighter.talk import describe_talk, list_messages, say
@@ -42,8 +47,9 @@ from allnighter.testing import LOOKS
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
 
 MAX_RIVALS = 60  # that the page lists
-MOST_TALKS = 3  # messages that agents answer at the same moment
-PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit"}  # small steps inside a big one
+DECIDED = {"use": "put this into the plan", "park": "kept this for later", "reject": "left this out"}
+MOST_TALKS = 3  # messages that agents answer at the same moment, and as many questions that they look into
+PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit"}  # small steps inside a big one
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
     "sample": "video/sample/voice.mp3",
@@ -97,19 +103,79 @@ def describe_answers(board, version):
     return answers
 
 
-def describe_plan(project, worker, talks={}):  # noqa: B006 (only read)
+def describe_findings(board):
+    """What the team found out, the newest first, each with what became of it."""
+    findings = [{**finding, "id": finding_id, "verdict": board.get(f"verdict/{finding_id}")} for finding_id, finding in list_values(board, "finding").items()]
+    return sorted(findings, key=lambda finding: finding["time"], reverse=True)
+
+
+def describe_searches(searches):
+    """Questions that this app gave to an agent, and that have no finding yet."""
+    shown = []
+    for search_id, (topic, worker) in searches.items():
+        job = worker.describe()
+        if job["result"] != "finished":
+            problem = "" if not job["ended"] else "You stopped it." if job["result"] == "stopped" else (job["lines"] or ["It ended without an answer."])[-1].strip()
+            shown.append({"id": search_id, "topic": topic, "since": job["started"], "problem": problem})
+    return shown
+
+
+def describe_events(rows, board):
+    """What changed for the team lately: the newest first, each with the page where it stands."""
+    tasks, events = read_tasks(board), []
+    for key, row in rows.items():
+        kind, _, name = key.partition("/")
+        value = row["value"]
+        if not value:
+            continue
+        if kind == "finding":
+            text, page = f"found out: {value['topic']}", "research"
+        elif kind == "verdict" and f"finding/{name}" in board:
+            text, page = f"{DECIDED[value['verdict']]}: {board[f'finding/{name}']['topic']}", "research"
+        elif kind == "result" and value.get("status") == "done" and name in tasks:
+            text, page = f"finished: {tasks[name]['title']}", "build"
+        elif kind == "ranked":
+            text, page = f"compared us: place {value['rank']}, {value['total']:.0f} of 100", "rank"
+        elif key == "idea":
+            text, page = f"chose the idea {value['name']}", "idea"
+        elif key == "title":
+            text, page = f"the product is called {value}", "idea"
+        elif key == "check" and value.get("problems"):
+            text, page = f"the check found: {value['problems'][0]}", "check"
+        elif key == "goal":
+            text, page = "started the way to first place", "tonight"
+        else:
+            continue
+        who = value.get("person") or value.get("by") or value.get("approved_by") if isinstance(value, dict) else ""
+        events.append({"person": who or row["person"], "text": one_line(text, 160), "page": page, "time": row["time"]})
+    return sorted(events, key=lambda event: event["time"], reverse=True)[:5]
+
+
+def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only read)
     rows = read_rows(project)
     board = read_board(project)
     follow_team(project, board)
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
-    step = choose_step(board, version)
+    me = get_person(project)
+    step, owner = choose_free_step(board, rows, version, me)  # what is left for us while teammates are busy
+    if owner:
+        step = choose_step(board, version)
     check = board.get("check")
     return {
         "name": Path(project).name,
-        "me": get_person(project),
+        "me": me,
         "has_team": read_team(project) is not None,
         "repository": get_own_name(project), "usual_team": read_usual_team(),
-        "people": describe_people(rows, board, get_person(project)),
+        "people": describe_people(rows, board, me),
+        "old": find_old_versions(rows, board, me, BUILDS_WITH),
+        "events": describe_events(rows, board),
+        "goal": describe_goal(board),
+        "join": read_settings(project)["join"],
+        "findings": describe_findings(board),
+        "searches": describe_searches(searches),
+        "names": board.get("names", []),
+        "named": {person: name for person, name in list_values(board, "named").items() if name},
+        "title": board.get("title", ""),
         "solo": board.get("solo", ""),
         "lessons": list_lessons(board),
         "eyes": board.get("eyes", {}),
@@ -119,7 +185,7 @@ def describe_plan(project, worker, talks={}):  # noqa: B006 (only read)
         "talk": describe_talk(project, talks),
         "step": step,
         "part": ("video" if needs_fresh_eyes(board) == "video" else "check") if step == "eyes" else PART_OF.get(step, step),
-        "holder": find_holder(rows, step),
+        "holder": owner or find_holder(rows, step),
         "can_skip": step in SKIPPABLE,
         "skipped": list_skipped(board),
         "pushes": not board.get("no_push"),
@@ -205,6 +271,10 @@ def start_job(project, worker, data):
         if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
             raise ValueError("Choose at most 48 hours and 20 million tokens.")
         return worker.start("loop", [["run", "--hours", str(hours), "--max-tokens", str(tokens)]])
+    if what == "first":
+        return worker.start("first", [make_command(float(data.get("hours", 0)), int(data.get("tokens", 0)))])
+    if what == "replan":
+        return worker.start("replan", [["run", "--plan", "--agents", get_agent(project, data)]])
     if what == "scan" and (data.get("link") or data.get("pasted")):
         return worker.start("scan", [["scan", "--from", get_list(project, data)]])
     if what not in JOBS:
@@ -283,6 +353,36 @@ def start_talk(project, worker, talks, data):
     talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy else [])]])
 
 
+def start_research(project, searches, data):
+    """It changes no code, so it goes on beside everything else."""
+    if sum(not worker.job["ended"] for _, worker in searches.values()) >= MOST_TALKS:
+        raise ValueError(f"{MOST_TALKS} agents look into something already. Wait for one of them, or stop one.")
+    topic = get_text(data, "topic", 1000)
+    if not topic:
+        raise ValueError("Write what you want to know first.")
+    agent, search_id = get_agent(project, data), secrets.token_hex(3)
+    searches[search_id] = (topic, Worker(project, f"research-{search_id}.log", is_step=False))
+    searches[search_id][1].start("research", [["research", "--agents", agent, "--", topic]])
+
+
+def stop_research(searches, data):
+    if data.get("id") in searches:
+        _, worker = searches[data["id"]]
+        if worker.job["ended"]:
+            del searches[data["id"]]  # the person has read why it failed
+        else:
+            worker.stop()
+
+
+def plan_again(project, worker, data):
+    """If the agents work alone already, they do it as their next step."""
+    if worker.job and not worker.job["ended"] and worker.job["name"] in ("loop", "first"):
+        ask_for_plan(project)
+        return "The agents do it as their next step."
+    start_job(project, worker, {**data, "what": "replan"})
+    return "An agent is making the plan better now."
+
+
 def need_no_talk(project, talks):
     """An agent that does what a person asked for changes the project. A step would wait for it, and a check would see half of its work."""
     for message in list_messages(project):
@@ -299,11 +399,20 @@ def stop_talk(talks, data):
 def add_plan(app, project, worker, our_page_only):
     """Add the plan's addresses to the page's server."""
     talks = {}  # {ID of a message: the Worker that waits for its answer}
+    searches = {}  # {ID: (what somebody wants to know, the Worker that looks for it)}
     actions = {
         "talk": lambda data: start_talk(project, worker, talks, data),
         "talk/stop": lambda data: stop_talk(talks, data),
         "start": lambda data: need_no_talk(project, talks) or start_job(project, worker, data),
         "stop": lambda data: worker.stop(),
+        "first/stop": lambda data: stop_goal(project),
+        "first/join": lambda data: join_by_itself(project, bool(data.get("on")), float(data.get("hours") or HOURS), int(data.get("tokens") or TOKENS)),
+        "research": lambda data: start_research(project, searches, data),
+        "research/stop": lambda data: stop_research(searches, data),
+        "finding": lambda data: add_finding(project, get_text(data, "text"), get_person(project)) and "",
+        "finding/decide": lambda data: decide(project, data.get("id"), data.get("verdict"), get_text(data, "why", 300), get_person(project)),
+        "replan": lambda data: need_no_talk(project, talks) or plan_again(project, worker, data),
+        "name": lambda data: vote(project, get_person(project), get_text(data, "name", 60)),
         "open": lambda data: open_from_page(project, worker.job, data),
         "read": lambda data: start_reading(project, worker, data),
         "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
@@ -337,7 +446,7 @@ def add_plan(app, project, worker, our_page_only):
 
     @app.get("/api/plan")
     def show_plan():
-        return describe_plan(project, worker, talks)
+        return describe_plan(project, worker, talks, searches)
 
     @app.get("/api/models")
     def show_models():

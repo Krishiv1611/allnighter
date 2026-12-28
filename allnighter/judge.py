@@ -15,11 +15,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.board import get, list_values, put, read_board
-from allnighter.code_version import get_code_version
+from allnighter.code_version import get_code_version, run_git
 from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card
 from allnighter.evidence_plan import save_rival_proof
 from allnighter.find_rivals import scan_if_old
 from allnighter.hackathon import get_needed_rank
+from allnighter.locks import only_one_member
 
 BATCH = 8  # cards in one question
 RIVALS_EACH_TIME = 4  # strong rivals we send along again, so that our new score is comparable
@@ -80,9 +81,9 @@ def ask_judge(agent, cards, criteria):
 
     question, letters = make_question(cards, criteria)
     try:
-        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True), letters, criteria)
+        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, step="rank"), letters, criteria)
     except ValueError:  # agents sometimes forget a project, so ask once more
-        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True), letters, criteria)
+        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, step="rank"), letters, criteria)
 
 
 def get_total(scores, criteria):
@@ -97,6 +98,7 @@ def fingerprint(card, criteria):
     return hashlib.sha256(json.dumps([shown, criteria], sort_keys=True).encode()).hexdigest()[:12]
 
 
+@only_one_member("rank")
 def rank(project, judges, count=CARDS):
     """Score what is new, and save the ranking. Returns it."""
     board = read_board(project)
@@ -153,7 +155,7 @@ def rank(project, judges, count=CARDS):
     if not our_results:
         raise failures[0]
     before = len(failures)
-    while len(our_results) < SURE and len(failures) == before and get_place(our_results, known, criteria) <= get_needed_rank(board["brief"], len(known) + 1):
+    while len(our_results) < SURE and len(failures) == before and get_place(our_results, known, criteria) <= get_needed_rank(board, len(known) + 1):
         print("  We reached the target. I ask again, because one score can be luck...", flush=True)
         strongest = sorted(known, key=lambda name: get_total(known[name]["scores"], criteria), reverse=True)
         add(try_question((able[0], [cards[name] for name in strongest[:RIVALS_EACH_TIME]])))
@@ -192,13 +194,15 @@ def save_ranking(project, board, criteria, ours, our_results, known, cards):
         "time": time.time(), "code_version": get_code_version(project),
         "rank": next(place for place, row in enumerate(table, 1) if row["name"] == "us"), "of": len(table),
         "found": len(board["rivals"]), "total": total, "lowest": min(totals), "highest": max(totals), "table": table, "gaps": gaps,
+        "sure": len(totals) >= SURE and min(totals) > max(row["total"] for row in leaders),  # every single answer puts us first, not only their average
         "judges_said": [result["gap"] for result in our_results],
         "missing": [name for name, there in ours["signals"].items() if not there and shown[name] >= 2],
         "leaders": [{"name": row["name"], "best": row["best"]} for row in leaders],
     }
     put(project, "ranking", ranking)
-    history = [*board.get("history", []), {"time": ranking["time"], "rank": ranking["rank"], "total": total}]
-    put(project, "history", history[-20:])
+    put(project, f"ranked/{secrets.token_hex(3)}", {
+        "time": ranking["time"], "rank": ranking["rank"], "total": total, "commit": (run_git(project, "rev-parse", "HEAD") or "").strip(),
+    })
     return ranking
 
 

@@ -3,30 +3,34 @@ import json
 import re
 import sys
 import time
+from importlib.metadata import version
 from pathlib import Path
 
 from allnighter.adopt import describe_better, describe_handover, describe_ours, hand_over
 from allnighter.agents import AGENTS, leave_out
-from allnighter.board import get, list_values, put, read_board
+from allnighter.board import ME, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, describe_idea_time, describe_status, describe_time, edit_task, finish_task, get_phase, get_start,
+    PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_phase, get_start,
     get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
 )
+from allnighter.first_place import HOURS, start_goal, stop_goal
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.notes import take_told
-from allnighter.people import play_solo, play_together
+from allnighter.models import KINDS, STEPS as MODEL_STEPS
+from allnighter.people import describe_team_now, play_solo, play_together
 from allnighter.push import push_work, take_stuck_push
+from allnighter.research import VERDICTS, add_finding, ask_for_plan, decide, describe_finding, describe_findings, research, scout
 from allnighter.settings import read_settings
 from allnighter.sponsors import describe_sponsors
 from allnighter.team_notes import allnighter_command
 from allnighter.team_save import list_saves
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
-from allnighter.testing import LOOKS, ask_for_round, find_look, list_found
+from allnighter.testing import LOOKS, ask_for_round, find_looks, list_found
 
 STEPS = Path(__file__).parent / "steps"
-STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "test": "test", "submission": "submit", "jury": "jury"}  # what a save finishes
+STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "names": "name", "submission": "submit", "jury": "jury"}  # what a save finishes
 MAX_FILES = 40  # names that a build step shows
 CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "test", "evidence", "video", "jury")  # steps in which an agent may call a paid API
 
@@ -34,6 +38,13 @@ CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "test", "evide
 def get_person(project):
     team = read_team(project)
     return team["me"] if team else "me"
+
+
+def introduce(project):
+    """Teammates see which agents we have, and whether our Allnighter is too old for what they start."""
+    ours = {"agents": list_agents(project), "version": version("allnighter")}
+    if get(project, f"person/{get_person(project)}") != ours:
+        put(project, f"person/{get_person(project)}", ours)
 
 
 def share(project):
@@ -104,6 +115,8 @@ def describe_idea(project, board):
         *filter(None, [describe_sponsors(board["brief"])]),
         "Winners taught: " + to_text(pick(board.get("winners"), "lessons", "crowded", "open")),
         mark_as_data(describe_longlist(board) if explored else "Closest rivals:\n" + ("\n".join(rivals) or "none found")),
+        *filter(None, [describe_findings(board)]),
+        *(["THE TEAM WANTS BETTER IDEAS because of what it found out. These are the ones so far, so improve, replace or keep each: " + to_text(board["ideas"])] if board.get("ideas") else []),
     ])
 
 
@@ -147,6 +160,7 @@ def describe_plan(project, board):
         "We learned before: " + to_text(list_lessons(board) or "nothing yet"),
         describe_team(board),
         "Tasks that exist already, so don't repeat them: " + ("; ".join(one_line(task["title"], 80) for task in read_tasks(board).values() if task["status"] == "open") or "none"),
+        *filter(None, [describe_findings(board)]),
     ])
 
 
@@ -202,10 +216,18 @@ def describe_code(project):
     ]))
 
 
+def name_product(board):
+    """The idea with the name that the team agreed on, for everything that judges see."""
+    idea = board.get("idea") or {}
+    return {**idea, "name": board.get("title") or idea.get("name", "")}
+
+
 def describe_problems(project, board):
     final = board.get("final", {})
     in_fresh_copy = final.get("repairable", []) if final.get("code_version") == get_code_version(project) else []
     lines = [f"- {problem}" for problem in [*board["check"]["problems"], *in_fresh_copy]]
+    if board.get("good") and run_git(project, "merge-base", "--is-ancestor", board["good"], "HEAD") is not None:
+        lines.append(f"Everything still worked at the commit {board['good'][:12]}, so look at what changed since: git log --oneline {board['good'][:12]}..HEAD. If you can't repair it, take back the commit that broke it with git revert. A smaller product that works wins against a bigger one that doesn't.")
     if in_fresh_copy:
         lines.append("A judge gets only what is committed, without your .env and installed packages. Commit the repair, then run: allnighter check --final")
     return "\n".join(lines)
@@ -215,8 +237,39 @@ def describe_improve(project, board):
     from allnighter.competitors import mark_as_data
     from allnighter.judge import describe_ranking
 
-    tasks = [f"{one_line(task['title'], 80)} ({task['status']})" for task in read_tasks(board).values()]
-    return describe_sponsors(board["brief"]) + "\n" + mark_as_data(describe_ranking(board["ranking"])) + "\nTasks so far, so don't repeat them: " + "; ".join(tasks)
+    rows, hours = read_rows(project), max(0, get_freeze_time(board["brief"]) - time.time()) / 3600
+    tasks = [
+        f"{task_id} {one_line(task['title'], 80)} ({find_holder(rows, task_id) + ' does it now' if task['status'] == 'open' and find_holder(rows, task_id) else task['status']})"
+        for task_id, task in read_tasks(board).items()
+    ]
+    return "\n".join(filter(None, [
+        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "features")),
+        describe_sponsors(board["brief"]),
+        f"{hours:.0f} hours until new features stop, so one change may take at most {max(0.5, hours / 4):.1f} hours.",
+        mark_as_data(describe_ranking(board["ranking"])) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
+        describe_rounds(board),
+        "Tasks so far, so don't repeat them: " + "; ".join(tasks),
+        describe_findings(board),
+    ]))
+
+
+def describe_rounds(board):
+    """What the last rounds brought. More features after rounds without a gain only make the project broad and weak."""
+    idle, history = count_idle_rounds(board), board.get("history", [])
+    best = max(history, key=lambda entry: entry["total"], default=None)
+    lines = []
+    if idle >= PLATEAU:
+        lines.append(f"The last {idle} rankings brought no better score. So no new feature this time: only real-world proof, the first screen, the demo, the truth of the README, or leaving out what confuses.")
+    if best and history[-1]["total"] < best["total"] - 3 and best.get("commit"):
+        lines.append(f"Our best score was {best['total']}, at the commit {best['commit'][:12]}. Now it is {history[-1]['total']}. Look at what changed: git log --oneline {best['commit'][:12]}..HEAD. If a change made the project worse, make a task that takes it back with git revert.")
+    return "\n".join(lines)
+
+
+def describe_name(project, board):
+    from allnighter.competitors import mark_as_data
+
+    rivals = ", ".join(rival["name"].partition("/")[2] or rival["name"] for rival in board.get("rivals", [])[:80])
+    return f"Idea: {to_text(pick(board.get('idea'), 'name', 'one_line', 'user', 'main_path'))}\nNames that rivals have: {mark_as_data(rivals or 'none known')}"
 
 
 def describe_proof(project, board):
@@ -228,7 +281,7 @@ def describe_proof(project, board):
 def describe_video(project, board):
     from allnighter.voices import describe_choice
 
-    brief, idea = board["brief"], board.get("idea") or {}
+    brief, idea = board["brief"], name_product(board)
     return "\n".join([
         f"At most {brief.get('video_seconds') or 180} seconds. Criteria: " + ", ".join(item["name"] for item in brief["criteria"]),
         "Idea: " + to_text(pick(idea, "name", "one_line", "user", "main_path", "features", "different")),
@@ -248,6 +301,7 @@ def describe_submit(project, board):
         "How judges see it: " + to_text(board["brief"].get("judging") or "unknown"),
         describe_criteria(board),
         *filter(None, [describe_sponsors(board["brief"])]),
+        *([f"The product is called {board['title']}."] if board.get("title") else []),
         "Prizes we can enter: " + to_text((board.get("idea") or {}).get("tracks") or board["brief"].get("tracks", [])),
         "Our README misses, compared with strong rivals: " + (", ".join(missing) or "nothing"),
         describe_proof(project, board),
@@ -255,7 +309,8 @@ def describe_submit(project, board):
 
 
 def describe_test(project, board):
-    look = find_look(board, get_code_version(project)) or next(iter(LOOKS))
+    due, rows = find_looks(board, get_code_version(project)) or [*LOOKS], read_rows(project)
+    look = next((look for look in due if find_holder(rows, f"test-{look}").startswith(f"{get_person(project)}/")), due[0])
     found, skipped = list_found(board), (board.get("check") or {}).get("skipped", [])
     return "\n".join(filter(None, [
         (STEPS / f"test_{look}.md").read_text(encoding="utf-8").strip() + "\n",
@@ -313,7 +368,7 @@ def describe_missing_work(project, board, person):
 
 FACTS = {
     "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
-    "evidence": describe_evidence_step, "test": describe_test, "improve": describe_improve, "video": describe_video, "submit": describe_submit, "jury": describe_jury,
+    "evidence": describe_evidence_step, "name": describe_name, "test": describe_test, "improve": describe_improve, "video": describe_video, "submit": describe_submit, "jury": describe_jury,
 }
 
 
@@ -377,6 +432,7 @@ def make_step_text(project, agent, take=False, skip=()):
     elif step in FACTS:
         parts.append("NOW\n" + FACTS[step](project, board))
     parts.append(describe_earlier_try(project, step, task))
+    parts.append(describe_team_now(read_rows(project), board, person))
     if step in CAN_SPEND:
         parts.append(describe_credits(project, board))
     parts.append(describe_waiting(project))
@@ -389,9 +445,7 @@ def make_step_text(project, agent, take=False, skip=()):
 
 def run_next(project, options):
     fetch_if_old(project)
-    person, agents = get_person(project), list_agents(project)
-    if get(project, f"person/{person}") != {"agents": agents}:
-        put(project, f"person/{person}", {"agents": agents})
+    introduce(project)
     print(make_step_text(project, options.agent, options.take, options.skip.split(",")))
     if told := take_told(project):
         print("\n" + told)
@@ -445,7 +499,8 @@ def run_save(project, options):
         print(describe_similar(value, get(project, "rivals", [])))
     if options.kind == "submission":
         print(describe_unproven_numbers(project, (get(project, "submission") or {}).get("text", ""), make_readme(project)))
-    if options.kind in STEP_OF and get(project, f"claim/{STEP_OF[options.kind]}"):
+    claim = read_rows(project).get(f"claim/{STEP_OF.get(options.kind)}")
+    if claim and claim["value"] and claim["person"] == ME:  # a teammate may have taken over while this laptop slept
         put(project, f"claim/{STEP_OF[options.kind]}", "")  # the step is finished, so nobody has to wait for it
     if missing:
         print("Check these with the user, because the saved sources don't confirm them:\n- " + "\n- ".join(missing))
@@ -787,21 +842,61 @@ def run_loop(project, options):
     from allnighter.autopilot import run, stop_running
 
     if options.stop:
+        if options.first:
+            stop_goal(project)
+            share(project)
         print(stop_running(project))
         return
     agents = options.agents.split(",") if options.agents else list_agents(project)
     unknown = [agent for agent in agents if agent not in AGENTS]
     if unknown or not agents:
         raise ValueError(f"Choose from: {', '.join(AGENTS)}")
+    introduce(project)
+    goal = start_goal(project, get_person(project)) if options.first else 0
+    if options.plan:
+        ask_for_plan(project)
+        options.rounds = 1
     if options.hunt:
         hunt_again(project)
         options.rounds = 1
     if options.test:
         ask_for_round(project)
         options.rounds = len(LOOKS)
-    print(run(project, agents, get_person(project), options.rounds, options.hours, options.max_tokens))
+    print(run(project, agents, get_person(project), options.rounds, options.hours or (HOURS if options.first else 3), options.max_tokens, goal))
     if options.rounds > 1 and (waiting := list_waiting(read_board(project), get_code_version(project))):
         print("Only you can do this:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting))
+    share(project)
+
+
+def run_research(project, options):
+    from allnighter.judge import sort_judges
+
+    person, agents = get_person(project), options.agents.split(",") if options.agents else sort_judges(project, list_agents(project))
+    if options.add:
+        add_finding(project, options.add, person)
+        print("Saved. Your teammates and their agents see it now.")
+    elif options.next:
+        finding = scout(project, agents, read_team(project), person)
+        print(describe_finding(finding) if finding else "Nothing needs research right now.")
+    elif not options.topic:
+        print(describe_findings(read_board(project)) or "Nothing new was found out. Look into something with: allnighter research \"<what you want to know>\"")
+        return
+    else:
+        if not agents:
+            raise ValueError("Install Claude Code or Antigravity first. One of them does the research.")
+        print(describe_finding(research(project, agents, options.topic, person)))
+    share(project)
+
+
+def run_finding(project, options):
+    print(decide(project, options.finding, options.verdict, options.why, get_person(project)))
+    share(project)
+
+
+def run_name(project, options):
+    from allnighter.naming import vote
+
+    print(vote(project, get_person(project), options.name))
     share(project)
 
 
@@ -856,6 +951,17 @@ def add_commands(commands, get_project):
     api.add_argument("--limit", type=int, required=True, help="how many calls the credits pay for")
     saved = actions.add_parser("run", help="start a command whose calls are saved and counted. Write it after two dashes: -- npm run dev")
     saved.add_argument("--fresh", action="store_true", help="ask the API again, also when an answer is saved")
+
+    researching = add("research", run_research, "let an agent look into something on the web, for the whole team")
+    researching.add_argument("topic", nargs="?", default="", help="what you want to know. Without it, you see what nobody has decided about yet")
+    researching.add_argument("--add", metavar="TEXT", default="", help="save something that you know or found out yourself")
+    researching.add_argument("--agents", default="", help="who may do it, such as claude,antigravity")
+    researching.add_argument("--next", action="store_true", help="look into what helps most right now (the way to first place uses this)")
+    deciding = add("finding", run_finding, "say what becomes of something that the team found out")
+    deciding.add_argument("finding", metavar="ID")
+    deciding.add_argument("verdict", choices=VERDICTS)
+    deciding.add_argument("why", help="in one sentence")
+    add("name", run_name, "say yes to a name for the product. It counts when everybody says yes to the same one").add_argument("name")
 
     add("council", run_council, "let every agent on this laptop attack the proposed ideas")
     choose = add("choose", run_choose, "build this one of the proposed ideas")
@@ -937,7 +1043,7 @@ def add_commands(commands, get_project):
     solo.add_argument("--off", action="store_true", help="let all of your agents work again, for example with a team")
     models = add("models", run_models, "choose the model and the effort of each agent, on this laptop")
     models.add_argument("agent", nargs="?", choices=tuple(AGENTS))
-    models.add_argument("kind", nargs="?", choices=("think", "work", "quick"), default="work", help="think: deciding and testing. work: all other steps. quick: summaries")
+    models.add_argument("kind", nargs="?", choices=(*KINDS, *MODEL_STEPS), default="work", metavar="WHAT", help=f"think: deciding and testing. work: all other steps. quick: summaries. Or one step: {', '.join(MODEL_STEPS)}")
     models.add_argument("--model", help="a name that the agent knows, such as opus")
     models.add_argument("--effort", help="low, medium, high, xhigh or max")
     models.add_argument("--default", action="store_true", help="go back to Allnighter's choice")
@@ -953,8 +1059,10 @@ def add_commands(commands, get_project):
     loop = add("run", run_loop, "let the agents do the next steps by themselves")
     loop.add_argument("--rounds", type=int, default=500, help="stop after this many steps; the hours and tokens usually end it first")
     loop.add_argument("--stop", action="store_true", help="end the run in this folder, also one whose window is closed")
+    loop.add_argument("--first", action="store_true", help="go for first place with the whole team: research, build, test and compare until we lead. With --stop, end it for everybody")
+    loop.add_argument("--plan", action="store_true", help="make the plan better with what the team found out, and nothing else")
     loop.add_argument("--hunt", action="store_true", help="let an agent look for more rivals now, and nothing else")
     loop.add_argument("--test", action="store_true", help="let agents try to break the project now, in three sessions")
-    loop.add_argument("--hours", type=float, default=3)
+    loop.add_argument("--hours", type=float, help="3, or 6 with --first")
     loop.add_argument("--agents", help="for example claude,codex; all installed ones by default")
     loop.add_argument("--max-tokens", type=int, default=3_000_000, help="stop after this many new tokens")

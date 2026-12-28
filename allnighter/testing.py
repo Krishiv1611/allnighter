@@ -8,6 +8,8 @@ import re
 import time
 from pathlib import Path
 
+from allnighter.board import ME
+
 LOOKS = {"user": "Used it like a real user", "attacker": "Attacked it", "code": "Read its code and its tests"}
 SEVERITIES = ("serious", "small", "better")
 FEWEST = 8  # things that an agent must have tried, before it may say what it found
@@ -39,17 +41,33 @@ def has_new_work(board):
     )
 
 
-def find_look(board, version):
-    """Which look of the testing is due now, or "" if none is."""
-    first, test = next(iter(LOOKS)), board.get("test")
-    if test is None:
-        return first
+def is_asked(board):
+    """True if a person wants another round, and it isn't complete yet."""
+    asked, test = board.get("test_again", 0), board.get("test")
+    return bool(asked) and (test is None or asked > test["begun"] or asked == test["begun"] and len(test["looks"]) < len(LOOKS))
+
+
+def find_looks(board, version):
+    """The looks that are due now. Each one can go to another member, at the same moment."""
+    test = board.get("test")
+    if test is None or board.get("test_again", 0) > test["begun"]:
+        return [*LOOKS]
     missing = [look for look in LOOKS if look not in test["looks"]]
-    if missing:
-        return missing[0]
-    if test["code_version"] == version:
-        return ""
-    return first if has_new_work(board) or test["serious"] and test["round"] < count_rounds(board["brief"]) else ""
+    if missing or test["code_version"] == version:
+        return missing
+    return [*LOOKS] if has_new_work(board) or test["serious"] and test["round"] < count_rounds(board["brief"]) else []
+
+
+def number_round(board):
+    """(its number, its beginning) for the round that the next look belongs to. Every laptop finds the same without asking the others."""
+    test, asked = board.get("test"), board.get("test_again", 0)
+    if asked > (test or {"begun": 0})["begun"]:
+        return 1, asked
+    if test is None:
+        return 1, 0
+    if len(test["looks"]) < len(LOOKS):
+        return test["round"], test["begun"]
+    return 1 if has_new_work(board) else test["round"] + 1, test["time"]
 
 
 def needs_jury(board, version):
@@ -66,7 +84,7 @@ def ask_for_round(project):
 
     if get(project, "brief") is None:
         raise ValueError("Read the hackathon first. The testers must know what the project is for.")
-    put(project, "test", {"round": 0, "looks": {}, "time": time.time(), "code_version": "", "serious": 0, "again": True})
+    put(project, "test_again", time.time())
 
 
 # ---------- What the agents found ----------
@@ -115,33 +133,38 @@ def make_task(bug, found_by):
     }
 
 
+def find_own_look(board, rows, version, said):
+    """Which look this is. The agent says it. If it forgot, this laptop knows which one it took."""
+    due = find_looks(board, version)
+    if not due:
+        raise ValueError("No look is due, because a round just ended on this code. For another one: allnighter run --test")
+    if said in LOOKS and said not in due:
+        raise ValueError(f'Somebody saved the look "{said}" of this round already.')
+    ours = [look for look in due if rows.get(f"claim/test-{look}", {}).get("person") == ME and rows[f"claim/test-{look}"]["value"]]
+    return said if said in due else [*ours, *due][0]
+
+
 def save_findings(project, step, value):
     """Remember what was tried, and turn what was found into tasks. Returns what to tell the agent."""
     from allnighter.board import put, read_board, read_rows
     from allnighter.code_version import get_code_version
     from allnighter.hackathon import add_tasks, find_holder, one_line
 
-    board, version = read_board(project), get_code_version(project)
-    look = find_look(board, version) if step == "test" else ""
-    if step == "test" and not look:
-        raise ValueError("No look is due, because a round just ended on this code. For another one: allnighter run --test")
+    board, rows, version = read_board(project), read_rows(project), get_code_version(project)
+    look = find_own_look(board, rows, version, value.get("look") if isinstance(value, dict) else "") if step == "test" else ""
     value = check_findings(value, list_points(f"test_{look}" if look else step))
     serious = sum(bug["severity"] == "serious" for bug in value["bugs"])
     found = {
-        "time": time.time(), "agent": find_holder(read_rows(project), step).partition("/")[2], "summary": one_line(value["summary"], 400),
+        "time": time.time(), "agent": find_holder(rows, f"test-{look}" if look else step).partition("/")[2], "summary": one_line(value["summary"], 400),
         "tried": [one_line(item, 300) for item in value["tried"][:40]], "found": len(value["bugs"]), "serious": serious,
     }
     if step == "jury":
         put(project, "jury", {**found, "code_version": version, "round": (board.get("jury") or {}).get("round", 0) + 1})
     else:
-        test = board.get("test") or {"round": 0, "looks": {}}
-        if len(test["looks"]) == len(LOOKS):  # this look begins a new round
-            test = {"round": 0 if has_new_work(board) else test["round"], "looks": {}}
-        looks = {**test["looks"], look: found}
-        put(project, "test", {
-            "round": test["round"] + (len(looks) == 1), "looks": looks, "time": time.time(), "code_version": version,
-            "serious": sum(item["serious"] for item in looks.values()), "again": bool(test.get("again")) and len(looks) < len(LOOKS),
-        })
+        number, begun = number_round(board)
+        put(project, f"look/{look}", {**found, "code_version": version, "round": number, "begun": begun})
+        if rows.get(f"claim/test-{look}", {}).get("person") == ME:
+            put(project, f"claim/test-{look}", "")
     add_tasks(project, [make_task(bug, step) for bug in value["bugs"]])
     return f"Saved. {len(value['bugs'])} findings are tasks now, {serious} of them serious. Another agent repairs them, so don't do it yourself."
 

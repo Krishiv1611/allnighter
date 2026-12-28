@@ -24,8 +24,10 @@ from allnighter.shared_handoff import has_unshared_code
 from allnighter.storage import read_events
 from allnighter.tasks import OUR_PROMPT, find_tasks, get_task
 from allnighter.board import put, say_active
-from allnighter.hack_commands import get_person, list_agents, share
+from allnighter.first_place import join_goal
+from allnighter.hack_commands import get_person, introduce, list_agents, share
 from allnighter.jobs import Worker
+from allnighter.naming import follow_repositories, settle
 from allnighter.plan_page import add_plan
 from allnighter.team_sync import fetch_everything, read_state, read_team
 
@@ -35,6 +37,7 @@ MAX_TIMELINE = 200
 MAX_TASKS = 20
 SYNC_EVERY = 4  # seconds
 TEAM_EVERY = 20  # seconds
+NAME_EVERY = 5 * 60  # seconds. A teammate can give the repository another name
 
 
 # ---------- What the page shows ----------
@@ -177,13 +180,23 @@ def create_app(project, worker=None):
 
 def keep_in_sync(project, server):
     """Runs in the background while the page is open."""
-    last_fetch = 0
+    last_fetch = last_look = 0
     while not server.should_exit:
-        if time.time() - last_fetch > TEAM_EVERY:
-            if say_active(project, get_person(project), "app"):
-                share(project)
-            fetch_everything(project)
-            last_fetch = time.time()
+        try:
+            if time.time() - last_look > NAME_EVERY:
+                last_look = time.time()
+                follow_repositories(project)
+            if time.time() - last_fetch > TEAM_EVERY:
+                last_fetch = time.time()
+                if say_active(project, get_person(project), "app"):
+                    share(project)
+                fetch_everything(project)
+                if said := settle(project, get_person(project)):
+                    print(said, flush=True)
+                    share(project)
+                join_goal(project, server.worker)
+        except (OSError, ValueError, RuntimeError) as error:  # without this, one bad moment would end the exchange with the team for good
+            print(f"Couldn't sync with the team: {error}", flush=True)
         if settings_path(project).exists():
             try:
                 sync_room(project)
@@ -224,7 +237,7 @@ def make_server(project, port):
 
 def run_server(project, server):
     """Serve one project's app until Ctrl+C, or until somebody sets server.should_exit."""
-    put(project, f"person/{get_person(project)}", {"agents": list_agents(project)})  # teammates see that we are here
+    introduce(project)  # teammates see that we are here
     share(project)
     threading.Thread(target=keep_in_sync, args=[project, server], daemon=True).start()
     try:

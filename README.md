@@ -54,10 +54,10 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 
 | Page | What it is for |
 | --- | --- |
-| **Tonight** | The time left, the next step, what waits for one of you, and who works on what. **Do this step** lets an agent do the next step, and shows live what it does. **Do it with me** opens the agent's own window for it. Another button lets your agents go on alone, within your limits. |
+| **Tonight** | The time left, the next step, what waits for one of you, what everybody in the team does right now, and what just happened. **Do this step** lets an agent do the next step, and shows live what it does. **Do it with me** opens the agent's own window for it. [Go for first place](#go-for-first-place) lets the whole team's agents go on until you lead. |
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, the deadline, and which sponsors' tools bring points. |
-| **Research** | What past winners did, what most rivals build, what nobody solves, and every rival. |
-| **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. |
+| **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
+| **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. Later, agree on the product's name here. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
 | **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. |
@@ -97,7 +97,37 @@ The app runs on each person's own laptop, because only there it can start that p
 
 Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
 
-On the page **Team**, each person is shown as working (with the agent and the task), online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
+**You always see who does what.** The page **Tonight** shows for each person which agent works on what and for how long, also research, a talk with an agent, and work in an agent's own window. Below it stands what just happened: a finished task, a finding, a new rank, a broken check. Your agents know it too, so they don't start the same thing. The page **Team** also shows who is online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
+
+### At the same time, without doing things twice
+
+| What | How many members at once |
+| --- | --- |
+| Looking for ideas | Up to three. Each one starts from another point and hears which ideas exist already. The last one compares all of them |
+| Research, and talking to agents | Everybody |
+| Building and repairing | Everybody, each on another task |
+| Trying to break it | Everybody, each in another way: as a user, as an attacker, in the code |
+| Choosing the idea and the name | Everybody says yes on their own laptop |
+| Finding rivals, comparing us with them, the video | **One member at a time.** The others see who does it, and go on with whatever doesn't need the result |
+| Planning, proof, the submission | One member at a time, because there is one plan |
+
+A lock on GitHub decides who gets a step, so two laptops that press the same button in the same second can't both start. The result and the end of the lock arrive together, so nobody starts again from old data. If a laptop is closed in the middle, its step is free again after 45 minutes, or at once with **This agent has stopped**. Without internet, nobody can start what only one may do, but tasks go on.
+
+Everybody needs version 0.7 or newer for this. The page tells you who has an older one.
+
+### What one of you finds out, all of you can use
+
+On the page **Research**, write a question and press **Look into it**. An agent searches the web beside everything else that runs, and brings an answer with links. Python opens each link and marks the facts that it couldn't find there. You can also write down what you know yourself. Your teammates and their agents see both at once.
+
+**Make a better plan with these** lets an agent plan with everything that is new. It must say for each point whether it is used, kept for later or left out, and why, so whoever found it sees what became of it. Before the idea is chosen, it improves the ideas instead. In a terminal:
+
+```bash
+allnighter research "Which free dataset could prove that our captions are right?"
+allnighter research --add "The jury's lead runs a school for the deaf"
+allnighter run --plan
+```
+
+The agent that searches works in an empty folder, without your code, keys or a terminal, because a web page could try to give it orders.
 
 You add a teammate there with their GitHub name, or with `allnighter team add <name>`. GitHub then invites them to the project and to the team's private repository. `allnighter team remove <name>` takes away the private repository and frees their open tasks. The project's own repository on GitHub stays as it is, so change that there if you need to. Only the owner of the repositories can invite and remove.
 
@@ -202,6 +232,28 @@ It does step after step with whichever installed agent still has usage left, and
 
 It stops when you must choose the idea. If you brought your own, it goes on with that one and tells you if the council prefers another. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails or reaches its limit, another one takes over, reads what was done, and goes on from there. `allnighter run --stop` ends it, also from another window.
 
+### Go for first place
+
+The button on the page **Tonight**, or:
+
+```bash
+allnighter run --first            # start it, or join a teammate who did
+allnighter run --first --stop     # end it for the whole team
+```
+
+Your agents build, test, compare us with the rivals and choose the next improvements, round after round. Beside it, a second agent looks into things on the web: what users say, how others solve our weakest point, what the judges like, and which proof would convince them. What it finds goes into the next plan.
+
+It goes on until **every single score** puts us before the strongest rival, and then it watches the rivals without using tokens. If one overtakes us, it goes on. It also ends:
+
+- when new features stop. Then come the repairs, a new video and the submission,
+- at your limits: 6 hours and 3 million new tokens on this laptop, if you don't change them,
+- after six comparisons in a row without a better score. Then more of the same doesn't help, and a person should think about the user and the main path,
+- when somebody presses **Stop it for the whole team**.
+
+**Nobody spends a teammate's tokens.** Each person presses **Join with my agents** on their own laptop, or allows once that their agents join by themselves, with limits of their own.
+
+First place in our ranking is an AI's estimate from public code. It isn't the jury's decision, and nothing can promise that. So agents may only choose changes that a judge would notice in the demo, at most one new thing at a time, and after three comparisons without a gain only proof, repairs, the first screen and the README.
+
 ### A repository before you have an idea
 
 ```bash
@@ -210,6 +262,8 @@ allnighter repo safeplate                        # later: another name for it
 ```
 
 `--team` is needed only once. Allnighter keeps the names on your laptop, and every new repository includes them. After a new name, old links and your teammates' copies go on working.
+
+If you had no idea yet, the first name is only a working name. As soon as there is a plan, an agent suggests three to five real names that no rival has. Everybody says yes to one on the page **Idea**. When all agree, the owner's laptop gives the repository that name, the other laptops follow by themselves, and an agent writes it wherever a judge reads it. It stays for the rest of the hackathon, unless all of you say yes to another one.
 
 ### Finished work goes to GitHub
 
@@ -300,13 +354,14 @@ Allnighter has no model of its own. It uses the agents on your laptop, with your
 
 The app shows the exact version behind each name, as Claude Code and Codex report it, such as "Default: Opus 5.6". Antigravity doesn't say which model its default is.
 
-**You can choose others**, for each agent and each kind of work: in the app on the page **Agents**, or in a terminal:
+**You can choose others**, for each agent and each kind of work, or for every single step such as finding ideas, planning, building or testing: in the app on the page **Agents**, or in a terminal:
 
 ```bash
 allnighter models                                             # what is used now
 allnighter models claude think --model opus --effort max      # deciding and testing
 allnighter models antigravity work --effort medium            # all other steps
 allnighter models claude quick --default                      # small questions, back to our choice
+allnighter models claude build --model sonnet                 # only for this step
 ```
 
 The app shows the models that your agents offer to your account. Each choice is tried with one short question before it's saved, because a model that your account can't use would stop every step. A choice is kept on your laptop, counts for all your hackathons, and doesn't change what your teammates use. A running step isn't changed, only the next one.
@@ -393,6 +448,9 @@ You don't need these every day.
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
 | `allnighter show idea` | Prints a part of the plan |
 | `allnighter run --test` | Lets agents try to break the project now |
+| `allnighter research` | Shows what the team found out, and nobody has decided about yet |
+| `allnighter finding <ID> use "why"` | Decides about it: `use`, `park` or `reject` |
+| `allnighter name "Safe Plate"` | Says yes to a name for the product |
 | `allnighter repo <name>` | Puts the project on GitHub with your team in it, or renames its repository |
 | `allnighter eyes` | Lets an agent look at your product's pictures or video as a stranger |
 | `allnighter team list` | Shows who is in and who is working |

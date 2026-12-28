@@ -40,16 +40,41 @@ def list_names(board, me):
 
 
 def find_work(rows, board, name):
-    """What this person's agents are doing right now: [{"agent", "step", "title"}]."""
+    """What this person's agents are doing right now: [{"agent", "step", "title", "what", "since", "beside"}].
+
+    beside: something that changes no code, next to a step, such as research or an answer in the chat.
+    """
     tasks, work = read_tasks(board), []
-    claims = [key.removeprefix("claim/") for key in rows if key.startswith("claim/")]
-    for agent in AGENTS:
-        sign = rows.get(f"active/{name}/{agent}")
-        doing = next((claim for claim in claims if find_holder(rows, claim) == f"{name}/{agent}"), "")
+    claims = {key.removeprefix("claim/"): find_holder(rows, key.removeprefix("claim/")) for key in rows if key.startswith("claim/")}
+    who = [holder.partition("/")[2] for holder in claims.values() if holder.partition("/")[0] == name]
+    who += [key.removeprefix(f"active/{name}/") for key in rows if key.startswith(f"active/{name}/") and key != f"active/{name}/app"]
+    for lane in sorted({*who}, key=lambda lane: ("+" in lane, lane)):
+        sign = rows.get(f"active/{name}/{lane}")
+        doing = next((claim for claim, holder in claims.items() if holder == f"{name}/{lane}"), "")
         has_stopped = bool(sign and not sign["value"] and (not doing or sign["time"] > rows[f"claim/{doing}"]["time"]))
-        if is_active(sign) or doing and not has_stopped:
-            work.append({"agent": agent, "step": "build" if doing in tasks else doing, "title": tasks.get(doing, {}).get("title", "")})
+        if doing.startswith("scout-") or not (is_active(sign) or doing and not has_stopped):
+            continue  # what a scout looks into stands beside its name already
+        said = sign["value"] if is_active(sign) and isinstance(sign["value"], dict) else {}
+        agent = lane.partition("+")[0]
+        work.append({
+            "agent": agent, "step": "build" if doing in tasks else doing, "title": tasks.get(doing, {}).get("title", ""), "beside": "+" in lane,
+            "what": said.get("what", ""), "since": said.get("since") or (rows[f"claim/{doing}"]["time"] if doing else sign["time"]),
+        })
     return work
+
+
+def name_agent(agent):
+    return AGENTS[agent]["name"] if agent in AGENTS else "Allnighter"  # it ranks, scans and makes videos by itself
+
+
+def describe_team_now(rows, board, me):
+    """What teammates do at this moment, in a few lines for an agent."""
+    lines = []
+    for name in list_names(board, me)[1:]:
+        for work in find_work(rows, board, name)[:3]:
+            what = work["title"] or work["what"] or (f"the step '{work['step']}'" if work["step"] else "something that has no name yet")
+            lines.append(f"- {name}, {name_agent(work['agent'])}: {what}")
+    return "TEAMMATES RIGHT NOW, so don't do the same:\n" + "\n".join(lines[:6]) if lines else ""
 
 
 def describe_people(rows, board, me):
@@ -59,11 +84,22 @@ def describe_people(rows, board, me):
         theirs = [row["time"] for key, row in rows.items() if key == f"person/{name}" or key.startswith(f"active/{name}/") or row["person"] == name]
         is_here = name == me or is_active(rows.get(f"active/{name}/app"))
         people.append({
-            "name": name, "agents": board.get(f"person/{name}", {}).get("agents", []), "work": work, "seen": max(theirs, default=None),
+            "name": name, "agents": board.get(f"person/{name}", {}).get("agents", []), "version": board.get(f"person/{name}", {}).get("version", ""), "work": work, "seen": max(theirs, default=None),
             "status": "working" if work else "online" if is_here else "away" if theirs else "invited",
             "tokens": {key.partition("/")[2]: tokens for key, tokens in list_values(board, "usage").items() if key.partition("/")[0] == name},
         })
     return people
+
+
+def find_old_versions(rows, board, me, needed):
+    """Teammates who are here right now with an Allnighter that is older than this one needs."""
+    def read(version):
+        return [int(part) for part in re.findall(r"\d+", version or "0")[:3]]
+
+    return [
+        name for name in list_names(board, me)[1:]
+        if any(is_active(row) for key, row in rows.items() if key.startswith(f"active/{name}/")) and read(board.get(f"person/{name}", {}).get("version")) < read(needed)
+    ]
 
 
 # ---------- Adding and removing ----------

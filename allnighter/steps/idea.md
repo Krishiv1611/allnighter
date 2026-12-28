@@ -11,7 +11,7 @@ What wins, from real winners and judges:
 What loses: a chat window around a model, a problem that nobody on the team has seen, an idea that ten rivals had too, a demo that needs an explanation.
 
 1. If the facts below don't say what the team knows well and who could try the project this week, ask the user in one message, and save it: allnighter about "..." Skip this if nobody is watching.
-2. Choose the 5 strongest ideas: from the list below, two of them joined, or your own if it's better. Repair what the council says they lose with. Drop an idea if its main path needs more than half of the time left.
+2. Read what the team found out, if there is something below, and say for each what you do with it. Then choose the 5 strongest ideas: from the list below, two of them joined, or your own if it's better. Repair what the council says they lose with. Drop an idea if its main path needs more than half of the time left.
 3. Check each of the 5. This is the real work, so don't guess:
    - Is the problem real? Find the people who have it, in forums, reviews, issues, studies or news. Copy their exact words with the link. If nobody complains, drop the idea.
    - Does it exist? Search the web for products, and run allnighter scan with the words that the list suggests. Then open the closest rival's repository, read its README and main code, and note what it does well and what it can't do.

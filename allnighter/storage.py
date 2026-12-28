@@ -81,6 +81,15 @@ def save_event(project, event):
         return cursor.lastrowid
 
 
+def read_first_prompt(project, session_id):
+    """What this session began with, without reading everything."""
+    if not database_path(project).exists():
+        return ""
+    with closing(connect(project)) as connection:
+        row = connection.execute("SELECT text FROM events WHERE session_id = ? AND kind = 'prompt' ORDER BY id LIMIT 1", (session_id,)).fetchone()
+    return row["text"] if row else ""
+
+
 def read_events(project):
     """Return every saved event, oldest first."""
     if not database_path(project).exists():

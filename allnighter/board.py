@@ -8,6 +8,7 @@ The hook reads the board, so this file needs only Python's standard library.
 """
 import hashlib
 import json
+import platform
 import time
 from contextlib import closing
 from pathlib import Path
@@ -21,7 +22,7 @@ from allnighter.team_save import fetch_team, make_commit
 ME = "me"  # who we are before there is a team
 ACTIVE_EVERY = 3 * 60  # seconds between two signs of life
 ACTIVE_LASTS = 12 * 60  # after this long without one, a laptop was closed or lost its internet
-OF_ONE_CODE = ("check", "ranking", "final")  # results that only fit the code they were made with
+OF_ONE_CODE = ("check", "final")  # results that only fit the code they were made with
 
 CREATE_BOARD = "CREATE TABLE IF NOT EXISTS board (key TEXT PRIMARY KEY, value TEXT, person TEXT, time REAL)"
 # shortcut: laptops' clocks decide what is newest, use a shared counter if clocks ever differ by minutes
@@ -57,6 +58,15 @@ def put(project, key, value):
         connection.commit()
 
 
+def add_number(project, key, number):
+    """Several agents count at the same moment, so nobody may read an old sum in between."""
+    with closing(open_board(project)) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT value FROM board WHERE key = ?", (key,)).fetchone()
+        connection.execute(SAVE_IF_NEWER, (key, json.dumps((json.loads(row["value"]) or 0 if row else 0) + number), ME, time.time()))
+        connection.commit()
+
+
 def read_rows(project):
     """Return {key: {"value", "person", "time"}}."""
     if not database_path(project).exists():
@@ -68,7 +78,22 @@ def read_rows(project):
 
 def read_board(project):
     """What counts now. A key whose newest value is None was removed."""
-    return {key: row["value"] for key, row in read_rows(project).items() if row["value"] is not None}
+    return join_parts({key: row["value"] for key, row in read_rows(project).items() if row["value"] is not None})
+
+
+def join_parts(board):
+    """Several members test at the same moment, and rank one after another. Each result has a key of its own, so none replaces another. Here they come together."""
+    if looks := list_values(board, "look"):
+        begun = max(look["begun"] for look in looks.values())  # the newest round
+        looks = {name: look for name, look in looks.items() if look["begun"] == begun}
+        newest = max(looks.values(), key=lambda look: look["time"])
+        board["test"] = {
+            "looks": looks, "begun": begun, "round": newest["round"], "time": newest["time"], "code_version": newest["code_version"],
+            "serious": sum(look["serious"] for look in looks.values()),
+        }
+    if ranked := list_values(board, "ranked"):
+        board["history"] = [*board.get("history", []), *sorted(ranked.values(), key=lambda entry: entry["time"])][-20:]
+    return board
 
 
 def get(project, key, default=None):
@@ -81,9 +106,9 @@ def list_values(board, kind):
 
 
 def claim(project, key, holder, lasts):
-    """Say "I'm doing this". Returns who has it. A claim ends by itself, so a crashed agent blocks nobody for long.
+    """Say "I'm doing this" on this laptop. Returns who has it. A claim ends by itself, so a crashed agent blocks nobody for long.
 
-    shortcut: two laptops that claim in the same few seconds both get it, use claim_work's Git claims if that hurts
+    In a team, take() in locks.py asks GitHub first, because another laptop's claims arrive here only after a while.
     """
     now = time.time()
     with closing(open_board(project)) as connection:
@@ -96,11 +121,12 @@ def claim(project, key, holder, lasts):
     return holder
 
 
-def release(project, holder, since=0):
-    """Give back what this holder claimed after `since`. "krish/" means any of krish's agents. Returns the names."""
+def release(project, holder, since=0, but=""):
+    """Give back what this holder claimed after `since`, except `but`. "krish/" means any of krish's agents. Returns the names."""
     names = [
         key.removeprefix("claim/") for key, row in read_rows(project).items()
-        if key.startswith("claim/") and row["value"] and row["value"].startswith(holder) and row["time"] >= since
+        if key.startswith("claim/") and row["value"] and row["time"] >= since and key != f"claim/{but}"
+        and (row["value"] == holder or holder.endswith("/") and row["value"].startswith(holder))
     ]
     for name in names:
         put(project, f"claim/{name}", "")
@@ -114,23 +140,38 @@ def renew(project, holder, after, lasts):
             put(project, key, holder)
 
 
-def say_active(project, person, what):
-    """Tell the team that this person's app or agent is at work. Called often, so it writes only every few minutes.
+def say_active(project, person, who, what=""):
+    """Tell the team that this person's app or agent is at work, and what it does. Called often, so it writes only news, or every few minutes.
 
+    who: "app", an agent, or an agent with a second thing that it does beside its step, such as "claude+chat".
     Returns True if it wrote something.
     """
-    row = read_rows(project).get(f"active/{person}/{what}")
-    is_due = not row or not row["value"] or time.time() - row["time"] > ACTIVE_EVERY
-    if is_due:
-        put(project, f"active/{person}/{what}", True)
-    return is_due
+    row = read_rows(project).get(f"active/{person}/{who}")
+    before = row["value"] if row and isinstance(row["value"], dict) and time.time() - row["time"] < ACTIVE_LASTS else {}
+    is_news = not before or bool(what) and what != before["what"]
+    if is_news or time.time() - row["time"] > ACTIVE_EVERY:
+        put(project, f"active/{person}/{who}", {"what": what, "since": time.time()} if is_news else before)
+        return True
+    return False
+
+
+def say_done(project, person, who):
+    put(project, f"active/{person}/{who}", False)
+
+
+def say_stopped(project, person, since, fits):
+    """The same for programs that were ended from outside, since they can't say it. fits(who) chooses which ones."""
+    for key, row in read_rows(project).items():
+        who = key.removeprefix(f"active/{person}/")
+        if who != key and who != "app" and isinstance(row["value"], dict) and row["value"]["since"] >= since and fits(who):
+            say_done(project, person, who)
 
 
 # ---------- Sharing it with the team ----------
 
 def my_place(project, me):
-    """One place for each folder, because one person can have the project in several folders."""
-    return f"{me}/{hashlib.sha256(str(Path(project).resolve()).encode()).hexdigest()[:8]}"
+    """One place for each folder on each computer, because one person can have the project several times."""
+    return f"{me}/{hashlib.sha256(f'{platform.node()} {Path(project).resolve()}'.encode()).hexdigest()[:8]}"
 
 
 def has_new_values(project, sent):
@@ -143,19 +184,16 @@ def has_own_values(project, me):
         return connection.execute("SELECT 1 FROM received WHERE place = ? AND key = ''", (my_place(project, me),)).fetchone() is not None
 
 
-def send_board(project, team_url, me, sent):
-    """Send what we wrote, if anything is newer than `sent`. Returns the time of our newest value."""
+def pack_board(project, team_url, me, sent):
+    """Put what we wrote into a commit, if anything is newer than `sent`. Returns (the commit or "", its place, the time of our newest value)."""
     check_name(me)
     if not has_own_values(project, me):  # otherwise an empty database would replace the team's copy of our work
         fetch_team(project, team_url)
         receive_board(project, me)
     mine = [row for row in read_rows(project).values() if row["person"] == ME]
     newest = max((row["time"] for row in mine), default=0)
-    if newest > sent:
-        place = f"refs/allnighter-board/{my_place(project, me)}"
-        commit = make_commit(project, me, EMPTY_FOLDER, f"Allnighter board\n\n{json.dumps(mine)}")
-        git(project, "push", "--no-verify", "--force", team_url, f"{commit}:{place}")
-    return max(newest, sent)
+    commit = make_commit(project, me, EMPTY_FOLDER, f"Allnighter board\n\n{json.dumps(mine)}") if newest > sent else ""
+    return commit, f"refs/allnighter-board/{my_place(project, me)}", max(newest, sent)
 
 
 def receive_board(project, me):
@@ -173,15 +211,14 @@ def receive_board(project, me):
         person = ME if is_mine else place.partition("/")[0]
         try:
             values = json.loads(git(project, "log", "-1", "--format=%b", name))
-            new = [row for row in values if row["time"] > known.get((place, row["key"]), 0)]
-            for row in new:
+            for row in [row for row in values if row["time"] > known.get((place, row["key"]), 0)]:
                 if row["key"] in OF_ONE_CODE and row["key"] in ours:  # two laptops with different code would replace each other's results for ever
                     version = version or get_code_version(project)
                     if row["value"] and ours[row["key"]]["code_version"] == version != row["value"]["code_version"]:
-                        continue
+                        continue  # later, our code can be the same as theirs
                 # A clock that runs ahead must not make a value impossible to replace.
                 rows.append((row["key"], json.dumps(clean(row["value"])), person, min(row["time"], time.time())))
-            seen += [(place, row["key"], row["time"]) for row in new]
+                seen.append((place, row["key"], row["time"]))
         except (ValueError, TypeError, KeyError):
             continue  # not something Allnighter wrote
     if is_new:

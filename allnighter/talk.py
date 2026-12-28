@@ -15,7 +15,7 @@ from allnighter.code_version import get_code_version
 from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_text
 from allnighter.hackathon import choose_step, describe_time, get_phase, one_line, read_tasks
 from allnighter.notes import told_folder
-from allnighter.people import find_work
+from allnighter.people import describe_team_now, find_work, name_agent
 from allnighter.push import push_work
 from allnighter.tasks import NAMES_STEP, TALK_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
@@ -61,8 +61,8 @@ def list_messages(project):
 def find_worker(project):
     """Which of our agents does a step now, in words, or ""."""
     for work in find_work(read_rows(project), read_board(project), get_person(project)):
-        if work["step"]:
-            return f"{AGENTS[work['agent']]['name']} does the step '{work['step']}'{': ' + one_line(work['title']) + ',' if work['title'] else ''} and changes"
+        if work["step"] and not work["beside"]:
+            return f"{name_agent(work['agent'])} does the step '{work['step']}'{': ' + one_line(work['title']) + ',' if work['title'] else ''} and changes"
     return ""
 
 

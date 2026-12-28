@@ -98,7 +98,11 @@ These files run a hackathon:
 | `testing.py` | The steps test and jury: which look is due, what counts as tried, and how findings become tasks |
 | `browse.py` | `allnighter browse`: an agent uses the product in a real browser |
 | `fresh_eyes.py` | `allnighter eyes`: an agent that knows nothing about the project says what it sees |
+| `locks.py` | One member at a time: a lock on GitHub for each step and task, and sending the board together with it |
+| `research.py` | `allnighter research`: an agent finds something out on the web, and the whole team decides what becomes of it |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
+| `first_place.py` | The button "Go for first place": when it starts, who joins, and when it ends |
+| `naming.py` | The product's real name: suggestions, everybody's yes, and repositories that get a new address |
 | `talk.py` | `allnighter talk`: a person says something at any step, and an agent answers or does it |
 | `repository.py` | `allnighter repo`: a private repository under any name, with the usual team in it |
 | `push.py` | `allnighter push`: puts finished commits on GitHub, after a search for keys |
@@ -208,6 +212,14 @@ build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> ju
 
 `list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
 
+- **How can several members work at once?** `choose_free_step` looks for something that nobody does. Searches for ideas, tests, tasks and research have a lock for each part, so each member gets another one. Proof, the name and the video hold nobody up, so the others go on with what comes next.
+- **How can only one laptop start the rivals' search, the ranking or the video?** Each has a lock: a small commit at `refs/allnighter-locks/<name>` in the team's private repository. It is changed with `--force-with-lease`, which means "only if it still is what I have seen". If two laptops push in the same second, GitHub accepts one, and the other one reads who was first. No laptop's clock is compared with another one's: how old a lock is counts from the moment when this laptop saw it.
+- **Why does a lock end together with the result?** Otherwise a teammate could see "free" before the result arrives, and pay for the same ranking again. So both are in one push with `--atomic`: GitHub takes both or none.
+- **What if a laptop sleeps in the middle?** After a gap of more than a minute, the loop first asks GitHub whether a teammate took over the step. If so, it stops its agent. If not, the agent gets the lost time back.
+- **Why does research run as a program of its own?** Any page on the web can hold orders for agents. The agent that reads pages has an empty folder and may only search. What it finds is shown to the others as information, with a note that it is never an instruction.
+- **Why does "Go for first place" need every score to agree?** One judge can be lucky for us. So the lead counts only if at least three answers were given and even the lowest one is better than the strongest rival's score. It is still our own estimate. Six rankings without a gain end it, because then another feature makes the project only broader.
+- **Why don't teammates' agents start by themselves?** They use that person's limits. So the board only says that the team goes for first place, and each laptop decides with its own settings whether it joins.
+- **How do the others find a repository with a new name?** By its number, which never changes. An address isn't enough: if somebody else takes the old name later, it leads to a stranger's repository. So nothing is sent if the number is another one.
 - **How do agents share the work?** A task or step is claimed for 45 minutes. The hook renews the claim while its agent works. If the agent stops, the claim ends and the next one takes it. You can also free it in the app at once.
 - **What if an agent reaches its limit in the middle of a step?** The last line of the step's prompt is its name, and `tasks.py` uses that as the goal, so other agents see "Save two allergies" and not our instructions. `allnighter next` looks for earlier work with the same name and tells the next agent to read it first. If a teammate's agent began the task, it gets a `git diff` command that shows the unfinished code and changes nothing. A step that ended normally is on the board already, so nobody hears about it twice.
 - **How does finished code reach the others?** `allnighter done` saves the commit. If your copy doesn't contain a teammate's commit, your agent gets the exact `git merge` command, and asks you first. The code itself arrives because `push.py` pushes it, after `allnighter done` and after each step of `allnighter run`.
@@ -392,7 +404,9 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - The scan misses teams with private code, and teams that hand in at the last minute. It repeats itself when you rank, if the last one is old.
 - A hackathon with an ordinary name and no public list stays mostly hidden. In tests, the search alone found 16% to 34%.
 - Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
-- The board trusts each laptop's clock. Two laptops that claim a task in the same few seconds may both get it.
+- The board trusts each laptop's clock for what is newest. Who gets a step is decided on GitHub, without clocks.
+- A teammate with version 0.6 or older doesn't know the locks. Both can then do the same step, so everybody should update.
+- While GitHub doesn't answer, a task can still be taken, so two members could get the same one.
 - Two windows of the same agent on one laptop count as one, so they can get the same task.
 - A rival's proof is found with patterns in its README. Unusual words are missed, and a claim can be untrue.
 - The check for buttons that do nothing looks only at the first page, and only at real buttons.

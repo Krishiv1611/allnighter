@@ -78,11 +78,6 @@ def find_repository(project, name):
         raise
 
 
-def is_private(project, name):
-    repository = find_repository(project, name)
-    return repository is not None and repository["private"]
-
-
 def create_private_repository(project, name):
     description = "Unfinished work, saved by Allnighter for this project's team. Keep this private."
     run_gh(project, "repo", "create", name, "--private", "--description", description)

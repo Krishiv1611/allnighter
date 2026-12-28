@@ -13,6 +13,7 @@ from allnighter.board import get, put, read_board
 from allnighter.code_version import get_code_version
 from allnighter.competitors import make_own_card
 from allnighter.hackathon import add_tasks, get_phase, needs_fresh_eyes, one_line
+from allnighter.locks import only_one_member
 
 MOST = 3  # weaknesses
 PICTURES = {"app": ["check/desktop.png", "check/phone.png"], "video": ["video/overview.png"]}
@@ -51,6 +52,7 @@ def read_eyes(text):
         raise ValueError("The answer wasn't complete. Please run it again.")
 
 
+@only_one_member("eyes")
 def look_with_fresh_eyes(project, agent, what=""):
     """Returns ("app" or "video", what the agent saw). For the app, the weaknesses become tasks."""
     from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
@@ -68,7 +70,7 @@ def look_with_fresh_eyes(project, agent, what=""):
         criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in board["brief"]["criteria"]),
         text=make_own_card(project)["readme"] if what == "app" else read_story(project),
     )
-    seen = {**read_eyes(ask_agent(agent, question, pictures, timeout=300, think=True)), "time": time.time(), "agent": agent, "code_version": get_code_version(project)}
+    seen = {**read_eyes(ask_agent(agent, question, pictures, timeout=300, think=True, step="eyes")), "time": time.time(), "agent": agent, "code_version": get_code_version(project)}
     put(project, "eyes", {**(get(project, "eyes") or {}), what: seen})
     if what == "app" and get_phase(board["brief"]) != "over":
         add_tasks(project, [

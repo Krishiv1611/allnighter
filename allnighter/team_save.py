@@ -13,7 +13,7 @@ import shutil
 import time
 from pathlib import Path
 
-from allnighter.git_tools import EMPTY_FOLDER, check_name, git
+from allnighter.git_tools import EMPTY_FOLDER, check_name, git, wait_for_lock
 from allnighter.safe_files import contains_secret, find_secret_in_commits, find_unsafe_files
 
 def make_commit(project, person, files, message, parent=None):
@@ -86,11 +86,14 @@ def delete_my_saves(project, team_url, me):
 # ---------- What teammates saved ----------
 
 def fetch_team(project, team_url, timeout=120):
-    git(
-        project, "fetch", "--prune", "--no-tags", "--no-write-fetch-head", team_url,
-        "+refs/allnighter/*:refs/allnighter-team/*", "+refs/allnighter-claims/*:refs/allnighter-team-claims/*",
-        "+refs/allnighter-board/*:refs/allnighter-team-board/*", timeout=timeout,
-    )
+    """One at a time, because the app, the hook and the agents all fetch, and Git gives up when two change the same place."""
+    folder = Path(project, git(project, "rev-parse", "--git-common-dir"))  # separate folders of this project share these places
+    with wait_for_lock(folder / "allnighter-fetch.lock", timeout, "Another program is getting the team's work."):
+        git(
+            project, "fetch", "--prune", "--no-tags", "--no-write-fetch-head", team_url,
+            "+refs/allnighter/*:refs/allnighter-team/*", "+refs/allnighter-claims/*:refs/allnighter-team-claims/*",
+            "+refs/allnighter-board/*:refs/allnighter-team-board/*", "+refs/allnighter-locks/*:refs/allnighter-team-locks/*", timeout=timeout,
+        )
 
 
 def read_messages(project, places, needed):

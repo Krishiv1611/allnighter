@@ -157,6 +157,10 @@ CODEX_LIMITS = 'permissions={step={extends=":workspace",network={enabled=true},f
 # Think is for what decides the result: the idea, the plan, testing, scores and proof. Quick is only for summaries and
 # tries. Work is every other step. What isn't named here is up to the agent's own settings, which means its best model.
 # A person can choose something else for each of them, see models.py.
+# What Antigravity may not do while it only answers a question. Otherwise it runs commands and writes files anywhere,
+# and a stranger's README in the question could tell it to. What is left to it is searching the web.
+NO_RIGHTS = ["command(*)", "write_file(*)", "read_file(*)", "mcp(*)"]
+
 AGENTS = {
     "claude": {
         "name": "Claude Code",
@@ -217,7 +221,7 @@ AGENTS = {
         "choose": {"model": ["--model", "{}"], "effort": ["--effort", "{}"]},
         "list_models": ["models"],
         "efforts": ["low", "medium", "high", "xhigh"],
-        "ask_options": ["-p"],
+        "ask_options": ["--settings", json.dumps({"permissions": {"deny": NO_RIGHTS}}), "-p"],
         "run_options": ["--output-format", "json"],
         "read": read_antigravity,
         "hook_file": ".agents/hooks.json",

@@ -14,6 +14,7 @@ from allnighter.board import get, list_values, put, read_board
 from allnighter.competitors import mark_as_data
 from allnighter.evidence import describe_evidence, is_running
 from allnighter.hackathon import HOUR, add_tasks, get_freeze_time, needs_proof_plan, one_line, read_tasks
+from allnighter.locks import only_one_member
 from allnighter.proof_kinds import KINDS, get_kind
 
 SUGGESTIONS = 8
@@ -207,11 +208,12 @@ def ask_for_suggestions(project, board, agent):
 
     question, criteria = make_plan_question(project, board), board["brief"]["criteria"]
     try:
-        return read_suggestions(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, search=True), criteria)
+        return read_suggestions(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, search=True, step="evidence"), criteria)
     except ValueError:  # agents sometimes write more than the JSON, so ask once more
-        return read_suggestions(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, search=True), criteria)
+        return read_suggestions(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, search=True, step="evidence"), criteria)
 
 
+@only_one_member("evidence")
 def plan_proof(project, agent, text=""):
     """Choose the proof to collect, and add it to the tasks. Returns the saved plan.
 

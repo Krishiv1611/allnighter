@@ -643,7 +643,7 @@ def test_one_step_that_worked_ends_with_the_agents_own_words(project, loop, monk
 
 
 def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
-    monkeypatch.setattr(autopilot, "choose_step", lambda *_: "eyes")
+    monkeypatch.setattr(autopilot, "choose_free_step", lambda *_: ("eyes", ""))
     monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("eyes", None, ""))
     monkeypatch.setattr(autopilot, "look_with_fresh_eyes", lambda *_: (_ for _ in ()).throw(RuntimeError("not signed in")))
     with pytest.raises(ValueError, match="not signed in"):
@@ -734,7 +734,7 @@ def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monke
         "import json, subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'])\nprint(json.dumps({'result': 'ok', 'usage': {'input_tokens': 7}}))")
     monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt, step: ([sys.executable, "agent.py"], prompt))
     started = time.time()
-    assert autopilot.run_agent(project, "claude", set()) == {"tokens": 7, "answer": "ok", "failed": False, "out_of_usage": False}
+    assert autopilot.run_agent(project, "claude", set()) == {"tokens": 7, "answer": "ok", "failed": False, "slept": 0, "out_of_usage": False}
     assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
 
 
@@ -776,7 +776,7 @@ sys.stdout.flush()
 time.sleep(0.6)
 print('"input": {{"file_path": ' + json.dumps(os.path.join(os.getcwd(), "app.py")) + '}}}}]}}}}')
 print(json.dumps({{"type": "result", "result": "seen" if os.path.exists("seen.txt") else "nobody saw it", "usage": {{"input_tokens": 7}}}}))""")
-    assert result == {"tokens": 7, "answer": "seen", "failed": False, "out_of_usage": False}
+    assert result == {"tokens": 7, "answer": "seen", "failed": False, "slept": 0, "out_of_usage": False}
     assert said == ["  I read the menu", "  Edit app.py"]
 
 

@@ -86,8 +86,10 @@ def push_work(project, person):
     try:
         said, now = send(project), {}
     except ValueError as error:
+        branch = (run_git(project, "branch", "--show-current") or "").strip()
+        theirs = (run_git(project, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}") or "").strip()  # when a teammate pushed again, an agent gets another try
         problem = one_line(hide_home_folder(hide_secrets(str(error))), 600)
-        said, now = f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "tried": before.get("tried", False)}
+        said, now = f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "theirs": theirs, "tried": before.get("tried", False) and before.get("theirs") == theirs}
     if now != before:
         put(project, f"push/{person}", now)
     return said

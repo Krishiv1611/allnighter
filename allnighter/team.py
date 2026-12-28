@@ -10,7 +10,7 @@ from allnighter import github
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.git_tools import git
-from allnighter.people import add_member, describe_people, read_usual_team, remove_member
+from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
 from allnighter.setup_project import keep_out_of_git, turn_on
@@ -232,7 +232,7 @@ def run_remove(project, options):
 def run_list(project, options):
     team = read_team(project)
     for person in describe_people(read_rows(project), read_board(project), team["me"] if team else "me"):
-        work = ", ".join(f"{AGENTS[item['agent']]['name']}{': ' + item['title'] if item['title'] else ''}" for item in person["work"])
+        work = ", ".join(f"{name_agent(item['agent'])}{': ' + (item['title'] or item['what'] or item['step']) if item['title'] or item['what'] or item['step'] else ''}" for item in person["work"])
         print(f"{person['name']:20} {person['status']:9} {work}")
     return 0
 

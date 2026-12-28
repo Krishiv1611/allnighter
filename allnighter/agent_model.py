@@ -3,13 +3,14 @@
 This needs no API key. It asks Claude Code, Codex or Antigravity one question
 through its command line and uses the account the person already has.
 """
+import json
 import shutil
 import subprocess
 import tempfile
 
 from langchain_core.runnables import RunnableLambda
 
-from allnighter.agents import AGENTS
+from allnighter.agents import AGENTS, NO_RIGHTS
 from allnighter.models import get_choice, make_options
 
 ANSWER_TIMEOUT = 120  # seconds
@@ -19,8 +20,8 @@ WEB_TOOLS = "WebSearch,WebFetch"
 spent = []  # (agent, tokens) of each question, for the token limit of `allnighter run`. About 4 characters are a token
 
 
-def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False, choice=None, search=False):
-    """think: this answer decides a lot, so it gets the model and the effort for that. choice: use exactly these instead.
+def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False, choice=None, search=False, step=""):
+    """think: this answer decides a lot, so it gets the model and the effort for that, or what the person chose for this step. choice: use exactly these instead.
 
     search: the agent may look on the web, because it can't know what exists today. Antigravity always can.
     """
@@ -28,7 +29,7 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
     if program is None:
         raise RuntimeError(f"{AGENTS[agent]['name']} is not installed.")
     if choice is None:
-        choice = get_choice(agent, "think" if think else "quick")
+        choice = get_choice(agent, "think" if think else "quick", step)
     if choice.get("effort") in ("xhigh", "max"):
         timeout *= 3  # it thinks for much longer
 
@@ -39,6 +40,8 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
         if pictures:
             asked += len(pictures) * PICTURE_COSTS
             names = [shutil.copy(picture, empty_folder) for picture in pictures]
+            if agent == "antigravity":  # pictures are files
+                command[command.index("--settings") + 1] = json.dumps({"permissions": {"deny": [right for right in NO_RIGHTS if not right.startswith("read_file")]}})
             if agent == "claude":
                 command[command.index("--tools") + 1] = "Read"
             if agent == "codex":
@@ -59,6 +62,7 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
             )
         except subprocess.TimeoutExpired:
+            spent.append((agent, asked // 4))
             raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {timeout // 60} minutes.")
 
     answer = result.stdout.strip()

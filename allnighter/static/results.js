@@ -304,7 +304,7 @@ function showJob() {
   find("job-last").textContent = job.lines.findLast((line) => line.trim()) || "";
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
-  find("job-open").hidden = !job.ended || !["step", "read", "loop"].includes(job.name); // to say what was wrong, or to ask why
+  find("job-open").hidden = !job.ended || !["step", "read", "loop", "first", "replan"].includes(job.name); // to say what was wrong, or to ask why
   const text = job.lines.join("\n");
   const log = find("job-log");
   if (log.textContent === text) return;

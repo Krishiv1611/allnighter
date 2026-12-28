@@ -17,6 +17,7 @@ Rules that save everyone's tokens:
 - Read files from `.allnighter/sources` instead of opening the same web pages again.
 - Don't repeat work that the board already has. `allnighter status` shows it.
 - Save a decision that others must follow: `allnighter note "The API lives at /api"`.
+- You found something out that teammates should know: `allnighter research --add "..."`. To let an agent look into something on the web: `allnighter research "<question>"`. To plan with what was found out: `allnighter run --plan`.
 - The user wants something new or another plan: do it now if it's small. Otherwise save it, so that it isn't lost: `allnighter task new --title "..." --done-when "..." --kind feature`. `allnighter task <id>` changes a task, with `--next` or `--drop` too.
 - Sponsors' credits are limited. Start the project, its tests and experiments with `allnighter credits run -- <command>`, and see `allnighter credits`.
 - Write the JSON files that a step asks for into the `.allnighter` folder. Git ignores it.

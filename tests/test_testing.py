@@ -10,7 +10,7 @@ from allnighter.browse import browse
 from allnighter.cli import main
 from allnighter.hack_commands import make_step_text
 from allnighter.hackathon import choose_step, finish_task, read_tasks, save
-from allnighter.testing import count_rounds, find_look
+from allnighter.testing import LOOKS, count_rounds, find_looks, is_asked
 from tests.test_hackathon import BRIEF, TASK, list_work, prepare, project  # noqa: F401 (a fixture)
 
 BUG = {"title": "An empty menu ends in a crash", "severity": "serious", "steps": "Press Check without a text", "expected": "It asks for a menu", "happened": "KeyError: 'text'", "where": "app.py:12"}
@@ -55,7 +55,7 @@ def test_three_agents_look_and_bugs_become_tasks(project, built):
     text = make_step_text(project, "claude")
     assert "YOUR LOOK: the attacker" in text and "An empty menu ends in a crash (repaired: works now)" in text and "Python couldn't check: the demo" in text
     save(project, "test", FOUND)
-    assert find_look(read_board(project), "v1") == "code"
+    assert find_looks(read_board(project), "v1") == ["code"]
     save(project, "test", FOUND)
     assert built["next"]() == "rank" and get(project, "test")["serious"] == 1
 
@@ -74,7 +74,8 @@ def test_agents_look_again_until_nothing_serious_is_found(project, built):
     put(project, "check", {"code_version": "v3", "problems": []})
     assert get(project, "test")["round"] == 2 and built["next"]() == "rank", "only words changed"
 
-    put(project, "test", {**get(project, "test"), "round": 3, "serious": 1})
+    for name in LOOKS:
+        put(project, f"look/{name}", {**get(project, f"look/{name}"), "round": 3, "serious": 1})
     assert built["next"]() == "rank", "a tester always finds something, so it ends after three rounds"
     save(project, "tasks", [{**TASK, "title": "A new page"}])
     repair("v4")
@@ -100,7 +101,7 @@ def test_a_person_can_ask_for_testing_at_any_time(project, built, monkeypatch):
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: save(project, "test", FOUND) and did.append(1) or {"tokens": 1, "answer": "ok", "failed": False, "out_of_usage": False})
     monkeypatch.setattr("allnighter.hack_commands.list_installed_agents", lambda: ["claude"])
     main(["run", "--test"])
-    assert len(did) == 3 and not get(project, "test")["again"] and built["next"]() == "build"
+    assert len(did) == 3 and not is_asked(read_board(project)) and built["next"]() == "build"
 
 
 @pytest.mark.parametrize("change, words", [

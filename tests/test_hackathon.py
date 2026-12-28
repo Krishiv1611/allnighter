@@ -31,7 +31,7 @@ PROPOSED = {
     "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "read one menu, 9 of 10 dishes right",
 }
 TASK = {"title": "Main path", "done_when": "it works", "kind": "feature"}
-TESTED = {"round": 1, "looks": {look: {} for look in LOOKS}, "time": 0, "code_version": "v1", "serious": 0, "again": False}  # and nothing was found
+TESTED = {"round": 1, "looks": {look: {} for look in LOOKS}, "time": 0, "code_version": "v1", "serious": 0, "begun": 0}  # and nothing was found
 
 
 @pytest.fixture
@@ -344,7 +344,7 @@ def test_an_agent_that_stopped_can_be_replaced(project):
     take_next(project, "krish", "claude")
     assert take_next(project, "asha", "codex")[2] == "krish/claude"
     assert "next codex --take" in make_step_text(project, "codex")
-    assert take_next(project, "asha", "codex", take=True)[1]["title"] == "Main path"
+    assert take_next(project, "asha", "codex", take_over=True)[1]["title"] == "Main path"
 
 
 def test_a_claim_stays_while_its_agent_works(project):
@@ -413,7 +413,7 @@ def test_others_work_beside_the_main_path_if_they_have_files_of_their_own(projec
     assert take_next(project, "krish", "claude")[1]["title"] == "Main path"
     assert take_next(project, "asha", "codex")[1]["title"] == "sample data"
     assert "Somebody else is building the main path" in make_step_text(project, "antigravity") or take_next(project, "me", "antigravity")[2]
-    assert take_next(project, "ravi", "claude")[1:] == (None, "asha/codex")
+    assert take_next(project, "ravi", "claude")[1:] == (None, "krish/claude")
 
 
 @pytest.mark.parametrize("some, others, expected", [

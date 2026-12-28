@@ -111,3 +111,17 @@ def test_the_command_changes_one_thing_and_keeps_the_rest(asked, tmp_path, monke
     assert "Claude Code: model opus, effort medium (your choice)" in describe_choices()
     run("claude", "work", "--default")
     assert get_choice("claude", "work") == {}
+
+
+def test_one_step_can_have_its_own_model_and_effort(asked):
+    save_choice("claude", "think", "opus")
+    save_choice("claude", "plan", "", "max")
+    assert get_choice("claude", "think", "plan") == {"model": "opus", "effort": "max"}, "what a step doesn't say comes from its kind of work"
+    assert autopilot.make_command("claude", "go", "plan")[0][1:5] == ["--model", "opus", "--effort", "max"]
+    assert autopilot.make_command("claude", "go", "idea")[0][1:5] == ["--model", "opus", "--effort", "high"]
+    save_choice("claude", "council", "haiku")
+    agent_model.ask_agent("claude", "Judge this", think=True, step="council")
+    assert asked[-1][0][1:3] == ["--model", "haiku"]
+    assert "only the step plan: max (your choice)" in describe_choices()
+    shown = {step["id"] for stage in describe_models()["stages"] for step in stage["steps"]}
+    assert shown == {*models.STEPS} and {*autopilot.TESTERS, "build", "video"} <= shown

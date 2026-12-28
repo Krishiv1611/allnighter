@@ -3,20 +3,25 @@
 Each step is a new, short session, because a long one sends its whole history again
 with every action. Python builds, tests, counts and asks for scores itself. After that, an
 agent goes further: testers after the check, a jury at the end.
+
+One agent of each laptop builds. On the way to first place (see first_place.py), another one looks into things on the web
+meanwhile, as a program of its own. So a page that it reads can never reach the agent that changes the code.
 """
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
 from allnighter.agents import AGENTS, describe_line
-from allnighter.board import get, put, read_board, read_rows, release
+from allnighter.board import ME, add_number, get, list_values, put, read_board, read_rows, release, say_active, say_done, say_stopped
 from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
@@ -28,10 +33,12 @@ from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
-from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, add_note, choose_idea, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
+from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_phase, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
-from allnighter.models import get_choice, make_options
+from allnighter.locks import is_lost, list_own
+from allnighter.models import find_kind, get_choice, make_options
 from allnighter.push import push_work
+from allnighter.research import find_angles
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.sources import has_sources
@@ -40,7 +47,6 @@ from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
 STEP_TIMEOUT = 45 * 60  # seconds
-THINK_HARD = ("idea", "plan", "evidence", "test", "improve", "jury")  # steps that get more effort: what they miss, nobody finds later
 TESTERS = ("test", "jury")  # steps for an agent that didn't write the code
 RESULT_OF = {"test": "test", "jury": "jury", "evidence": "proof_plan"}  # these end only with a save. Changed code alone would start them again for ever
 REST = 30 * 60  # seconds before we try an agent again that reached its limit
@@ -48,6 +54,7 @@ SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails ag
 LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
 TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't say what it used. Read its transcript if limits matter more
 LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
+SLEPT = 60  # seconds between two looks at a running agent. More means that the laptop slept
 MAX_CRASHES = 10  # errors of our own in one night
 OUT_OF_USAGE = re.compile(
     r"(usage|session|weekly|rate).?limit|hit your .{0,20}limit|limit reached|out of .{0,20}usage|quota|credit balance|too many requests"
@@ -64,8 +71,9 @@ PROMPT = (
 
 
 def share_board(project):
+    """At once, because teammates wait for what a step brought, and see what the next one is."""
     if read_team(project):
-        start_saving(project)
+        start_saving(project, now=True)
 
 
 def stop_file(project):
@@ -85,7 +93,7 @@ def make_command(agent, prompt, step=""):
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise ValueError(f"{AGENTS[agent]['name']} is not installed.")
-    command = [program, *make_options(agent, get_choice(agent, "think" if step in THINK_HARD else "work"))]
+    command = [program, *make_options(agent, get_choice(agent, find_kind(step), step))]
     if agent == "antigravity":  # it takes the prompt as an argument
         return [*command, "-p", prompt, *AGENTS[agent]["run_options"]], ""
     return [*command, *AGENTS[agent]["run_options"]], prompt
@@ -133,6 +141,7 @@ def run_prompt(project, agent, prompt, step, should_stop):
     command, text = make_command(agent, prompt, step)
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     # It is opened twice, because the agent's place for writing and our place for reading would be the same otherwise.
+    ours, slept = list_own(project, agent), 0
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, open(Path(folder, "output"), "wb") as file, open(Path(folder, "output"), "rb") as reader:
         process = subprocess.Popen(
             command, cwd=project, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
@@ -143,11 +152,19 @@ def run_prompt(project, agent, prompt, step, should_stop):
             process.stdin.close()
         except OSError:
             pass  # it ended before it read anything, and its output says why
-        late = time.time() + STEP_TIMEOUT
+        last = time.time()
+        late = last + STEP_TIMEOUT
         try:
             while process.poll() is None and time.time() < late and not should_stop():
                 time.sleep(0.2)
                 show_new_lines(project, reader)
+                gap, last = time.time() - last, time.time()
+                if gap > SLEPT:  # the laptop slept, and the agent goes on now. That isn't its fault
+                    slept, late = slept + gap, late + gap
+                    fetch_everything(project)
+                    if any(is_lost(project, name) for name in ours):
+                        print("  This laptop slept, and a teammate does this step by now. So I stop here.", flush=True)
+                        break
         finally:  # also when the person presses Ctrl+C
             was_stopped = process.poll() is None
             if was_stopped:
@@ -162,7 +179,7 @@ def run_prompt(project, agent, prompt, step, should_stop):
     if was_stopped:
         tokens = tokens or TIMEOUT_TOKENS
         answer = "It was stopped." if should_stop() else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
-    return {"tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
+    return {"tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "slept": slept, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
 
 
 def needs_a_person(project, step):
@@ -197,14 +214,22 @@ def pick_tester(project, agents, resting):
     return min(sort_judges(project, ready), key=did.count, default=None)
 
 
+NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/")
+
+
 def look(project):
-    """Changes whenever the code or the board really changed. A note alone, such as "I can't do this", is no progress."""
-    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/"))), default=0)
+    """Changes whenever our agent really changed the code or the plan. A note alone, such as "I can't do this", is no progress,
+    and what teammates or our own researchers write meanwhile says nothing about our agent."""
+    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if row["person"] == ME and not key.startswith(NO_PROGRESS)), default=0)
 
 
 def add_usage(project, person, agent, tokens):
-    key = f"usage/{person}/{agent}"
-    put(project, key, get(project, key, 0) + tokens)
+    add_number(project, f"usage/{person}/{agent}", tokens)
+
+
+def count_usage(project, person):
+    """Everything that this person's agents used, also in the chat and for research."""
+    return sum(tokens for key, tokens in list_values(read_board(project), "usage").items() if key.startswith(f"{person}/"))
 
 
 def ask_agents(project, step, agents, resting):
@@ -219,8 +244,8 @@ def ask_agents(project, step, agents, resting):
                 print(describe_council(ask_council(project, ready)))
             else:
                 print(describe_ranking(rank(project, ready)))
-        except RuntimeError:  # nobody could answer, so the internet may be gone
-            resting.update({agent: time.time() + SHORT_REST for agent in ready})
+        except RuntimeError as error:  # nobody could answer, so a limit is reached or the internet is gone
+            resting.update({agent: time.time() + (REST if OUT_OF_USAGE.search(str(error)) else SHORT_REST) for agent in ready})
             raise
         return ""
     problem = "No agent can work right now, because each one failed or reached its limit a moment ago."
@@ -253,6 +278,8 @@ def join_team_work(project, person):
     """Get the finished work of teammates into our code. Otherwise three laptops can end with three projects that only work alone."""
     if run_git(project, "status", "--porcelain", "--untracked-files=no"):
         return  # somebody is in the middle of something
+    if any(not has_arrived for _, _, has_arrived in find_missing_work(project, read_board(project), person)):
+        run_git(project, "fetch", "--quiet", "origin")
     for friend, task, has_arrived in find_missing_work(project, read_board(project), person):
         if not has_arrived:
             continue
@@ -273,19 +300,77 @@ def stop_running(project):
         return "The run ends in a few seconds."
 
 
-def run(project, agents, person, rounds, hours, max_tokens):
-    """Returns why it stopped. Whatever fails on the way, it should still reach the video and the submission."""
+def pause(project, seconds):
+    """Wait, but hear it when somebody presses Stop."""
+    wake = time.time() + seconds
+    while time.time() < wake and not stop_file(project).exists():
+        time.sleep(min(5, max(0, wake - time.time())))
+
+
+@contextmanager
+def scouting(project, night):
+    """Another agent looks into things on the web while the first one builds. It ends together with the run."""
+    if not night.goal:
+        yield
+        return
+    is_over = threading.Event()
+
+    def scout():
+        log = Path(project) / ".allnighter" / "scout.log"
+        while not is_over.wait(LOOK_AGAIN / 3):
+            free = [agent for agent in night.builders if (agent != night.working or len(night.builders) == 1) and night.resting.get(agent, 0) <= time.time()]
+            try:
+                board = read_board(project)
+                if not free or is_target_reached(board) or count_idle_rounds(board) >= MOST_ROUNDS or not find_angles(board, read_rows(project)):
+                    continue
+                with open(log, "w", encoding="utf-8") as file:
+                    process = subprocess.Popen(
+                        [sys.executable, "-P", "-m", "allnighter.cli", "research", "--next", "--agents", ",".join(free)], cwd=project,
+                        stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, start_new_session=os.name != "nt",
+                    )
+                    while process.poll() is None:
+                        if is_over.wait(1):
+                            stop(process)
+                said = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+                if said and not is_over.is_set():
+                    print(f"  Beside it: {one_line(said[0] if process.returncode == 0 else said[-1], 300)}", flush=True)
+                if process.returncode:
+                    is_over.wait(SHORT_REST)
+            except (OSError, ValueError, RuntimeError) as error:  # research is a help. It must never end the night
+                print(f"  The research beside it stopped: {error}", flush=True)
+                is_over.wait(SHORT_REST)
+
+    thread, started = threading.Thread(target=scout, daemon=True), time.time()
+    thread.start()
+    try:
+        yield
+    finally:
+        is_over.set()
+        thread.join(30)
+        for agent in night.builders:  # if it was in the middle of something, a teammate may look into that now
+            release(project, f"{night.person}/{agent}+scout")
+        say_stopped(project, night.person, started, lambda who: "+research" in who)
+
+
+def run(project, agents, person, rounds, hours, max_tokens, goal=0):
+    """Returns why it stopped. Whatever fails on the way, it should still reach the video and the submission.
+
+    goal: when the team pressed "Go for first place". Then the run goes on until we lead.
+    """
     builders = [agent for agent in agents if can_edit(project, get_saved_role(project, agent))]
     if not builders:
         raise ValueError("Every step writes files, but none of these agents may edit. Give one a role that can: allnighter on --role claude=builder")
     night = SimpleNamespace(
         builders=builders, person=person, rounds=rounds, give_up=time.time() + hours * 3600, hours=hours, max_tokens=max_tokens, used=0, number=0,
         crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip=set(),
+        goal=goal, working="", watched=0, before=count_usage(project, person),
     )
+    if "claude" in builders and os.environ.get("ANTHROPIC_API_KEY"):
+        print("ANTHROPIC_API_KEY is set on this laptop, so Claude Code charges that key and not your plan. If you don't want that, remove it and start again.", flush=True)
     free = shutil.disk_usage(project).free / 1024 ** 3
     if free < 5:
         print(f"Only {free:.1f} GB are free on this disk. Builds, videos and the database can fail in the night, so make room now.", flush=True)
-    with only_one(project), keep_awake():
+    with only_one(project), keep_awake(), scouting(project, night):
         while night.number < rounds:
             started = time.time()
             try:
@@ -296,7 +381,7 @@ def run(project, agents, person, rounds, hours, max_tokens):
                 if rounds == 1 or night.crashes == MAX_CRASHES:
                     raise
                 print(f"Something went wrong, so I try again in a minute: {type(error).__name__}: {one_line(error)}", flush=True)
-                time.sleep(LOOK_AGAIN)
+                pause(project, LOOK_AGAIN)
                 continue
             finally:
                 for agent in builders:  # nobody may wait for a step that has ended
@@ -309,13 +394,15 @@ def run(project, agents, person, rounds, hours, max_tokens):
 
 def do_round(project, night):
     """Do one step. Returns why the night is over, or "" to go on."""
-    rows, skip = read_rows(project), set(night.skip)
-    busy = {name: find_holder(rows, name) for name in NOT_BLOCKING if find_holder(rows, name)}  # one agent is enough for these
-    step = choose_step(read_board(project), get_code_version(project), skip | {*busy})
-    if step == "done" and not busy:
+    board, skip = read_board(project), set(night.skip)
+    step, owner = choose_free_step(board, read_rows(project), get_code_version(project), night.person, skip)
+    is_climbing = bool(night.goal) and "brief" in board and get_phase(board["brief"]) == "build"
+    if step == "done" and not owner and not is_climbing:
         return "Everything is ready. Check the submission yourself, then submit it."
     if step == "over":
         return "The deadline has passed."
+    if night.goal and not board.get("goal"):
+        return "Somebody stopped this for the whole team."
     if step == "choose" and night.rounds > 1 and (own := get(project, "ours")):
         go_on_with_own_idea(project, own["name"], night.person)
         return ""
@@ -325,21 +412,29 @@ def do_round(project, night):
         return "Stopped, because you asked for it."
     if time.time() > night.give_up:
         return f"{night.hours} hours are over."
+    night.used = count_usage(project, night.person) - night.before
     if night.used >= night.max_tokens:
         return f"The token limit is reached: {night.used:,} of {night.max_tokens:,}."
+    if owner:
+        return wait_for(project, night, step, owner)
     if step == "done":
-        return wait_for(project, night, *next(iter(busy.items())))
+        return watch(project, night, board)
 
     night.same_check = night.same_check + 1 if step in ("check", "final") and step == night.last_step else 0
     night.last_step = step
     if night.same_check == 2:
         return f"The step '{step}' changes files of the project each time, so its result is always outdated. Add what your build writes to .gitignore."
     scan_if_old(project)
+    if step in ("check", "final", "test", "rank"):  # what teammates finished belongs to it
+        join_team_work(project, night.person)
     if step in ("check", "final"):
         night.number += 1
         print(f"\nRound {night.number}: {step}", flush=True)
-        join_team_work(project, night.person)
-        print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
+        say_active(project, night.person, "allnighter", "Builds the project, runs its tests and tries the demo")
+        try:
+            print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
+        finally:
+            say_done(project, night.person, "allnighter")
         return ""
     if step == "evidence" and is_settled(project):
         return ""
@@ -355,21 +450,31 @@ def do_round(project, night):
         if wake > night.give_up:
             return "Every agent has reached its usage limit, or fails. See .allnighter/run.log"
         print(f"No agent can work right now. Trying again at {time.strftime('%H:%M', time.localtime(wake))}.", flush=True)
-        while time.time() < wake and not stop_file(project).exists():
-            time.sleep(min(5, max(0, wake - time.time())))
+        pause(project, wake - time.time())
         return ""
 
     started = time.time()
-    step, task, owner = take_next(project, night.person, agent, skip=skip | {*busy})
+    step, task, owner = take_next(project, night.person, agent, skip=skip)
     if owner:
         return wait_for(project, night, step, owner)
+    if step in ("over", "done", "check", "final"):  # the lock brought news, and the next round begins with them
+        pause(project, 1)
+        return ""
     night.waiting_for = ""
     night.number += 1
     print(f"\nRound {night.number}: {step}", flush=True)
-    if step in ("explore", "council", "eyes", "rank"):
-        ask_for_step(project, night, step)
-        return ""
-    return let_agent_work(project, night, step, agent, started, name_step(step, task))
+    by_python = step in ("explore", "council", "eyes", "rank")
+    say_active(project, night.person, "allnighter" if by_python else agent, name_step(step, task))
+    share_board(project)
+    night.working = agent
+    try:
+        if by_python:
+            ask_for_step(project, night, step)
+            return ""
+        return let_agent_work(project, night, step, agent, started, name_step(step, task))
+    finally:
+        night.working = ""
+        say_done(project, night.person, "allnighter" if by_python else agent)
 
 
 def scan_alone(project, night):
@@ -389,7 +494,25 @@ def wait_for(project, night, step, owner):
     if night.waiting_for != owner:
         print(f"{owner} is doing the step '{step}', so I wait.", flush=True)
         night.waiting_for = owner
-    time.sleep(LOOK_AGAIN)
+    pause(project, LOOK_AGAIN)
+    fetch_everything(project)
+    return ""
+
+
+def watch(project, night, board):
+    """On the way to first place there is nothing to build right now. That costs no tokens, and rivals go on."""
+    if night.rounds == 1:
+        return "There is nothing to do right now."
+    if not night.watched:
+        print("We lead in our own estimate. I look again when rivals change." if is_target_reached(board) else
+              "New ideas didn't raise our score for a while, so I only watch the rivals now. A person should look at the user and the main path." if count_idle_rounds(board) >= MOST_ROUNDS else
+              "Nothing is worth building right now. I go on when there is something new to go by.", flush=True)
+    night.watched += 1
+    if night.watched * LOOK_AGAIN >= REST:  # what didn't work an hour ago can work now
+        night.watched = 0
+        night.skip.clear()
+        night.idle.clear()
+    pause(project, LOOK_AGAIN)
     fetch_everything(project)
     return ""
 
@@ -404,10 +527,11 @@ def ask_for_step(project, night, step):
         print(error)
         problem = str(error)
     for agent, tokens in spent[before:]:
-        night.used += tokens
         add_usage(project, night.person, agent, tokens)
     if problem and night.rounds == 1:  # a person started this one step, and waits for its result
         raise ValueError(problem)
+    if OUT_OF_USAGE.search(problem):
+        return  # that says nothing about the step, so it's no try
     night.tries[step] = night.tries.get(step, 0) + 1 if problem else 0
     if night.tries[step] == 2:
         print(f"I go on without the step '{step}'.")
@@ -419,9 +543,7 @@ def let_agent_work(project, night, step, agent, started, name):
     before = look_at_result()
     result = run_agent(project, agent, night.skip, step, name)
     held = release(project, f"{night.person}/{agent}", started)  # finished or not, someone else may go on now
-    put(project, f"active/{night.person}/{agent}", False)  # an agent that crashed can't say so itself
-    minutes = (time.time() - started) / 60
-    night.used += result["tokens"]
+    minutes = (time.time() - started - result.get("slept", 0)) / 60
     add_usage(project, night.person, agent, result["tokens"])
     night.rounds_done[agent] = night.rounds_done.get(agent, 0) + 1
     print(f"{AGENTS[agent]['name']}, {minutes:.1f} minutes, {result['tokens']:,} new tokens: {one_line(result['answer'], 300)}", flush=True)
@@ -439,6 +561,8 @@ def let_agent_work(project, night, step, agent, started, name):
         if result["out_of_usage"] or minutes < LONG_TRY:
             return ""
 
+    if step == "improve":
+        put(project, "improved", time.time())
     tasks = read_tasks(read_board(project))
     for task_id in held:
         if step == "build" and task_id in tasks and tasks[task_id]["status"] == "open":

@@ -3,7 +3,8 @@
 1. Python reads the repositories of up to 120 rivals, also what they say they couldn't do.
 2. One agent sees all of them at once: what everybody builds, what nobody solves, what the strongest lack.
 3. Several agents look for ideas, each from another starting point. Asked together, they would all have the same ones.
-4. Every agent attacks this long list like a judge.
+4. Up to three members do that at the same moment, and later ones hear what the others have already.
+5. Whoever ends last lets every agent attack this long list like a judge.
 
 The best ones go to the next step, where an agent checks them with real people's words, the closest rivals and a first try.
 """
@@ -13,11 +14,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.agents import AGENTS
 from allnighter.adopt import describe_ours
-from allnighter.board import list_values, put, read_board
+from allnighter.board import list_values, put, read_board, read_rows
 from allnighter.competitors import fetch_cards, mark_as_data
 from allnighter.council import judge_ideas
-from allnighter.hackathon import describe_time, one_line
+from allnighter.hackathon import describe_time, find_search, one_line
+from allnighter.locks import hold
 from allnighter.sponsors import describe_sponsors, list_focus, mentions
+from allnighter.team_sync import fetch_everything, read_team, start_saving
 
 SHOWN_RIVALS = 100
 IDEAS_EACH = 5
@@ -124,7 +127,7 @@ def look_at_field(project, board, agents):
     print(f"  {AGENTS[agents[0]]['name']} reads what {len(cards)} rivals build...", flush=True)
     criteria = "; ".join(item["name"] for item in board["brief"]["criteria"])
     question = FIELD_QUESTION.format(count=len(cards), name=board["brief"]["name"], criteria=criteria, projects=mark_as_data(describe_cards(cards)))
-    field = ask_any(agents, lambda agent: read_field(ask_agent(agent, question, timeout=SLOW, think=True), cards))
+    field = ask_any(agents, lambda agent: read_field(ask_agent(agent, question, timeout=SLOW, think=True, step="explore"), cards))
     tools = {item["tool"]: sum(mentions(f"{card['description']} {card['readme']}", item["tool"]) for card in cards) for item in list_focus(board["brief"])}
     field = {**field, "of": len(cards), "tools": tools}
     put(project, "field", field)
@@ -163,10 +166,16 @@ def make_idea_question(board, start, field):
         criteria="; ".join(f"{item['name']} {100 * item['weight'] / total:.0f}% ({item.get('means', '')})" for item in brief["criteria"]),
         rules="; ".join(filter(None, [*brief["must"], *map(str, brief.get("tracks", [])), brief.get("old_code"), brief.get("ai_use")]))[:1500],
         sponsors=describe_sponsors(brief), team=json.dumps(list_values(board, "about"), ensure_ascii=False) if list_values(board, "about") else "nothing yet",
-        others="" if start == "people" else " Another search looks for ideas for these people, so give at most one here. Look wider: other jobs, ages, places and languages, but people whom three persons could reach this week.",
+        others=("" if start == "people" else " Another search looks for ideas for these people, so give at most one here. Look wider: other jobs, ages, places and languages, but people whom three persons could reach this week.") + (
+            " Teammates have these ideas already, so give other ones: " + "; ".join(f"{idea['name']}: {idea['one_line']}" for idea in list_found(board)) if list_found(board) else ""),
         ours=describe_ours(board) + ("\nWhat reuses this code is worth more, because time is short." if board.get("ours") else ""),
         winners="; ".join((board.get("winners") or {}).get("lessons", []))[:1200] or "unknown",
     )
+
+
+def list_found(board):
+    """The ideas that every member's search brought so far."""
+    return [idea for _, search in sorted(list_values(board, "found").items()) for idea in search["ideas"]]
 
 
 def make_entry(idea, start):
@@ -202,6 +211,7 @@ def drop_twins(ideas):
 
 
 def think_wide(board, field, agents):
+    """One member's search, from every starting point."""
     from allnighter.agent_model import ask_agent
 
     left_out = {"new" if list_focus(board["brief"]) else "sponsors", "winners" if board.get("ours") else "ours"}
@@ -211,15 +221,14 @@ def think_wide(board, field, agents):
     def ask(number, start):
         order = [agents[(number + turn) % len(agents)] for turn in range(len(agents))]
         try:
-            return ask_any(order, lambda agent: read_ideas(ask_agent(agent, make_idea_question(board, start, field), timeout=SLOW, think=True), start))
+            return ask_any(order, lambda agent: read_ideas(ask_agent(agent, make_idea_question(board, start, field), timeout=SLOW, think=True, step="explore"), start))
         except RuntimeError as error:
             print(f"  No ideas from the starting point '{start}': {error}", flush=True)
             return []
 
     with ThreadPoolExecutor(3) as workers:
         found = list(workers.map(ask, range(len(starts)), starts))
-    own = [make_entry(board["ours"], "team")] if board.get("ours") else []  # the council judges it like all the others, without knowing whose it is
-    ideas = drop_twins(own + [idea for group in found for idea in group])
+    ideas = drop_twins([idea for group in found for idea in group])
     if len(ideas) < 2:
         raise RuntimeError("No agent could suggest ideas right now.")
     return ideas
@@ -228,17 +237,44 @@ def think_wide(board, field, agents):
 # ---------- The step ----------
 
 def explore(project, agents):
-    """Returns the long list, the best idea first. It's also saved on the board."""
-    board = read_board(project)
+    """Returns the long list, the best idea first. It's also saved on the board. While teammates still search, it's the old one."""
+    board, team = read_board(project), read_team(project)
     if "brief" not in board:
         raise ValueError("Read the hackathon first.")
     if not agents:
         raise ValueError("Install Claude Code, Codex or Antigravity first. They look for the ideas.")
-    field = board.get("field") or look_at_field(project, board, agents)
-    ideas = think_wide(board, field, agents)
-    said = judge_ideas({**board, "ideas": ideas}, agents, timeout=SLOW)
+    person = team["me"] if team else "me"
+    fetch_everything(project)
+    place, owner = find_search(read_board(project), read_rows(project), person)
+    if place and place != "explore":
+        with hold(project, place):
+            board = read_board(project)
+            field = board.get("field") or look_at_field(project, board, agents)
+            put(project, f"found/{place.removeprefix('explore-')}", {"ideas": think_wide(board, field, agents), "person": person})
+        if team:
+            start_saving(project, now=True)
+            fetch_everything(project)
+        _, owner = find_search(read_board(project), read_rows(project), person)
+    if owner:
+        print(f"{owner.partition('/')[0]} is still looking for ideas. Whoever ends last compares all of them.", flush=True)
+        return board.get("longlist") or []
+    with hold(project, "explore"):
+        return compare(project, agents)
+
+
+def compare(project, agents):
+    """Every agent attacks what all members found, together with the best of an earlier search."""
+    board = read_board(project)
+    if not list_found(board):
+        return board.get("longlist") or []  # a teammate has just compared them
+    own = [make_entry(board["ours"], "team")] if board.get("ours") else []  # the council judges it like all the others, without knowing whose it is
+    earlier = [{name: idea[name] for name in (*FACTS, "from")} for idea in (board.get("longlist") or [])[:BEST] if idea["from"] != "team"]
+    ideas = drop_twins([*own, *list_found(board), *earlier])
+    said = judge_ideas({**board, "ideas": ideas}, agents, timeout=SLOW, step="explore")
     ideas = sorted(({**idea, **said[idea["name"]]} for idea in ideas), key=lambda idea: -idea["total"])
     put(project, "longlist", ideas)
+    for number in list_values(board, "found"):
+        put(project, f"found/{number}", None)
     return ideas
 
 
@@ -265,7 +301,7 @@ def describe_longlist(board, count=BEST):
 # ---------- Is it true that people have this problem? ----------
 
 def check_needs(ideas):
-    """Look up each quoted sentence at its link. Marks it as "seen": yes, no, or closed if the site refuses programs."""
+    """Look up each quoted sentence of "need" at its link. Marks it as "seen": yes, no, or closed if the site refuses programs."""
     from allnighter.sources import download, is_page, read_html, simplify
 
     def look(item):

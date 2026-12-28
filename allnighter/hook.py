@@ -16,16 +16,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from allnighter.agents import make_answer, make_event, make_refusal, read_message
-from allnighter.board import put, renew, say_active
+from allnighter.board import renew, say_active, say_done
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
-from allnighter.hackathon import WORK_LASTS
+from allnighter.hackathon import one_line
+from allnighter.locks import RENEW_AFTER, WORK_LASTS
 from allnighter.notes import get_role, hear, make_activity_note, make_note, may_change_project
 from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
 from allnighter.settings import find_project, get_test_commands
-from allnighter.storage import read_events, save_event
-from allnighter.tasks import OUR_PROMPTS, TALK_PROMPT, split_into_turns
+from allnighter.storage import read_events, read_first_prompt, save_event
+from allnighter.tasks import NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_turns
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
 HEARS = {"claude": ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"), "codex": ("UserPromptSubmit", "PostToolUse"), "antigravity": ("PreInvocation",)}  # events whose answer reaches the agent
@@ -100,6 +101,11 @@ def changes_code(project, agent, data):
     return any(path.is_relative_to(home) and not path.is_relative_to(home / ".allnighter") for path in paths)
 
 
+def get_lane(project, agent, session_id):
+    """An agent that answers in the chat isn't the one that does the step, although both can be Claude."""
+    return f"{agent}+chat" if read_first_prompt(project, session_id).startswith(TALK_PROMPT) else agent
+
+
 def handle_prompt(project, event):
     events = read_events(project)
     session = get_session(events, event["session_id"])
@@ -108,7 +114,7 @@ def handle_prompt(project, event):
 
     save_event(project, event)  # first, so a slow network or a problem can't lose the request
     team = read_team(project)
-    say_active(project, team["me"] if team else "me", event["agent"])
+    say_active(project, team["me"] if team else "me", get_lane(project, event["agent"], event["session_id"]), one_line(event["text"].rpartition(NAMES_STEP)[2], 100))
     if team:
         start_saving(project)
         fetch_if_old(project)
@@ -133,11 +139,13 @@ def record(project, agent, event_name, data):
     save_event(project, event)
     team = read_team(project)
     person = team["me"] if team else "me"
-    renew(project, f"{person}/{agent}", after=10 * 60, lasts=WORK_LASTS)  # still busy with its step
+    lane = get_lane(project, agent, event["session_id"])
+    if lane == agent:
+        renew(project, f"{person}/{agent}", after=RENEW_AFTER, lasts=WORK_LASTS)  # still busy with its step
     if event_name in ("Stop", "StopFailure"):
-        put(project, f"active/{person}/{agent}", False)
+        say_done(project, person, lane)
     else:
-        say_active(project, person, agent)
+        say_active(project, person, lane)
     if team:
         start_saving(project, now=event["kind"] == "stopped")
     return ""

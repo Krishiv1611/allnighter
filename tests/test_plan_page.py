@@ -10,7 +10,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from allnighter import checks, hack_commands, plan_page, web
-from allnighter.board import claim, get, put, read_board
+from allnighter.board import claim, get, put, read_board, say_active
 from allnighter.hackathon import save
 from allnighter.jobs import Worker
 from allnighter.rival_lists import CLOSED
@@ -306,7 +306,7 @@ def test_only_one_job_runs_and_it_can_be_stopped(project):
     with pytest.raises(ValueError, match="already running"):
         worker.start("check", [["check"]])
     claim(project, "claim/build", "me/claude", 60)
-    put(project, "active/me/claude", True)
+    say_active(project, "me", "claude")
     worker.stop()
     wait_for(lambda: worker.describe()["ended"])
     assert worker.describe()["result"] == "stopped"
@@ -476,3 +476,82 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             assert errors == []
     finally:
         server.should_exit = True
+
+
+# ---------- Several members at once ----------
+
+def test_research_goes_on_beside_everything_else(project, worker, monkeypatch):
+    searches = []
+    monkeypatch.setattr(plan_page, "Worker", lambda project, log, is_step: searches.append(FakeWorker(project, log, is_step)) or searches[-1])
+    monkeypatch.setattr(FakeWorker, "start", lambda self, name, commands: self.log.write_text("", encoding="utf-8") and None or setattr(self, "started", commands) or setattr(self, "job", {"name": name, "started": 1, "ended": None, "result": ""}))
+    prepare(project, TASK)
+    app = open_app(project, worker)
+    press(app, "start", what="step", agent="claude")
+    press(app, "research", topic="--version", agent="claude")
+    assert searches[0].started == [["research", "--agents", "claude", "--", "--version"]] and not searches[0].is_step, "a question is never read as an option"
+    assert "Write what you want to know" in press(app, "research", 400, topic=" ", agent="claude")["detail"]
+    for _ in range(2):
+        press(app, "research", topic="Who judges?", agent="claude")
+    assert "3 agents look into something already" in press(app, "research", 400, topic="One more", agent="claude")["detail"]
+    assert [search["topic"] for search in see(app)["searches"]] == ["--version", "Who judges?", "Who judges?"]
+    searches[0].job.update(ended=2, result="failed")
+    searches[0].log.write_text("The research didn't work: usage limit reached", encoding="utf-8")
+    failed = see(app)["searches"][0]
+    assert "usage limit" in failed["problem"]
+    press(app, "research/stop", id=failed["id"])
+    assert len(see(app)["searches"]) == 2
+
+
+def test_findings_become_a_better_plan(project, worker):
+    prepare(project, TASK)
+    app = open_app(project, worker)
+    press(app, "finding", text="The jury's lead runs a school for the deaf")
+    finding, = see(app)["findings"]
+    assert finding["verdict"] is None and see(app)["events"][0]["text"].startswith("found out: The jury's lead")
+    press(app, "replan", agent="claude")
+    assert worker.started == [["run", "--plan", "--agents", "claude"]]
+    worker.job = {"name": "first", "started": 1, "ended": None, "result": ""}  # the agents work alone already
+    worker.log.write_text("", encoding="utf-8")
+    assert "next step" in press(app, "replan", agent="claude")["said"] and see(app)["step"] == "improve"
+    press(app, "finding/decide", id=finding["id"], verdict="reject", why="Not true any more")
+    assert see(app)["findings"][0]["verdict"]["why"] == "Not true any more" and see(app)["step"] != "improve"
+    assert press(app, "finding/decide", 400, id="nope", verdict="use", why="x")
+
+
+def test_first_place_is_a_button_for_everybody(project, worker):
+    app = open_app(project, worker)
+    assert see(app)["goal"] is None
+    prepare(project, TASK)
+    press(app, "start", what="first", hours="6", tokens="3000000")
+    assert worker.started == [["run", "--first", "--hours", "6.0", "--max-tokens", "3000000"]]
+    assert "at most 48 hours" in press(app, "start", 400, what="first", hours="60", tokens="1")["detail"]
+    put(project, "goal", {"by": "asha", "time": 5})
+    goal = see(app)["goal"]
+    assert (goal["by"], goal["state"]) == ("asha", "climbing") and "AI's estimate" in goal["text"]
+    press(app, "first/join", on=True, hours="2", tokens="500000")
+    assert see(app)["join"] == {"hours": 2.0, "tokens": 500000, "joined": 0}
+    press(app, "first/join", on=False)
+    press(app, "first/stop")
+    assert see(app)["join"] == {} and see(app)["goal"] is None
+
+
+def test_the_team_says_yes_to_a_name(project, worker):
+    prepare(project, TASK)
+    app = open_app(project, worker)
+    put(project, "names", [{"name": "Menu Owl", "why": "short"}])
+    assert any("Agree on a name" in item["text"] for item in see(app)["waiting"])
+    assert "The product is called Menu Owl" in press(app, "name", name="Menu Owl")["said"]
+    plan = see(app)
+    assert (plan["title"], plan["named"]) == ("Menu Owl", {"me": "Menu Owl"}) and not any("Agree on a name" in item["text"] for item in plan["waiting"])
+
+
+def test_the_page_shows_what_a_teammate_does_and_what_is_left_for_us(project, worker):
+    prepare(project, {**TASK, "files": ["a.py"]}, {**TASK, "title": "Export", "files": ["b.py"]})
+    put(project, "person/asha", {"agents": ["claude"], "version": "0.5.0"})
+    put(project, "claim/evidence", "asha/claude")
+    say_active(project, "asha", "claude", "Choosing the proof")
+    say_active(project, "asha", "antigravity+research-1a", "Research: Which dataset is free?")
+    plan = see(open_app(project, worker))
+    asha = next(person for person in plan["people"] if person["name"] == "asha")
+    assert [(work["agent"], work["what"], work["beside"]) for work in asha["work"]] == [("claude", "Choosing the proof", False), ("antigravity", "Research: Which dataset is free?", True)]
+    assert plan["old"] == ["asha"] and plan["step"] not in ("evidence", "done") and not plan["holder"]

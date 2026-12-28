@@ -1,0 +1,153 @@
+"""One member at a time: two laptops, one Git repository between them, and no luck involved."""
+import threading
+import time
+
+import pytest
+
+from allnighter import locks
+from allnighter.board import claim, put, read_board, read_rows, release
+from allnighter.hackathon import take_next
+from allnighter.locks import find_holder, hold, notice_locks, take
+from allnighter.team_sync import fetch_everything, read_team, save_for_team
+from tests.test_team import api, both_in_team, no_background  # noqa: F401 (fixtures)
+
+
+def sync(*laptops):
+    for project in laptops:
+        assert save_for_team(project)
+    for project in laptops:
+        fetch_everything(project)
+
+
+def ask(project, name="rank", agent="claude", **options):
+    person = read_team(project)["me"]
+    return take(project, read_team(project), name, f"{person}/{agent}", **options)
+
+
+def test_two_laptops_that_ask_in_the_same_second_get_it_once(both_in_team):
+    krish, asha = both_in_team
+    start, got = threading.Barrier(2), {}
+
+    def race(project):
+        start.wait()
+        got[project.name] = ask(project)
+
+    for _ in range(3):
+        runs = [threading.Thread(target=race, args=[project]) for project in both_in_team]
+        [run.start() for run in runs], [run.join() for run in runs]
+        assert got["krish"] == got["asha"] in ("krish/claude", "asha/claude"), "both must name the same holder"
+        winner = krish if got["krish"] == "krish/claude" else asha
+        release(winner, got["krish"])
+        sync(krish, asha)
+
+
+def test_the_board_does_not_have_to_arrive_first(both_in_team):
+    krish, asha = both_in_team
+    assert ask(krish) == "krish/claude"  # and krish's laptop sends nothing else
+    assert ask(asha) == "krish/claude"
+    assert ask(asha, "video") == "asha/claude", "another step is free"
+    assert ask(krish, agent="codex") == "krish/claude", "the same on one laptop"
+
+
+def test_whoever_finishes_frees_it_together_with_the_result(both_in_team):
+    krish, asha = both_in_team
+    ask(krish)
+    put(krish, "ranking", {"rank": 1})
+    release(krish, "krish/claude")
+    assert ask(asha) == "krish/claude", "nobody has told GitHub yet"
+    save_for_team(krish)
+    assert ask(asha) == "asha/claude" and read_board(asha)["ranking"] == {"rank": 1}, "a free step always comes with its result"
+    save_for_team(krish)  # an old laptop has nothing more to say about it
+    assert ask(krish) == "asha/claude"
+
+
+@pytest.mark.parametrize("minutes_off", [-10, 10])
+def test_clocks_that_differ_give_nobody_a_lock_that_is_taken(both_in_team, monkeypatch, minutes_off):
+    krish, asha = both_in_team
+    ask(asha)
+    release(asha, "asha/claude")
+    sync(krish, asha)
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + minutes_off * 60)
+    assert ask(krish) == "krish/claude"
+    save_for_team(krish)
+    monkeypatch.setattr(time, "time", real)
+    assert ask(asha) == "krish/claude"
+
+
+def test_a_laptop_that_was_closed_blocks_nobody_for_long(both_in_team, monkeypatch):
+    krish, asha = both_in_team
+    ask(krish)
+    fetch_everything(asha)
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + locks.WORK_LASTS - 60)
+    assert ask(asha) == "krish/claude"
+    monkeypatch.setattr(time, "time", lambda: real() + locks.WORK_LASTS + 60)
+    assert ask(asha) == "asha/claude"
+    save_for_team(asha)
+    fetch_everything(krish)  # its owner opens the laptop again
+    assert locks.is_lost(krish, "rank")
+    save_for_team(krish)
+    assert notice_locks(krish)["rank"]["holder"] == "asha/claude", "waking up takes nothing back"
+
+
+def test_a_long_step_stays_ours_with_signs_of_life(both_in_team, monkeypatch):
+    krish, asha = both_in_team
+    ask(krish)
+    real = time.time
+    for minutes in (30, 60):
+        monkeypatch.setattr(time, "time", lambda: real() + minutes * 60)
+        locks.put(krish, "claim/rank", "krish/claude")  # what the hook and the loop do
+        save_for_team(krish)
+        assert ask(asha) == "krish/claude"
+
+
+def test_without_github_nobody_starts_what_only_one_may_do(both_in_team, monkeypatch):
+    krish, _ = both_in_team
+
+    def fail(*_, **__):
+        raise ValueError("could not resolve host")
+
+    monkeypatch.setattr(locks, "fetch_team", fail)
+    with pytest.raises(ValueError, match="Only one member at a time"):
+        ask(krish, "video")
+    assert ask(krish, "a1b2c3") == "krish/claude", "a task can go on"
+    assert ask(krish, "video", anyway=True) == "krish/claude", "a person can insist"
+
+
+def test_a_teammate_with_an_older_version_is_respected(both_in_team):
+    krish, asha = both_in_team
+    claim(asha, "claim/hunt", "asha/claude", 60)  # it only writes on the board
+    sync(krish, asha)
+    assert ask(krish, "hunt") == "asha/claude"
+
+
+def test_hold_lets_only_one_person_rank(both_in_team):
+    krish, asha = both_in_team
+    with hold(krish, "rank"):
+        with hold(krish, "rank"):
+            pass  # the step of our own agent runs the same command
+        assert find_holder(read_rows(krish), "rank") == "krish/allnighter"
+        with pytest.raises(ValueError, match="krish is doing this right now"):
+            with hold(asha, "rank"):
+                pass
+    save_for_team(krish)
+    with hold(asha, "rank"):
+        pass
+
+
+def test_a_step_that_a_teammate_has_just_finished_is_not_done_twice(both_in_team):
+    from tests.test_hackathon import BRIEF
+    from allnighter.hackathon import save, skip_step
+
+    krish, asha = both_in_team
+    save(krish, "brief", BRIEF)
+    skip_step(krish, "adopt")
+    sync(krish, asha)
+    assert take_next(krish, "krish", "claude")[0] == "hunt"
+    assert take_next(asha, "asha", "claude")[0] == "research", "it doesn't need the rivals"
+    put(krish, "hunt", {"learned": "x"})
+    release(krish, "krish/claude")
+    save_for_team(krish)
+    release(asha, "asha/claude")
+    assert take_next(asha, "asha", "codex")[0] == "research", "her board didn't know that the hunt is over, but the lock did"

@@ -16,6 +16,8 @@ How to change things:
 - A wrong rule or deadline: the same with brief, and at the end --same
 - The video: .allnighter/video/story.json is its story, and the look is beside it. Then allnighter video --preview, and allnighter video. Keep what they didn't mention as it is.
 - The answers for the form: the same with submission
+- A better plan because of something new: read what the team found out (allnighter research), decide about each point with allnighter finding <id> <use, park or reject> "<why>", then add, change or drop tasks. At most 3 changes, and tell the person which ones and why.
+- Something that you or they found out: allnighter research --add "<what, and where it stands>". Teammates and their agents see it at once.
 - A decision that everybody must follow: allnighter note "..."
 - Leave a step out: allnighter skip <step>. Do it after all: allnighter skip <step> --undo
 - How a step is done well: allnighter how <read, idea, plan, build, test, evidence, improve, video or submit>

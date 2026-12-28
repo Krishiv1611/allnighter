@@ -26,6 +26,7 @@ from allnighter.board import get, list_values, put, read_board
 from allnighter.competitors import SIGNALS, get_own_name
 from allnighter.github import ask, ask_graph
 from allnighter.hackathon import HOUR, get_phase, is_old, read_begin
+from allnighter.locks import hold, only_one_member
 from allnighter.rival_lists import FEWEST, GALLERY, find_github_lists, read_list, read_posts
 
 SURE = ["listed", "named", "likely", "similar"]  # the surest first
@@ -400,6 +401,7 @@ def read_lists(project, workers, places, since):
     return list(entries.values()), counts, problems
 
 
+@only_one_member("hunt")
 def scan(project, extra=(), places=()):
     """Find rivals, and add what is new to the board's list. Returns every rival, the most relevant first.
 
@@ -492,7 +494,10 @@ def scan_if_old(project):
     before = {rival["name"] for rival in get(project, "rivals", [])}
     print("Many teams publish their code late, so I look for rivals once more...", flush=True)
     try:
-        new = [rival["name"] for rival in scan(project) if rival["name"] not in before]
+        with hold(project, "hunt"):
+            if not is_old(brief, get(project, "scanned")["time"]):
+                return  # a teammate has just done it
+            new = [rival["name"] for rival in scan(project) if rival["name"] not in before]
     except ValueError as error:  # GitHub is away. That is no reason to stop
         print(f"  That didn't work: {error}", flush=True)
     else:
