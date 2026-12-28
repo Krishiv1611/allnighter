@@ -23,7 +23,6 @@ BUILD, OUTPUT = HERE / "build", HERE / "dist"
 # The same relocatable Python that uv installs. After changing it, copy its new SHA-256 from the release's page.
 PYTHON = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
 PYTHON_SHA256 = "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932"
-NO_CACHE = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}  # Python's cached files would name our own folder
 START = "import sys\nfrom allnighter.cli import main\nsys.exit(main())\n"
 
 
@@ -50,7 +49,7 @@ def add_allnighter(python):
     code = run("git", "archive", "HEAD", cwd=HERE.parent, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(code)) as files:
         files.extractall(source, filter="data")
-    run(python / "python.exe", "-m", "pip", "install", "--quiet", "--no-compile", "--no-warn-script-location", "--disable-pip-version-check", f"{source}[video]", env=NO_CACHE)
+    run(python / "python.exe", "-m", "pip", "install", "--quiet", "--no-compile", "--no-warn-script-location", "--disable-pip-version-check", f"{source}[video]")
     return tomllib.loads((source / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
 
@@ -74,8 +73,10 @@ def clean(python):
         shutil.rmtree(folder)
     for path in packages.glob("*.dist-info/direct_url.json"):
         path.unlink()
-    # Ready-made .pyc files make the first start quick. -s takes our own folder out of them.
-    run(python / "python.exe", "-m", "compileall", "-q", "-j", "0", "-s", BUILD / "app", "--invalidation-mode", "unchecked-hash", python / "Lib", env=NO_CACHE)
+    # Ready-made .pyc files make the first start quick. pip left some that name our own folder, and -s keeps it out of the new ones.
+    for folder in list((python / "Lib").rglob("__pycache__")):
+        shutil.rmtree(folder)
+    run(python / "python.exe", "-B", "-m", "compileall", "-q", "-j", "0", "-s", BUILD / "app", "--invalidation-mode", "unchecked-hash", python / "Lib")
     home = str(Path.home()).lower()
     names = [home.encode(), home.replace("\\", "/").encode(), home.replace("\\", "\\\\").encode()]
     found = [path for path in (BUILD / "app").rglob("*") if path.is_file() and any(name in path.read_bytes().lower() for name in names)]

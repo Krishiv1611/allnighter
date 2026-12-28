@@ -16,11 +16,15 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 ChangesEnvironment=yes
+; desktop.py holds this name while it runs. Setup can't close it by itself, and its agents may be working.
+AppMutex=Allnighter
 WizardStyle=modern
 SetupIconFile=allnighter.ico
 UninstallDisplayIcon={app}\allnighter.ico
 Compression=lzma2/max
 SolidCompression=yes
+LZMAUseSeparateProcess=yes
+LZMANumBlockThreads=4
 OutputDir={#Output}
 OutputBaseFilename=Allnighter-Setup-{#Version}
 

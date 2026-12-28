@@ -18,7 +18,7 @@ You connect your agents once. After that, they pass context to each other by the
 4. Choose your project's folder. If your team has the project on GitHub already, paste its address, and Allnighter copies it to your laptop.
 5. On the page **Team**, press **Share it with my team**. You see who gets access to what before anything is shared.
 
-The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, open a newer setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
+The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open a newer setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
 
 ### In a terminal, on every system
 

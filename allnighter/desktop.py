@@ -253,10 +253,13 @@ def show_problem(text):
 
 
 def run_app():
+    import ctypes
+
     import uvicorn
 
     from allnighter.web import find_free_port
 
+    ctypes.windll.kernel32.CreateMutexW(None, False, "Allnighter")  # setup looks for this name, and asks people to close the app first
     app = create_start_app()
     app.state.port = find_free_port(START_PORT)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=app.state.port, log_level="warning"))
