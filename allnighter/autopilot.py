@@ -22,7 +22,7 @@ from allnighter.council import ask_council, describe_council
 from allnighter.evidence_plan import describe_proof_plan, plan_proof
 from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
-from allnighter.git_tools import keep_awake, stop
+from allnighter.git_tools import hold_lock, keep_awake, stop
 from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges

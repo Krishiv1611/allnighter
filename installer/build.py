@@ -49,7 +49,7 @@ def add_allnighter(python):
     code = run("git", "archive", "HEAD", cwd=HERE.parent, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(code)) as files:
         files.extractall(source, filter="data")
-    run(python / "python.exe", "-m", "pip", "install", "--quiet", "--no-compile", "--no-warn-script-location", "--disable-pip-version-check", f"{source}[video]")
+    run(python / "python.exe", "-B", "-m", "pip", "install", "--quiet", "--no-compile", "--no-warn-script-location", "--disable-pip-version-check", f"{source}[video]")
     return tomllib.loads((source / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
 
@@ -57,7 +57,7 @@ def add_command(python):
     """bin/allnighter.exe finds Python beside it. The one that pip makes only works in the folder where it was made."""
     packages = python / "Lib" / "site-packages"
     starter = (packages / "pip" / "_vendor" / "distlib" / "t64.exe").read_bytes()
-    assert b"<launcher_dir>" in starter
+    assert "<launcher_dir>".encode("utf-16-le") in starter
     program = io.BytesIO()
     with zipfile.ZipFile(program, "w") as files:
         files.writestr("__main__.py", START)
@@ -73,8 +73,8 @@ def clean(python):
         shutil.rmtree(folder)
     for path in packages.glob("*.dist-info/direct_url.json"):
         path.unlink()
-    # Ready-made .pyc files make the first start quick. -s takes our own folder out of them.
-    run(python / "python.exe", "-m", "compileall", "-q", "-j", "0", "-s", BUILD / "app", "--invalidation-mode", "unchecked-hash", python / "Lib")
+    # Ready-made .pyc files make the first start quick. -s takes our own folder out of them, and -B keeps Python from adding others.
+    run(python / "python.exe", "-B", "-m", "compileall", "-f", "-q", "-j", "0", "-s", BUILD / "app", "--invalidation-mode", "unchecked-hash", python / "Lib")
     home = str(Path.home()).lower()
     names = [home.encode(), home.replace("\\", "/").encode(), home.replace("\\", "\\\\").encode()]
     found = [path for path in (BUILD / "app").rglob("*") if path.is_file() and any(name in path.read_bytes().lower() for name in names)]

@@ -91,6 +91,8 @@ These files run a hackathon:
 | `fresh_eyes.py` | `allnighter eyes`: an agent that knows nothing about the project says what it sees |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
 | `plan_page.py` | The hackathon's plan in the app: its data and its buttons |
+| `desktop.py` | The Windows app: its window, and the first page with all projects and tools |
+| `../installer/` | Makes the Windows setup |
 | `jobs.py` | Runs the work that a button starts, one job at a time |
 | `starter.py` | `allnighter new`: a web app to start from |
 | `look.py`, `looks/` | `allnighter look`: starts the design of a video |
@@ -212,7 +214,11 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 - `plan.js` (from the rules to the tasks), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
 - `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
 - `stickers.svg`: one drawing for each page. `style.css` gives each stage its colours, from dusk to sunrise.
+- `start.html` and `start.js` are the first page of the Windows app.
 
+- **How does the Windows app work?** The setup contains a Python of its own and every package. The Start menu runs `desktop.py`, which serves the first page and shows it in an Edge window without tabs, with a profile of its own. So no second browser has to be shipped, and the program ends when its window closes.
+- **Why no installer that makes one .exe out of Python?** The agents' hooks start a real `python.exe` after each action, and a packed one would unpack itself every time.
+- **Why is there a hidden console?** Every Git command would flash a black window otherwise.
 - **Why does it run on each laptop and not on a website?** Agents and their usage limits belong to a person's laptop, and a website can't start them. A website would also need sign-in and a server that holds the team's private plan.
 - **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
 - **How does it know who is online?** Each open app and each agent's hook writes a sign of life to the board, at most every 3 minutes. It travels like everything else. After 12 minutes without one, a person counts as away, unless an agent of theirs still holds a task.
@@ -349,4 +355,5 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - The app doesn't know about work that was started in a terminal, except that a step or task is taken.
 - A look that defines `window.frame` needs a picture for every frame, so it renders more slowly. A preview checks for text that is cut off or covered, but not for weak contrast.
 - Rooms work on one Wi-Fi network without encryption. Overlap checks compare file names and only cover uncommitted changes.
-- If you move or delete the Python that Allnighter was installed with, run `allnighter on` again in each project.
+- If you move or delete the Python that Allnighter was installed with, run `allnighter on` again in each project. Removing the Windows app does the clean-up by itself, for the projects that it knows.
+- The Windows setup isn't signed, so Windows warns people. It is made for 64-bit Windows 10 and 11.

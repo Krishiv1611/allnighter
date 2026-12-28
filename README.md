@@ -10,6 +10,18 @@ You connect your agents once. After that, they pass context to each other by the
 
 ## Start
 
+### On Windows, as an app
+
+1. Get `Allnighter-Setup-<version>.exe` from a teammate, or [build it](#for-developers). Open it. It installs for your account only, so it needs no admin rights.
+2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**, if you trust the person who sent it.
+3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
+4. Choose your project's folder. If your team has the project on GitHub already, paste its address, and Allnighter copies it to your laptop.
+5. On the page **Team**, press **Share it with my team**. You see who gets access to what before anything is shared.
+
+The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, open a newer setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
+
+### In a terminal, on every system
+
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), and at least one of Claude Code, Codex or Antigravity.
 
 ```bash
@@ -28,6 +40,8 @@ That's all. Restart any agent that is already open, then use your agents as usua
 **Codex needs one approval in each project:** open it there, trust the folder, type `/hooks` and approve Allnighter.
 
 ## The app
+
+Open it from the Start menu, or in a project's folder with:
 
 ```bash
 allnighter open
@@ -57,8 +71,8 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 The app runs on each person's own laptop, because only there it can start that person's agents. You still see one shared plan:
 
 1. Everyone installs Allnighter and has their own copy of the project from GitHub.
-2. Everyone runs `allnighter team on` once in it. The project's owner goes first.
-3. Everyone runs `allnighter open`.
+2. Everyone presses **Share it with my team** on the page **Team**, or runs `allnighter team on`. The project's owner goes first.
+3. Everyone opens the project in the app.
 
 Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
 
@@ -295,6 +309,13 @@ cd allnighter
 uv venv
 uv pip install -e ".[dev,video]"
 uv run pytest
+```
+
+To build the Windows setup from your last commit:
+
+```bash
+winget install JRSoftware.InnoSetup
+uv run python installer/build.py    # makes installer/dist/Allnighter-Setup-<version>.exe
 ```
 
 [How it works](docs/HOW_IT_WORKS.md) explains every file.

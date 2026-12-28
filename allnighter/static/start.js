@@ -53,8 +53,13 @@ function makeTool(tool) {
       find("tools-result").textContent = error.message;
     }
   };
-  if (tool.state === "missing") item.append(makeButton("Install", press("install", `A window installs ${tool.name}. It may ask you a question. This page notices when it's done.`)));
-  else if (tool.can_open && !(tool.id === "gh" && tool.state === "ready")) item.append(makeButton(tool.state === "ready" ? "Open" : "Sign in", press("open-tool", `${tool.name} opens in a window of its own. Close it when you're signed in.`), "quiet"));
+  const addButton = (text, ...rest) => {
+    const button = makeButton(text, ...rest);
+    button.setAttribute("aria-label", `${text} ${tool.name}`);
+    item.append(button);
+  };
+  if (tool.state === "missing") addButton("Install", press("install", `A window installs ${tool.name}. It may ask you a question. This page notices when it's done.`));
+  else if (tool.can_open && !(tool.id === "gh" && tool.state === "ready")) addButton(tool.state === "ready" ? "Open" : "Sign in", press("open-tool", `${tool.name} opens in a window of its own. Close it when you're signed in.`), "quiet");
   return item;
 }
 
