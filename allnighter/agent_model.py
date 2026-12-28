@@ -17,7 +17,21 @@ ANSWER_TIMEOUT = 120  # seconds
 PICTURE_COSTS = 6000  # characters that cost about as much as one picture
 SEARCH_COSTS = 40_000  # the same for an answer that needs the web. Measured once with Codex
 WEB_TOOLS = "WebSearch,WebFetch"
+LONGEST_COMMAND = 30_000  # characters. Windows starts no program with more than 32,767
+BY_INPUT = ["--input-format", "stream-json", "--output-format", "stream-json"]  # how Antigravity reads its question from its input
 spent = []  # (agent, tokens) of each question, for the token limit of `allnighter run`. About 4 characters are a token
+
+
+def read_response(output):
+    """Antigravity's answer, if it got its question through its input. Then it prints one JSON line for each thing that happens."""
+    for line in reversed(output.splitlines()):
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if data.get("event") == "result":
+            return data["result"].get("response") or ""
+    return ""
 
 
 def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False, choice=None, search=False, step=""):
@@ -53,7 +67,12 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
                 command[1:1] = [f"--allowedTools={WEB_TOOLS}"]
             if agent == "codex":
                 command[1:1] = ["-c", 'web_search="live"']
-        if agent == "antigravity":  # it takes the question as an argument
+        by_input = agent == "antigravity" and len(subprocess.list2cmdline([*command, question])) > LONGEST_COMMAND
+        if by_input:
+            command[-1:-1] = BY_INPUT  # before -p
+            command.append("")
+            question = json.dumps({"event": "user", "message": {"role": "user", "content": question}}) + "\n"
+        elif agent == "antigravity":  # it takes the question as an argument
             command.append(question)
             question = ""
         try:
@@ -64,8 +83,10 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
         except subprocess.TimeoutExpired:
             spent.append((agent, asked // 4))
             raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {timeout // 60} minutes.")
+        except OSError as error:  # the others can still answer
+            raise RuntimeError(f"{AGENTS[agent]['name']} couldn't be started. {error}")
 
-    answer = result.stdout.strip()
+    answer = (read_response(result.stdout) if by_input else result.stdout).strip()
     spent.append((agent, (asked + len(answer)) // 4))
     if result.returncode != 0 or not answer:
         lines = (answer or result.stderr).strip().splitlines()

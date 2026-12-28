@@ -34,25 +34,25 @@ Rivals that exist already:
 {ideas}
 
 Answer with only this JSON, one entry for each idea:
-{{"A": {{"scores": {{{names}}}, "loses": "the most likely reason why it doesn't win, at most 20 words", "exists": "the closest thing that exists already, or empty", "test_first": "the riskiest part to try in the first hour, at most 15 words"}}, ...}}"""
+{{"1": {{"scores": {{{names}}}, "loses": "the most likely reason why it doesn't win, at most 20 words", "exists": "the closest thing that exists already, or empty", "test_first": "the riskiest part to try in the first hour, at most 15 words"}}, ...}}"""
 
 
 def make_council_question(board):
-    """Returns the question, and which letter is which idea. Each agent gets another order, because the first one often looks best."""
+    """Returns the question, and which number is which idea. Each agent gets another order, because the first one often looks best."""
     criteria, shuffled = board["brief"]["criteria"], random.sample(board["ideas"], len(board["ideas"]))
-    letters = {chr(65 + number): idea["name"] for number, idea in enumerate(shuffled)}
+    numbers = {str(number): idea["name"] for number, idea in enumerate(shuffled, 1)}  # three members bring up to 60 ideas, more than there are letters
     every = [rival for rival in board.get("rivals", []) if rival.get("description")]
     rivals = [f"- {rival['name']}: {rival['description'][:100]}" for rival in every[:20]]
     ideas = []
-    for letter, idea in zip(letters, shuffled):
-        ideas.append(f"Idea {letter}: " + json.dumps({name: idea[name] for name in SHOWN if idea.get(name)}, ensure_ascii=False))
+    for number, idea in zip(numbers, shuffled):
+        ideas.append(f"Idea {number}: " + json.dumps({name: idea[name] for name in SHOWN if idea.get(name)}, ensure_ascii=False))
         similar = find_similar(idea, every, count=5 if len(shuffled) < 6 else 2)
-        rivals += [f"Sound similar to idea {letter}:", *(f"- {rival['name']}: {rival['description'][:150]}" for rival in similar)] if similar else []
+        rivals += [f"Sound similar to idea {number}:", *(f"- {rival['name']}: {rival['description'][:150]}" for rival in similar)] if similar else []
     return QUESTION.format(
         time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria), sponsors=describe_sponsors(board["brief"]),
         rivals=mark_as_data("\n".join(rivals) or "none found"), ideas="\n".join(ideas),
         names=", ".join(f"{json.dumps(item['name'])}: 0" for item in criteria),
-    ), letters
+    ), numbers
 
 
 @only_one_member("council")
@@ -75,9 +75,9 @@ def judge_ideas(board, agents, timeout=ANSWER_TIMEOUT, step="council"):
         agents = agents * 2  # somebody who plays solo gets two opinions as well. The ideas come in another order, so they differ
 
     def ask_one(agent):
-        question, letters = make_council_question(board)
+        question, numbers = make_council_question(board)
         try:
-            return agent, read_answer(ask_agent(agent, question, timeout=timeout, think=True, search=True, step=step), letters, criteria, WORDS)
+            return agent, read_answer(ask_agent(agent, question, timeout=timeout, think=True, search=True, step=step), numbers, criteria, WORDS)
         except (RuntimeError, ValueError) as error:
             print(f"  {AGENTS[agent]['name']} couldn't judge: {error}")
             return agent, None

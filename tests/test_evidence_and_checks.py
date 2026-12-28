@@ -868,7 +868,7 @@ def test_a_person_chooses_the_idea(project, monkeypatch):
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
     monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: json.dumps(
-        {letter: {"scores": {"Impact": 9, "Quality": 4}, "loses": "ten others built it", "test_first": "read a menu"} for letter in "AB"}))
+        {number: {"scores": {"Impact": 9, "Quality": 4}, "loses": "ten others built it", "test_first": "read a menu"} for number in "12"}))
     assert "your decision" in autopilot.run(project, ["claude"], "me", 5, 1, 1000)
     assert "idea" not in read_board(project)
     assert get(project, "council")["Other"]["total"] == 70.0 and "ten others built it" in make_step_text(project, "claude")

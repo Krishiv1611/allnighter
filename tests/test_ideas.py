@@ -39,9 +39,8 @@ def finish_research(project):
 
 def judge(question):
     """Every idea gets the same points, and the team's own one a few more."""
-    letters = [line.split(":")[0].removeprefix("Idea ") for line in question.splitlines() if line.startswith("Idea ")]
-    ours = next((line[5] for line in question.splitlines() if line.startswith("Idea ") and "A tourist who" in line), "")
-    return json.dumps({letter: {"scores": {"Impact": 8 if letter == ours else 5, "Quality": 5}, "loses": "too common", "test_first": "a menu"} for letter in letters})
+    ideas = dict(line.removeprefix("Idea ").split(":", 1) for line in question.splitlines() if line.startswith("Idea "))
+    return json.dumps({number: {"scores": {"Impact": 8 if "A tourist who" in idea else 5, "Quality": 5}, "loses": "too common", "test_first": "a menu"} for number, idea in ideas.items()})
 
 
 # ---------- A project that exists already ----------
@@ -208,6 +207,16 @@ def test_the_teams_own_idea_is_judged_like_all_the_others(project, agents):
     assert {idea["from"] for idea in ideas} == {"team", "ours", "people", "gaps", "new"}
     assert not any("ours" in question for question in agents if question.startswith("Judge"))
     assert "The team's own idea, as it is today, is number 1 of 9" in explore.describe_longlist(read_board(project))
+
+
+def test_sixty_ideas_have_names_that_an_agent_can_repeat(project):
+    """They were letters once, and after Z came [ and a backslash."""
+    from allnighter.council import make_council_question
+
+    save(project, "brief", BRIEF)
+    question, numbers = make_council_question({**read_board(project), "ideas": [{**PROPOSED, "name": f"Name {number}"} for number in range(60)]})
+    assert [*numbers] == [str(number) for number in range(1, 61)] and len({*numbers.values()}) == 60
+    assert all(f"\nIdea {number}: " in question for number in numbers)
 
 
 def test_another_agent_answers_if_one_cannot(project, agents, monkeypatch):

@@ -78,6 +78,32 @@ def test_more_effort_gets_more_time(asked):
     assert [asked[0][1], asked[-1][1]] == [100, 300]
 
 
+def test_antigravity_gets_a_long_question_through_its_input(monkeypatch):
+    """Windows starts no program with a command of more than 32,767 characters. The question about 39 ideas was longer."""
+    ran = []
+    lines = [{"event": "init"}, {"event": "result", "result": {"status": "SUCCESS", "response": "KITE\n"}}]
+    monkeypatch.setattr(agent_model.shutil, "which", lambda program: program)
+    monkeypatch.setattr(agent_model.subprocess, "run", lambda command, input, **_: ran.append((command, input)) or type("Result", (), {
+        "stdout": "\n".join(map(json.dumps, lines)) if input else "KITE", "stderr": "", "returncode": 0}))
+    question = 'Say "KITE"\n' * 3000
+    assert agent_model.ask_agent("antigravity", question) == agent_model.ask_agent("antigravity", "Say KITE") == "KITE"
+    (long, sent), (short, nothing) = ran
+    assert json.loads(sent) == {"event": "user", "message": {"role": "user", "content": question}} and sent.count("\n") == 1
+    assert long[-2:] == ["-p", ""] and len(agent_model.subprocess.list2cmdline(long)) < 2000
+    assert short[-2:] == ["-p", "Say KITE"] and nothing == ""
+    assert long[long.index("--settings") + 1] == short[short.index("--settings") + 1], "the same rights are denied"
+
+
+def test_an_agent_that_cannot_start_does_not_stop_the_others(monkeypatch):
+    def refuse(*_, **__):
+        raise FileNotFoundError("[WinError 206] The filename or extension is too long")
+
+    monkeypatch.setattr(agent_model.shutil, "which", lambda program: program)
+    monkeypatch.setattr(agent_model.subprocess, "run", refuse)
+    with pytest.raises(RuntimeError, match="Antigravity couldn't be started"):
+        agent_model.ask_agent("antigravity", "Score this")
+
+
 def test_the_models_come_from_the_programs(asked, monkeypatch, tmp_path):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
     listed = [("default", "claude-opus-5-6", "Default (recommended)"), ("opus", "claude-opus-5-6", "Opus 5.6"), ("haiku", "claude-haiku-5-5", "Haiku 5.5")]

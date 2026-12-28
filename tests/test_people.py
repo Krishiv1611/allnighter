@@ -188,7 +188,7 @@ def test_one_agent_gives_the_council_two_opinions(project, monkeypatch):
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     asked = []
     monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: asked.append(question) or json.dumps(
-        {letter: {"scores": {"Impact": 5, "Quality": 5}, "loses": "x", "test_first": "y"} for letter in "AB"}))
+        {number: {"scores": {"Impact": 5, "Quality": 5}, "loses": "x", "test_first": "y"} for number in "12"}))
     council.ask_council(project, ["claude"])
     assert len(asked) == 2
 
