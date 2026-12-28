@@ -235,7 +235,9 @@ def read_lists(project, workers, places, since):
         except ValueError as error:
             problems[place] = str(error)
             continue
-        if found and not Path(place).is_file():  # a file holds only a part, and other laptops don't have it
+        if Path(place).is_file():  # it holds only a part, and other laptops don't have it
+            print(f"  {len(found):4} entries read from {Path(place).name}" + ("" if found else ". Copy the whole page with Ctrl+A and Ctrl+C, so that its links come along."), flush=True)
+        elif found:
             counts[place] = len(found)
             print(f"  {len(found):4} entries on the list {place}", flush=True)
         for entry in found:

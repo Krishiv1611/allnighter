@@ -123,7 +123,7 @@ def read_links(page, address):
     return [(urljoin(base, link), texts) for link, texts in reader.links if link and not link.startswith(("#", "javascript:", "mailto:"))]
 
 
-def find_family(links):
+def find_family(links, fewest=FEWEST):
     """The links to single projects: the biggest group with the same folder, such as /showcase/... Returns {address: texts}."""
     families = defaultdict(dict)
     for link, texts in links:
@@ -133,7 +133,7 @@ def find_family(links):
             families[(parts.netloc, *folders[:-1])].setdefault(link.split("?")[0].split("#")[0], texts)
     named = {folder: family for folder, family in families.items() if any(GALLERY.search(part) for part in folder[1:])}
     best = max(named.values(), key=len, default={})
-    return best if len(best) >= FEWEST else {}
+    return best if len(best) >= fewest else {}
 
 
 def make_entry(texts, link):
@@ -183,7 +183,7 @@ def read_gallery(workers, address):
         return []
     if any("page" in parse_qs(urlparse(link).query) for link, _ in links):
         for number in range(2, MAX_PAGES + 1):
-            more = find_family(read_links(get_page(f"{address.split('#')[0]}{'&' if '?' in address else '?'}page={number}"), address))
+            more = find_family(read_links(get_page(f"{address.split('#')[0]}{'&' if '?' in address else '?'}page={number}"), address), fewest=1)  # the last page is often short
             if not set(more) - set(family):
                 break
             family = {**more, **family}
@@ -243,7 +243,7 @@ def read_file(text):
     """A gallery's page that a person saved or copied, or lines such as: name | link | what it does."""
     if re.search(r"<a\s", text, re.I):
         links = read_links(text, "")
-        family = find_family(links)
+        family = find_family(links, fewest=1)  # a person says that this is a list, even if it's short
         repos = {link: texts or [find_repos(link)[0]] for link, texts in links if find_repos(link)}
         return [make_entry(texts, link) for link, texts in {**family, **repos}.items()]
     entries = []

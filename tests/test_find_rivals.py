@@ -236,6 +236,15 @@ def test_a_copied_gallery_becomes_entries_and_their_code_is_found_by_name(projec
     assert get(project, "scanned")["lists"] == {}  # a file is no complete list
 
 
+def test_a_short_last_page_is_read_and_a_copy_without_links_gets_advice(project, github, capsys):
+    page, words = project / "last.html", project / "words.txt"
+    page.write_text('<a href="https://devpost.com/hackathons">Join a hackathon</a><a href="https://devpost.com/software/owl"><b>Night Owl</b></a>', encoding="utf-8")
+    words.write_text("Night Owl\nHelps nurses", encoding="utf-8")
+    assert [rival["name"] for rival in find_rivals.scan(project, places=[str(page), str(words)])] == ["Night Owl"]
+    said = capsys.readouterr().out
+    assert "1 entries read from last.html" in said and "0 entries read from words.txt. Copy the whole page" in said
+
+
 def test_what_an_agent_found_on_the_web_says_how_much_is_hidden(project, github):
     names = [f"team{number}/app" for number in range(12)]
     (project / "entries.txt").write_text("\n".join(f"- App {name} | https://github.com/{name} | does it" for name in names), encoding="utf-8")
