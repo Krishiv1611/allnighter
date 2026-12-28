@@ -110,7 +110,7 @@ def describe_known_project(folder):
 def pick_folder(title):
     result = subprocess.run([sys.executable, "-P", "-c", PICK_FOLDER, title], capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
-        raise ValueError("Windows couldn't show the folders. Paste the folder's path instead.")
+        raise ValueError("Windows couldn't show the folders. Go to the project's folder in a terminal instead, and run: allnighter open")
     return result.stdout.strip()
 
 

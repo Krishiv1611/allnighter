@@ -218,7 +218,7 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 
 - **How does the Windows app work?** The setup contains a Python of its own and every package. The Start menu runs `desktop.py`, which serves the first page and shows it in an Edge window without tabs, with a profile of its own. So no second browser has to be shipped, and the program ends when its window closes.
 - **Why no installer that makes one .exe out of Python?** The agents' hooks start a real `python.exe` after each action, and a packed one would unpack itself every time.
-- **Why is there a hidden console?** Every Git command would flash a black window otherwise.
+- **Why is there a hidden console?** Every Git command would flash a black window otherwise. Setup can't close such a program, so it asks people to close Allnighter first.
 - **Why does it run on each laptop and not on a website?** Agents and their usage limits belong to a person's laptop, and a website can't start them. A website would also need sign-in and a server that holds the team's private plan.
 - **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
 - **How does it know who is online?** Each open app and each agent's hook writes a sign of life to the board, at most every 3 minutes. It travels like everything else. After 12 minutes without one, a person counts as away, unless an agent of theirs still holds a task.
