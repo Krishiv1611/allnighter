@@ -8,6 +8,7 @@ a short note. Two rules:
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 # The agent starts this file directly and skips Python's installed packages,
@@ -24,7 +25,7 @@ from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
 from allnighter.settings import find_project, get_test_commands
 from allnighter.storage import read_events, save_event
-from allnighter.tasks import split_into_turns
+from allnighter.tasks import RUN_PROMPT, split_into_turns
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
 ALLNIGHTER_FILE = re.compile(r"\.allnighter[\\/]+(tasks|room)[\\/]+(\d+)\.md")
@@ -64,6 +65,29 @@ def record_opened_task(project, agent, data):
         save_event(project, make_event(agent, session_id, "received", goal, text))
 
 
+def find_outside(project, agent, data):
+    """The first file of this edit that isn't in the project. The temporary folder is fine, because agents try things out there."""
+    edit = read_message(agent, "PostToolUse", data)  # reads the files' names, as if it had happened already
+    allowed = [Path(project).resolve(), Path(tempfile.gettempdir()).resolve()]
+    for name in edit["text"].split(", ") if edit and edit["kind"] == "edit" else []:
+        path = Path(data.get("cwd") or project, name).resolve()
+        if not any(path.is_relative_to(folder) for folder in allowed):
+            return name
+    return None
+
+
+def check_edit(project, agent, data):
+    """Why this edit isn't allowed, or ""."""
+    session = get_session(read_events(project), data.get("session_id") or data.get("conversationId", ""))
+    role = get_role(project, agent, session)
+    if not can_edit(project, role):
+        return f"your role is {role.capitalize()}, so you can't edit files. Report the problem instead."
+    # Nobody watches a step that we started. In a session of their own, a person decides what an agent may change.
+    is_ours = any(event["kind"] == "prompt" and event["text"].startswith(RUN_PROMPT) for event in session)
+    outside = find_outside(project, agent, data) if is_ours else None
+    return f"{outside} is outside this project. Change only files in {project}. To try something out, use the temporary folder." if outside else ""
+
+
 def handle_prompt(project, event):
     events = read_events(project)
     session = get_session(events, event["session_id"])
@@ -89,9 +113,8 @@ def handle(agent, event_name, message):
         return make_answer(agent, event_name, "")
 
     if event_name == "PreToolUse":  # we only receive this for tools that edit files
-        session_id = data.get("session_id") or data.get("conversationId", "")
-        role = get_role(project, agent, get_session(read_events(project), session_id))
-        return make_answer(agent, event_name, "") if can_edit(project, role) else make_refusal(agent, role)
+        problem = check_edit(project, agent, data)
+        return make_refusal(agent, problem) if problem else make_answer(agent, event_name, "")
 
     event = read_message(agent, event_name, data)
     is_edit = event is not None and event["kind"] == "edit"

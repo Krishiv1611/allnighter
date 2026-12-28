@@ -59,7 +59,7 @@ const STAGES = [
 ];
 const OTHERS = [
   { page: "team", name: "Team", lead: "Who is in, who is working right now, and what you decided together." },
-  { page: "agents", name: "Agents", lead: "What each agent did, what is proven, and which role it has. They share all of this by themselves." },
+  { page: "agents", name: "Agents", lead: "What each agent did, what is proven, and which role and model it has. They share their work by themselves." },
 ];
 const PAGES = [{ page: "tonight", name: "Tonight" }, ...STAGES, ...OTHERS];
 

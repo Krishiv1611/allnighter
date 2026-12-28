@@ -4,16 +4,17 @@ import subprocess
 
 import pytest
 
-from allnighter import lessons, setup_project
+from allnighter import lessons, models, setup_project
 from allnighter.setup_project import turn_on
 from tests.helpers import run_git
 
 
 @pytest.fixture(autouse=True)
 def home_of_this_test(tmp_path_factory, monkeypatch):
-    """Lessons and the list of projects live in the home folder. No test may read or change the real ones."""
+    """Lessons, chosen models and the list of projects live in the home folder. No test may read or change the real ones."""
     home = tmp_path_factory.mktemp("home") / ".allnighter"
     monkeypatch.setattr(lessons, "lessons_path", lambda: home / "lessons.json")
+    monkeypatch.setattr(models, "models_path", lambda: home / "models.json")
     monkeypatch.setattr(setup_project, "projects_path", lambda: home / "projects.json")
 
 

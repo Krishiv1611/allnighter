@@ -249,7 +249,7 @@ FACTS = {
 def describe_waiting(project):
     """What only a person can do, for the end of a step."""
     waiting = list_waiting(read_board(project), get_code_version(project))
-    return "WAITING FOR THE USER (tell them, and offer your help):\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting) if waiting else ""
+    return "ONLY THE USER CAN DO THIS. It is no part of your step and must not stop you, so do your step first. Then tell them:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting) if waiting else ""
 
 
 def describe_end(project, board):
@@ -460,6 +460,18 @@ def run_learn(project, options):
     add_lesson(project, get_person(project), options.text)
     print("Saved for your next hackathons, and for this team.")
     share(project)
+
+
+def run_models(project, options):
+    from allnighter.models import describe_choices, read_choices, save_choice
+
+    if not options.agent:
+        print(describe_choices())
+        return
+    if not (options.default or options.model or options.effort):
+        raise ValueError("Say what to use: --model <name>, --effort <level>, or --default.")
+    chosen = {} if options.default else {**read_choices().get(options.agent, {}).get(options.kind, {}), **{name: value for name, value in (("model", options.model), ("effort", options.effort)) if value}}
+    print(save_choice(options.agent, options.kind, **chosen))
 
 
 def run_solo(project, options):
@@ -721,6 +733,12 @@ def add_commands(commands, get_project):
     solo = add("solo", run_solo, "play alone, with one of your agents")
     solo.add_argument("agent", nargs="?", choices=tuple(AGENTS))
     solo.add_argument("--off", action="store_true", help="let all of your agents work again, for example with a team")
+    models = add("models", run_models, "choose the model and the effort of each agent, on this laptop")
+    models.add_argument("agent", nargs="?", choices=tuple(AGENTS))
+    models.add_argument("kind", nargs="?", choices=("think", "work", "quick"), default="work", help="think: the idea and the plan. work: all other steps. quick: small questions")
+    models.add_argument("--model", help="a name that the agent knows, such as opus")
+    models.add_argument("--effort", help="low, medium, high, xhigh or max")
+    models.add_argument("--default", action="store_true", help="go back to Allnighter's choice")
     add("learn", run_learn, "remember something for your next hackathons").add_argument("text")
 
     eyes = add("eyes", run_eyes, "a stranger looks at the product's pictures, or at the video")

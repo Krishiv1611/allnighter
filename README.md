@@ -64,7 +64,7 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | **Video** | The finished video, and every scene as a picture. |
 | **Submit** | The answers for the form, every rule you have to meet, and what a stranger would run into. |
 | **Team** | Who is in and who is working right now with which agent. Here you add and remove teammates, or switch to solo. It also keeps the decisions that every agent hears. |
-| **Agents** | What each agent did, what is proven, and each agent's role. |
+| **Agents** | What each agent did, what is proven, and each agent's role, model and effort. |
 
 ### With a team
 
@@ -110,11 +110,13 @@ In the last part of the time, new features stop and only fixing, the video and t
 
 ### You have begun already
 
-Open the folder with your code, or tell an agent which idea you have. Both work at any time before you choose an idea, also a few hours before the deadline:
+In the app, open the folder with your code, or paste its GitHub address and the app copies it for you. If you only have an idea, tell it to an agent. All of this works at any time before you choose an idea, also a few hours before the deadline:
 
 ```bash
 allnighter adopt "An app that reads the menu and warns parents of kids with allergies"
 ```
+
+In the steps that Allnighter starts, agents change only this project. If one tries to edit a file somewhere else, Allnighter refuses it. Only the computer's temporary folder is open too, for quick tries. For commands that an agent runs in a terminal, it is a rule that each step repeats, and not a lock. Codex also has a sandbox, and asks its own automatic reviewer before it leaves that. Agents commit their work on your laptop, and don't push it.
 
 An agent then starts your project and tries it, because a README often promises more than the code does. What works is kept as finished tasks. What is broken or missing becomes the plan.
 
@@ -237,7 +239,20 @@ Allnighter has no model of its own. It uses the agents on your laptop, with your
 | All other steps, such as building, repairing and the video | Your account's default model and effort | The model and effort in your Codex settings | The model and effort in your Antigravity settings |
 | Many small questions: the rank, the choice of proof, fresh eyes and summaries | Sonnet, default effort | Your model, low effort | Your model, low effort |
 
-In December 2026, Claude's default model was Opus 5.6. When Allnighter starts Claude Code, it leaves out your personal settings, because they can cost many tokens. So a model that you chose there with `/model` doesn't count. To use another one for a project, write `{"model": "sonnet"}` into its `.claude/settings.json`. If you talk to an agent yourself, it uses whatever you chose there.
+In December 2026, Claude's default model was Opus 5.6.
+
+**You can choose others**, for each agent and each kind of work: in the app on the page **Agents**, or in a terminal:
+
+```bash
+allnighter models                                             # what is used now
+allnighter models claude think --model opus --effort max      # the idea and the plan
+allnighter models codex work --effort medium                  # all other steps
+allnighter models claude quick --default                      # small questions, back to our choice
+```
+
+The app shows the models that your agents offer to your account. Each choice is tried with one short question before it's saved, because a model that your account can't use would stop every step. A choice is kept on your laptop, counts for all your hackathons, and doesn't change what your teammates use. A running step isn't changed, only the next one.
+
+When Allnighter starts Claude Code, it leaves out your personal settings, because they can cost many tokens. So a model that you chose there with `/model` doesn't count. If you talk to an agent yourself, it uses whatever you chose there.
 
 ## What your agents do now
 
@@ -312,6 +327,7 @@ You don't need these every day.
 | `allnighter on --start "python app.py"` | Sets the command that starts your app, so that checks and recordings can start it |
 | `allnighter explore` | Looks for ideas once more, with the newest rivals |
 | `allnighter council` | Lets your agents attack the ideas once more |
+| `allnighter models` | Shows and changes the model and the effort of each agent |
 | `allnighter credits` | Shows how much of each API's limit your team has used |
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
 | `allnighter eyes` | Lets an agent look at your product's pictures or video as a stranger |
@@ -358,7 +374,7 @@ One room belongs to one project, and Allnighter refuses copies of other projects
 
 Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub within half a minute. A second Claude Code took that work after one plain sentence, and another one finished it after "Please continue". Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations and removals, three people on three laptops, Codex in a team, and Claude's real usage limit.
 
-The hackathon steps were tested with one small web app and Claude Code. The first version of the scan found 334 rivals. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. A 72-second video with a voice from the menu and one recorded scene took 58 seconds. Of the 155 voices, 153 spoke, and the Danish and the Greek one didn't answer that day. Recording was tested only with the browser's test microphone. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. Starting a Claude Code session for one step used about 31,300 tokens, and 17,700 after we turned off what a step doesn't need. In a trial with a small page, `allnighter check` found a button that did nothing, and `allnighter eyes` named three real weaknesses in 10 seconds. `allnighter check --final` was tried on this repository. The scan was tested with five finished Microsoft hackathons whose entries are public, and three of them weren't used while building it. By itself it found the list of entries each time, and with it 90% to 98% of the entries whose code is still public, in under a minute. Without a list, it finds only 16% to 34%, and the older scan found 14% to 22%. For a large Devpost hackathon with a closed gallery, it found about 3,000 projects in 97 seconds, but nobody can check how many are missing. Pasting a real Devpost gallery wasn't tested. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
+The hackathon steps were tested with one small web app and Claude Code. The first version of the scan found 334 rivals. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. A 72-second video with a voice from the menu and one recorded scene took 58 seconds. Of the 155 voices, 153 spoke, and the Danish and the Greek one didn't answer that day. Recording was tested only with the browser's test microphone. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. Starting a Claude Code session for one step used about 31,300 tokens, and 17,700 after we turned off what a step doesn't need. In a trial with a small page, `allnighter check` found a button that did nothing, and `allnighter eyes` named three real weaknesses in 10 seconds. `allnighter check --final` was tried on this repository. The scan was tested with five finished Microsoft hackathons whose entries are public, and three of them weren't used while building it. By itself it found the list of entries each time, and with it 90% to 98% of the entries whose code is still public, in under a minute. Without a list, it finds only 16% to 34%, and the older scan found 14% to 22%. For a large Devpost hackathon with a closed gallery, it found about 3,000 projects in 97 seconds, but nobody can check how many are missing. Pasting a real Devpost gallery wasn't tested. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and a long `allnighter run` with Codex or Antigravity.
 
 The steps before the plan were tested with Claude Code and a real hackathon's rivals:
 
@@ -368,7 +384,7 @@ The steps before the plan were tested with Claude Code and a real hackathon's ri
 | Looking for ideas among 100 rivals | 2.3 minutes | 42,500 | 18 different ideas, each with its chance and its weak points |
 | Researching the best three, with the team's own idea | 6.1 minutes | 114,500 | A stronger version of the team's idea, two alternatives, quotes, rivals and first tries. We opened four of its sources, and all were real |
 
-With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Antigravity answered a short question with both effort settings. Codex accepted them too, but its sign-in had expired, so it couldn't answer. Not tested yet: a real sponsor's credits, a whole step with Codex or Antigravity, and whether the ideas win.
+With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Codex and Antigravity each did one small build step alone, from the plan to a tested commit: Codex in 76 seconds with 11,900 new tokens, Antigravity in 155 seconds with 45,200. All three were also asked to change a file outside of their project during a step, and left it as it was. Not tested yet: a real sponsor's credits, the longer steps with Codex and Antigravity, and whether the ideas win.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 

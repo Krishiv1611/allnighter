@@ -38,7 +38,8 @@ A good order for reading the code is the order of this table.
 
 | File | What it does |
 | --- | --- |
-| `agents.py` | Everything that differs between the three agents, also how each is told to think quickly or carefully |
+| `agents.py` | Everything that differs between the three agents, also their default model and effort for each kind of work |
+| `models.py` | `allnighter models`: the model and the effort that a person chose instead |
 | `storage.py` | Saves and reads events with SQLite |
 | `secrets_filter.py` | Hides passwords and keys |
 | `tasks.py` | Groups events into tasks |
@@ -221,6 +222,8 @@ read -> (adopt) -> research -> explore -> idea -> council -> choose -> plan -> e
 - **What changes in solo mode?** One value on the board, and one setting that lists the allowed agents. The plan's facts then say "one person, alone with Claude Code", and the council asks this agent twice, with the ideas in another order.
 - **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. Each agent is asked only once, because the idea matters more than anything else and one question is cheap.
 - **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
+- **Which model does an agent use?** There are three kinds of work: what decides everything (idea and plan), all other steps, and small questions. Each has a default in `agents.py`. A person's own choice is in `~/.allnighter/models.json`, because it depends on their accounts and not on the hackathon. It is tried with one question first. With more effort, an answer also gets three times as long.
+- **What keeps an agent inside the project?** Every edit goes through the hook. If Allnighter started the session, the hook compares the file's real place with the project's folder and the temporary folder, and refuses everything else. `..` and links don't get around it, because the real place counts. A command could still write elsewhere, so the step's text forbids that too.
 - **Why is it cheap?** A rival's score is saved with a fingerprint of its card and the criteria. Only new rivals and our own project are scored again. The judge also runs without tools or plugins. In one test, that lowered one question from about 77,500 tokens to about 1,000.
 - **When does the loop stop?** At the target rank, when the last improvements didn't raise the score, at the token or time limit, or when a person must choose the idea. One lucky score isn't enough: at the target, the judge is asked up to three times.
 

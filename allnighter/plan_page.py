@@ -24,6 +24,7 @@ from allnighter.hackathon import (
     is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, read_tasks, save_tasks, skip_step,
 )
 from allnighter.lessons import add_lesson, list_lessons
+from allnighter.models import describe_models, save_choice
 from allnighter.people import add_member, describe_people, play_solo, play_together, remove_member
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
@@ -255,6 +256,7 @@ def add_plan(app, project, worker, our_page_only):
         "voice": lambda data: choose_voice(project, get_text(data, "voice", 60)),
         "voice/listen": lambda data: make_sample(project, get_text(data, "voice", 60)),
         "recording": lambda data: save_recording(project, get_text(data, "id", 16), get_text(data, "sound", 50_000_000)),
+        "model": lambda data: save_choice(get_text(data, "agent", 20), get_text(data, "kind", 20), get_text(data, "model", 100), get_text(data, "effort", 20)),
         "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),
@@ -263,6 +265,10 @@ def add_plan(app, project, worker, our_page_only):
     @app.get("/api/plan")
     def show_plan():
         return describe_plan(project, worker)
+
+    @app.get("/api/models")
+    def show_models():
+        return describe_models()
 
     @app.get("/api/rivals")
     def show_rivals():

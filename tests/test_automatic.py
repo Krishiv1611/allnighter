@@ -1,14 +1,17 @@
 """After `allnighter on`, agents share context without the person typing any command."""
 import json
+import tempfile
+from pathlib import Path
 
 import pytest
 
+from allnighter.agents import make_event
 from allnighter.briefing import describe_task
 from allnighter.roles import add_role, remove_role
 from allnighter.settings import set_role
 from allnighter.setup_project import turn_on
-from allnighter.storage import read_events
-from allnighter.tasks import find_tasks, get_requests, make_continue_prompt
+from allnighter.storage import read_events, save_event
+from allnighter.tasks import RUN_PROMPT, find_tasks, get_requests, make_continue_prompt
 from tests.helpers import read_note, record, run_hook
 
 
@@ -256,6 +259,27 @@ def test_a_reviewer_cannot_use_its_edit_tools(project, agent, message):
 @pytest.mark.parametrize("agent, message", EDITS)
 def test_a_builder_can_edit(project, agent, message):
     assert run_hook(project, agent, "PreToolUse", message).strip() in ("", "{}")
+
+
+def write_with(agent, *paths):
+    """How each agent asks to write these files."""
+    if agent == "claude":
+        return {"session_id": "s", "tool_name": "Write", "tool_input": {"file_path": paths[-1], "content": "x"}}
+    if agent == "codex":
+        return {"session_id": "s", "tool_name": "apply_patch", "tool_input": {"command": "\n".join(f"*** Update File: {path}" for path in paths)}}
+    return {"conversationId": "s", "toolCall": {"name": "write_file", "args": {"Path": paths[-1]}}}
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex", "antigravity"])
+def test_a_step_of_ours_changes_only_this_project(project, agent):
+    elsewhere = str(Path.home() / "another project" / "app.py")
+    assert "deny" not in run_hook(project, agent, "PreToolUse", write_with(agent, "a.py", elsewhere)), "a person's own session is theirs"
+    save_event(project, make_event(agent, "s", "prompt", f"{RUN_PROMPT}: allnighter next {agent}"))
+    for outside in (elsewhere, "../" * 30 + "app.py"):
+        answer = run_hook(project, agent, "PreToolUse", write_with(agent, "a.py", outside))
+        assert '"deny"' in answer and "outside this project" in answer
+    for fine in ("src/app.py", str(project / "app.py"), str(Path(tempfile.gettempdir()) / "try" / "app.py")):
+        assert "deny" not in run_hook(project, agent, "PreToolUse", write_with(agent, fine))
 
 
 def test_a_role_of_our_own_is_told_and_enforced(project, task):

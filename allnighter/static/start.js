@@ -82,29 +82,32 @@ async function refresh() {
   }
 }
 
-find("pick").addEventListener("click", async () => {
-  find("pick").disabled = true;
-  try {
-    const { folder } = await sendToAllnighter("start/pick", {});
-    if (folder) await openProject(folder);
-  } catch (error) {
-    find("open-result").textContent = error.message;
-  }
-  find("pick").disabled = false;
-});
-find("new-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+// A new, a chosen or a copied project: each of them ends in the open project, or says why not.
+async function begin(action, data) {
+  find("open-result").textContent = "";
   document.body.classList.add("opening");
   try {
-    const { address } = await sendToAllnighter("start/new", { name: event.target.elements.name.value });
-    if (address) location.href = address;
-    else document.body.classList.remove("opening");
+    const { address, folder } = await sendToAllnighter(`start/${action}`, data);
+    if (folder) return openProject(folder);
+    if (address) {
+      location.href = address;
+      return;
+    }
   } catch (error) {
-    document.body.classList.remove("opening");
     find("open-result").textContent = error.message;
   }
+  document.body.classList.remove("opening");
+}
+
+find("pick").addEventListener("click", () => begin("pick", {}));
+find("new-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  begin("new", { name: event.target.elements.name.value });
 });
-connectForm("copy-form", "start/copy", (fields) => ({ link: fields.link.value }));
+find("copy-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  begin("copy", { link: event.target.elements.link.value });
+});
 
 async function keepRefreshing() {
   if (!document.hidden) await refresh();

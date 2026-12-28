@@ -6,6 +6,7 @@ know which agent did the work.
 """
 import json
 import re
+import tempfile
 from pathlib import Path
 
 
@@ -147,9 +148,15 @@ def read_last_reply(transcript_path):
 
 # ---------- One table that describes every agent ----------
 
-# "quick" and "think" come right after the program's name. Quick is for the many small questions, such as a score for a rival.
-# Think is for what decides the whole hackathon: the idea and the plan. It takes the best model that the account has by default.
-# A step without either uses the model and the effort that the agent itself has as its default.
+# What Codex may write during a step: the project with its .git folder, which its sandbox protects otherwise, so it couldn't
+# commit. And the temporary folder. For anything else it has to ask its own reviewer.
+# shortcut: tested with Codex 0.180, where these profiles are new. Look at its notes if a later version refuses them
+CODEX_LIMITS = 'permissions={step={extends=":workspace",network={enabled=true},filesystem={":workspace_roots"={".git"="write"}}}}'
+
+# "think", "work" and "quick" are the three kinds of work, each with the model and the effort that it gets by default.
+# Think is for what decides the whole hackathon: the idea and the plan. Quick is for the many small questions, such as a
+# score for a rival. Work is every other step. What isn't named here is up to the agent's own settings, which means its
+# best model. A person can choose something else for each of them, see models.py.
 AGENTS = {
     "claude": {
         "name": "Claude Code",
@@ -157,8 +164,12 @@ AGENTS = {
         "open_options": [],
         # No tools, so it can only answer. Without the person's plugins, one question costs
         # about 1,000 tokens instead of 77,000.
-        "quick": ["--model", "sonnet"],
-        "think": ["--effort", "high"],
+        "think": {"effort": "high"},
+        "work": {},
+        "quick": {"model": "sonnet"},
+        "choose": {"model": ["--model", "{}"], "effort": ["--effort", "{}"]},
+        "models": ["fable", "opus", "sonnet", "haiku"],  # each name means the newest one of its family
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
         "ask_options": ["-p", "--tools", "", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
         "run_options": ["-p", "--output-format", "json", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],
         # Things of the person's account that no step uses. Without them a session starts with 18,000 tokens instead of 31,000.
@@ -173,11 +184,16 @@ AGENTS = {
         "name": "Codex",
         "program": "codex",
         "open_options": [],
+        "think": {"effort": "high"},
+        "work": {},
+        "quick": {"effort": "low"},
         # shortcut: Codex 0.180 warns that -c is old, but older versions know nothing else. Use --effort after "exec" when -c stops working
-        "quick": ["-c", "model_reasoning_effort=low"],
-        "think": ["-c", "model_reasoning_effort=high"],
+        "choose": {"model": ["-c", "model={}"], "effort": ["-c", "model_reasoning_effort={}"]},
+        "list_models": ["debug", "models"],
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
         "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
-        "run_options": ["exec", "--json", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "-"],
+        "run_options": ["exec", "--json", "-c", CODEX_LIMITS, "-c", 'default_permissions="step"', "-"],
+        "run_settings": {"npm_config_cache": str(Path(tempfile.gettempdir()) / "allnighter-npm")},  # its usual place is closed for the sandbox
         "read": read_codex,
         "hook_file": ".codex/hooks.json",
         "hook_events": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"],
@@ -188,8 +204,12 @@ AGENTS = {
         "name": "Antigravity",
         "program": "agy",
         "open_options": ["-i"],
-        "quick": ["--effort", "low"],
-        "think": ["--effort", "high"],
+        "think": {"effort": "high"},
+        "work": {},
+        "quick": {"effort": "low"},
+        "choose": {"model": ["--model", "{}"], "effort": ["--effort", "{}"]},
+        "list_models": ["models"],
+        "efforts": ["low", "medium", "high", "xhigh"],
         "ask_options": ["-p"],
         "run_options": ["--output-format", "json"],
         "read": read_antigravity,
@@ -210,9 +230,9 @@ def make_answer(agent, event_name, text):
     return json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}})
 
 
-def make_refusal(agent, role):
-    """What the hook prints to stop a role that only checks, such as Reviewer, from editing a file."""
-    reason = f"Allnighter: your role is {role.capitalize()}, so you can't edit files. Report the problem instead."
+def make_refusal(agent, reason):
+    """What the hook prints to stop an agent from editing a file."""
+    reason = f"Allnighter: {reason}"
     if agent == "antigravity":
         return json.dumps({"decision": "deny", "reason": reason})
     return json.dumps({"hookSpecificOutput": {

@@ -79,7 +79,7 @@ def test_a_project_is_copied_from_github(start, tmp_path, monkeypatch):
     monkeypatch.setattr(desktop, "pick_folder", lambda title: str(tmp_path))
     for link in ("--upload-pack=calc", "ext::sh -c calc", "https://github.com/owner", "file:///c:/x/y"):
         assert "Paste the project's address" in ask(start, "copy", 400, link=link)["detail"]
-    assert "shop is here" in ask(start, "copy", link="https://github.com/krish/shop.git")["said"]
+    assert ask(start, "copy", link="https://github.com/krish/shop.git") == {"folder": str(tmp_path / "shop")}, "the page opens it next"
     assert commands == [(str(tmp_path), "clone", "--", "https://github.com/krish/shop.git", str(tmp_path / "shop"))]
     (tmp_path / "shop").mkdir()
     assert "exists already" in ask(start, "copy", 400, link="https://github.com/krish/shop")["detail"]

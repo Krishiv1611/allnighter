@@ -177,9 +177,8 @@ def start_hackathon(name, start_port):
 
 
 def copy_project(link):
-    """Get the team's project from GitHub, into a folder that the person chooses."""
+    """Get a project from GitHub, into a folder that the person chooses. Returns the new folder, or "" if they chose none."""
     from allnighter.git_tools import git
-    from allnighter.setup_project import remember_project
 
     link = link.strip().removesuffix("/")
     if not re.fullmatch(r"https://[\w.-]+(/[\w.-]+){2}", link):
@@ -188,13 +187,12 @@ def copy_project(link):
         raise ValueError("Install Git first. You find it below, under This laptop.")
     parent = pick_folder("Where should the project's folder go?")
     if not parent:
-        return "Nothing was copied, because you chose no folder."
+        return ""
     project = Path(parent).resolve() / link.rpartition("/")[2].removesuffix(".git")
     if project.exists():
         raise ValueError(f"{project} exists already. Open it instead.")
     git(parent, "clone", "--", link, str(project), timeout=900)
-    remember_project(project)
-    return f"{project.name} is here now. Open it below."
+    return str(project)
 
 
 # ---------- The first page ----------
@@ -215,7 +213,7 @@ def create_start_app():
         "new": lambda data: start_hackathon(str(data["name"]), app.state.port),
         "pick": lambda data: {"folder": pick_folder("Choose your project's folder")},
         "open": lambda data: open_project(data["folder"], data.get("start_git") is True, app.state.port),
-        "copy": lambda data: {"said": copy_project(data["link"])},
+        "copy": lambda data: {"folder": copy_project(data["link"])},
         "forget": lambda data: remember_project(data["folder"], forget=True),
         "install": lambda data: install_tool(data["tool"]),
         "open-tool": lambda data: open_tool(data["tool"]),

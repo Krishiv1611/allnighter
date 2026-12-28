@@ -16,7 +16,7 @@ What loses: a chat window around a model, a problem that nobody on the team has 
    - Is the problem real? Find the people who have it, in forums, reviews, issues, studies or news. Copy their exact words with the link. If nobody complains, drop the idea.
    - Does it exist? Search the web for products, and run allnighter scan with the words that the list suggests. Then open the closest rival's repository, read its README and main code, and note what it does well and what it can't do.
    - Is there a better user, or a narrower problem, inside this idea? The first version is rarely the best one.
-4. Try the riskiest part of the best 2 in a folder outside the project, about 20 minutes each: one real call, one real document, one real page. Follow the rules about credits. If a key or a tool is missing, say so and try what you can without it.
+4. Try the riskiest part of the best 2 in a new folder inside the computer's temporary folder, about 20 minutes each: one real call, one real document, one real page. Follow the rules about credits. If a key or a tool is missing, say so and try what you can without it.
 5. Keep 3. Write .allnighter/ideas.json, a list with your recommendation first and at most 20 words in each field, and run: allnighter save ideas .allnighter/ideas.json
    Python opens each link and looks for the quote, so copy it exactly.
 6. If nobody is watching, stop here. Otherwise run: allnighter council. Every agent on this laptop then attacks the ideas in a fresh session. Replace an idea once if it exists already or can't win, repair what you can, and save all 3 again.

@@ -549,7 +549,7 @@ def test_chords_become_notes():
     ('{"result": "done", "usage": {"input_tokens": 10, "cache_creation_input_tokens": 5, "cache_read_input_tokens": 900, "output_tokens": 2}}', (17, "done")),
     ('{"type":"thread.started"}\n{"type":"item.completed","item":{"type":"agent_message","text":"done"}}\n'
      '{"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24448,"output_tokens":122}}', (437, "done")),
-    ('{"status": "SUCCESS", "response": "done", "usage": {"input_tokens": 10415, "output_tokens": 657, "cache_read_tokens": 8113}}', (2959, "done")),
+    ('{"status": "SUCCESS", "response": "done", "usage": {"input_tokens": 20941, "output_tokens": 1354, "cache_read_tokens": 35130, "total_tokens": 22295}}', (22295, "done")),
     ("no json at all", (0, "")),
 ])
 def test_the_tokens_of_all_three_agents_are_counted(output, expected):

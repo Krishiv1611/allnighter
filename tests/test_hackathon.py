@@ -272,7 +272,7 @@ def test_what_only_a_person_can_do_never_blocks_the_agents(project):
     prepare(project, {**TASK, "title": "Put it online", "by_hand": True, "first": True}, {**TASK, "title": "for agents"})
     step, task, _ = take_next(project, "me", "claude")
     assert (step, task["title"]) == ("build", "for agents")
-    assert "WAITING FOR THE USER" in make_step_text(project, "claude") and "Put it online" in make_step_text(project, "claude")
+    assert "ONLY THE USER CAN DO THIS" in make_step_text(project, "claude") and "Put it online" in make_step_text(project, "claude")
 
 
 def test_a_finished_task_stays_finished_when_someone_edits_it(project):

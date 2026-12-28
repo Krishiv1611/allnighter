@@ -1,0 +1,105 @@
+"""Each person can choose the model and the effort of each agent, and the defaults stay as they are."""
+import json
+
+import pytest
+
+from allnighter import agent_model, autopilot, cli, models
+from allnighter.models import describe_choices, describe_models, get_choice, list_models, read_antigravity_models, read_choices, read_codex_models, save_choice
+from allnighter.setup_project import turn_on
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """The questions that went to an agent, as (its command, the time it got). Every one is answered."""
+    asked = []
+    for module in (agent_model, autopilot, models):
+        monkeypatch.setattr(module.shutil, "which", lambda program: program)
+    answer = type("Result", (), {"stdout": "ready", "stderr": "", "returncode": 0})
+    run = agent_model.subprocess.run
+
+    def stand_in(command, timeout=None, **options):
+        if command[0] == "git":
+            return run(command, timeout=timeout, **options)
+        asked.append((command, timeout))
+        return answer
+
+    monkeypatch.setattr(agent_model.subprocess, "run", stand_in)
+    monkeypatch.setattr(models, "known", {})
+    return asked
+
+
+def test_without_a_choice_everything_keeps_its_default():
+    assert [get_choice("claude", kind) for kind in models.KINDS] == [{"effort": "high"}, {}, {"model": "sonnet"}]
+    assert [get_choice("codex", kind) for kind in models.KINDS] == [get_choice("antigravity", kind) for kind in models.KINDS] == [{"effort": "high"}, {}, {"effort": "low"}]
+
+
+def test_a_choice_counts_for_its_agent_and_its_kind_of_work_only(asked):
+    save_choice("claude", "work", "opus", "xhigh")
+    save_choice("claude", "quick", "", "low")
+    save_choice("codex", "think", "gpt-6-luna")
+    assert autopilot.make_command("claude", "go", "build")[0][1:5] == ["--model", "opus", "--effort", "xhigh"]
+    assert autopilot.make_command("claude", "go", "plan")[0][1:4] == ["--effort", "high", "-p"]
+    assert autopilot.make_command("codex", "go", "idea")[0][1:6] == ["-c", "model=gpt-6-luna", "-c", "model_reasoning_effort=high", "exec"]
+    assert autopilot.make_command("codex", "go", "build")[0][1] == "exec"
+    agent_model.ask_agent("claude", "Score this")
+    assert asked[-1][0][1:6] == ["--model", "sonnet", "--effort", "low", "-p"], "the default model stays if only the effort is chosen"
+
+
+def test_a_choice_is_tried_with_exactly_what_will_be_used(asked):
+    save_choice("antigravity", "think", "gemini-helium")
+    assert asked[0][0][1:5] == ["--model", "gemini-helium", "--effort", "high"]
+    save_choice("antigravity", "think")
+    assert len(asked) == 1 and read_choices()["antigravity"]["think"] == {}, "the default needs no test"
+
+
+def test_a_choice_that_does_not_work_changes_nothing(asked, monkeypatch):
+    save_choice("claude", "work", "opus")
+    refusal = type("Result", (), {"stdout": "Fable 5.2 requires usage credits.", "stderr": "[a line for programmers]", "returncode": 1})
+    monkeypatch.setattr(agent_model.subprocess, "run", lambda *_, **__: refusal)
+    with pytest.raises(ValueError, match="Nothing was changed.*requires usage credits"):
+        save_choice("claude", "work", "fable")
+    assert get_choice("claude", "work") == {"model": "opus"}
+
+
+@pytest.mark.parametrize("choice", [
+    ("claude", "work", "--dangerously-skip-permissions"), ("claude", "work", "opus & calc"), ("claude", "work", "", "huge"),
+    ("antigravity", "work", "", "max"), ("nobody", "work", "opus"), ("claude", "sleep", "opus"),
+])
+def test_names_that_could_be_something_else_are_refused(asked, choice):
+    with pytest.raises(ValueError):
+        save_choice(*choice)
+    assert not asked and read_choices() == {}
+
+
+def test_more_effort_gets_more_time(asked):
+    agent_model.ask_agent("claude", "Find an idea", timeout=100, think=True)
+    save_choice("claude", "think", "", "max")
+    agent_model.ask_agent("claude", "Find an idea", timeout=100, think=True)
+    assert [asked[0][1], asked[-1][1]] == [100, 300]
+
+
+def test_the_models_come_from_the_programs(asked, monkeypatch):
+    codex = json.dumps({"models": [{"slug": "gpt-6-luna", "display_name": "GPT-6-Luna", "visibility": "list"}, {"slug": "secret", "display_name": "S", "visibility": "hide"}]})
+    assert read_codex_models(codex) == [{"id": "gpt-6-luna", "name": "GPT-6-Luna"}]
+    listed = "Fetching available models...\ngemini-helium-high\tGemini Helium (High)\ngemini-helium-xhigh\tGemini Helium (XHigh)\ngemini-4-hydrogen-low\tGemini Hydrogen (Low)\nother-model\tOther Model\n"
+    assert read_antigravity_models(listed) == [{"id": "gemini-helium", "name": "Gemini Helium"}, {"id": "gemini-4-hydrogen", "name": "Gemini Hydrogen"}, {"id": "other-model", "name": "Other Model"}]
+    monkeypatch.setattr(models.subprocess, "run", lambda *_, **__: type("Result", (), {"stdout": "signed out"}))
+    assert list_models("codex") == [] and list_models("claude")[1] == {"id": "opus", "name": "Opus"}
+    assert [agent["id"] for agent in describe_models()["agents"]] == ["claude", "codex", "antigravity"]
+
+
+def test_the_command_changes_one_thing_and_keeps_the_rest(asked, tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    turn_on(tmp_path, [], [])
+    monkeypatch.chdir(tmp_path)
+
+    def run(*words):
+        monkeypatch.setattr("sys.argv", ["allnighter", "models", *words])
+        return cli.main()
+
+    run("claude", "work", "--model", "opus")
+    run("claude", "work", "--effort", "medium")
+    assert get_choice("claude", "work") == {"model": "opus", "effort": "medium"}
+    assert "Claude Code: model opus, effort medium (your choice)" in describe_choices()
+    run("claude", "work", "--default")
+    assert get_choice("claude", "work") == {}

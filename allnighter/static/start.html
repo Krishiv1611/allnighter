@@ -32,17 +32,14 @@
               <button class="main">Start it</button>
             </form>
             <h3>You have begun already?</h3>
-            <p>Open the project's folder. The agents find out what works, and go on from there.</p>
+            <p>Open your project's folder, or copy it from GitHub. The agents find out what works and go on from there. They change only this project, and don't push anything.</p>
             <div class="inline start"><button id="pick" type="button">Open a folder</button></div>
+            <form id="copy-form">
+              <label for="link">Or its address on GitHub</label>
+              <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" required>
+              <button>Copy it and open it</button>
+            </form>
             <p id="open-result" class="result bad" role="status"></p>
-            <details>
-              <summary>Your team has it on GitHub already?</summary>
-              <form id="copy-form">
-                <label for="link">The project's address on GitHub</label>
-                <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" required>
-                <button>Copy it to this laptop</button>
-              </form>
-            </details>
           </section>
         </div>
         <svg class="sticker" viewBox="0 0 100 100" aria-hidden="true"><use href="/static/stickers.svg#tonight"/></svg>

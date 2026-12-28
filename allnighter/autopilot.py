@@ -28,6 +28,7 @@ from allnighter.git_tools import hold_lock, keep_awake, stop
 from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, add_note, choose_idea, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
+from allnighter.models import get_choice, make_options
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.sources import has_sources
@@ -52,7 +53,7 @@ NEEDS_A_PERSON = {
 }
 PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}\n"
-    "Nobody is watching, so don't ask questions. Never push, publish or post anything. Finish with one sentence about the result."
+    "Nobody is watching, so don't ask questions. Change files only in this folder. Never push, publish or post anything. Finish with one sentence about the result."
 )
 
 
@@ -78,7 +79,7 @@ def make_command(agent, prompt, step=""):
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise ValueError(f"{AGENTS[agent]['name']} is not installed.")
-    command = [program, *(AGENTS[agent]["think"] if step in THINK_HARD else [])]
+    command = [program, *make_options(agent, get_choice(agent, "think" if step in THINK_HARD else "work"))]
     if agent == "antigravity":  # it takes the prompt as an argument
         return [*command, "-p", prompt, *AGENTS[agent]["run_options"]], ""
     return [*command, *AGENTS[agent]["run_options"]], prompt
@@ -98,7 +99,7 @@ def read_result(output):
         if not isinstance(data, dict):
             continue
         usage = data.get("usage") or {}
-        cached = usage.get("cached_input_tokens", 0) + usage.get("cache_read_tokens", 0)  # part of Codex's and Antigravity's input
+        cached = usage.get("cached_input_tokens", 0)  # Codex counts them as input. Claude Code and Antigravity count them apart
         tokens += usage.get("input_tokens", 0) - cached + usage.get("cache_creation_input_tokens", 0) + usage.get("output_tokens", 0)
         item = data.get("item") or {}
         answer = data.get("result") or data.get("response") or item.get("text") or answer
