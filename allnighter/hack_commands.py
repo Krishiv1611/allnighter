@@ -20,6 +20,7 @@ from allnighter.push import push_work, take_stuck_push
 from allnighter.settings import read_settings
 from allnighter.sponsors import describe_sponsors
 from allnighter.team_notes import allnighter_command
+from allnighter.team_save import list_saves
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
 STEPS = Path(__file__).parent / "steps"
@@ -158,6 +159,28 @@ def describe_build(project, board):
         describe_sponsors(board["brief"]),
         describe_code(project),
     ]))
+
+
+def describe_earlier_try(project, step, task):
+    """Another agent began this and was stopped, or reached its limit. Its successor must not start again."""
+    from allnighter.briefing import write_task_file
+    from allnighter.storage import read_events
+    from allnighter.tasks import find_tasks, name_step, was_cut_off
+
+    name = name_step(step, task)
+    earlier = next((work for work in find_tasks(read_events(project)) if work["goal"] == name and work["has_work"]), None)
+    if earlier and (task or was_cut_off(earlier)):  # a task of the plan is still open, whatever its last agent said
+        write_task_file(project, earlier)
+        return f"FIRST: an agent began this already and didn't finish it. Read .allnighter/tasks/{earlier['id']}.md, look at the code, and go on from there."
+
+    team = read_team(project)
+    for save in list_saves(project) if team and task else []:
+        if save["goal"] == name and save["person"].lower() != team["me"].lower():
+            return (
+                f"FIRST: {save['person']}'s agent began this already and didn't finish it. Its code isn't in this copy. Look at it with: "
+                f"git diff HEAD...refs/allnighter-team/{save['person']}/{save['task']}\nTake over what works, so that nobody builds it twice."
+            )
+    return ""
 
 
 def describe_code(project):
@@ -317,6 +340,7 @@ def make_step_text(project, agent, take=False, skip=()):
         parts.append(f"NOW\nYour task: {to_text(pick(task, 'id', 'title', 'done_when', 'kind', 'files', 'notes'))}\n{describe_build(project, board)}")
     elif step in FACTS:
         parts.append("NOW\n" + FACTS[step](project, board))
+    parts.append(describe_earlier_try(project, step, task))
     if step in CAN_SPEND:
         parts.append(describe_credits(project, board))
     parts.append(describe_waiting(project))
@@ -603,7 +627,7 @@ def run_evidence(project, options):
         print(f"{evidence_id}: {evidence.describe_state(get(project, f'evidence/{evidence_id}'))}, {how}")
     elif options.action == "measure":
         evidence_id, how = evidence.measure(project, options.claim, options.command, options.task)
-        print(f"{evidence_id}: VERIFIED, {how}\nCommit the new report in the folder evidence, so that judges can open it.")
+        print(f"{evidence_id}: MEASURED by our own program, {how}\nCommit the new report in the folder evidence, so that judges can open it.")
     elif options.action == "stop":
         evidence.stop_run(project, options.id)
         print("It ends within a few seconds, and what happened so far is saved.")
@@ -660,13 +684,15 @@ def run_loop(project, options):
         print(stop_running(project))
         return
     agents = options.agents.split(",") if options.agents else list_agents(project)
-    if options.hunt:
-        hunt_again(project)
     unknown = [agent for agent in agents if agent not in AGENTS]
     if unknown or not agents:
         raise ValueError(f"Choose from: {', '.join(AGENTS)}")
-    print(run(project, agents, get_person(project), 1 if options.hunt else options.rounds, options.hours, options.max_tokens))
-    print(describe_waiting(project).replace("THE USER (tell them, and offer your help)", "YOU"))
+    if options.hunt:
+        hunt_again(project)
+        options.rounds = 1
+    print(run(project, agents, get_person(project), options.rounds, options.hours, options.max_tokens))
+    if options.rounds > 1 and (waiting := list_waiting(read_board(project), get_code_version(project))):
+        print("Only you can do this:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting))
     share(project)
 
 

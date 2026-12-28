@@ -12,6 +12,8 @@ const ACTIONS = {
   command: "ran",
   edit: "edited",
   claim: "said",
+  plan: "planned",
+  stopped: "was stopped by",
   joined: "picked up this task",
   received: "sent this work from a friend",
 };
@@ -103,8 +105,8 @@ function describeAgent(agent) {
     const day = time.toDateString() === new Date().toDateString() ? "" : `${time.toLocaleDateString()} `;
     return `Connected, last heard ${day}${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   }
-  if (agent.id === "codex") return "Nothing received yet. Open Codex here, trust the folder, type /hooks and approve Allnighter.";
-  return "Nothing received yet. Open it here and send a message.";
+  if (agent.id === "codex") return "Nothing received yet. Open it, trust the folder, type /hooks and approve Allnighter.";
+  return "Nothing received yet. Open it and send a message.";
 }
 
 const ROLE_TEXTS = { builder: "Builder: writes code", reviewer: "Reviewer: checks, can't edit" };
@@ -131,6 +133,7 @@ function showAgents(agents, roles) {
     row.append(
       makeElement("b", "", agent.name),
       makeElement("span", agent.last_heard ? "detail connected" : "detail", describeAgent(agent)),
+      ...(agent.here ? [makeButton("Open", () => act("open", { agent: agent.id }))] : []),
       makeRoleMenu(agent, roles),
     );
     return row;
@@ -264,6 +267,9 @@ function showProject(project) {
   showProof(task.tests, project.knows_tests);
   find("timeline").replaceChildren(...task.timeline.map(makeTimelineItem));
   find("handoff").textContent = task.handoff;
+  const last = task.timeline.find((event) => event.kind !== "received"); // the newest comes first
+  find("open-conversation").hidden = !last;
+  find("open-conversation").textContent = `Open this conversation in ${last?.agent}`;
   showCommand(project.agents);
 }
 
@@ -280,6 +286,7 @@ async function copyCommand() {
 
 find("copy").addEventListener("click", copyCommand);
 find("share").addEventListener("click", shareHandoff);
+find("open-conversation").addEventListener("click", () => act("open", { task: shownTask }));
 find("tasks").addEventListener("change", (event) => {
   chosenTask = event.target.value;
   event.target.blur();

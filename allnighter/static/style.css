@@ -425,6 +425,7 @@ th.number, td.number { padding-right: 20px; }
 .tests .meaning { color: var(--quiet); font-size: 0.9375rem; }
 .tests .none { display: block; color: var(--quiet); }
 .timeline { margin-top: 12px; }
+#open-conversation { margin-top: 12px; }
 .timeline li { padding: 12px 0; border-top: 1px solid var(--line); }
 .timeline .about { display: flex; gap: 8px; color: var(--quiet); font-size: 0.9375rem; }
 .timeline .about b { color: var(--text); }

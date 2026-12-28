@@ -69,9 +69,15 @@ function getStage(part) {
 
 // ---------- What the pages say about each stage ----------
 
+// "Everything passed" is true only if everything was tried.
+function describePassed(check) {
+  const untested = check.skipped.length;
+  return !check.tested ? "Nothing was tested yet" : untested ? `Nothing failed, ${untested} not tested` : "Everything passed";
+}
+
 // Returns [a few words about it, whether its sticker is earned].
 function describeStage(page) {
-  const { brief, winners, rivals, idea, ideas, votes, tasks, check, evidence, ranking, video, submission } = plan;
+  const { brief, winners, rivals, idea, ideas, votes, tasks, check, evidence, ranking, video, submission, final } = plan;
   const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
   const done = tasks.filter((task) => task.status === "done").length;
   const proven = evidence.filter((item) => item.verified).length;
@@ -81,11 +87,11 @@ function describeStage(page) {
     research: () => (winners || rivals) && [count(rivals, "rival found", "rivals found"), Boolean(winners)],
     idea: () => (idea ? [idea.name, true] : ideas.length && [`${count(ideas.length, "idea", "ideas")}${plan.solo ? "" : `, ${count(Object.keys(votes).length, "vote", "votes")}`}`, false]),
     build: () => tasks.length && [`${done} of ${tasks.length} done`, done === tasks.length],
-    check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : ["Everything passed", true]),
+    check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : [describePassed(check), check.tested]),
     proof: () => (evidence.length ? [`${proven} of ${evidence.length} verified`, proven > 0] : plan.proof_plan && [`${plan.proof_plan.chosen.length} chosen`, false]),
     rank: () => ranking && [`Place ${ranking.rank} of ${ranking.of}`, true],
     video: () => video && [`${Math.round(video.seconds)} seconds`, true],
-    submit: () => submission && ["Answers are ready", true],
+    submit: () => submission && (final && !final.is_old && final.problems.length ? [count(final.problems.length, "problem left", "problems left"), false] : ["Answers are ready", true]),
     team: () => [plan.solo ? "Playing solo" : plan.people.length === 1 ? "Only you" : `${plan.people.filter((person) => ["working", "online"].includes(person.status)).length} of ${plan.people.length} here now`, false],
     agents: () => [`${plan.agents.filter((agent) => agent.here).length} on this laptop`, false],
     tonight: () => [plan.waiting.length ? `${count(plan.waiting.length, "thing waits", "things wait")} for you` : "What's next", false],

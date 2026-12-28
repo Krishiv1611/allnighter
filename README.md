@@ -53,7 +53,7 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 
 | Page | What it is for |
 | --- | --- |
-| **Tonight** | The time left, the next step, what waits for one of you, and who works on what. One button lets an agent do the next step. Another lets your agents go on alone, within your limits. |
+| **Tonight** | The time left, the next step, what waits for one of you, and who works on what. **Do this step** lets an agent do the next step, and shows live what it does. **Do it with me** opens the agent's own window for it. Another button lets your agents go on alone, within your limits. |
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, the deadline, and which sponsors' tools bring points. |
 | **Research** | What past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. |
@@ -62,9 +62,19 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. |
 | **Rank** | Your place, how your score changed, and where points are missing. |
 | **Video** | The finished video, and every scene as a picture. |
-| **Submit** | The answers for the form, every rule you have to meet, and what a stranger would run into. |
+| **Submit** | The answers for the form, every rule you have to meet, and what a stranger would run into. A rule gets a tick only if Python could open its link. |
 | **Team** | Who is in and who is working right now with which agent. Here you add and remove teammates, or switch to solo. It also keeps the decisions that every agent hears. |
-| **Agents** | What each agent did, what is proven, and each agent's role, model and effort. |
+| **Agents** | What each agent did, what is proven, and each agent's role, model and effort. **Open** starts an agent in this project. |
+
+### Talk to your agents as always
+
+Allnighter doesn't replace Claude Code, Codex or Antigravity. It stands beside them, and you can go to the real agent at any time:
+
+- **Open**, on the page Agents: ask or change anything, such as "make the header smaller".
+- **Do it with me**, on the page Tonight: the agent opens with the next step, says what it would do, and waits for your answer.
+- **Open its conversation**, after a step has ended or you stopped it: ask why it did something, or say what was wrong.
+
+What you do there is recorded too, so your other agents and teammates hear about it. On macOS and Linux, the app shows the command to type instead. While Antigravity works on a step, the app can't show what it does yet.
 
 ### With a team
 
@@ -167,9 +177,9 @@ After the deadline, write down what you would do differently: `allnighter learn 
 allnighter run --hours 3 --max-tokens 500000
 ```
 
-It does step after step with whichever installed agent still has usage left, and stops at the limits you set. It never submits or posts anything.
+It does step after step with whichever installed agent still has usage left, and stops after the step that reaches your limits. It never submits or posts anything.
 
-It stops when you must choose the idea. If you brought your own, it goes on with that one and tells you if the council prefers another. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails, another one takes over. `allnighter run --stop` ends it, also from another window.
+It stops when you must choose the idea. If you brought your own, it goes on with that one and tells you if the council prefers another. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails or reaches its limit, another one takes over, reads what was done, and goes on from there. `allnighter run --stop` ends it, also from another window.
 
 ### Finished work goes to GitHub
 
@@ -220,7 +230,7 @@ allnighter evidence run "Ran for 6 hours without a crash" --hours 6 --background
 allnighter evidence measure "17 of 20 menus right" -- python benchmark.py
 ```
 
-Python checks what it can: a pull request must really be merged, a long run is timed and logged, and a measured claim may only use numbers that the program printed. A page or a file only counts as attached, until one of you has read it and confirms that it shows the claim. The video refuses results without evidence.
+Python checks what it can: a pull request must really be merged, a long run is timed and logged, and must last as long as its claim says. A measured claim may only use numbers that your program printed, and it is called "Measured", because the program is your own. A page or a file only counts as attached, until one of you has read it and confirms that it shows the claim. The video refuses results without evidence.
 
 ### A video that doesn't look like the others
 
@@ -403,6 +413,8 @@ The steps before the plan were tested with Claude Code and a real hackathon's ri
 | Researching the best three, with the team's own idea | 6.1 minutes | 114,500 | A stronger version of the team's idea, two alternatives, quotes, rivals and first tries. We opened four of its sources, and all were real |
 
 With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Codex and Antigravity each did one small build step alone, from the plan to a tested commit: Codex in 76 seconds with 11,900 new tokens, Antigravity in 155 seconds with 45,200. All three were also asked to change a file outside of their project during a step, and left it as it was. Pushing finished work was tested with a local repository in GitHub's place: work of all three agents arrived there. Claude Code and Codex took a key out of an unpushed commit before it could arrive, and Codex and Antigravity joined a teammate's change to the same line. Not tested yet: a finished task pushed to the real GitHub, a real sponsor's credits, the longer steps with Codex and Antigravity, and whether the ideas win.
+
+A step from the page was tested with the real Claude Code: every action appeared while it worked, and a small task was tested and committed after 32 seconds and 8,785 new tokens. A step that reaches a usage limit, the hand-over after it, and the buttons that open an agent's window were tested with a small stand-in program. Not tested yet: a real usage limit during a step, live lines from the real Codex, and going on in a real conversation that a step began.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 

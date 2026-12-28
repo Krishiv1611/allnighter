@@ -22,9 +22,11 @@ from allnighter.settings import set_role, write_settings
 from allnighter.setup_project import turn_on
 from allnighter.proof import is_test_command, result_is_clear
 from allnighter.settings import find_test_commands
+from allnighter.storage import read_events
+from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
 from allnighter.web import find_free_port
 from allnighter.git_tools import git
-from tests.helpers import run_git
+from tests.helpers import record, run_git
 from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, list_work, prepare, project  # noqa: F401 (a fixture)
 
 SECOND = 1 / 3600  # in hours
@@ -103,6 +105,23 @@ def test_a_long_run_records_what_really_happened(project, code, every, verified,
     evidence_id, how = evidence.run_long(project, "runs", [sys.executable, "-c", code], 1.5 * SECOND, every)
     saved = get(project, f"evidence/{evidence_id}")
     assert saved["verified"] is verified and words in how, how
+
+
+@pytest.mark.parametrize("claim, hours, is_fine", [
+    ("Ran alone for 6 hours without a crash", SECOND, False), ("A 6-hour run", 5.9, False), ("Up for 2 days", 47, False), ("Ran 90 minutes", 1, False),
+    ("Ran alone for 6 hours", 6, True), ("Ran 90 minutes", 1.5, True), ("Ran 20 minutes", 0.333333, True), ("Answers 500 questions without a crash", SECOND, True), ("Works in 3 hospitals", SECOND, True),
+])
+def test_a_run_must_last_as_long_as_its_claim_says(claim, hours, is_fine):
+    if is_fine:
+        return evidence.check_time(claim, hours)
+    with pytest.raises(ValueError, match="change the claim"):
+        evidence.check_time(claim, hours)
+
+
+def test_a_claim_of_hours_is_refused_before_the_run_starts(project):
+    with pytest.raises(ValueError, match="6 hours"):
+        evidence.run_long(project, "Ran alone for 6 hours", [sys.executable, "-c", "open('started.txt', 'w')"], SECOND)
+    assert not (project / "started.txt").exists() and not list_values(read_board(project), "evidence")
 
 
 def test_a_run_that_was_stopped_early_is_not_proof(project, monkeypatch):
@@ -235,6 +254,12 @@ def commit_all(project):
 
 def test_a_project_that_strangers_can_use_passes(project, published):
     assert final_check.run_final_check(project)["problems"] == []
+
+
+def test_the_links_that_opened_are_remembered(project, published):
+    put(project, "submission", {"must": {"video": "https://youtu.be/x", "demo": "https://app.example"}, "text": ""})
+    published["https://youtu.be/x"] = "isn't a video on YouTube"
+    assert final_check.run_final_check(project)["opened"] == ["https://app.example"]
 
 
 def test_a_fresh_copy_runs_the_persons_own_test_command(project, published, monkeypatch, capfd):
@@ -562,7 +587,8 @@ def loop(project, monkeypatch):
     prepare(project, TASK)
     calls = {"names": [], "agent": lambda name: {"tokens": 10, "answer": "ok", "out_of_usage": False}}
 
-    def run_agent(_, name, skip, step):
+    def run_agent(_, name, skip, step, title):
+        calls["title"] = title
         calls["names"].append(name)
         calls["skip"] = skip
         return calls["agent"](name)
@@ -586,7 +612,7 @@ def test_the_loop_stops_when_nothing_changes(project, monkeypatch):
     put(project, "longlist", [])
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     names = []
-    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, skip, step: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, *_rest: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "changed nothing" in autopilot.run(project, ["claude", "codex", "antigravity"], "me", 10, 1, 1000)
     assert names == ["claude", "codex", "antigravity"]  # each agent gets a try
 
@@ -596,6 +622,40 @@ def test_an_agent_that_crashes_leaves_the_work_to_the_others(project, loop):
     loop["agent"] = lambda name: broken if name == "claude" else put(project, "demo", len(loop["names"])) or {"tokens": 1, "answer": "ok", "out_of_usage": False}
     loop["run"](rounds=3)
     assert loop["names"] == ["claude", "codex", "codex"]
+
+
+def test_one_step_that_failed_says_so(project, loop, monkeypatch, capsys):
+    monkeypatch.chdir(project)
+    monkeypatch.setattr("allnighter.hack_commands.list_installed_agents", lambda: ["claude"])
+    loop["agent"] = lambda name: {"tokens": 3, "answer": "You've hit your session limit", "failed": True, "out_of_usage": True}
+    assert main(["run", "--rounds", "1", "--agents", "claude"]) == 1
+    assert capsys.readouterr().out.strip().splitlines()[-1] == "Claude Code didn't finish: You've hit your session limit"
+    assert get(project, "usage/me/claude") == 3  # what it used still counts
+
+
+def test_one_step_that_worked_ends_with_the_agents_own_words(project, loop, monkeypatch, capsys):
+    monkeypatch.chdir(project)
+    add_note(project, "x")
+    assert list_waiting(read_board(project), "v1")  # a person has something to do, but that is no result of this step
+    loop["agent"] = lambda name: {"tokens": 3, "answer": "The menu check works.", "failed": False, "out_of_usage": False}
+    assert main(["run", "--rounds", "1", "--agents", "claude"]) == 0
+    assert "The menu check works." in capsys.readouterr().out.strip().splitlines()[-1]
+
+
+def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
+    put(project, "proof_plan", None)
+    monkeypatch.setattr(autopilot, "choose_step", lambda *_: "evidence")
+    monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("evidence", None, ""))
+    monkeypatch.setattr(autopilot, "plan_proof", lambda *_: (_ for _ in ()).throw(RuntimeError("not signed in")))
+    with pytest.raises(ValueError, match="not signed in"):
+        loop["run"](rounds=1)
+
+
+def test_an_agent_that_crashed_does_not_look_busy(project, loop):
+    put(project, "active/me/claude", True)
+    put(project, "active/me/app", True)
+    loop["run"](rounds=1)
+    assert not get(project, "active/me/claude") and get(project, "active/me/app")
 
 
 @pytest.fixture
@@ -679,6 +739,72 @@ def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monke
     assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
 
 
+def run_stand_in(project, monkeypatch, code, title="Main path"):
+    """A small program in the agent's place. Returns (what run_agent says, the prompt that the program got)."""
+    (project / "agent.py").write_text(f"import json, sys, time\nopen('prompt.txt', 'w').write(sys.stdin.read())\n{code}\n")
+    monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt, step: ([sys.executable, "agent.py"], prompt))
+    result = autopilot.run_agent(project, "claude", set(), "build", title)
+    return result, (project / "prompt.txt").read_text()
+
+
+def test_an_agent_is_told_the_name_of_its_step(project, loop, monkeypatch):
+    loop["run"](rounds=1)
+    assert loop["title"] == TASK["title"]
+    monkeypatch.undo()
+    _, prompt = run_stand_in(project, monkeypatch, "print(json.dumps({'result': 'ok'}))", "Save two allergies")
+    record(project, "prompt", prompt)
+    assert find_tasks(read_events(project))[0]["goal"] == "Save two allergies"
+
+
+def test_a_person_sees_what_the_agent_does_while_it_works(project, monkeypatch):
+    """The stand-in ends well only if its first line was shown before it went on."""
+    said = []
+
+    def show(text, **_):
+        said.append(text)
+        if "menu" in text:
+            (project / "seen.txt").touch()
+
+    monkeypatch.setattr("builtins.print", show)
+    result, _ = run_stand_in(project, monkeypatch, f"""
+import os
+def say(text): print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": text}}]}}}}), flush=True)
+say("I read the menu")
+end = time.time() + 15
+while not os.path.exists("seen.txt") and time.time() < end: time.sleep(0.05)
+sys.stdout.write('{{"type": "assistant", "message": {{"content": [{{"type": "tool_use", "name": "Edit", ')  # half a line
+sys.stdout.flush()
+time.sleep(0.6)
+print('"input": {{"file_path": ' + json.dumps(os.path.join(os.getcwd(), "app.py")) + '}}}}]}}}}')
+print(json.dumps({{"type": "result", "result": "seen" if os.path.exists("seen.txt") else "nobody saw it", "usage": {{"input_tokens": 7}}}}))""")
+    assert result == {"tokens": 7, "answer": "seen", "failed": False, "out_of_usage": False}
+    assert said == ["  I read the menu", "  Edit app.py"]
+
+
+def test_words_in_a_tests_output_are_no_usage_limit(project, monkeypatch):
+    code = """print(json.dumps({"type": "user", "text": "test_login: usage limit reached " + "x" * 3000}))
+print(json.dumps({"type": "result", "result": "The internet is gone."})); sys.exit(1)"""
+    result, _ = run_stand_in(project, monkeypatch, code)
+    assert result["failed"] and not result["out_of_usage"]
+    result, _ = run_stand_in(project, monkeypatch, code.replace("The internet is gone.", "You've hit your usage limit"))
+    assert result["out_of_usage"]
+
+
+@pytest.mark.parametrize("events, is_told", [
+    ([("edit", "app.py")], True),
+    ([("edit", "app.py"), ("claim", "I couldn't finish it.")], True),  # the task is still open, so its next agent needs to know
+    ([], False),  # nothing was done
+])
+def test_the_next_agent_goes_on_where_the_last_one_stopped(project, events, is_told):
+    prepare(project, TASK)
+    number = record(project, "prompt", f"{RUN_PROMPT}: allnighter next claude\n{NAMES_STEP}{TASK['title']}")
+    for kind, text in events:
+        record(project, kind, text)
+    text = make_step_text(project, "codex")
+    assert (f"Read .allnighter/tasks/{number}.md" in text) is is_told
+    assert (project / ".allnighter" / "tasks" / f"{number}.md").exists() is is_told
+
+
 def test_the_loop_stops_at_the_token_limit(project, loop):
     loop["agent"] = lambda name: put(project, "demo", name) or {"tokens": 600, "answer": "ok", "out_of_usage": False}
     assert "token limit" in loop["run"]()
@@ -712,7 +838,7 @@ def test_an_agent_that_may_not_edit_gets_no_steps(project, loop):
 
 def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatch):
     calls = []
-    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, skip, step: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, *_: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "Give me the hackathon's page" in autopilot.run(project, ["claude"], "me", 1, 1, 1000) and calls == []
     (project / ".allnighter" / "sources").mkdir()
     (project / ".allnighter" / "sources" / "page.txt").write_text("rules")

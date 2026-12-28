@@ -6,7 +6,8 @@ import threading
 import time
 from pathlib import Path
 
-from allnighter.board import release
+from allnighter.agents import AGENTS
+from allnighter.board import get, put, release
 from allnighter.git_tools import DETACHED, stop
 from allnighter.hack_commands import get_person
 
@@ -56,7 +57,11 @@ class Worker:
                 self.job["result"] = "stopped"
                 if self.process and self.process.poll() is None:
                     stop(self.process)
-                release(self.project, f"{get_person(self.project)}/", self.job["started"])  # the stopped agent can't do it
+                person = get_person(self.project)
+                release(self.project, f"{person}/", self.job["started"])  # the stopped agent can't do it
+                for agent in AGENTS:  # nor say that it has stopped. If another window of this agent is open, it soon shows up again
+                    if get(self.project, f"active/{person}/{agent}"):
+                        put(self.project, f"active/{person}/{agent}", False)
 
     def describe(self):
         if self.job is None:

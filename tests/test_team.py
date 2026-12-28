@@ -1,6 +1,7 @@
 """`allnighter team`. Only GitHub's API is replaced; Git really pushes to local repositories."""
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -12,12 +13,14 @@ from allnighter.agents import read_message
 from allnighter.briefing import describe_task
 from allnighter.cli import main
 from allnighter.git_tools import git
+from allnighter.hack_commands import make_step_text
 from allnighter.storage import read_events
-from allnighter.tasks import find_tasks
+from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
 from allnighter.team_notes import make_team_changes_note, make_team_note
 from allnighter.team_save import fetch_team, list_saves, save_work, send_work
 from allnighter.team_sync import allnighter_file, read_state, save_for_team, write_json
 from tests.helpers import look_at, record, run_hook, work_halfway
+from tests.test_hackathon import TASK, prepare
 
 
 class GitHub:
@@ -521,3 +524,19 @@ def test_a_file_that_two_people_change_is_reported(both_in_team, repositories):
     (asha / changed[0]).write_text("mine\n")
     assert f"have both already changed: {changed[0]}" in make_team_changes_note(asha)
     assert make_team_changes_note(krish) == ""
+
+
+def test_a_step_that_a_teammates_agent_began_is_not_started_again(both_in_team, repositories):
+    krish, asha = both_in_team
+    record(krish, "prompt", f"{RUN_PROMPT}: allnighter next claude\n{NAMES_STEP}{TASK['title']}")
+    record(krish, "edit", "app.py")
+    record(krish, "stopped", "its usage limit")
+    work_halfway(krish)
+    save_for_team(krish)
+    prepare(asha, TASK)
+    assert "krish" not in make_step_text(asha, "codex")
+    sync(asha, repositories)
+    text = make_step_text(asha, "codex")
+    command = re.search(r"FIRST: krish's agent began this already.* with: git (diff \S+)", text)[1]
+    before = look_at(asha)
+    assert "return 'half'" in git(asha, *command.split()) and look_at(asha) == before

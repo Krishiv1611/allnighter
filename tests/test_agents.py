@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from allnighter.agents import read_message
+from allnighter.agents import describe_line, read_message
 
 REAL_MESSAGES = Path(__file__).parent / "real_messages"
 CODEX_SESSION = str(REAL_MESSAGES / "codex_session.jsonl")
@@ -137,3 +137,26 @@ def test_every_claude_edit_tool_is_recorded():
     for tool, name in (("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path")):
         event = read_message("claude", "PostToolUse", {"tool_name": tool, "tool_input": {name: "a.ipynb"}})
         assert (event["kind"], event["text"]) == ("edit", "a.ipynb")
+
+
+@pytest.mark.parametrize("line, words", [
+    ({"type": "assistant", "message": {"content": [{"type": "text", "text": "I read the task."}]}}, "I read the task."),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Run tests", "command": "pytest"}}]}}, "> pytest"),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"replace_all": False, "file_path": "app.py"}}]}}, "Edit app.py"),
+    ({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": "hm"}]}}, ""),
+    ({"type": "user", "message": {"content": [{"type": "tool_result", "content": "1 passed"}]}}, ""),
+    ({"type": "user", "message": {"content": "do the step"}}, ""),
+    ({"type": "result", "result": "Done."}, ""),  # `allnighter run` says this itself
+    ({"type": "item.completed", "item": {"type": "agent_message", "text": "I read the task."}}, "I read the task."),
+    ({"type": "item.started", "item": {"type": "command_execution", "command": "pytest", "aggregated_output": ""}}, "> pytest"),
+    ({"type": "item.completed", "item": {"type": "command_execution", "command": "pytest", "aggregated_output": "1 passed"}}, ""),  # shown when it started
+    ({"type": "item.completed", "item": {"type": "file_change", "changes": [{"path": "a.py", "kind": "add"}, {"path": "b.py", "kind": "update"}]}}, "Edit a.py, b.py"),
+    ({"type": "turn.completed", "usage": {"input_tokens": 1}}, ""),
+    ("just text", ""), (["a list"], ""), (None, ""),
+])
+def test_a_person_can_read_what_a_running_agent_does(line, words):
+    assert describe_line(json.dumps(line)) == words
+
+
+def test_output_that_is_no_json_is_left_out():
+    assert describe_line("Warning: something") == "" and describe_line("") == ""

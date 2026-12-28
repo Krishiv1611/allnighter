@@ -276,12 +276,14 @@ def run_checks(project):
     found, left_out, person = check_demo(project, board)
     problems, skipped = problems + found, skipped + left_out
     was_shown = "demo" in {key for key, row in rows.items() if row["value"]} and (Path(project) / ".allnighter" / "check" / "desktop.png").is_file()
-    if was_shown and not found and not any(item.startswith("the demo") for item in left_out):
+    demo_works = was_shown and not found and not any(item.startswith("the demo") for item in left_out)
+    if demo_works:
         passed.append("the demo, on a computer and on a phone")
     version = get_code_version(project)
     result = {
         "time": time.time(), "code_version": version, "passed": passed, "problems": problems, "skipped": skipped, "person": person,
         "tries": count_tries(rows, problems), "pictures": was_shown,
+        "tested": bool(commands) or demo_works,  # otherwise "no problems" says little about the project
     }
     put(project, "check", result)
     return result
