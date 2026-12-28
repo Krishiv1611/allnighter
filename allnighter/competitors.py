@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -14,11 +15,14 @@ from urllib.parse import quote, urlparse
 from allnighter.board import get, put
 from allnighter.code_version import list_project_files, run_git
 from allnighter.github import ask, run_gh
+from allnighter.hackathon import read_begin
+from allnighter.proof_kinds import find_proof
 from allnighter.safe_files import has_secret_name
 
 MAX_PAGES = 10  # of 100 projects each. GitHub never shows more than 1,000 for one search
 MAX_REQUESTS = 28  # GitHub allows 30 searches a minute
-CARDS = 30  # how many rivals we look at closely, unless the person wants more
+LOOKED_AT = 120  # rivals whose README and file names we read. That costs no tokens
+CARDS = 30  # of these, how many a judge scores, unless the person wants more
 FAMOUS = 1000  # stars. Such a project was hardly made at a hackathon, so real entries come first
 README_LENGTH = 2500  # characters that a judge sees
 WEEK = 7 * 24 * 60 * 60
@@ -31,7 +35,7 @@ SIGNALS = {
     "install steps": r"npm (?:i|install|ci)|pnpm |yarn |pip install|uv (?:sync|pip|run|tool)|docker(?: compose)? (?:up|run|build)|git clone"
                      r"|bun install|poetry install|go run|cargo run|flutter run|nothing to install|no install|open `?index\.html",
     "architecture": r"architecture|how it works|```mermaid",
-    "measured results": r"\d[\d,.]*\s?(?:%|ms|x faster|users|requests|hours|tests|merged)",
+    "measured results": r"\d[\d,.]*\s?(?:%|ms\b|x faster|users|requests|tests|merged)",
     "limitations": r"limitation|known issue|not yet|future|roadmap|what's next",
 }
 
@@ -82,7 +86,8 @@ def scan(project, extra):
     if not queries:
         raise ValueError('Save the brief first, or say what to look for: allnighter scan "voice triage agent"')
     started = brief["started"] if brief else time.time()
-    since = (brief or {}).get("begins") or time.strftime("%Y-%m-%d", time.gmtime(started - 8 * WEEK))
+    begin = read_begin(brief) if brief else 0  # before it, only the usual old projects can be found
+    since = time.strftime("%Y-%m-%d", time.gmtime(begin if 0 < begin < time.time() else started - 8 * WEEK))
     own_name = get_own_name(project)
     words = list(dict.fromkeys([*get(project, "scanned", {}).get("words", []), *extra]))
     put(project, "scanned", {"time": time.time(), "words": words})  # for another scan before the first ranking
@@ -127,11 +132,11 @@ def shorten_link(match):
 def trim_readme(text):
     """Keep the words. Badges, HTML and long code blocks cost tokens and say little."""
     text = re.sub(r"```.*?(?:```|\Z)", "[code]", text, flags=re.DOTALL)
-    text = re.sub(r"<!--.*?-->|<[^>]+>", " ", text, flags=re.DOTALL)
+    text = re.sub(r"<!--.*?-->|</?[a-zA-Z][^>]*>", " ", text, flags=re.DOTALL)  # "a < b" is no HTML
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "[image]", text)
     text = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", shorten_link, text)
     text = re.sub(r"(?:\[image\]\s*){2,}", "[image] ", text)
-    return re.sub(r"\n\s*\n+", "\n", re.sub(r"[ \t]+", " ", text)).strip()[:README_LENGTH]
+    return re.sub(r"\n\s*\n+", "\n", re.sub(r"[ \t]+", " ", text)).strip()
 
 
 def make_card(name, readme, files, description="", homepage="", license=""):
@@ -142,9 +147,14 @@ def make_card(name, readme, files, description="", homepage="", license=""):
     signals["automatic checks"] = any(file.startswith(".github/workflows/") for file in files)
     signals["license"] = bool(license) or any(re.match(r"licen[sc]e", file, re.IGNORECASE) for file in files)
     signals["no secret files"] = not any(has_secret_name(file) for file in files)
+    text = trim_readme(readme)
+    proof = find_proof(text, files)
+    shown = text[:README_LENGTH]
+    # Results often stand far down in a README, and a judge must see them too.
+    further_down = [quote for quote in proof.values() if quote in text and quote not in shown]
     return {
-        "name": name, "description": description, "readme": trim_readme(readme),
-        "files": len(files), "signals": signals,
+        "name": name, "description": description, "readme": "\n".join([shown, *(f"[further down] {quote}" for quote in further_down)]),
+        "files": len(files), "signals": signals, "proof": proof,
     }
 
 
@@ -157,7 +167,7 @@ def fetch_card(project, rival):
     path = cards_folder(project) / f"{rival['name'].replace('/', '__')}.json"
     if path.exists():
         card = json.loads(path.read_text(encoding="utf-8"))
-        if card["pushed"] == rival["pushed"]:
+        if card["pushed"] == rival["pushed"] and "proof" in card:  # an older version of Allnighter saved none
             return card
     try:
         readme = run_gh(project, "api", f"repos/{rival['name']}/readme", "-H", "Accept: application/vnd.github.raw")
@@ -176,12 +186,39 @@ def fetch_card(project, rival):
     return card
 
 
-def fetch_cards(project, rivals, count=CARDS):
+def fetch_cards(project, rivals, count=LOOKED_AT):
     cards_folder(project).mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(6) as workers:
+    with ThreadPoolExecutor(8) as workers:
         cards = list(workers.map(lambda rival: fetch_card(project, rival), rivals[:count]))
     # A project without a README or without code isn't competition yet.
     return [card for card in cards if card and card["readme"] and card["files"] > 2]
+
+
+def choose_cards(cards, rivals, scored, count=CARDS):
+    """The rivals that a judge should see: entries of this hackathon first, then those that show the most.
+
+    Stars say nothing at a hackathon. Whoever was scored before stays, so that two ranks can be compared.
+    """
+    names_hackathon = {rival["name"] for rival in rivals if rival.get("names_hackathon")}
+    best = sorted(cards, key=lambda card: (card["name"] in names_hackathon, sum(card["signals"].values())), reverse=True)[:count]
+    return best + [card for card in cards if card["name"] in scored and card not in best]
+
+
+def find_similar(idea, rivals, count=5):
+    """The rivals that share the most unusual words with an idea, the closest first. No AI, so it's only a hint where to look."""
+    def read_words(*texts):
+        return {word.rstrip("s")[:8] for word in re.findall(r"[a-z]{4,}", " ".join(map(str, texts)).lower())}
+
+    described = [(rival, read_words(rival["name"].split("/")[-1], rival["description"])) for rival in rivals]
+    common = Counter(word for _, words in described for word in words)
+    ours = read_words(idea["name"], idea["one_line"], idea.get("user", ""), idea.get("main_path", ""), *idea.get("features", []))
+    usual = max(3, len(rivals) / 12)  # a word that more rivals use than this, such as "agent", says little
+    found = []
+    for rival, words in described:
+        shared = [word for word in words & ours if common[word] <= usual]
+        if len(shared) >= 2:
+            found.append((sum(1 / common[word] for word in shared) + len(shared), rival))
+    return [rival for _, rival in sorted(found, key=lambda item: item[0], reverse=True)][:count]
 
 
 def make_own_card(project):

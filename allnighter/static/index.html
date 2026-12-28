@@ -147,10 +147,11 @@
         <h2 id="chosen-name" class="vinyl"></h2>
         <p id="chosen-line" class="big"></p>
         <dl id="chosen-facts" class="facts wide"></dl>
+        <details id="change-idea"><summary>Build another idea instead</summary><ul id="other-ideas" class="plain-list"></ul></details>
       </section>
       <section id="ideas-block" aria-labelledby="ideas-title" hidden>
         <h2 id="ideas-title">The ideas to choose from</h2>
-        <p class="hint">Everyone can vote on their own laptop. Then one of you decides.</p>
+        <p id="ideas-hint" class="hint"></p>
         <div id="ideas" class="ideas"></div>
       </section>
     </div>
@@ -201,16 +202,35 @@
           <div id="shots" class="shots"></div>
         </section>
       </div>
+      <section id="eyes-app-block" aria-labelledby="eyes-app-title" hidden>
+        <h2 id="eyes-app-title">What a stranger saw</h2>
+        <p class="hint">An agent that knows nothing about the project looked at these pictures. Its advice became tasks. Drop one if it's wrong.</p>
+        <div id="eyes-app"></div>
+      </section>
     </div>
 
     <!-- ==================== Proof ==================== -->
     <div id="page-proof" class="page" hidden>
       <div class="columns">
-        <section aria-labelledby="evidence-title">
-          <h2 id="evidence-title">What we can prove</h2>
-          <ul id="evidence" class="checks"></ul>
-          <div id="wanted-block"><h3>Planned with the idea</h3><ul id="wanted" class="plain-list"></ul></div>
-        </section>
+        <div>
+          <section aria-labelledby="proof-plan-title">
+            <h2 id="proof-plan-title">What would convince these judges</h2>
+            <p id="proof-plan-text" class="hint"></p>
+            <ol id="proof-plan" class="proofs"></ol>
+            <details id="not-chosen-block"><summary>What wasn't chosen, and why</summary><ul id="not-chosen" class="plain-list"></ul></details>
+            <button id="start-evidence" type="button">Choose again</button>
+            <p id="evidence-result" class="result bad" role="status"></p>
+          </section>
+          <section aria-labelledby="evidence-title">
+            <h2 id="evidence-title">What we can prove</h2>
+            <ul id="evidence" class="checks"></ul>
+          </section>
+          <section aria-labelledby="proof-kinds-title">
+            <h2 id="proof-kinds-title">What the rivals show</h2>
+            <p class="hint">From their READMEs and file lists. Nobody checked these claims.</p>
+            <ul id="proof-kinds" class="kinds"></ul>
+          </section>
+        </div>
         <section aria-labelledby="add-proof-title">
           <h2 id="add-proof-title">Add proof</h2>
           <form id="evidence-form">
@@ -218,11 +238,13 @@
             <input id="claim" name="claim" maxlength="300" placeholder="Our agent fixed a real bug" required>
             <label for="proof">A merged pull request, a link, or a file in the project</label>
             <input id="proof" name="proof" maxlength="500" placeholder="https://github.com/owner/project/pull/12" required>
+            <label for="proof-task">Which task does it finish?</label>
+            <select id="proof-task" name="task"></select>
             <button>Check and save</button>
           </form>
           <h3>Prove that it runs for hours</h3>
-          <p class="hint">Start this in a terminal of its own, with your command at the end.</p>
-          <pre class="terminal" tabindex="0">allnighter evidence run "Ran alone for 6 hours" --hours 6 -- python agent.py</pre>
+          <p class="hint">Your agent can start this, or you in a terminal, with your command at the end.</p>
+          <pre class="terminal" tabindex="0">allnighter evidence run "Ran alone for 6 hours" --hours 6 --background -- python agent.py</pre>
         </section>
       </div>
     </div>
@@ -275,6 +297,11 @@
         </div>
         <p id="video-result" class="result bad" role="status"></p>
       </section>
+      <section id="eyes-video-block" aria-labelledby="eyes-video-title" hidden>
+        <h2 id="eyes-video-title">What a stranger saw</h2>
+        <p class="hint">An agent that knows nothing about the project looked at the scenes and read the words.</p>
+        <div id="eyes-video"></div>
+      </section>
       <section id="scenes-block" aria-labelledby="scenes-title" hidden>
         <h2 id="scenes-title">Scene by scene</h2>
         <a href="/api/file/overview" target="_blank" rel="noopener"><img id="overview" alt="One picture of each scene in the video"></a>
@@ -313,11 +340,24 @@
       <div class="columns even">
         <section aria-labelledby="people-title">
           <h2 id="people-title">Who is in</h2>
+          <p id="people-hint" class="hint">Who is working or has this app open right now. Teammates' laptops report it about once a minute.</p>
           <ul id="people" class="people"></ul>
+          <p id="people-result" class="result" role="status"></p>
+          <form id="member-form">
+            <label for="member">Add a teammate, with their GitHub name</label>
+            <input id="member" name="name" maxlength="39" pattern="\s*[A-Za-z0-9][A-Za-z0-9\-]*\s*" title="Letters, numbers and dashes" autocomplete="off" required>
+            <button>Add to the team</button>
+          </form>
           <div id="no-team" class="notice-box" hidden>
             <p><b>Only this laptop sees this plan.</b> To share it, each of you runs this once in your own copy of the project. The project's owner goes first.</p>
             <pre class="terminal">allnighter team on</pre>
           </div>
+        </section>
+        <div>
+        <section aria-labelledby="solo-title">
+          <h2 id="solo-title">Play alone</h2>
+          <p id="solo-text"></p>
+          <div id="solo-buttons" class="inline"></div>
         </section>
         <section aria-labelledby="notes-title">
           <h2 id="notes-title">Decisions</h2>
@@ -328,6 +368,16 @@
           </form>
           <ul id="notes" class="notes"></ul>
         </section>
+        <section aria-labelledby="learned-title">
+          <h2 id="learned-title">What earlier hackathons taught us</h2>
+          <ul id="learned" class="plain-list"></ul>
+          <form id="learn-form">
+            <label for="learn">What would you do differently next time?</label>
+            <input id="learn" name="text" maxlength="300" placeholder="Record the video before the last evening" required>
+            <button>Save for next time</button>
+          </form>
+        </section>
+        </div>
       </div>
     </div>
 
@@ -428,6 +478,7 @@
         </details>
         <button id="read-button" class="main">Read the hackathon</button>
       </form>
+      <p id="solo-hint" hidden>Playing alone, or with friends? Say so on the page <a href="#/team">Team</a> first, because the plan depends on it.</p>
 
       <div id="start" class="start">
         <div class="inline">
@@ -437,6 +488,7 @@
           <button id="skip-step" type="button">Go on without this</button>
         </div>
         <p id="start-result" class="result bad" role="status"></p>
+        <div id="left-out" class="inline"></div>
         <details id="alone">
           <summary>Let the agents go on alone</summary>
           <form id="loop-form" class="inline">

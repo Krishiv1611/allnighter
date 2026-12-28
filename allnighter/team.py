@@ -8,7 +8,9 @@ from pathlib import Path
 
 from allnighter import github
 from allnighter.agents import AGENTS
+from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.git_tools import git
+from allnighter.people import add_member, describe_people, remove_member
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
 from allnighter.setup_project import keep_out_of_git, turn_on
@@ -72,9 +74,12 @@ def run_on(options):
     if room_settings_path(project).exists():
         raise ValueError("This project is in a room. To use a team instead, first run: allnighter room leave")
 
+    if get(project, "solo"):
+        raise ValueError("You're playing solo here. To share with a team, first run: allnighter solo --off")
     me = github.sign_in(project)
     name = github.find_project_name(project)
-    people = github.find_people(project, name)
+    left = {person.lower() for person, value in list_values(read_board(project), "member").items() if not value["in"]}
+    people = [person for person in github.find_people(project, name) if person.lower() not in left]
     team_name, is_new = find_team_repository(project, name)
 
     print(SCREEN.format(repository=team_name, people=", ".join(people)))
@@ -96,6 +101,10 @@ def run_on(options):
         "repository": team_name, "url": f"https://github.com/{team_name}.git", "me": me,
     })
     fetch_team(project, f"https://github.com/{team_name}.git")
+    known = {person.lower() for person in list_values(read_board(project), "member")}
+    for person in people:
+        if person.lower() not in known:
+            put(project, f"member/{person}", {"in": True})  # so that everybody sees who still has to join
     start_saving(project, now=True)
     print(f"\nYou're in the team as {me}. Your teammates run the same command: allnighter team on")
     return 0
@@ -188,4 +197,26 @@ def run_take(project, options):
     return 0
 
 
-ACTIONS = {"off": run_off, "take": run_take}
+def run_add(project, options):
+    if read_team(project) and not said_yes(f"Invite {options.person} on GitHub to this project and to the team's private repository?"):
+        return 0
+    print(add_member(project, options.person))
+    return 0
+
+
+def run_remove(project, options):
+    if not said_yes(f"Remove {options.person} from the team? They lose the team's private repository."):
+        return 0
+    print(remove_member(project, options.person))
+    return 0
+
+
+def run_list(project, options):
+    team = read_team(project)
+    for person in describe_people(read_rows(project), read_board(project), team["me"] if team else "me"):
+        work = ", ".join(f"{AGENTS[item['agent']]['name']}{': ' + item['title'] if item['title'] else ''}" for item in person["work"])
+        print(f"{person['name']:20} {person['status']:9} {work}")
+    return 0
+
+
+ACTIONS = {"off": run_off, "take": run_take, "add": run_add, "remove": run_remove, "list": run_list}

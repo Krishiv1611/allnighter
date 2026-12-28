@@ -4,8 +4,16 @@ import subprocess
 
 import pytest
 
+from allnighter import lessons
 from allnighter.setup_project import turn_on
 from tests.helpers import run_git
+
+
+@pytest.fixture(autouse=True)
+def lessons_of_this_test(tmp_path_factory, monkeypatch):
+    """Lessons live in the home folder. No test may read or change the real ones."""
+    path = tmp_path_factory.mktemp("home") / ".allnighter" / "lessons.json"
+    monkeypatch.setattr(lessons, "lessons_path", lambda: path)
 
 
 @pytest.fixture(scope="session")

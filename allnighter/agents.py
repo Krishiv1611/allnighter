@@ -155,7 +155,9 @@ AGENTS = {
         # No tools, so it can only answer. Without the person's plugins, one question costs
         # about 1,000 tokens instead of 77,000.
         "ask_options": ["-p", "--tools", "", "--model", "sonnet", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
-        "run_options": ["-p", "--output-format", "json", "--permission-mode", "auto", "--setting-sources", "project,local"],
+        "run_options": ["-p", "--output-format", "json", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],
+        # Things of the person's account that no step uses. Without them a session starts with 18,000 tokens instead of 31,000.
+        "run_settings": {"ENABLE_CLAUDEAI_MCP_SERVERS": "false", "CLAUDE_CODE_DISABLE_ARTIFACT": "1", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1"},
         "read": read_claude,
         "hook_file": ".claude/settings.local.json",
         "hook_events": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure"],

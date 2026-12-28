@@ -8,7 +8,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from allnighter import plan_page, web
+from allnighter import hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board
 from allnighter.hackathon import save
 from allnighter.jobs import Worker
@@ -43,7 +43,7 @@ def worker(project):
 
 @pytest.fixture(autouse=True)
 def only_claude_is_installed(monkeypatch):
-    for module in (plan_page, web):
+    for module in (plan_page, hack_commands):
         monkeypatch.setattr(module, "list_installed_agents", lambda: ["claude"])
 
 
@@ -58,7 +58,11 @@ def press(app, action, expect=200, **data):
 
 
 def see(app):
-    return app.get("/api/plan").json()
+    """What the page gets, without what the rules ask of people from the first hour."""
+    plan = app.get("/api/plan").json()
+    plan["tasks"] = [task for task in plan["tasks"] if task["kind"] != "submit"]
+    plan["waiting"] = [item for item in plan["waiting"] if "as a draft" not in item["text"]]
+    return plan
 
 
 # ---------- What the page shows ----------
@@ -176,7 +180,7 @@ def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, da
 
 @pytest.mark.parametrize("data, commands", [
     ({"what": "step", "agent": "claude"}, [["run", "--rounds", "1", "--agents", "claude"]]),
-    ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--rounds", "50", "--hours", "2.5", "--max-tokens", "90000"]]),
+    ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--hours", "2.5", "--max-tokens", "90000"]]),
     ({"what": "check"}, [["check"]]),
 ])
 def test_only_fixed_commands_are_started(project, worker, data, commands):
@@ -301,6 +305,9 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             idea.get_by_role("button", name="Vote").click()
             idea.get_by_text("Votes: you").wait_for()
             idea.get_by_role("button", name="Build this one").click()
+            page.get_by_text("Build another idea instead").click()
+            page.get_by_role("button", name="Build this one instead").first.click()
+            page.locator("#chosen-name", has_text="SafePlate").wait_for()
             page.get_by_role("link", name="The next step is Build").click()
             page.get_by_role("heading", name="Split the work").wait_for()
 
@@ -310,11 +317,19 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.get_by_role("button", name="Add task").click()
             page.get_by_role("heading", name="Free to take (1)").wait_for()
             page.get_by_label('Which agent does "Login"').select_option("codex")
-            wait_for(lambda: next(task for key, task in read_board(project).items() if key.startswith("task/"))["agent"] == "codex")
-            page.get_by_role("button", name="Done", exact=True).click()
+            wait_for(lambda: any(task.get("agent") == "codex" for key, task in read_board(project).items() if key.startswith("task/")))
+            page.locator(".task", has_text="Login").get_by_role("button", name="Done", exact=True).click()
             page.get_by_role("heading", name="Done (1)").wait_for()
 
             go_to("team")
+            page.get_by_label("Add a teammate, with their GitHub name").fill("asha")
+            page.get_by_role("button", name="Add to the team").click()
+            page.locator("#people li", has_text="asha").get_by_text("Invited").wait_for()
+            page.locator("#people li", has_text="asha").get_by_role("button", name="Remove").click()
+            page.locator("#people-result", has_text="asha isn't in the team any more").wait_for()
+            page.get_by_role("button", name="Play solo with Claude Code").click()
+            page.get_by_role("button", name="Stop playing solo").click()
+            page.get_by_role("button", name="Play solo with Claude Code").wait_for()
             page.get_by_label("Every agent of the team hears this").fill("Use Postgres")
             page.keyboard.press("Enter")
             page.locator("#notes").get_by_text("Use Postgres").wait_for()

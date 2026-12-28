@@ -45,14 +45,14 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | **Idea** | Compare the ideas, vote, and choose one. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
 | **Check** | What works on the newest code, what doesn't, and pictures of the demo on a computer and a phone. |
-| **Proof** | Evidence that judges believe, and what still needs a person to confirm it. |
+| **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. |
 | **Rank** | Your place, how your score changed, and where points are missing. |
 | **Video** | The finished video, and every scene as a picture. |
 | **Submit** | The answers for the form, every rule you have to meet, and what a stranger would run into. |
-| **Team** | Who is in, and the decisions that every agent hears. |
+| **Team** | Who is in and who is working right now with which agent. Here you add and remove teammates, or switch to solo. It also keeps the decisions that every agent hears. |
 | **Agents** | What each agent did, what is proven, and each agent's role. |
 
-### For all three of you
+### With a team
 
 The app runs on each person's own laptop, because only there it can start that person's agents. You still see one shared plan:
 
@@ -61,6 +61,18 @@ The app runs on each person's own laptop, because only there it can start that p
 3. Everyone runs `allnighter open`.
 
 Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
+
+On the page **Team**, each person is shown as working (with the agent and the task), online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
+
+You add a teammate there with their GitHub name, or with `allnighter team add <name>`. GitHub then invites them to the project and to the team's private repository. `allnighter team remove <name>` takes away the private repository and frees their open tasks. The project's own repository on GitHub stays as it is, so change that there if you need to. Only the owner of the repositories can invite and remove.
+
+### Alone
+
+```bash
+allnighter solo claude    # or codex, or antigravity
+```
+
+Or press the button on the page **Team**. Then only this agent works, nobody has to vote, and the plan is made for one person: a smaller main path, fewer tasks, and time to sleep. Your agent judges the ideas twice, in two new sessions. You need no GitHub team for this. `allnighter solo --off` brings all of your agents back.
 
 ## Run a hackathon
 
@@ -72,15 +84,18 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | Research | Past winners show what these judges like. A scan finds rival projects on GitHub. |
 | Idea | You get three ideas that fit the criteria, the time and the gaps between rivals. Then every agent on your laptop attacks them once: why could this lose, and what exists already? The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files, starting with one path that works from start to end. Every agent of every teammate takes the next free task, and hears when a teammate's finished code is missing. |
-| Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, and looks for leaked keys. |
-| Evidence | Real proof is collected, for example a merged pull request or a six-hour run. This starts early, because it takes time. |
+| Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. |
+| Proof | Allnighter chooses the proof that would convince these judges, and makes tasks from it. This happens before the building starts, because real users and long runs take time. |
+| Fresh eyes | An agent that knows nothing about the project sees only its pictures, and says what it doesn't understand. |
 | Rank and improve | Our project is scored against its rivals, and the weakest points are fixed. This repeats until we reach the target rank, or until the score stops rising. |
 | Video and submission | The demo video, the answers for the form and a pitch with likely questions are made from what was proven. |
 | A stranger's look | Python opens your public repository and every link without your login, and installs and tests a fresh copy, as a judge would. |
 
 In the last part of the time, new features stop and only fixing, the video and the submission are left. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
 
-If a step doesn't fit your hackathon, leave it out: `allnighter skip video`.
+If a step doesn't fit your hackathon, leave it out: `allnighter skip video`. `--undo` brings it back.
+
+After the deadline, write down what you would do differently: `allnighter learn "Record the video before the last evening"`. Your next hackathon starts with it.
 
 `allnighter status` shows the time left, tasks, rank, evidence and tokens used. For a web app, `allnighter new my-app` starts with login and a database already connected.
 
@@ -92,7 +107,7 @@ allnighter run --hours 3 --max-tokens 500000
 
 It does step after step with whichever installed agent still has usage left, and stops at the limits you set. It never pushes, publishes or posts.
 
-It stops when you must choose the idea. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails, another one takes over.
+It stops when you must choose the idea. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails, another one takes over. `allnighter run --stop` ends it, also from another window.
 
 ### Our rank
 
@@ -103,14 +118,20 @@ allnighter rank        # scores us against the 30 closest ones
 
 The judge doesn't know which project is ours, and it is an agent that wrote as little of our code as possible. The rank is an AI's estimate from READMEs and file lists. It shows what to fix, but it doesn't predict the result. Rivals without a public GitHub repository aren't found.
 
-### Real evidence
+### Proof that wins
+
+You don't have to know which proof is best. Before the building starts, one agent suggests six proofs for your project, and Python chooses at most three. It compares the judging criteria, the time that is left, how much work it is for you, and how easily a judge could doubt it. At least one needs no person at all, if possible.
+
+It also reads what the rivals show: real users, experts, merged pull requests, long runs, benchmarks and hard tests. When strong rivals show a kind of proof that you don't have, it chooses again and adds a task. The page **Proof** explains each choice, and what wasn't chosen.
 
 ```bash
+allnighter evidence plan      # choose now, or again
 allnighter evidence add "Our agent fixed a real bug" https://github.com/owner/project/pull/12
-allnighter evidence run "Ran for 6 hours without a crash" --hours 6 -- python agent.py
+allnighter evidence run "Ran for 6 hours without a crash" --hours 6 --background -- python agent.py
+allnighter evidence measure "17 of 20 menus right" -- python benchmark.py
 ```
 
-Python checks what it can: a pull request must really be merged, and a long run is timed and logged. A page or a file only counts as attached, until one of you has read it and confirms that it shows the claim. The video refuses results without evidence.
+Python checks what it can: a pull request must really be merged, a long run is timed and logged, and a measured claim may only use numbers that the program printed. A page or a file only counts as attached, until one of you has read it and confirms that it shows the claim. The video refuses results without evidence.
 
 ### A video that doesn't look like the others
 
@@ -204,6 +225,9 @@ You don't need these every day.
 | `allnighter on --test "npm test"` | Sets your test command, if Allnighter didn't find it |
 | `allnighter on --start "python app.py"` | Sets the command that starts your app, so that checks and recordings can start it |
 | `allnighter council` | Lets your agents attack the ideas once more |
+| `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
+| `allnighter eyes` | Lets an agent look at your product's pictures or video as a stranger |
+| `allnighter team list` | Shows who is in and who is working |
 | `allnighter check --final` | Looks at the public project as a judge would, also after the deadline |
 | `allnighter next codex --take` | Takes a step over from an agent that has stopped |
 | `allnighter role list` | Shows all roles, also your own |
@@ -244,9 +268,9 @@ One room belongs to one project, and Allnighter refuses copies of other projects
 | Is blocked if it tries anyway | Yes | Yes | Not yet |
 | Hears about friends' files | Yes | Yes | Not yet |
 
-Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub within half a minute. A second Claude Code took that work after one plain sentence, and another one finished it after "Please continue". Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations, three people on three laptops, Codex in a team, and Claude's real usage limit.
+Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub within half a minute. A second Claude Code took that work after one plain sentence, and another one finished it after "Please continue". Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations and removals, three people on three laptops, Codex in a team, and Claude's real usage limit.
 
-The hackathon steps were tested with one small web app and Claude Code. The scan found 334 rivals in 25 seconds without AI. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. `allnighter check --final` was tried on this repository. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
+The hackathon steps were tested with one small web app and Claude Code. The scan found 334 rivals in 25 seconds without AI. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. Starting a Claude Code session for one step used about 31,300 tokens, and 17,700 after we turned off what a step doesn't need. In a trial with a small page, `allnighter check` found a button that did nothing, and `allnighter eyes` named three real weaknesses in 10 seconds. `allnighter check --final` was tried on this repository. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
 
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
 

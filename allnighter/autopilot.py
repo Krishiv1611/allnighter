@@ -8,39 +8,78 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 from allnighter.agents import AGENTS
 from allnighter.board import get, put, read_board, read_rows, release
 from allnighter.checks import describe_checks, run_checks
-from allnighter.code_version import get_code_version
+from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
+from allnighter.evidence_plan import describe_proof_plan, plan_proof
 from allnighter.final_check import describe_final, run_final_check
-from allnighter.git_tools import stop
-from allnighter.hackathon import SKIPPABLE, TRIES, choose_step, list_open_tasks, name_problem, one_line, read_tasks
+from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
+from allnighter.git_tools import keep_awake, stop
+from allnighter.hack_commands import find_missing_work
+from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.sources import has_sources
 from allnighter.tasks import RUN_PROMPT
 from allnighter.team_notes import allnighter_command
+from allnighter.team_sync import fetch_everything, read_team, start_saving
 
 STEP_TIMEOUT = 45 * 60  # seconds
 REST = 30 * 60  # seconds before we try an agent again that reached its limit
+SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails again
+LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
+TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't say what it used. Read its transcript if limits matter more
+LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
+MAX_CRASHES = 10  # errors of our own in one night
 OUT_OF_USAGE = re.compile(
     r"(usage|session|weekly|rate).?limit|hit your .{0,20}limit|limit reached|out of .{0,20}usage|quota|credit balance|too many requests"
     r"|resource.?exhausted|(error|status)\W{1,5}429", re.IGNORECASE)
 NEEDS_A_PERSON = {
     "read": "Give me the hackathon's page first: allnighter read <link>",
     "choose": "Choosing the idea is your decision. Compare them with: allnighter open. Then choose one there, or with: allnighter choose \"<name>\"",
-    "evidence": "WAITING FOR YOU: evidence often needs a person, for example to ask users or to leave a laptop running. "
-                "Open an agent and ask: what evidence should we collect? I go on with the other steps.",
 }
 PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}\n"
     "Nobody is watching, so don't ask questions. Never push, publish or post anything. Finish with one sentence about the result."
 )
+
+
+def share_board(project):
+    if read_team(project):
+        start_saving(project)
+
+
+def stop_file(project):
+    return Path(project) / ".allnighter" / "run.stop"
+
+
+@contextmanager
+def only_one(project):
+    """Two runs in one folder would work against each other. The system frees this lock when its program ends, however that happens."""
+    with open(Path(project) / ".allnighter" / "run.lock", "a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError("Allnighter is already working in this folder. To stop that: allnighter run --stop")
+        stop_file(project).unlink(missing_ok=True)
+        yield
 
 
 def make_command(agent, prompt):
@@ -78,18 +117,34 @@ def run_agent(project, agent, skip):
     """Let one agent do one step. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
     command, text = make_command(agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped))
-    process = subprocess.Popen(
-        command, cwd=project, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
-    )
-    try:
-        output = process.communicate(text.encode("utf-8"), STEP_TIMEOUT)[0].decode("utf-8", errors="replace")
-    except subprocess.TimeoutExpired:
-        stop(process)
-        output = ""
+    # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
+    with tempfile.TemporaryFile() as file:
+        process = subprocess.Popen(
+            command, cwd=project, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+            env={**os.environ, **AGENTS[agent].get("run_settings", {})},
+        )
+        try:
+            process.stdin.write(text.encode("utf-8"))
+            process.stdin.close()
+        except OSError:
+            pass  # it ended before it read anything, and its output says why
+        late = time.time() + STEP_TIMEOUT
+        try:
+            while process.poll() is None and time.time() < late and not stop_file(project).exists():
+                time.sleep(0.2)
+        finally:  # also when the person presses Ctrl+C
+            was_stopped = process.poll() is None
+            if was_stopped:
+                stop(process)
+        file.seek(0)
+        output = file.read().decode("utf-8", errors="replace")
     with open(Path(project) / ".allnighter" / "run.log", "a", encoding="utf-8") as log:
         log.write(f"--- {time.strftime('%d %b %H:%M')} {agent}\n{output}\n")
     tokens, answer = read_result(output)
     failed = process.returncode != 0 or not answer
+    if was_stopped:
+        tokens = tokens or TIMEOUT_TOKENS
+        answer = "It was stopped." if stop_file(project).exists() else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
     return {"tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output))}
 
 
@@ -110,7 +165,7 @@ def pick_agent(project, agents, resting, rounds_done, person):
 
 def look(project):
     """Changes whenever the code or the board really changed. A note alone, such as "I can't do this", is no progress."""
-    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "fixing"))), default=0)
+    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "active/", "person/", "repairing"))), default=0)
 
 
 def add_usage(project, person, agent, tokens):
@@ -122,15 +177,25 @@ def ask_agents(project, step, agents, resting):
     """Steps where Python asks an agent only a short question. Returns True if it worked."""
     ready = [agent for agent in sort_judges(project, agents) if resting.get(agent, 0) <= time.time()]
     if step == "council":
-        print(describe_council(ask_council(project, ready)))
+        try:
+            print(describe_council(ask_council(project, ready)))
+        except RuntimeError:  # nobody could answer, so the internet may be gone
+            resting.update({agent: time.time() + SHORT_REST for agent in ready})
+            raise
         return True
     for agent in ready:
         try:
-            print(describe_ranking(rank(project, [agent])))
+            if step == "evidence":
+                plan_proof(project, agent)
+                print(describe_proof_plan(project))
+            elif step == "eyes":
+                print(describe_eyes(*look_with_fresh_eyes(project, agent)))
+            else:
+                print(describe_ranking(rank(project, [agent])))
             return True
         except RuntimeError as error:
             print(error, flush=True)
-            resting[agent] = time.time() + REST
+            resting[agent] = time.time() + (REST if OUT_OF_USAGE.search(str(error)) else SHORT_REST)
     return False
 
 
@@ -142,8 +207,34 @@ def set_aside(project, task_id, answer):
 
 
 def give_up_fixing(project):
-    check = get(project, "check")
-    put(project, "check", {**check, "tries": {name_problem(problem): max(TRIES.values()) for problem in check["problems"]}})
+    for key, problems in (("check", "problems"), ("final", "repairable")):
+        result = get(project, key)
+        if result:
+            put(project, key, {**result, "tries": {name_problem(problem): max(TRIES.values()) for problem in result.get(problems, [])}})
+
+
+def join_team_work(project, person):
+    """Get the finished work of teammates into our code. Otherwise three laptops can end with three projects that only work alone."""
+    if run_git(project, "status", "--porcelain", "--untracked-files=no"):
+        return  # somebody is in the middle of something
+    for friend, task, has_arrived in find_missing_work(project, read_board(project), person):
+        if not has_arrived:
+            continue
+        if run_git(project, "merge", "--no-edit", task["commit"]) is None:
+            run_git(project, "merge", "--abort")
+            print(f"{friend}'s work \"{one_line(task['title'], 80)}\" and ours changed the same lines, so I left it out. An agent hears about it in its next step.", flush=True)
+        else:
+            print(f"Joined {friend}'s finished work: {one_line(task['title'], 80)}", flush=True)
+
+
+def stop_running(project):
+    """Ask the run in this folder to end. It also ends the agent that is working for it."""
+    try:
+        with only_one(project):
+            return "Nothing is running in this folder."
+    except ValueError:
+        stop_file(project).touch()
+        return "The run ends in a few seconds."
 
 
 def run(project, agents, person, rounds, hours, max_tokens):
@@ -151,81 +242,154 @@ def run(project, agents, person, rounds, hours, max_tokens):
     builders = [agent for agent in agents if can_edit(project, get_saved_role(project, agent))]
     if not builders:
         raise ValueError("Every step writes files, but none of these agents may edit. Give one a role that can: allnighter on --role claude=builder")
-    give_up, used, number = time.time() + hours * 3600, 0, 0
-    resting, rounds_done, tries, idle, skip = {}, {}, {}, {}, set()
-    while number < rounds:
-        step = choose_step(read_board(project), get_code_version(project), skip)
-        if step == "done":
-            return "Everything is ready. Check the submission yourself, then submit it."
-        if step == "over":
-            return "The deadline has passed."
-        if needs_a_person(project, step):
-            return NEEDS_A_PERSON[step]
-        if step == "evidence":
-            print(f"\n{NEEDS_A_PERSON[step]}", flush=True)
-            skip.add(step)
-            continue
-        if time.time() > give_up:
-            return f"{hours} hours are over."
-        if used >= max_tokens:
-            return f"The token limit is reached: {used:,} of {max_tokens:,}."
-
-        if step in ("check", "final"):
-            number += 1
-            print(f"\nRound {number}: {step}", flush=True)
-            print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
-            continue
-        agent = pick_agent(project, builders, resting, rounds_done, person)
-        if agent is None:
-            wake = min(resting[agent] for agent in builders)
-            if wake > give_up:
-                return "Every agent has reached its usage limit."
-            print(f"Every agent has reached its limit. Trying again at {time.strftime('%H:%M', time.localtime(wake))}.", flush=True)
-            time.sleep(max(0, wake - time.time()))
-            continue
-
-        number += 1
-        print(f"\nRound {number}: {step}", flush=True)
-        if step in ("council", "rank"):
+    night = SimpleNamespace(
+        builders=builders, person=person, rounds=rounds, give_up=time.time() + hours * 3600, hours=hours, max_tokens=max_tokens, used=0, number=0,
+        crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip=set(),
+    )
+    free = shutil.disk_usage(project).free / 1024 ** 3
+    if free < 5:
+        print(f"Only {free:.1f} GB are free on this disk. Builds, videos and the database can fail in the night, so make room now.", flush=True)
+    with only_one(project), keep_awake():
+        while night.number < rounds:
+            started = time.time()
             try:
-                worked = ask_agents(project, step, agents, resting)
-            except (RuntimeError, ValueError) as error:
-                print(error)
-                worked = False
-            tries[step] = 0 if worked else tries.get(step, 0) + 1
-            if tries[step] == 2 or step == "council" and not worked:
-                print(f"I go on without the step '{step}'.")
-                skip.add(step)
-            continue
-
-        before, started = look(project), time.time()
-        result = run_agent(project, agent, skip)
-        held = release(project, f"{person}/{agent}", started)  # finished or not, someone else may go on now
-        used += result["tokens"]
-        add_usage(project, person, agent, result["tokens"])
-        rounds_done[agent] = rounds_done.get(agent, 0) + 1
-        print(f"{AGENTS[agent]['name']}, {(time.time() - started) / 60:.1f} minutes, {result['tokens']:,} new tokens: {one_line(result['answer'], 300)}")
-        # An agent that crashes, for example because nobody is signed in, must not end the night for the others.
-        others_can_go_on = any(resting.get(other, 0) <= time.time() for other in builders if other != agent)
-        if result["out_of_usage"] or result.get("failed") and others_can_go_on:
-            resting[agent] = time.time() + REST
-            continue
-
-        tasks = read_tasks(read_board(project))
-        for task_id in held:
-            if step == "build" and not result.get("failed") and task_id in tasks and tasks[task_id]["status"] == "open":
-                tries[task_id] = tries.get(task_id, 0) + 1
-                if tries[task_id] == 2:
-                    set_aside(project, task_id, result["answer"])
-                    idle[step] = 0
-        idle[step] = idle.get(step, 0) + 1 if look(project) == before else 0
-        if idle[step] < 2:
-            continue
-        if step == "fix":
-            give_up_fixing(project)
-        elif step in SKIPPABLE:
-            skip.add(step)
-        else:
-            return "Two steps in a row changed nothing, so I stopped before wasting more tokens. See .allnighter/run.log"
-        print(f"Two tries of the step '{step}' changed nothing, so I go on without it.")
+                reason = do_round(project, night)
+            except Exception as error:  # a locked file or a browser that hangs must not end the night
+                night.crashes += 1
+                if rounds == 1 or night.crashes == MAX_CRASHES:
+                    raise
+                print(f"Something went wrong, so I try again in a minute: {type(error).__name__}: {one_line(error)}", flush=True)
+                time.sleep(LOOK_AGAIN)
+                continue
+            finally:
+                for agent in builders:  # nobody may wait for a step that has ended
+                    release(project, f"{person}/{agent}", started)
+            if reason:
+                return reason
+            share_board(project)
     return f"All {rounds} rounds are done. Run it again to go on." if rounds > 1 else ""  # the agent's own words are the last line
+
+
+def do_round(project, night):
+    """Do one step. Returns why the night is over, or "" to go on."""
+    rows, skip = read_rows(project), set(night.skip)
+    busy = {name: find_holder(rows, name) for name in NOT_BLOCKING if find_holder(rows, name)}  # one agent is enough for these
+    step = choose_step(read_board(project), get_code_version(project), skip | {*busy})
+    if step == "done" and not busy:
+        return "Everything is ready. Check the submission yourself, then submit it."
+    if step == "over":
+        return "The deadline has passed."
+    if needs_a_person(project, step):
+        return NEEDS_A_PERSON[step]
+    if stop_file(project).exists():
+        return "Stopped, because you asked for it."
+    if time.time() > night.give_up:
+        return f"{night.hours} hours are over."
+    if night.used >= night.max_tokens:
+        return f"The token limit is reached: {night.used:,} of {night.max_tokens:,}."
+    if step == "done":
+        return wait_for(project, night, *next(iter(busy.items())))
+
+    night.same_check = night.same_check + 1 if step in ("check", "final") and step == night.last_step else 0
+    night.last_step = step
+    if night.same_check == 2:
+        return f"The step '{step}' changes files of the project each time, so its result is always outdated. Add what your build writes to .gitignore."
+    if step in ("check", "final"):
+        night.number += 1
+        print(f"\nRound {night.number}: {step}", flush=True)
+        join_team_work(project, night.person)
+        print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
+        return ""
+    agent = pick_agent(project, night.builders, night.resting, night.rounds_done, night.person)
+    if agent is None:
+        wake = min(night.resting[agent] for agent in night.builders)
+        if wake > night.give_up:
+            return "Every agent has reached its usage limit, or fails. See .allnighter/run.log"
+        print(f"No agent can work right now. Trying again at {time.strftime('%H:%M', time.localtime(wake))}.", flush=True)
+        while time.time() < wake and not stop_file(project).exists():
+            time.sleep(min(5, max(0, wake - time.time())))
+        return ""
+
+    started = time.time()
+    step, _, owner = take_next(project, night.person, agent, skip=skip | {*busy})
+    if owner:
+        return wait_for(project, night, step, owner)
+    night.waiting_for = ""
+    night.number += 1
+    print(f"\nRound {night.number}: {step}", flush=True)
+    if step in ("council", "evidence", "eyes", "rank"):
+        ask_for_step(project, night, step)
+        return ""
+    return let_agent_work(project, night, step, agent, started)
+
+
+def wait_for(project, night, step, owner):
+    """A teammate's agent is doing the only thing there is to do. A session of ours would only find that out."""
+    if night.rounds == 1:
+        return f"{owner} is already doing the step '{step}'. There is nothing else to do right now."
+    if night.waiting_for != owner:
+        print(f"{owner} is doing the step '{step}', so I wait.", flush=True)
+        night.waiting_for = owner
+    time.sleep(LOOK_AGAIN)
+    fetch_everything(project)
+    return ""
+
+
+def ask_for_step(project, night, step):
+    from allnighter.agent_model import spent  # loads LangChain, so wait until we need it
+
+    before = len(spent)
+    try:
+        worked = ask_agents(project, step, night.builders, night.resting)
+    except (RuntimeError, ValueError) as error:
+        print(error)
+        worked = False
+    for agent, tokens in spent[before:]:
+        night.used += tokens
+        add_usage(project, night.person, agent, tokens)
+    night.tries[step] = 0 if worked else night.tries.get(step, 0) + 1
+    if night.tries[step] == 2:
+        print(f"I go on without the step '{step}'.")
+        night.skip.add(step)
+
+
+def let_agent_work(project, night, step, agent, started):
+    before = look(project)
+    result = run_agent(project, agent, night.skip)
+    held = release(project, f"{night.person}/{agent}", started)  # finished or not, someone else may go on now
+    minutes = (time.time() - started) / 60
+    night.used += result["tokens"]
+    add_usage(project, night.person, agent, result["tokens"])
+    night.rounds_done[agent] = night.rounds_done.get(agent, 0) + 1
+    print(f"{AGENTS[agent]['name']}, {minutes:.1f} minutes, {result['tokens']:,} new tokens: {one_line(result['answer'], 300)}", flush=True)
+
+    # The internet is gone, nobody is signed in, or a limit is reached. That says nothing about the step, so it's no try.
+    night.failures[agent] = night.failures.get(agent, 0) + 1 if result.get("failed") else 0
+    if result["out_of_usage"] or result.get("failed"):
+        night.resting[agent] = time.time() + (REST if result["out_of_usage"] else min(REST, night.failures[agent] * SHORT_REST))
+        if result["out_of_usage"] or minutes < LONG_TRY:
+            return ""
+
+    tasks = read_tasks(read_board(project))
+    for task_id in held:
+        if step == "build" and task_id in tasks and tasks[task_id]["status"] == "open":
+            night.tries[task_id] = night.tries.get(task_id, 0) + 1
+            if night.tries[task_id] == 2:
+                set_aside(project, task_id, result["answer"])
+                night.idle[step] = 0
+    night.idle[step] = night.idle.get(step, 0) + 1 if look(project) == before else 0
+    if not night.idle[step]:
+        return ""
+    if any(night.resting.get(other, 0) <= time.time() for other in night.builders if other != agent):
+        night.resting[agent] = max(night.resting.get(agent, 0), time.time() + SHORT_REST)  # another agent may know how
+    if night.idle[step] < max(2, len(night.builders)):
+        return ""
+    if step == "fix":
+        give_up_fixing(project)
+    elif step in SKIPPABLE:
+        night.skip.add(step)
+    else:
+        return "Several tries in a row changed nothing, so I stopped before wasting more tokens. See .allnighter/run.log"
+    print(f"Several tries of the step '{step}' changed nothing, so I go on without it.")
+    night.idle[step] = 0
+    return ""

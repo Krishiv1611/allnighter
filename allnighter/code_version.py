@@ -38,14 +38,22 @@ def list_project_files(project):
     return sorted(path for path in set(paths) if not IGNORED_FOLDERS.intersection(path.parts))
 
 
+def is_report(path):
+    """Notes and logs in the folder "evidence" say what happened. A new one doesn't make a test or a check outdated."""
+    return path.parts[0] == "evidence" and path.suffix in (".md", ".txt", ".log")
+
+
 def get_code_version(project):
     """The same code always gives the same version. Any edit gives a new one."""
     fingerprint = hashlib.sha256()
     for path in list_project_files(project):
         full_path = Path(project) / path
-        if full_path.is_file():
+        if full_path.is_file() and not is_report(path):
             fingerprint.update(path.as_posix().encode())
             # Windows and Mac can store the same code with different line endings.
-            content = full_path.read_bytes().replace(b"\r\n", b"\n")
+            try:
+                content = full_path.read_bytes().replace(b"\r\n", b"\n")
+            except OSError:  # another program has locked it
+                content = b"locked"
             fingerprint.update(hashlib.sha256(content).digest())
     return fingerprint.hexdigest()[:16]

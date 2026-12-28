@@ -5,11 +5,12 @@ short question in an empty folder, and don't see the scores that the idea gave i
 The idea decides more than any other step, so this is the best use of a few thousand tokens.
 """
 import json
+import random
 from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.agents import AGENTS
 from allnighter.board import put, read_board
-from allnighter.competitors import mark_as_data
+from allnighter.competitors import find_similar, mark_as_data
 from allnighter.hackathon import describe_time
 from allnighter.judge import get_total, read_answer
 
@@ -33,14 +34,16 @@ Answer with only this JSON, one entry for each idea:
 
 
 def make_council_question(board):
-    """Returns the question, and which letter is which idea."""
-    criteria = board["brief"]["criteria"]
-    letters = {chr(65 + number): idea["name"] for number, idea in enumerate(board["ideas"])}
-    rivals = [f"- {rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", [])[:20] if rival.get("description")]
-    ideas = [
-        f"Idea {letter}: " + json.dumps({name: idea[name] for name in SHOWN if idea.get(name)}, ensure_ascii=False)
-        for letter, idea in zip(letters, board["ideas"])
-    ]
+    """Returns the question, and which letter is which idea. Each agent gets another order, because the first one often looks best."""
+    criteria, shuffled = board["brief"]["criteria"], random.sample(board["ideas"], len(board["ideas"]))
+    letters = {chr(65 + number): idea["name"] for number, idea in enumerate(shuffled)}
+    every = [rival for rival in board.get("rivals", []) if rival.get("description")]
+    rivals = [f"- {rival['name']}: {rival['description'][:100]}" for rival in every[:20]]
+    ideas = []
+    for letter, idea in zip(letters, shuffled):
+        ideas.append(f"Idea {letter}: " + json.dumps({name: idea[name] for name in SHOWN if idea.get(name)}, ensure_ascii=False))
+        similar = find_similar(idea, every)
+        rivals += [f"Sound similar to idea {letter}:", *(f"- {rival['name']}: {rival['description'][:150]}" for rival in similar)] if similar else []
     return QUESTION.format(
         time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria),
         rivals=mark_as_data("\n".join(rivals) or "none found"), ideas="\n".join(ideas),
@@ -56,9 +59,12 @@ def ask_council(project, agents):
     if not board.get("ideas"):
         raise ValueError("There are no ideas yet. Run: allnighter next <agent>")
     criteria = board["brief"]["criteria"]
-    question, letters = make_council_question(board)
+
+    if len(agents) == 1:
+        agents = agents * 2  # somebody who plays solo gets two opinions as well. The ideas come in another order, so they differ
 
     def ask_one(agent):
+        question, letters = make_council_question(board)
         try:
             return agent, read_answer(ask_agent(agent, question), letters, criteria, WORDS)
         except (RuntimeError, ValueError) as error:
@@ -75,7 +81,7 @@ def ask_council(project, agents):
             "total": round(sum(get_total(answer[name]["scores"], criteria) for _, answer in answers) / len(answers), 1),
             "said": [{"agent": agent, **{word: answer[name][word] for word in WORDS}} for agent, answer in answers],
         }
-        for name in letters.values()
+        for name in (idea["name"] for idea in board["ideas"])
     }
     put(project, "council", council)
     return council

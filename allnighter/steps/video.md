@@ -9,7 +9,7 @@ STEP: Make the video. You write the story and design the look. Python records th
   {"part": "evidence", "show": "<your own kind>", "number": "6 h", "evidence": "<id>", "say": "..."},
   {"part": "limits", "show": "...", "say": "..."}, {"part": "close", "show": "...", "say": "..."}]}
 
-Python knows three kinds: "demo" records the product, "clip" and "image" use a "file". Add "viewport": [390, 844] to a demo for a phone. Use "seconds" without "say" for a silent moment. A scene can have its own "voice". Vertical is "size": [1080, 1920].
+Python knows three kinds: "demo" records the product, "clip" and "image" use a "file". A demo's steps are go, click, type (with into), press, see, scroll (pixels) and wait (seconds), and a name can be css=... Add "viewport": [390, 844] to a demo for a phone. Use "seconds" without "say" for a silent moment. A scene can have its own "voice". Vertical is "size": [1080, 1920].
 
 2. Choose the look with the user, or by yourself if nobody is there. No two of our videos should look alike.
    - Like the product: allnighter look. Good when its interface is strong, or design is a criterion.

@@ -5,7 +5,9 @@ repeat on every page, such as menus, are kept only once.
 """
 import re
 import shutil
+from datetime import datetime
 from html.parser import HTMLParser
+from itertools import dropwhile
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -16,6 +18,11 @@ MOST_HELPFUL = re.compile(r"rule|judg|criteria|requirement|prize|track", re.I)
 READ_AT_MOST = 100_000  # characters that an agent reads in full, about 25,000 tokens. It only searches the rest
 MAX_LINKS = 8  # more pages from the same site
 MAX_TEXT = 60_000  # characters of one page
+# Hours from UTC. PT and ET change with the season.
+ZONES = {
+    "UTC": [0], "GMT": [0], "PST": [-8], "PDT": [-7], "PT": [-8, -7], "MST": [-7], "MDT": [-6], "CST": [-6, 8], "CDT": [-5], "EST": [-5], "EDT": [-4],
+    "ET": [-5, -4], "CET": [1], "CEST": [2], "BST": [1], "IST": [5.5], "SGT": [8], "JST": [9], "AEST": [10], "AEDT": [11],
+}
 TOO_SHORT = 400  # characters. Such a page is probably filled in by JavaScript
 SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template"}
 BLOCK_TAGS = {"p", "div", "li", "br", "tr", "h1", "h2", "h3", "h4", "h5", "section", "table", "ul", "ol", "dt", "dd"}
@@ -33,6 +40,8 @@ class PageReader(HTMLParser):
             self.skipping += 1
         if tag in BLOCK_TAGS:
             self.text.append("\n")
+        if tag in ("td", "th"):
+            self.text.append(" ")  # otherwise "Impact" and "40%" become one word
         if tag == "a":
             self.links.append(dict(attributes).get("href") or "")
 
@@ -94,10 +103,17 @@ def has_sources(project):
 
 
 def save_text(project, name, origin, lines, seen):
-    """Save the lines that no earlier page had. Returns the file and its size."""
-    new = [line for line in lines if line not in seen]
+    """Save the page without the menu at its start and end that an earlier page had too. Returns the file and its size.
+
+    Between them every line stays, because "30%" or a date can stand on two pages and mean something on both.
+    """
+    new = list(dropwhile(seen.__contains__, lines))
+    new = list(dropwhile(seen.__contains__, reversed(new)))[::-1]
     seen.update(new)
-    text = "\n".join(new)[:MAX_TEXT]
+    text = "\n".join(new)
+    if len(text) > MAX_TEXT:
+        print(f"  This page is longer than {MAX_TEXT:,} characters, and the rest is cut. Search the page itself for more: {origin}")
+        text = text[:MAX_TEXT]
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[-60:] or "page"
     path = sources_folder(project) / f"{slug}.txt"
     path.write_text(f"Source: {origin}\n\n{text}\n", encoding="utf-8")
@@ -162,4 +178,22 @@ def find_missing_quotes(project, brief):
 
     everything = simplify(" ".join(texts))
     quotes = [("the deadline", brief.get("deadline_quote"))] + [(criterion["name"], criterion.get("quote")) for criterion in brief["criteria"]]
-    return [f'{name}: "{quote}"' if quote else f"{name} (no quote given)" for name, quote in quotes if not quote or simplify(quote) not in everything]
+    missing = [f'{name}: "{quote}"' if quote else f"{name} (no quote given)" for name, quote in quotes if not quote or simplify(quote) not in everything]
+    if missing and any(path.suffix not in (".txt", ".html", ".htm") for path in sources_folder(project).glob("*")):
+        missing.append("some sources are PDFs or pictures, which Python can't read. Compare these quotes with them yourself")
+    return missing + find_contradictions(brief)
+
+
+def find_contradictions(brief):
+    """The quotes are right, but does the brief say the same? A wrong weight or time zone spoils every step after this one."""
+    found, criteria = [], brief["criteria"]
+    if len({criterion["weight"] for criterion in criteria}) > 1:
+        found += [
+            f'{item["name"]}: its weight is {item["weight"]:g}, but its quote doesn\'t say that: "{item["quote"]}"' for item in criteria
+            if item.get("quote") and not re.search(rf"(?<![\d.]){item['weight']:g}(?![\d.]*\d)", item["quote"])
+        ]
+    quote, hours = str(brief.get("deadline_quote") or ""), datetime.fromisoformat(brief["deadline"]).utcoffset().total_seconds() / 3600
+    zones = {name: offsets for name, offsets in ZONES.items() if re.search(rf"\b{name}\b", quote)}
+    if zones and not any(hours in offsets for offsets in zones.values()):
+        found.append(f'the deadline has the time zone {hours:+g} h, but its quote says {", ".join(zones)}: "{quote}". Was it converted correctly?')
+    return found

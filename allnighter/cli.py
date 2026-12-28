@@ -221,6 +221,9 @@ def add_team_commands(commands):
 
     actions.add_parser("on", help="connect this project's GitHub collaborators")
     actions.add_parser("off", help="stop saving, and delete your saves")
+    actions.add_parser("list", help="who is in the team, and who is working right now")
+    actions.add_parser("add", help="invite somebody").add_argument("person", help="their GitHub name")
+    actions.add_parser("remove", help="take somebody out of the team").add_argument("person", help="their GitHub name")
 
     take = actions.add_parser("take", help="for agents: continue a teammate's work")
     take.add_argument("person", help="the teammate's GitHub name")

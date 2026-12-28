@@ -14,11 +14,14 @@ from allnighter import evidence
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
-from allnighter.hack_commands import get_person, list_installed_agents, share
+from allnighter.evidence_plan import compare_proof
+from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, WORK_LASTS, add_note, change_deadline, choose_idea, choose_step, get_freeze_time, get_phase, is_stuck, is_target_reached,
-    find_waiting, read_tasks, save_tasks,
+    SKIPPABLE, add_note, change_deadline, choose_idea, choose_step, find_holder, find_waiting, get_freeze_time, get_phase, get_start,
+    is_stuck, is_target_reached, list_skipped, needs_fresh_eyes, read_tasks, save_tasks, skip_step,
 )
+from allnighter.lessons import add_lesson, list_lessons
+from allnighter.people import add_member, describe_people, play_solo, play_together, remove_member
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
 from allnighter.team_sync import read_team
@@ -30,32 +33,15 @@ PICTURES = {
 }
 JOBS = {
     "check": ["check"], "rank": ["rank"], "scan": ["scan"], "preview": ["video", "--preview"], "video": ["video"],
-    "council": ["council"], "final": ["check", "--final"],
+    "council": ["council"], "final": ["check", "--final"], "evidence": ["evidence", "plan"], "eyes": ["eyes"],
 }
 
 
 # ---------- What the page shows ----------
 
-def find_holder(rows, name, lasts):
-    """Who is doing this right now, such as "krish/claude", or ""."""
-    claim = rows.get(f"claim/{name}")
-    return claim["value"] if claim and time.time() - claim["time"] < lasts else ""
-
-
-def describe_people(project, rows, board):
-    people = {
-        name: {"name": name, "agents": value["agents"], "seen": rows[f"person/{name}"]["time"], "tokens": {}}
-        for name, value in list_values(board, "person").items()
-    }
-    for key, tokens in list_values(board, "usage").items():
-        name, _, agent = key.partition("/")
-        people.setdefault(name, {"name": name, "agents": [], "seen": None, "tokens": {}})["tokens"][agent] = tokens
-    return list(people.values())
-
-
 def describe_tasks(rows, board):
     tasks = [
-        {**task, "id": task_id, "holder": find_holder(rows, task_id, WORK_LASTS) if task["status"] == "open" else "",
+        {**task, "id": task_id, "holder": find_holder(rows, task_id) if task["status"] == "open" else "",
          "changed": rows.get(f"result/{task_id}", rows[f"task/{task_id}"])["time"]}
         for task_id, task in read_tasks(board).items() if task["status"] != "dropped"
     ]
@@ -70,7 +56,7 @@ def find_pictures(project):
 
 def describe_plan(project, worker):
     rows = read_rows(project)
-    board = {key: row["value"] for key, row in rows.items()}
+    board = read_board(project)
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
     step = choose_step(board, version)
     check = board.get("check")
@@ -78,17 +64,21 @@ def describe_plan(project, worker):
         "name": Path(project).name,
         "me": get_person(project),
         "has_team": read_team(project) is not None,
-        "people": describe_people(project, rows, board),
-        "agents": [{"id": agent, "name": details["name"], "here": agent in list_installed_agents()} for agent, details in AGENTS.items()],
+        "people": describe_people(rows, board, get_person(project)),
+        "solo": board.get("solo", ""),
+        "lessons": list_lessons(board),
+        "eyes": board.get("eyes", {}),
+        "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project)} for agent, details in AGENTS.items()],
+        "installed": list_installed_agents(),
         "job": worker.describe(),
         "step": step,
-        "part": PART_OF.get(step, step),
-        "holder": find_holder(rows, step, WORK_LASTS),
+        "part": ("video" if needs_fresh_eyes(board) == "video" else "check") if step == "eyes" else PART_OF.get(step, step),
+        "holder": find_holder(rows, step),
         "can_skip": step in SKIPPABLE,
-        "skipped": board.get("skipped", []),
+        "skipped": list_skipped(board),
         "waiting": [{"page": page, "text": text} for page, text in find_waiting(board, version)],
         "has_sources": has_sources(project),
-        "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief)},
+        "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief), "started": get_start(brief)},
         "about": list_values(board, "about"),
         "ideas": board.get("ideas", []),
         "council": board.get("council", {}),
@@ -104,7 +94,9 @@ def describe_plan(project, worker):
         "rival_list": [{"name": rival["name"], "description": rival.get("description", "")} for rival in board.get("rivals", [])[:MAX_RIVALS]],
         "ranking": ranking and {**ranking, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
         "history": board.get("history", []),
-        "evidence": [{**item, "id": item_id} for item_id, item in list_values(board, "evidence").items()],
+        "evidence": [{**item, "id": item_id, "running": evidence.is_running(item)} for item_id, item in list_values(board, "evidence").items()],
+        "proof_plan": board.get("proof_plan"),
+        "proof_kinds": compare_proof(board),
         "check": check and {**check, "is_old": check["code_version"] != version},
         "video": board.get("video") and {**board["video"], "person": rows["video"]["person"]},
         "pictures": find_pictures(project),
@@ -123,8 +115,8 @@ def get_text(data, name, limit=2000):
     return text.strip()
 
 
-def get_agent(data):
-    if data.get("agent") not in list_installed_agents():
+def get_agent(project, data):
+    if data.get("agent") not in list_agents(project):
         raise ValueError("Choose an agent that is installed on this laptop.")
     return data["agent"]
 
@@ -133,12 +125,12 @@ def start_job(project, worker, data):
     """Let agents or Python work. Only these fixed commands can be started from the page."""
     what = data.get("what")
     if what == "step":
-        return worker.start("step", [["run", "--rounds", "1", "--agents", get_agent(data)]])
+        return worker.start("step", [["run", "--rounds", "1", "--agents", get_agent(project, data)]])
     if what == "loop":
         hours, tokens = float(data.get("hours", 3)), int(data.get("tokens", 500_000))
         if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
             raise ValueError("Choose at most 48 hours and 20 million tokens.")
-        return worker.start("loop", [["run", "--rounds", "50", "--hours", str(hours), "--max-tokens", str(tokens)]])
+        return worker.start("loop", [["run", "--hours", str(hours), "--max-tokens", str(tokens)]])
     if what not in JOBS:
         raise ValueError("The page can't start that.")
     worker.start(what, [JOBS[what]])
@@ -146,7 +138,7 @@ def start_job(project, worker, data):
 
 def start_reading(project, worker, data):
     """Read links, or text that the person pasted because the page refuses programs. Then an agent writes the brief."""
-    agent = get_agent(data)
+    agent = get_agent(project, data)
     places = get_text(data, "links").split()
     if any(not re.match(r"https?://", place) for place in places):
         raise ValueError("A link starts with https://")
@@ -172,6 +164,8 @@ def change_task(project, data):
         changes["by_hand"] = bool(data["by_hand"])
     # What became of a task has its own key, so two people who change it at the same moment don't undo each other.
     became = {name: changes.pop(name) for name in ("status", "result") if name in changes}
+    if became.get("status") == "done" and task.get("proof_kind") and result.get("status") != "done":
+        raise ValueError("Judges can't see this proof yet. Record it on the page Proof, good or bad. Then the task is done by itself.")
     if became:
         put(project, f"result/{data['id']}", {**result, **became, "time": time.time()})
     if changes:
@@ -186,15 +180,9 @@ def free(project, data):
     put(project, f"claim/{name}", "")
 
 
-def skip_step(project, data):
-    if data.get("step") not in SKIPPABLE:
-        raise ValueError("This step can't be skipped.")
-    put(project, "skipped", sorted({*get(project, "skipped", []), data["step"]}))
-
-
 def add_task(project, data):
     task = {name: get_text(data, name, 500) for name in ("title", "done_when", "kind", "person", "agent")}
-    save_tasks(project, [{**task, "by_hand": bool(data.get("by_hand"))}])
+    save_tasks(project, [{**task, "by_hand": bool(data.get("by_hand")), "added": True}])
 
 
 def add_plan(app, project, worker, our_page_only):
@@ -205,15 +193,20 @@ def add_plan(app, project, worker, our_page_only):
         "read": lambda data: start_reading(project, worker, data),
         "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
         "vote": lambda data: put(project, f"vote/{get_person(project)}", get_text(data, "name", 200)),
-        "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project)),
+        "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project), bool(data.get("change"))),
         "task": lambda data: add_task(project, data),
         "task/change": lambda data: change_task(project, data),
         "note": lambda data: add_note(project, get_text(data, "text", 500)),
-        "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500)),
+        "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
+        "evidence/stop": lambda data: evidence.stop_run(project, get_text(data, "id", 40)),
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
         "free": lambda data: free(project, data),
-        "skip": lambda data: skip_step(project, data),
+        "skip": lambda data: skip_step(project, data.get("step"), bool(data.get("undo"))),
+        "member/add": lambda data: add_member(project, get_text(data, "name", 40)),
+        "member/remove": lambda data: remove_member(project, get_text(data, "name", 40)),
+        "solo": lambda data: play_solo(project, get_text(data, "agent", 20)) if data.get("on") else play_together(project),
+        "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),
     }
@@ -234,8 +227,8 @@ def add_plan(app, project, worker, our_page_only):
         if action not in actions:
             raise HTTPException(404, "The page can't do that.")
         try:
-            actions[action](data)
+            said = actions[action](data)
         except (ValueError, TypeError) as error:
             raise HTTPException(400, str(error))
         share(project)
-        return {"saved": True}
+        return {"saved": True, "said": said if isinstance(said, str) else ""}

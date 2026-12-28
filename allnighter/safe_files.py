@@ -3,6 +3,7 @@
 Git's ignore list isn't enough, because beginners often forget to ignore .env.
 This can't recognise every secret, so the person is told that before they agree.
 """
+import os
 import re
 from pathlib import Path
 
@@ -63,11 +64,17 @@ def list_changed_files(project):
     return sorted({name for name in (changed + "\0" + new).split("\0") if name})
 
 
+DEVICES = {"nul", "con", "aux", "prn"}  # `command > nul` in Git Bash makes such a file, and Git then stops with an error
+
+
 def find_unsafe_files(project):
     """Return the changed files that must stay here, and why."""
     unsafe = []
     for name in list_changed_files(project):
         path = Path(project) / name
+        if os.name == "nt" and Path(name).stem.lower() in DEVICES:
+            unsafe.append({"name": name, "why": "Windows can't read a file with this name"})
+            continue
         if not path.is_file():
             continue  # a deleted file can't leak anything
         if has_secret_name(name):

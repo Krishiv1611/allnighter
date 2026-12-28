@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from allnighter.board import release
-from allnighter.git_tools import stop
+from allnighter.git_tools import DETACHED, stop
 from allnighter.hack_commands import get_person
 
 SHOWN_LINES = 80
@@ -32,7 +32,6 @@ class Worker:
 
     def run(self, job, commands):
         environment = {**os.environ, "PYTHONUNBUFFERED": "1"}
-        options = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         result = "failed"  # also if a program can't even start
         try:
             for arguments in commands:
@@ -42,7 +41,7 @@ class Worker:
                     # -P ignores files in the user's project that have the same name as one of Python's.
                     self.process = subprocess.Popen(
                         [sys.executable, "-P", "-m", "allnighter.cli", *arguments], cwd=self.project, env=environment,
-                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **options,
+                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **DETACHED,
                     )
                 if self.process.wait() != 0:
                     return

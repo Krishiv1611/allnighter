@@ -12,12 +12,16 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+from allnighter.code_version import get_code_version
 from allnighter.git_tools import EMPTY_FOLDER, check_name, git
 from allnighter.secrets_filter import hide_secrets
 from allnighter.storage import connect, database_path
-from allnighter.team_save import make_commit
+from allnighter.team_save import fetch_team, make_commit
 
 ME = "me"  # who we are before there is a team
+ACTIVE_EVERY = 3 * 60  # seconds between two signs of life
+ACTIVE_LASTS = 12 * 60  # after this long without one, a laptop was closed or lost its internet
+OF_ONE_CODE = ("check", "ranking", "final")  # results that only fit the code they were made with
 
 CREATE_BOARD = "CREATE TABLE IF NOT EXISTS board (key TEXT PRIMARY KEY, value TEXT, person TEXT, time REAL)"
 # shortcut: laptops' clocks decide what is newest, use a shared counter if clocks ever differ by minutes
@@ -63,7 +67,8 @@ def read_rows(project):
 
 
 def read_board(project):
-    return {key: row["value"] for key, row in read_rows(project).items()}
+    """What counts now. A key whose newest value is None was removed."""
+    return {key: row["value"] for key, row in read_rows(project).items() if row["value"] is not None}
 
 
 def get(project, key, default=None):
@@ -109,6 +114,18 @@ def renew(project, holder, after, lasts):
             put(project, key, holder)
 
 
+def say_active(project, person, what):
+    """Tell the team that this person's app or agent is at work. Called often, so it writes only every few minutes.
+
+    Returns True if it wrote something.
+    """
+    row = read_rows(project).get(f"active/{person}/{what}")
+    is_due = not row or not row["value"] or time.time() - row["time"] > ACTIVE_EVERY
+    if is_due:
+        put(project, f"active/{person}/{what}", True)
+    return is_due
+
+
 # ---------- Sharing it with the team ----------
 
 def my_place(project, me):
@@ -120,9 +137,18 @@ def has_new_values(project, sent):
     return any(row["person"] == ME and row["time"] > sent for row in read_rows(project).values())
 
 
+def has_own_values(project, me):
+    """False if this database is new or was lost. GitHub may then know more about our own work than we do."""
+    with closing(open_board(project)) as connection:
+        return connection.execute("SELECT 1 FROM received WHERE place = ? AND key = ''", (my_place(project, me),)).fetchone() is not None
+
+
 def send_board(project, team_url, me, sent):
     """Send what we wrote, if anything is newer than `sent`. Returns the time of our newest value."""
     check_name(me)
+    if not has_own_values(project, me):  # otherwise an empty database would replace the team's copy of our work
+        fetch_team(project, team_url)
+        receive_board(project, me)
     mine = [row for row in read_rows(project).values() if row["person"] == ME]
     newest = max((row["time"] for row in mine), default=0)
     if newest > sent:
@@ -133,25 +159,34 @@ def send_board(project, team_url, me, sent):
 
 
 def receive_board(project, me):
-    """Add what teammates wrote, after a fetch."""
+    """Add what teammates wrote, after a fetch. If our own database was lost, also what we wrote ourselves."""
+    is_new, version, ours = not has_own_values(project, me), "", read_board(project)
     names = git(project, "for-each-ref", "--format=%(refname)", "refs/allnighter-team-board").splitlines()
     rows, seen = [], []
     with closing(open_board(project)) as connection:
         known = {(row["place"], row["key"]): row["time"] for row in connection.execute("SELECT * FROM received")}
     for name in names:
         place = name.removeprefix("refs/allnighter-team-board/")
-        if place == my_place(project, me):
+        is_mine = place == my_place(project, me)
+        if is_mine and not is_new:
             continue
-        person = place.partition("/")[0]
+        person = ME if is_mine else place.partition("/")[0]
         try:
             values = json.loads(git(project, "log", "-1", "--format=%b", name))
             new = [row for row in values if row["time"] > known.get((place, row["key"]), 0)]
-            # A clock that runs ahead must not make a value impossible to replace.
-            rows += [(row["key"], json.dumps(clean(row["value"])), person, min(row["time"], time.time())) for row in new]
+            for row in new:
+                if row["key"] in OF_ONE_CODE and row["key"] in ours:  # two laptops with different code would replace each other's results for ever
+                    version = version or get_code_version(project)
+                    if row["value"] and ours[row["key"]]["code_version"] == version != row["value"]["code_version"]:
+                        continue
+                # A clock that runs ahead must not make a value impossible to replace.
+                rows.append((row["key"], json.dumps(clean(row["value"])), person, min(row["time"], time.time())))
             seen += [(place, row["key"], row["time"]) for row in new]
         except (ValueError, TypeError, KeyError):
             continue  # not something Allnighter wrote
-    if rows:
+    if is_new:
+        seen.append((my_place(project, me), "", time.time()))
+    if seen:
         with closing(open_board(project)) as connection:
             connection.executemany(SAVE_IF_NEWER, rows)
             connection.executemany("INSERT OR REPLACE INTO received VALUES (?, ?, ?)", seen)

@@ -80,11 +80,13 @@ function connectForm(id, path, makeData, doneText) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = event.submitter || form.querySelector("button");
+    const data = makeData(form.elements);
+    if (!data) return; // the person changed their mind
     button.disabled = true;
     try {
-      await sendToAllnighter(path, makeData(form.elements));
+      const answer = await sendToAllnighter(path, data);
       result.className = "result";
-      result.textContent = doneText;
+      result.textContent = doneText || answer.said;
       form.reset();
       document.activeElement.blur();
     } catch (error) {

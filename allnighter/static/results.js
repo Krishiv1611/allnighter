@@ -13,10 +13,23 @@ function makePicture(name, alt) {
   return image;
 }
 
+// What an agent that knows nothing about the project saw in the pictures.
+function showEyes(what) {
+  const seen = plan.eyes[what];
+  find(`eyes-${what}-block`).hidden = !seen?.what;
+  redraw(`eyes-${what}`, seen || null, () => {
+    if (!seen?.what) return [];
+    const list = makeElement("ul", "checks");
+    list.append(...seen.weaknesses.map((item) => makeChecked("Outdated", "Unclear", item.problem, `Better: ${item.fix}`)));
+    return [makeElement("p", "", `${seen.what} For: ${seen.who}`), makeElement("p", "detail", `What confused them: ${seen.confused || "nothing"}`), list];
+  });
+}
+
 // ---------- Check ----------
 
 function showCheck() {
   const { check, pictures } = plan;
+  showEyes("app");
   find("start-check").disabled = isJobRunning();
   find("check-text").textContent = !check ? "Not checked yet. This needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
     : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : "Everything passed on the newest code.";
@@ -35,18 +48,63 @@ function showCheck() {
 
 // ---------- Proof ----------
 
+function makeProof(proof) {
+  const item = makeElement("li");
+  const task = plan.tasks.find(({ id }) => id === proof.task);
+  const result = plan.evidence.findLast((entry) => entry.task === proof.task);
+  const state = result?.verified ? ["Proven", "Proven"] : result?.running ? ["Outdated", "Running"] : result ? ["Outdated", "Recorded, not confirmed"]
+    : !task ? ["Unknown", "Dropped"] : task.holder ? ["Outdated", `${describeHolder(task.holder)} is on it`] : ["Unknown", proof.by_hand ? "Needs one of you" : "An agent will do it"];
+  item.append(
+    makeElement("span", `status ${state[0]}`, state[1]), makeElement("b", "", proof.claim), makeElement("p", "", proof.how), makeElement("p", "detail", proof.why),
+    makeElement("p", "detail", `About ${describeDuration(proof.hours * 3600)}${proof.minutes ? `, with ${Math.round(proof.minutes)} minutes of your time` : ""}. A judge could doubt it: ${proof.doubt}`),
+  );
+  if (task?.status === "open") item.append(makeButton("Drop", () => act("task/change", { id: task.id, status: "dropped" }), "quiet"));
+  return item;
+}
+
+function showProofPlan() {
+  const { proof_plan: chosen, proof_kinds: kinds, tasks, evidence, idea } = plan;
+  const proofs = [...(chosen?.chosen || [])].sort((a, b) => b.value - a.value);
+  find("proof-plan-text").textContent = !idea ? "Choose the idea first. Then an agent suggests proof that fits it."
+    : !chosen ? "Nothing is chosen yet. This happens by itself after the work is split into tasks."
+    : proofs.length ? "Chosen by the criteria, the time left, how hard it is to doubt, and what strong rivals show. If they show something new, more is added."
+    : "No suggested proof fits the time that is left.";
+  redraw("proof-plan", [proofs, tasks, evidence], () => proofs.map(makeProof));
+  find("not-chosen-block").hidden = !chosen?.others.length;
+  redraw("not-chosen", chosen?.others || [], () => makeItems((chosen?.others || []).map((proof) => `${proof.claim} Not chosen, because ${proof.why_not}.`)));
+  find("start-evidence").hidden = !idea;
+  find("start-evidence").textContent = chosen ? "Choose again" : "Choose the proof now";
+  find("start-evidence").disabled = isJobRunning();
+  const known = kinds.filter((row) => row.of);
+  redraw("proof-kinds", known, () => (known.length ? known : [null]).map((row) => {
+    if (!row) return makeElement("li", "nobody", "No rival's README has been read yet. That happens before the proof is chosen, and with each comparison.");
+    const item = makeElement("li");
+    const bar = makeElement("div", "bar");
+    bar.append(makeElement("i"));
+    bar.firstChild.style.width = `${(100 * row.count) / row.of}%`;
+    item.append(
+      makeElement("b", "", `${row.meaning[0].toUpperCase()}${row.meaning.slice(1)}`), makeElement("span", "numbers", `${row.count} of ${row.of} rivals`), bar,
+      makeElement("span", `status ${row.ours === "proven" ? "Proven" : row.ours ? "Outdated" : "Unknown"}`, row.ours === "proven" ? "We have it" : row.ours ? "We're on it" : "We don't"),
+    );
+    if (row.examples.length) item.append(makeElement("span", "detail", `${row.examples[0].name}: ${row.examples[0].text}`));
+    return item;
+  }));
+  const open = tasks.filter((task) => task.kind === "evidence" && task.status === "open");
+  redraw("proof-task", open.map((task) => [task.id, task.title]), () => [makeOption("", "None, it's something else"), ...open.map((task) => makeOption(task.id, task.title))]);
+}
+
 function showEvidence() {
-  const { evidence, idea } = plan;
+  showProofPlan();
+  const { evidence } = plan;
   redraw("evidence", evidence, () => (evidence.length
     ? evidence.map((item) => {
       const [status, text] = item.verified ? ["Proven", "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
       const row = makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
       if (item.attached && !item.verified) row.append(makeButton("I read it, and it shows this", () => act("evidence/confirm", { id: item.id })));
+      if (item.running) row.append(makeButton("Stop this run", () => act("evidence/stop", { id: item.id })));
       return row;
     })
     : [makeElement("li", "nobody", "Nothing yet. One strong proof beats ten claims.")]));
-  find("wanted-block").hidden = !idea;
-  redraw("wanted", idea?.evidence || [], () => makeItems(idea?.evidence || []));
 }
 
 // ---------- Rank ----------
@@ -133,7 +191,7 @@ function showRank() {
   find("rank-title").textContent = `Place ${ranking.rank} of ${ranking.of}`;
   const old = ranking.is_old ? " The code changed since then." : "";
   const next = ranking.reached ? " We reached our target." : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
-  find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${old}${next}`;
+  find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${old}${next}`;
   const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
   if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
   redraw("gaps", ranking.gaps, () => ranking.gaps.map(makeGap));
@@ -152,6 +210,7 @@ function showRank() {
 
 function showVideo() {
   const { video, pictures } = plan;
+  showEyes("video");
   find("start-preview").disabled = find("start-video").disabled = isJobRunning();
   find("video").hidden = !pictures.video;
   const address = pictures.video ? `/api/file/video?${pictures.video}` : "";
@@ -226,8 +285,9 @@ function showJob() {
 
 // ---------- Forms and buttons ----------
 
-connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value }), "Checked and saved. See the result next to it.");
+connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value, task: fields.task.value }), "Checked and saved. See the result next to it.");
 connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Now give it to an agent above.");
+connectStart("start-evidence", "evidence-result", () => ({ what: "evidence" }));
 connectStart("start-rank", "rank-result", () => ({ what: "rank" }));
 connectStart("start-check", "check-result", () => ({ what: "check" }));
 connectStart("start-final", "final-result", () => ({ what: "final" }));

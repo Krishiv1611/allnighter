@@ -5,15 +5,16 @@ import shutil
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from allnighter import autopilot, checks, evidence, final_check, video
+from allnighter import autopilot, checks, evidence, final_check, fresh_eyes, video
 from allnighter.board import claim, get, list_values, put, read_board, read_rows
 from allnighter.browser import make_address
 from allnighter.cli import main
 from allnighter.hack_commands import make_step_text
-from allnighter.hackathon import add_note, choose_idea, finish_task, list_waiting, read_tasks, save, take_next
+from allnighter.hackathon import add_note, choose_idea, choose_step, finish_task, list_waiting, read_tasks, save, take_next
 from allnighter.look import look_folder, pick_directions, start_look
 from allnighter.music import play, read_chord
 from allnighter.own_app import answers
@@ -22,8 +23,9 @@ from allnighter.setup_project import turn_on
 from allnighter.proof import is_test_command, result_is_clear
 from allnighter.settings import find_test_commands
 from allnighter.web import find_free_port
+from allnighter.git_tools import git
 from tests.helpers import run_git
-from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, prepare, project  # noqa: F401 (a fixture)
+from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, list_work, prepare, project  # noqa: F401 (a fixture)
 
 SECOND = 1 / 3600  # in hours
 
@@ -36,9 +38,35 @@ SECOND = 1 / 3600  # in hours
     ({"merged": False, "merged_by": None}, False, "open, not merged"),
 ])
 def test_a_pull_request_counts_only_when_merged(project, monkeypatch, pull, verified, words):
+    put(project, "person/krish", {"agents": []})
     monkeypatch.setattr(evidence, "ask", lambda *_: {"user": {"login": "krish"}, "state": "open", "merged_at": "2026-01-01T00:00:00Z", **pull})
     _, result, how = evidence.add(project, "merged", "https://github.com/a/b/pull/7")
     assert result is verified and words in how
+
+
+@pytest.mark.parametrize("repository, author, merged_at, verified, attached, words", [
+    ("a/b", "stranger", "2098-01-01T00:00:00Z", False, True, "isn't somebody we know"),
+    ("us/app", "krish", "2098-01-01T00:00:00Z", False, False, "our own repository"),
+    ("a/b", "krish", "2020-01-01T00:00:00Z", False, True, "before the hackathon began"),
+    ("a/b", "Krish", "2098-01-01T00:00:00Z", True, False, "maintainer merged"),
+])
+def test_a_pull_request_must_be_ours_new_and_for_strangers(project, monkeypatch, repository, author, merged_at, verified, attached, words):
+    save(project, "brief", {**BRIEF, "begins": "2097-12-30"})
+    put(project, "person/krish", {"agents": []})
+    monkeypatch.setattr(evidence, "get_own_name", lambda _: "us/app")
+    monkeypatch.setattr(evidence, "ask", lambda *_: {"user": {"login": author}, "merged": True, "merged_by": {"login": "maintainer"}, "state": "closed", "merged_at": merged_at})
+    evidence_id, _, how = evidence.add(project, "merged", f"https://github.com/{repository}/pull/7")
+    item = get(project, f"evidence/{evidence_id}")
+    assert (item["verified"], item["attached"]) == (verified, attached) and words in how
+
+
+def test_numbers_that_no_proof_shows_are_named(project):
+    put(project, "evidence/1", {"claim": "97% of 200 menus", "how": "measured", "proof": "evidence/a.md", "verified": True})
+    text = "It found 97% of the allergens, 3x faster. It took 41 parents and 200 documents. Version 2 uses GPT-4 and runs 24/7."
+    assert evidence.find_unproven_numbers(project, text) == ["3x", "41 parents"]
+    (project / "evidence").mkdir()
+    (project / "evidence" / "a.md").write_text("Speed: 3 times faster")
+    assert evidence.find_unproven_numbers(project, text) == ["41 parents"]
 
 
 def test_a_file_counts_only_after_a_person_read_it(project):
@@ -191,6 +219,7 @@ def published(project, monkeypatch, tmp_path_factory):
     run_git(project, "remote", "add", "origin", str(github))
     (project / ".allnighter" / ".gitignore").write_text("*\n")
     (project / "test_app.py").write_text("import app\n\ndef test_app():\n    assert app.x == 1\n")
+    (project / "README.md").write_text("# SafePlate\n[the code](app.py) and [help](#help)\n")
     commit_all(project)
     run_git(project, "push", "-q", "origin", "main")
     broken = {}
@@ -234,6 +263,102 @@ def test_a_judge_finds_what_only_works_on_our_laptop(project, published):
     for words in ("1 changed files aren't committed, such as helper.py", "Make it public", "isn't the code of this laptop",
                   "http://localhost:3000 only works on this laptop", "https://youtu.be/x answers 401", "In a fresh copy, python -m pytest -q fails"):
         assert words in text, text
+
+
+def test_what_a_reader_of_the_readme_would_find_broken(project, published):
+    (project / "README.md").write_text(
+        "![screen](docs/screen.png) [app](./app.py) [demo](https://demo.example) [local](http://localhost:3000)\n"
+        '<img src="logo.png">\n```\ngit clone https://github.com/x/y\n[no link](here.png)\n```\nTODO: team\n')
+    problems, links = final_check.check_readme(project)
+    assert [words for words in ("docs/screen.png", "logo.png", "TODO") if not any(words in problem for problem in problems)] == []
+    assert len(problems) == 3 and links == ["https://demo.example"]
+    result = final_check.run_final_check(project)
+    assert len(result["repairable"]) == 3 and "https://demo.example" not in str(result["repairable"])
+
+
+@pytest.mark.parametrize("status, words", [(200, ""), (400, "isn't a video"), (404, "isn't a video"), (401, "answers 401")])
+def test_a_missing_youtube_video_is_noticed(monkeypatch, status, words):
+    asked = []
+    monkeypatch.setattr(final_check.httpx, "get", lambda address, **_: asked.append(address) or SimpleNamespace(status_code=status))
+    assert words in final_check.open_link("https://youtu.be/abc?t=1") and bool(words) == bool(final_check.open_link("https://youtu.be/abc"))
+    assert asked[0].startswith("https://www.youtube.com/oembed?") and "youtu.be%2Fabc" in asked[0]
+
+
+def test_a_click_finds_the_button_and_a_text_that_was_there_proves_nothing(project):
+    pytest.importorskip("playwright")
+    (project / "index.html").write_text(
+        "<title>x</title><h1>Try it</h1><p>Results</p><button style='display:none'>Try it</button>"
+        "<button onclick=\"document.querySelector('p').after('It is safe')\">Try it</button>")
+    (project / ".allnighter" / "check").mkdir()
+    demo = {"url": (project / "index.html").as_uri(), "steps": [{"click": "Try it"}, {"see": "It is safe"}]}
+    assert checks.try_demo(project, demo) == ([], [])
+    problems, weak = checks.try_demo(project, {**demo, "steps": [{"click": "Try it"}, {"see": "Results"}]})
+    assert problems == [] and len(weak) == 1 and "Results" in weak[0]
+
+
+def test_buttons_outside_of_the_demo_are_clicked_too(project):
+    pytest.importorskip("playwright")
+    (project / "index.html").write_text(
+        "<title>x</title><style>button:focus{outline:4px solid red}</style><p>Hello</p>"
+        "<button>Export</button><button onclick=\"document.querySelector('p').textContent='Hi'\">Greet</button>"
+        "<button onclick=\"alert('ok')\">Explain</button><button onclick=\"location.hash='more'\">More</button>"
+        "<button>Delete all</button><button disabled>Later</button><button onclick=\"document.querySelector('input').focus()\">Search</button><input>")
+    (project / ".allnighter" / "check").mkdir()
+    problems, weak = checks.try_demo(project, {"url": (project / "index.html").as_uri(), "steps": [{"see": "Hello"}]})
+    assert len(problems) == 1 and '"Export" does nothing' in problems[0]
+    assert weak == []
+
+
+# ---------- Fresh eyes ----------
+
+SEEN = json.dumps({"what": "An app about food", "who": "unclear", "confused": "the word triage", "weaknesses": [{"problem": "No example", "fix": "Show a menu at the start"}]})
+
+
+def test_what_a_stranger_finds_in_the_product_becomes_a_task(project, monkeypatch):
+    prepare(project, TASK)
+    (project / ".allnighter" / "check").mkdir()
+    for name in ("desktop", "phone"):
+        (project / ".allnighter" / "check" / f"{name}.png").write_bytes(b"x")
+    asked = []
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, pictures: asked.append((question, [path.name for path in pictures])) or SEEN)
+    what, seen = fresh_eyes.look_with_fresh_eyes(project, "codex")
+    assert what == "app" and asked[0][1] == ["desktop.png", "phone.png"] and "Impact" in asked[0][0]
+    assert list_work(project)[-1]["kind"] in ("fix", "feature") and any(task["title"] == "Show a menu at the start" for task in list_work(project))
+    assert "unclear" in fresh_eyes.describe_eyes(what, seen)
+
+
+def test_pictures_on_another_laptop_hold_up_nobody(project):
+    prepare(project)
+    put(project, "video", {"time": 1})
+    with pytest.raises(ValueError, match="aren't on this laptop"):
+        fresh_eyes.look_with_fresh_eyes(project, "claude")
+    assert choose_step({**read_board(project), "submission": {}}, "v", ["evidence", "rank"]) != "eyes"
+
+
+def test_the_work_of_teammates_is_joined_before_a_check(project, capsys):
+    run_git(project, "init", "-q", "-b", "main")
+    (project / ".allnighter" / ".gitignore").write_text("*\n")
+    commit_all(project)
+    run_git(project, "config", "user.name", "a"), run_git(project, "config", "user.email", "a@example.com")
+    prepare(project)
+
+    def finish_elsewhere(friend, name, text):
+        run_git(project, "checkout", "-q", "-b", friend)
+        (project / name).write_text(text)
+        commit_all(project)
+        put(project, f"task/{friend}", {**TASK, "order": 1, "status": "done", "by": friend, "time": 1, "commit": git(project, "rev-parse", "HEAD").strip()})
+        run_git(project, "checkout", "-q", "main")
+
+    finish_elsewhere("krish", "api.py", "new = 1\n")
+    finish_elsewhere("asha", "app.py", "x = 3\n")
+    (project / "app.py").write_text("x = 2\n")
+    autopilot.join_team_work(project, "me")
+    assert not (project / "api.py").exists()  # we are in the middle of something
+    commit_all(project)
+    autopilot.join_team_work(project, "me")
+    said = capsys.readouterr().out
+    assert (project / "api.py").exists() and (project / "app.py").read_text() == "x = 2\n" and "Joined krish's" in said and "same lines" in said
+    assert not git(project, "status", "--porcelain").strip()
 
 
 def test_build_and_test_use_the_projects_package_manager(project):
@@ -448,16 +573,108 @@ def loop(project, monkeypatch):
     return calls
 
 
-def test_the_loop_stops_when_nothing_changes(loop):
-    assert "changed nothing" in loop["run"]()
+def test_the_loop_leaves_a_task_that_nobody_touches_to_a_person(project, loop):
+    assert "always outdated" in loop["run"]()  # and here the check never fits the code, so it doesn't go on for ever either
     assert loop["names"] == ["claude", "codex"]
+    assert [task["by_hand"] for task in list_work(project)] == [True]
+
+
+def test_the_loop_stops_when_nothing_changes(project, monkeypatch):
+    save(project, "brief", BRIEF)
+    put(project, "rivals", [])
+    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    names = []
+    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, skip: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    assert "changed nothing" in autopilot.run(project, ["claude", "codex", "antigravity"], "me", 10, 1, 1000)
+    assert names == ["claude", "codex", "antigravity"]  # each agent gets a try
 
 
 def test_an_agent_that_crashes_leaves_the_work_to_the_others(project, loop):
     broken = {"tokens": 0, "answer": "not signed in", "failed": True, "out_of_usage": False}
     loop["agent"] = lambda name: broken if name == "claude" else put(project, "demo", len(loop["names"])) or {"tokens": 1, "answer": "ok", "out_of_usage": False}
-    loop["run"](rounds=4)
-    assert loop["names"] == ["claude", "codex", "codex", "codex"]
+    loop["run"](rounds=3)
+    assert loop["names"] == ["claude", "codex", "codex"]
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Hours pass in no time. Every look at the clock is a little later than the last one, as in real life."""
+    clock = {"now": time.time()}
+    monkeypatch.setattr(autopilot.time, "time", lambda: clock.update(now=clock["now"] + 0.001) or clock["now"])
+    monkeypatch.setattr(autopilot.time, "sleep", lambda seconds: clock.update(now=clock["now"] + max(seconds, 1)))
+    return clock
+
+
+def test_an_outage_does_not_end_the_night(project, loop, clock):
+    """The internet is gone for a while. Nobody gives up on the step, and the work goes on afterwards."""
+    back = clock["now"] + 20 * 60
+
+    def agent(name):
+        clock["now"] += 60
+        if clock["now"] < back:
+            return {"tokens": 0, "answer": "connection error", "failed": True, "out_of_usage": False}
+        take_next(project, "me", name)
+        return {"tokens": 600, "answer": "ok", "out_of_usage": False}
+
+    loop["agent"] = agent
+    assert "token limit" in loop["run"](hours=8) and clock["now"] > back
+
+
+def test_the_loop_waits_for_a_teammate_without_a_session(project, loop, monkeypatch):
+    task_id = next(key for key, task in read_tasks(read_board(project)).items() if task["kind"] != "submit")
+    claim(project, f"claim/{task_id}", "krish/claude", 60)
+    looks = []
+    monkeypatch.setattr(autopilot, "fetch_everything", lambda _: looks.append(1) or len(looks) == 3 and finish_task(project, task_id, "works"))
+    monkeypatch.setattr(autopilot, "LOOK_AGAIN", 0)
+    assert "krish/claude is already doing" in loop["run"](rounds=1) and loop["names"] == []
+    loop["run"](rounds=1 + 1)
+    assert len(looks) == 3 and not any(name for name in loop["names"][:-1])
+
+
+def test_a_task_that_always_takes_too_long_is_set_aside(project, loop, clock):
+
+    def agent(name):
+        take_next(project, "me", name)
+        clock["now"] += 45 * 60
+        return {"tokens": 100, "answer": "It didn't finish in 45 minutes.", "failed": True, "out_of_usage": False}
+
+    loop["agent"] = agent
+    loop["run"](rounds=2, hours=8)
+    assert [task["by_hand"] for task in list_work(project)] == [True]
+
+
+def test_an_error_of_our_own_does_not_end_the_night(project, loop, monkeypatch):
+    errors = iter([PermissionError("locked"), PermissionError("locked")])
+
+    def get_version(_):
+        for error in errors:
+            raise error
+        return "v1"
+
+    monkeypatch.setattr(autopilot, "LOOK_AGAIN", 0)
+    monkeypatch.setattr(autopilot, "get_code_version", get_version)
+    assert "always outdated" in loop["run"]() and loop["names"] == ["claude", "codex"]
+
+
+def test_only_one_run_works_in_a_folder(project, loop):
+    assert "Nothing is running" in autopilot.stop_running(project)
+    with autopilot.only_one(project):
+        with pytest.raises(ValueError, match="already working"):
+            loop["run"]()
+        assert "a few seconds" in autopilot.stop_running(project)
+        assert autopilot.stop_file(project).exists()
+    loop["agent"] = lambda name: autopilot.stop_file(project).touch() or {"tokens": 1, "answer": "ok", "out_of_usage": False}
+    assert "you asked for it" in loop["run"]() and len(loop["names"]) == 1
+
+
+def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monkeypatch):
+    """The agent ends at once, but the server that it started goes on for 20 seconds."""
+    (project / "agent.py").write_text(
+        "import json, subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'])\nprint(json.dumps({'result': 'ok', 'usage': {'input_tokens': 7}}))")
+    monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt: ([sys.executable, "agent.py"], prompt))
+    started = time.time()
+    assert autopilot.run_agent(project, "claude", set()) == {"tokens": 7, "answer": "ok", "failed": False, "out_of_usage": False}
+    assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
 
 
 def test_the_loop_stops_at_the_token_limit(project, loop):
@@ -469,8 +686,8 @@ def test_the_loop_stops_at_the_token_limit(project, loop):
 def test_an_agent_that_reached_its_limit_rests(project, loop):
     loop["agent"] = lambda name: {"tokens": 0, "answer": "usage limit", "out_of_usage": True} if name == "claude" else (
         put(project, "demo", len(loop["names"])) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
-    loop["run"](rounds=4)
-    assert loop["names"] == ["claude", "codex", "codex", "codex"]
+    loop["run"](rounds=3)
+    assert loop["names"] == ["claude", "codex", "codex"]
 
 
 def test_a_step_is_free_again_when_its_agent_ends(project, loop):
@@ -530,7 +747,7 @@ def test_a_task_that_nobody_can_finish_is_left_to_a_person(project, loop):
 
     loop["agent"] = agent
     loop["run"](rounds=3)
-    tasks = read_tasks(read_board(project)).values()
+    tasks = list_work(project)
     assert {task["title"]: (task["status"], task.get("by_hand", False)) for task in tasks} == {"Main path": ("open", True), "second": ("done", False)}
     assert "I need an account" in next(task["notes"] for task in tasks if task.get("by_hand"))
 
@@ -561,6 +778,8 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
     loop["agent"] = agent
     monkeypatch.setattr(autopilot, "run_checks", run_checks)
     monkeypatch.setattr(autopilot, "rank", lambda *_: (_ for _ in ()).throw(ValueError("Write a README first.")))
+    put(project, "proof_plan", None)
+    monkeypatch.setattr(autopilot, "plan_proof", lambda *_: (_ for _ in ()).throw(ValueError("The agent suggested no usable proof.")))
     monkeypatch.setattr(autopilot, "run_final_check", lambda project: put(project, "final", {"code_version": now["version"], "problems": []}) or {"problems": []})
     assert "Everything is ready" in loop["run"](rounds=20)
     board = read_board(project)

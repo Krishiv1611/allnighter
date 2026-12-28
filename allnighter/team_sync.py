@@ -4,7 +4,6 @@ The hook starts this file as a separate program and doesn't wait for it. So the
 agent stays fast, and the last edit is still sent if the agent suddenly stops.
 """
 import json
-import os
 import subprocess
 import sys
 import time
@@ -14,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from allnighter.board import has_new_values, receive_board, send_board
 from allnighter.code_version import list_changed_names
+from allnighter.git_tools import DETACHED
 from allnighter.github import is_private
 from allnighter.shared_handoff import make_shared_handoff
 from allnighter.storage import read_events
@@ -135,14 +135,10 @@ def start_saving(project, now=False):
         return  # a program is already waiting, and it will include this change
     waiting.touch()
 
-    if os.name == "nt":
-        options = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
-    else:
-        options = {"start_new_session": True}
     subprocess.Popen(
         [sys.executable, "-S", "-P", __file__, str(project), "0" if now else str(WAIT)],
         cwd=Path.home(),  # Windows can't rename or delete a folder that a program is running in
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **DETACHED,
     )
 
 

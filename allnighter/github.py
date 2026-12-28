@@ -85,6 +85,24 @@ def invite(project, name, person):
     ask(project, f"repos/{name}/collaborators/{person}", "-X", "PUT", "-f", "permission=push")
 
 
+def find_person(project, name):
+    """Return the name as GitHub writes it. Someone who doesn't exist is a plain problem."""
+    try:
+        return ask(project, f"users/{name}")["login"]
+    except ValueError as error:
+        if "404" in str(error):
+            raise ValueError(f"GitHub knows nobody called {name}.")
+        raise
+
+
+def remove(project, name, person):
+    """Take away this person's access, or the invitation that they haven't accepted yet."""
+    for invitation in ask(project, f"repos/{name}/invitations?per_page=100"):
+        if (invitation["invitee"] or {}).get("login", "").lower() == person.lower():
+            ask(project, f"repos/{name}/invitations/{invitation['id']}", "-X", "DELETE")
+    ask(project, f"repos/{name}/collaborators/{person}", "-X", "DELETE")
+
+
 def accept_invitation(project, name):
     """Accept an invitation to this repository. Returns False if there is none."""
     for invitation in ask(project, "user/repository_invitations?per_page=100"):

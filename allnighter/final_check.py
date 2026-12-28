@@ -5,29 +5,40 @@ Python does the same, so it costs no tokens. It never pushes or publishes anythi
 """
 import re
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import quote, unquote
 
 import httpx
 
-from allnighter.board import get, put
-from allnighter.checks import find_commands, find_leaks, find_python, run_command
-from allnighter.code_version import get_code_version, list_changed_names, run_git
+from allnighter.board import get, put, read_rows
+from allnighter.checks import count_tries, find_commands, find_leaks, find_python, run_command
+from allnighter.code_version import get_code_version, list_changed_names, list_project_files, run_git
 from allnighter.competitors import get_own_name
 from allnighter.own_app import is_local
 from allnighter.settings import find_manager, find_parts
 
 LINK = re.compile(r"https?://[^\s<>\"')\]]+")
+README_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)|(?:href|src)=[\"']([^\"']+)")  # what a reader can click or sees, and no address in an example
+VIDEO = re.compile(r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch|shorts|live)|youtu\.be/)")
+VIDEO_ANSWER = "youtube.com/oembed"
+REPAIRABLE = ("A stranger can't install", "In a fresh copy", "The README")  # an agent can do these alone
 MAX_LINKS = 25
 PACKAGES = ("package.json", "requirements.txt", "pyproject.toml")
 
 
 def open_link(address):
     """Return "" if a stranger can open it, or what happened."""
+    if VIDEO.search(address):  # YouTube shows a page with the answer 200 even if there is no such video
+        address = f"https://www.youtube.com/oembed?format=json&url={quote(address, safe='')}"
     try:
         status = httpx.get(address, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; Allnighter)"}).status_code
     except httpx.HTTPError as error:
         return f"can't be reached ({type(error).__name__})"
+    if VIDEO_ANSWER in address and status in (400, 404):
+        return "isn't a video on YouTube"
     return "" if status < 400 else f"answers {status} to someone who isn't signed in"
 
 
@@ -93,20 +104,42 @@ def try_fresh_copy(project):
         return problems
 
 
+def check_readme(project):
+    """Returns (broken things in the README, its links to other places)."""
+    files = {path.as_posix() for path in list_project_files(project)}
+    name = next((file for file in files if file.lower() == "readme.md"), None)
+    if name is None:
+        return ["The README is missing"], []
+    text = re.sub(r"```.*?(?:```|\Z)", "", (Path(project) / name).read_text(encoding="utf-8", errors="replace"), flags=re.DOTALL)
+    links = list(dict.fromkeys(a or b for a, b in README_LINK.findall(text)))
+    here = [unquote(link.split("#")[0].split("?")[0]).removeprefix("./") for link in links if not re.match(r"[a-z]+:|#|/", link, re.IGNORECASE)]
+    lost = [link for link in here if link and link.rstrip("/") not in files and not any(file.startswith(link.rstrip("/") + "/") for file in files)]
+    problems = [f"The README shows or links to {link}, which isn't in the project" for link in lost]
+    if re.search(r"\bTODO\b|your[-_ ]?user-?name|lorem ipsum", text, re.IGNORECASE):
+        problems.append("The README still has a placeholder, such as TODO or your-username")
+    return problems, [link for link in links if link.startswith("http") and not is_local(link)]
+
+
 def check_links(project):
+    problems, readme_links = check_readme(project)
     submission, demo = get(project, "submission") or {}, get(project, "demo") or {}
     text = " ".join([submission.get("text", ""), *map(str, submission.get("must", {}).values()), demo.get("url", "")])
-    links = list(dict.fromkeys(link.rstrip(".,;:") for link in LINK.findall(text)))[:MAX_LINKS]
+    links = list(dict.fromkeys([link.rstrip(".,;:") for link in LINK.findall(text)] + readme_links))[:MAX_LINKS]
     print(f"  opening {len(links)} links...", flush=True)
-    problems = [f"{link} only works on this laptop. Put it online" for link in links if is_local(link)]
-    results = [(link, open_link(link)) for link in links if not is_local(link)]
+    problems += [f"{link} only works on this laptop. Put it online" for link in links if is_local(link)]
+    with ThreadPoolExecutor(6) as workers:
+        results = list(workers.map(lambda link: (link, open_link(link)), [link for link in links if not is_local(link)]))
     return problems + [f"{link} {trouble}. Open it in a private browser window, as a judge would" for link, trouble in results if trouble]
 
 
 def run_final_check(project):
     print("Looking at the project as a judge would:")
     problems = [*find_leaks(project), *check_github(project), *check_links(project), *try_fresh_copy(project)]
-    result = {"code_version": get_code_version(project), "problems": problems}
+    repairable = [problem for problem in problems if problem.startswith(REPAIRABLE)]
+    result = {
+        "time": time.time(), "code_version": get_code_version(project), "problems": problems, "repairable": repairable,
+        "tries": count_tries(read_rows(project), repairable, "final"),
+    }
     put(project, "final", result)
     return result
 

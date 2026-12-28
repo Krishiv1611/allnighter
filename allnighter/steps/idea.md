@@ -9,6 +9,8 @@ What wins, from real winners and judges:
 
 What loses: a chat window around a model, a problem that nobody on the team has seen, an idea that ten rivals had too, a demo that needs an explanation.
 
+"frontend" is false if judges will see a tool, an API or a device instead of screens. Then nothing asks for a website.
+
 1. If the facts below don't say what the team knows well and who could try the project this week, ask the user in one message. Skip this if nobody is watching.
 2. Think of about 10 ideas, then keep 3. For each, estimate every criterion from 0 to 10, the hours to a working main path, how crowded it is, and which proof we could have before the deadline. Drop an idea if its main path needs more than half of the time left. Prefer an idea that wins the overall prize and a sponsor's prize with the same work.
 3. Write .allnighter/ideas.json, a list of these 3 with your recommendation first and at most 20 words in each field, and run: allnighter save ideas .allnighter/ideas.json
@@ -19,4 +21,4 @@ What loses: a chat window around a model, a problem that nobody on the team has 
  "main_path": "the steps from opening it to the moment it helps", "features": ["2 to 6 short names"],
  "different": "what the closest rival can't do", "ai_role": "what the AI decides, and what code checks",
  "evidence": ["the 2 or 3 strongest proofs we can really get, with hours or people needed"],
- "stack": "...", "hours": 10, "risk": "the biggest one, in one sentence", "tracks": ["which prizes it enters"], "scores": {"<criterion>": 7}}
+ "frontend": true, "stack": "...", "hours": 10, "risk": "the biggest one, in one sentence", "tracks": ["which prizes it enters"], "scores": {"<criterion>": 7}}

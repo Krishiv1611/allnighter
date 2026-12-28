@@ -12,12 +12,14 @@ import math
 import re
 import shutil
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 
 from allnighter.board import list_values, put, read_board
 from allnighter.browser import INSTALL, do_step, open_browser
+from allnighter.evidence import find_unproven_numbers
 from allnighter.code_version import get_code_version
 from allnighter.look import LOOKS, look_folder
 from allnighter.music import find_problems as find_music_problems, make_filter, make_music
@@ -390,6 +392,9 @@ def make_preview(project, story):
             page.screenshot(path=folder / f"shot{number:02}.png")
             page.close()
     make_overview(folder, len(jobs), 3 if size[0] >= size[1] else 5)
+    numbers = find_unproven_numbers(project, *[f"{scene.get('number', '')} {scene.get('say', '')}" for scene in story["scenes"]])
+    if numbers:
+        hints.append("No proof on record shows these numbers, and judges compare them with the code: " + "; ".join(numbers))
     return folder / "overview.png", hints
 
 
@@ -436,7 +441,7 @@ def make_video(project, story, silent=False):
     limit = (board.get("brief") or {}).get("video_seconds") or 180
     if length > limit:
         raise ValueError(f"The video is {length:.0f} seconds long, but only {limit} are allowed. Shorten the words or the demo steps.")
-    result = {"file": ".allnighter/video/final.mp4", "seconds": round(length), "code_version": get_code_version(project), "silent": silent, "music": owner}
+    result = {"time": time.time(), "file": ".allnighter/video/final.mp4", "seconds": round(length), "code_version": get_code_version(project), "silent": silent, "music": owner}
     put(project, "video", result)
     return folder / "final.mp4", length
 

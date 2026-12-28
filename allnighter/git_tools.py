@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+from contextlib import contextmanager
 from functools import cache
 
 # Nobody may be watching, so Git must fail instead of waiting for a password.
@@ -12,6 +13,8 @@ QUIET = {
     "GIT_SSH_COMMAND": "ssh -o BatchMode=yes",
     "GIT_OPTIONAL_LOCKS": "0",
 }
+# For a program that goes on when whoever started it ends.
+DETACHED = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
 EMPTY_FOLDER = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # Git's fixed ID for a folder without files
 
 
@@ -28,13 +31,34 @@ def get_options():
     return options
 
 
+@contextmanager
+def keep_awake():
+    """Long work must not end because the laptop falls asleep. Closing the lid still ends it.
+
+    shortcut: nothing happens on Linux, use systemd-inhibit if a teammate has it
+    """
+    if os.name == "nt":
+        import ctypes
+
+        keep, awake = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(keep | awake)
+        try:
+            yield
+        finally:
+            ctypes.windll.kernel32.SetThreadExecutionState(keep)
+        return
+    if shutil.which("caffeinate"):  # macOS. It ends together with this program
+        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    yield
+
+
 def stop(process):
     """Stop a program and everything it started. Git uses helper programs that would keep us waiting."""
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
     else:
         os.killpg(process.pid, 9)
-    process.communicate()
+    process.wait()
 
 
 def git(project, *arguments, text=None, index=None, timeout=120):

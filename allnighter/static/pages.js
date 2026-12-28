@@ -17,7 +17,7 @@ const STAGES = [
   {
     page: "idea", parts: ["idea"], name: "Idea", lead: "Three ideas, attacked before you spend a weekend on one.",
     agents: "Suggest three ideas that fit the rules. Then each agent says why every one of them could lose.",
-    you: "Say what you know well, vote, and choose.",
+    you: "Say what you know well, compare the ideas, and choose one.",
     get: "One idea with one user, one clear path and proof you can collect.",
   },
   {
@@ -58,7 +58,7 @@ const STAGES = [
   },
 ];
 const OTHERS = [
-  { page: "team", name: "Team", lead: "Who is in, which agents you have together, and what you decided." },
+  { page: "team", name: "Team", lead: "Who is in, who is working right now, and what you decided together." },
   { page: "agents", name: "Agents", lead: "What each agent did, what is proven, and which role it has. They share all of this by themselves." },
 ];
 const PAGES = [{ page: "tonight", name: "Tonight" }, ...STAGES, ...OTHERS];
@@ -79,14 +79,14 @@ function describeStage(page) {
   const facts = {
     rules: () => brief && [`${count(brief.criteria.length, "criterion", "criteria")}, ${brief.must.length} to hand in`, true],
     research: () => (winners || rivals) && [count(rivals, "rival found", "rivals found"), Boolean(winners)],
-    idea: () => (idea ? [idea.name, true] : ideas.length && [`${count(ideas.length, "idea", "ideas")}, ${count(Object.keys(votes).length, "vote", "votes")}`, false]),
+    idea: () => (idea ? [idea.name, true] : ideas.length && [`${count(ideas.length, "idea", "ideas")}${plan.solo ? "" : `, ${count(Object.keys(votes).length, "vote", "votes")}`}`, false]),
     build: () => tasks.length && [`${done} of ${tasks.length} done`, done === tasks.length],
     check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : ["Everything passed", true]),
-    proof: () => evidence.length && [`${proven} of ${evidence.length} verified`, proven > 0],
+    proof: () => (evidence.length ? [`${proven} of ${evidence.length} verified`, proven > 0] : plan.proof_plan && [`${plan.proof_plan.chosen.length} chosen`, false]),
     rank: () => ranking && [`Place ${ranking.rank} of ${ranking.of}`, true],
     video: () => video && [`${Math.round(video.seconds)} seconds`, true],
     submit: () => submission && ["Answers are ready", true],
-    team: () => [count(plan.people.length, "person", "people"), false],
+    team: () => [plan.solo ? "Playing solo" : plan.people.length === 1 ? "Only you" : `${plan.people.filter((person) => ["working", "online"].includes(person.status)).length} of ${plan.people.length} here now`, false],
     agents: () => [`${plan.agents.filter((agent) => agent.here).length} on this laptop`, false],
     tonight: () => [plan.waiting.length ? `${count(plan.waiting.length, "thing waits", "things wait")} for you` : "What's next", false],
   };

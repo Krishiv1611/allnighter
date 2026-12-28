@@ -61,8 +61,49 @@ def test_quotes_that_no_source_has_are_reported(project):
     page = project / "rules.html"
     page.write_text("<p>Closes on <b>31 January</b>, 5 pm.</p>")
     sources.read_sources(project, [str(page)])
-    brief = {"deadline_quote": "closes on 31 January", "criteria": [{"name": "Impact", "quote": "wins a car"}, {"name": "Quality"}]}
+    brief = {"deadline": "2099-01-31T17:00:00+05:30", "deadline_quote": "closes on 31 January", "criteria": [{"name": "Impact", "weight": 1, "quote": "wins a car"}, {"name": "Quality", "weight": 1}]}
     assert sources.find_missing_quotes(project, brief) == ['Impact: "wins a car"', "Quality (no quote given)"]
+
+
+def test_the_judge_sees_the_strongest_entries_and_those_it_knows():
+    def card(name, strong):
+        return {"name": name, "signals": {"live demo": strong, "tests": strong}}
+
+    cards = [card("famous/old", True), card("weak/entry", False), card("strong/entry", True), card("known/entry", False)]
+    rivals = [{"name": name["name"], "names_hackathon": "entry" in name["name"]} for name in cards]
+    assert [item["name"] for item in competitors.choose_cards(cards, rivals, {"known/entry": {}}, 1)] == ["strong/entry", "known/entry"]
+
+
+def test_rivals_that_sound_like_an_idea_are_found():
+    texts = ["Allergy checks for restaurant menus", "An agent for restaurants", "Menu translator for tourists with allergies", "Voice notes for vets", *["An agent for work"] * 20]
+    rivals = [{"name": f"team/{number}", "description": text} for number, text in enumerate(texts)]
+    idea = {"name": "SafePlate", "one_line": "Parents see which dishes of a menu are safe for an allergy", "features": ["Menu check"]}
+    assert [rival["name"] for rival in competitors.find_similar(idea, rivals)][:1] == ["team/0"]
+    assert not any(rival["name"] in ("team/3", "team/9") for rival in competitors.find_similar(idea, rivals))
+
+
+def test_a_comparison_in_a_readme_is_no_html():
+    assert competitors.trim_readme("Works if a < b and c > d. <b>Fast</b> <!-- x -->") == "Works if a < b and c > d. Fast"
+
+
+def test_a_table_keeps_its_weights_and_a_later_page_its_dates(project):
+    first, second = project / "rules.html", project / "judging.html"
+    first.write_text("<p>Menu</p><table><tr><td>Impact</td><td>30%</td></tr><tr><td>Design</td><td>70%</td></tr></table><p>Imprint</p>")
+    second.write_text("<p>Menu</p><p>Prize round</p><p>30%</p><p>30%</p><p>Winners on Sunday</p><p>Imprint</p>")
+    sources.read_sources(project, [str(first), str(second)])
+    folder = sources.sources_folder(project)
+    assert "Impact 30%" in (folder / "rules-html.txt").read_text()
+    assert (folder / "judging-html.txt").read_text().splitlines()[2:] == ["Prize round", "30%", "30%", "Winners on Sunday"]
+
+
+def test_a_brief_that_says_something_else_than_its_quotes_is_reported():
+    brief = {
+        "deadline": "2099-01-31T17:00:00+05:30", "deadline_quote": "Closes January 31, 5 pm PST",
+        "criteria": [{"name": "Impact", "weight": 30, "quote": "Impact 30%"}, {"name": "Design", "weight": 50, "quote": "Design 5%, or 150 points"}],
+    }
+    found = sources.find_contradictions(brief)
+    assert len(found) == 2 and found[0].startswith("Design: its weight is 50") and "PST" in found[1]
+    assert sources.find_contradictions({**brief, "deadline": "2099-01-31T17:00:00-08:00", "criteria": brief["criteria"][:1]}) == []
 
 
 # ---------- Finding rivals ----------

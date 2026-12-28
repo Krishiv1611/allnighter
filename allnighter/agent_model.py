@@ -12,9 +12,11 @@ from langchain_core.runnables import RunnableLambda
 from allnighter.agents import AGENTS
 
 ANSWER_TIMEOUT = 120  # seconds
+PICTURE_COSTS = 6000  # characters that cost about as much as one picture
+spent = []  # (agent, tokens) of each question, for the token limit of `allnighter run`. About 4 characters are a token
 
 
-def ask_agent(agent, question):
+def ask_agent(agent, question, pictures=()):
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise RuntimeError(f"{AGENTS[agent]['name']} is not installed.")
@@ -22,7 +24,14 @@ def ask_agent(agent, question):
     # We run in an empty folder, so the agent can't read or change the project
     # and Allnighter doesn't record this question as part of the user's work.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty_folder:
-        command = [program, *AGENTS[agent]["ask_options"]]
+        command, asked = [program, *AGENTS[agent]["ask_options"]], len(question)
+        if pictures:
+            asked += len(pictures) * PICTURE_COSTS
+            names = [shutil.copy(picture, empty_folder) for picture in pictures]
+            if agent == "claude":
+                command[command.index("--tools") + 1] = "Read"
+            if agent == "codex":
+                command[-1:-1] = [f"--image={name}" for name in names]
         if agent == "antigravity":  # it takes the question as an argument
             command.append(question)
             question = ""
@@ -35,6 +44,7 @@ def ask_agent(agent, question):
             raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {ANSWER_TIMEOUT // 60} minutes.")
 
     answer = result.stdout.strip()
+    spent.append((agent, (asked + len(answer)) // 4))
     if result.returncode != 0 or not answer:
         reason = " ".join((result.stderr or answer).split())[-200:]
         raise RuntimeError(f"{AGENTS[agent]['name']} did not give an answer. {reason}".strip())

@@ -40,13 +40,19 @@ def make_address(address, place):
 
 
 def find_target(page, name):
-    """Find something the way a person describes it: a button, a link, a tab, or any text."""
+    """Find something the way a person describes it: a button, a link, a tab, or any text. A heading that says the same is no button."""
     if name.startswith("css="):
         return page.locator(name).first
     target = page.get_by_role("button", name=name)
-    for role in ("link", "tab", "menuitem", "checkbox"):
+    for role in ("link", "tab", "menuitem", "checkbox", "radio", "option"):
         target = target.or_(page.get_by_role(role, name=name))
-    return target.or_(page.get_by_text(name)).first
+    target = target.filter(visible=True)
+    anything = target.or_(page.get_by_text(name)).first
+    try:
+        anything.wait_for(state="visible", timeout=STEP_TIMEOUT)
+    except Exception:  # Playwright's own kind, which is only there if it's installed
+        return anything  # the click then says what is missing
+    return target.first if target.count() else anything
 
 
 def find_field(page, name):

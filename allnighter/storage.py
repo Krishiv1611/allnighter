@@ -34,6 +34,15 @@ def connect(project):
     # Wait up to 5 seconds if another agent is writing at the same moment.
     connection = sqlite3.connect(path, timeout=5)
     connection.row_factory = sqlite3.Row
+    try:
+        connection.execute("SELECT 1 FROM sqlite_master").fetchone()
+    except sqlite3.OperationalError:  # only busy
+        connection.close()
+        raise
+    except sqlite3.DatabaseError:  # damaged, for example because the disk was full. In a team, the board comes back from GitHub
+        connection.close()
+        path.replace(path.with_name(f"damaged-{time.time():.0f}.db"))
+        return connect(project)
     if connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'events'").fetchone() is None:
         connection.execute("BEGIN IMMEDIATE")  # two agents could start at the same moment: one waits
         connection.execute(CREATE_TABLE)

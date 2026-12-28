@@ -4,21 +4,26 @@ No AI is used, so agents can run this as often as they like.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 from allnighter.board import put, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.competitors import make_own_card
 from allnighter.git_tools import stop
-from allnighter.hackathon import name_problem
+from allnighter.hackathon import has_frontend, name_problem
 from allnighter.own_app import NoAnswer, is_local, running
 from allnighter.safe_files import MAX_SIZE, find_secret, has_secret_name
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
 
 COMMAND_TIMEOUT = 15 * 60  # seconds
 SIZES = {"desktop": (1280, 800), "phone": (390, 844)}
+MAX_BUTTONS = 12  # that we click outside of the demo
+RISKY = re.compile(r"delete|remove|pay|buy|order|send|submit|log ?out|sign ?out|reset|clear", re.IGNORECASE)
 NO_TEST = "no test specified"  # what npm init writes
 
 
@@ -67,15 +72,19 @@ def run_command(folder, command):
     # CI=1 stops test tools from waiting for changes. A command that the person chose is run by their shell,
     # which must find the project's own Python and pytest first.
     path = os.pathsep.join([str(Path(find_python(folder, folder)).parent), os.environ.get("PATH", "")])
-    process = subprocess.Popen(
-        command, cwd=folder, shell=isinstance(command, str), env={**os.environ, "CI": "1", "PATH": path}, start_new_session=os.name != "nt",
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-    )
-    try:
-        output = process.communicate(timeout=COMMAND_TIMEOUT)[0]
-    except subprocess.TimeoutExpired:
-        stop(process)  # also the programs that it started, which would keep us waiting
-        return f"it didn't finish in {COMMAND_TIMEOUT / 60:.0f} minutes"
+    # A file and not a pipe, because a program that the command leaves running would keep a pipe open.
+    with tempfile.TemporaryFile() as file:
+        process = subprocess.Popen(
+            command, cwd=folder, shell=isinstance(command, str), env={**os.environ, "CI": "1", "PATH": path}, start_new_session=os.name != "nt",
+            stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT,
+        )
+        try:
+            process.wait(COMMAND_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            stop(process)
+            return f"it didn't finish in {COMMAND_TIMEOUT / 60:.0f} minutes"
+        file.seek(0)
+        output = file.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
     return "" if process.returncode == 0 else output.strip()[-600:] or "it failed without a message"
 
 
@@ -101,13 +110,59 @@ def find_leaks(project):
 
 # ---------- The demo ----------
 
+def look_at_page(page, size):
+    problems = []
+    if page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1"):
+        problems.append(f"Demo on a {size}: the page is wider than the screen, so it scrolls sideways.")
+    unnamed = page.evaluate(
+        "[...document.querySelectorAll('img:not([alt]), button, a[href]')].filter(e => e.tagName === 'IMG' || "
+        "!(e.innerText.trim() || e.ariaLabel || e.title || e.querySelector('img[alt]:not([alt=\"\"]), [aria-label], title'))).length")
+    if unnamed:
+        problems.append(f"Demo on a {size}: {unnamed} images, buttons or links have no name, so screen readers can't use them.")
+    return problems
+
+
+def find_dead_buttons(browser, address):
+    """Buttons of the first page that do nothing at all. The demo only shows the path that we prepared, but judges click around."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    happened, dead = [], []
+    for event in ("request", "popup", "download", "filechooser"):
+        page.on(event, lambda _: happened.append(1))
+    page.on("dialog", lambda dialog: happened.append(1) or dialog.dismiss())
+    page.goto(address, wait_until="load")
+    buttons = page.locator("button:not([disabled]), [role=button]").filter(visible=True)
+    for number in range(min(buttons.count(), MAX_BUTTONS)):
+        page.goto(address, wait_until="load")
+        button = buttons.nth(number)
+        name = " ".join((button.inner_text() or button.get_attribute("aria-label") or "").split())[:40]
+        if RISKY.search(name):
+            continue
+        page.wait_for_timeout(300)  # until the page has drawn itself
+        before, there = page.screenshot(), page.url  # first, because taking a picture changes the page for a moment
+        page.evaluate("window.changes = 0; new MutationObserver(() => window.changes++).observe(document, "
+                      "{subtree: true, childList: true, attributes: true, characterData: true})")
+        happened.clear()
+        button.click(timeout=3000)
+        page.wait_for_timeout(400)
+        if happened or page.url != there or page.evaluate("window.changes || document.activeElement?.matches('input, textarea, select') || false"):
+            continue
+        page.evaluate("document.activeElement?.blur()")  # its own frame is no answer
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(300)
+        if page.screenshot() == before:
+            dead.append(name or f"number {number + 1}, which has no name")
+    page.close()
+    return [f'Dead button on the first page: "{name}" does nothing when a judge clicks it. Make it work, or take it out.' for name in dead]
+
+
 def try_demo(project, demo):
-    """Do the demo on a computer and on a phone. Returns the problems, and saves pictures to look at."""
+    """Do the demo on a computer and on a phone. Returns (the problems, what it can't prove), and saves pictures to look at."""
     from allnighter.browser import do_step, open_browser
 
     pictures = Path(project) / ".allnighter" / "check"
     pictures.mkdir(parents=True, exist_ok=True)
-    problems = []
+    problems, weak = [], []
+    steps = [{"go": "/"}, *demo["steps"]]
     with open_browser() as browser:
         for size, (width, height) in SIZES.items():
             page = browser.new_page(viewport={"width": width, "height": height})
@@ -117,30 +172,35 @@ def try_demo(project, demo):
             page.on("console", lambda message: errors.append(message.text) if message.type == "error" and "favicon" not in message.location.get("url", "") else None)
             step = {"go": "/"}
             try:
-                for step in [{"go": "/"}, *demo["steps"]]:
+                for step, following in zip(steps, [*steps[1:], {}]):
+                    text = following.get("see") if "click" in step or "press" in step else None
+                    if text and page.get_by_text(text).first.is_visible():
+                        weak.append(f'whether {json.dumps(step)} does anything, because "{text}" was on the page before it. Let "see" name something new')
                     do_step(page, demo["url"], step)
             except Exception as error:  # Playwright has many kinds of errors, and all mean that the demo is broken
                 problems.append(f"Demo on a {size}: {json.dumps(step)} didn't work. {str(error).splitlines()[0][:200]}")
                 if step == {"go": "/"}:  # there is no page to look at
                     page.close()
                     continue
-            if page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1"):
-                problems.append(f"Demo on a {size}: the page is wider than the screen, so it scrolls sideways.")
-            unnamed = page.evaluate(
-                "[...document.querySelectorAll('img:not([alt]), button, a[href]')].filter(e => e.tagName === 'IMG' || "
-                "!(e.innerText.trim() || e.ariaLabel || e.title || e.querySelector('img[alt]:not([alt=\"\"]), [aria-label], title'))).length")
-            if unnamed:
-                problems.append(f"Demo on a {size}: {unnamed} images, buttons or links have no name, so screen readers can't use them.")
+            try:
+                problems += look_at_page(page, size)
+                page.screenshot(path=pictures / f"{size}.png")
+            except Exception as error:  # for example a font that never arrives
+                problems.append(f"Demo on a {size}: no picture could be taken. {str(error).splitlines()[0][:200]}")
             problems += [f"Demo on a {size}: error in the browser: {error[:200]}" for error in dict.fromkeys(errors)]
-            page.screenshot(path=pictures / f"{size}.png")
             page.close()
-    return problems
+        if not problems and is_local(demo["url"]):  # clicking everything online could change real data
+            try:
+                problems += find_dead_buttons(browser, demo["url"])
+            except Exception as error:
+                weak.append(f"the buttons outside of the demo. {str(error).splitlines()[0][:200]}")
+    return problems, list(dict.fromkeys(weak))
 
 
 def check_demo(project, board):
     """Returns (problems, what was skipped, what only a person can do)."""
     demo, brief = board.get("demo"), board.get("brief") or {}
-    if not demo and brief.get("frontend") and "idea" in board:
+    if not demo and has_frontend(board) and "idea" in board:
         return ["No demo is saved, so nobody checks what judges will click. When the main path works, write its steps into .allnighter/demo.json: "
                 '{"url": "http://localhost:3000", "steps": [{"click": "Try it"}, {"type": "text", "into": "field"}, {"see": "result"}]} '
                 "Then run: allnighter save demo .allnighter/demo.json"], [], []
@@ -150,21 +210,22 @@ def check_demo(project, board):
     person = [f"The demo only works on a laptop: {demo['url']}. Put the project online, then save its new address: allnighter save demo <file>"] if is_local(demo["url"]) else []
     try:
         with running(project, demo["url"]):
-            return try_demo(project, demo), [], person
+            return *try_demo(project, demo), person
     except NoAnswer as error:
         return [f"Demo: {error}"], [], person
     except ValueError as error:  # there is no browser on this laptop
         return [], [f"the demo: {error}"], person
 
 
-def count_tries(rows, problems):
+def count_tries(rows, problems, key="check"):
     """1 when a problem is found, and 1 more for each repair step that didn't remove it.
 
     An agent may check as often as it likes while it works, so only the first check after a repair step began counts.
     """
-    before, fixing = rows.get("check"), rows.get("fixing")
+    before, repairing = rows.get(key), rows.get("repairing")
+    before = before if before and before["value"] else None
     known = before["value"].get("tries", {}) if before else {}
-    step = 1 if before and fixing and fixing["time"] >= before["time"] else 0
+    step = 1 if before and repairing and repairing["time"] >= before["time"] else 0
     return {name: known[name] + step if name in known else 1 for name in map(name_problem, problems)}
 
 
@@ -187,17 +248,21 @@ def run_checks(project):
     if not leaks:
         passed.append("no known secrets in the files")
     signals = make_own_card(project)["signals"]
-    problems += [f"Missing {name}" for name in ("install steps", "license") if not signals[name]]
+    if not signals["install steps"]:
+        problems.append("Missing install steps: the README needs the commands to start it, such as git clone, npm install or pip install")
+    if not signals["license"]:
+        problems.append("Missing license: add a file called LICENSE")
 
     rows = read_rows(project)
     found, left_out, person = check_demo(project, {key: row["value"] for key, row in rows.items()})
     problems, skipped = problems + found, skipped + left_out
-    if not found and not left_out:
+    was_shown = "demo" in {key for key, row in rows.items() if row["value"]} and (Path(project) / ".allnighter" / "check" / "desktop.png").is_file()
+    if was_shown and not found and not any(item.startswith("the demo") for item in left_out):
         passed.append("the demo, on a computer and on a phone")
     version = get_code_version(project)
     result = {
-        "code_version": version, "passed": passed, "problems": problems, "skipped": skipped, "person": person,
-        "tries": count_tries(rows, problems),
+        "time": time.time(), "code_version": version, "passed": passed, "problems": problems, "skipped": skipped, "person": person,
+        "tries": count_tries(rows, problems), "pictures": was_shown,
     }
     put(project, "check", result)
     return result

@@ -2,6 +2,7 @@ STEP: Choose the 1 to 3 changes that would raise our rank the most.
 
 1. Compare us with the leaders below, in this order:
    - Safety: can someone read another user's data, call our AI for free, or make it follow a text they typed? Check the routes that take input.
+   - Hidden failures: an empty catch, a made-up answer when the AI or an API fails, a button that only looks finished. Judges read the code, so show the error honestly instead.
    - The biggest gap in the table, times its weight.
    - Features: what do two or more leaders have that our user really needs?
    - README: is every claim true in the code, and is the first screen enough to understand it?

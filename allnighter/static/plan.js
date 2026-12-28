@@ -13,7 +13,8 @@ const STEPS = {
   fix: ["Fix what the check found", "An agent repairs these problems."],
   rank: ["Compare us with the rivals", "An agent scores every project with the hackathon's own criteria, without knowing which one is ours."],
   improve: ["Improve our weakest point", "An agent works on the gap that costs the most points."],
-  evidence: ["Collect real proof", "This part needs you, because it often involves other people or a long run. It can go on while your agents work. Ideas for this project:"],
+  evidence: ["Choose the proof that convinces", "An agent suggests proof for this project. Python chooses by the criteria, the time left and what strong rivals show, and turns it into tasks."],
+  eyes: ["Let a stranger look at it", "An agent that knows nothing about the project sees only its pictures, and says what it doesn't understand."],
   video: ["Make the video", "An agent writes the story and designs a look for it. Python records the product and builds the file."],
   submit: ["Write the submission", "An agent prepares the README and every answer of the form. You submit it yourself."],
   final: ["Look at it as a judge would", "Opens the public repository and every link, and installs a fresh copy. This needs no AI."],
@@ -23,9 +24,10 @@ const STEPS = {
 const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", preview: "Making preview pictures", video: "Making the video",
-  council: "The agents judge the ideas", final: "Looking at it as a judge would",
+  council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a judge would",
+  eyes: "A stranger looks at it",
 };
-const WITHOUT_AGENT = { check: "Run the check", rank: "Compare us now", council: "Ask the council", final: "Look as a judge would" }; // Python starts these itself
+const WITHOUT_AGENT = { check: "Run the check", rank: "Compare us now", council: "Ask the council", evidence: "Choose the proof", eyes: "Let a stranger look", final: "Look as a judge would" }; // Python starts these itself
 
 let plan = null;
 
@@ -118,6 +120,9 @@ function isAnyoneWorking() {
 function showBusy() {
   const rows = plan.tasks.filter((task) => task.holder).map((task) => [describeHolder(task.holder), task.title]);
   if (plan.holder) rows.unshift([describeHolder(plan.holder), STEPS[plan.step][0]]);
+  for (const person of plan.people) {
+    for (const { agent, step } of person.work) if (!step) rows.push([describeHolder(`${person.name}/${agent}`), "In a session of its own"]);
+  }
   redraw("busy", rows, () => (rows.length ? rows.map(([who, what]) => {
     const item = makeElement("li");
     item.append(makeElement("b", "", who), makeElement("span", "", what));
@@ -156,6 +161,7 @@ function describeNow() {
   if (plan.holder && !isJobRunning()) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
   if (step === "read" && plan.has_sources) return [title, "The page is saved. Now an agent has to write down what it asks for."];
   if (step === "done" && plan.waiting.length) return ["Almost ready to submit", "The agents are done. Look at what still waits for one of you, then submit it yourself. An hour early is best."];
+  if (step === "choose" && plan.solo) return [title, "Compare the ideas, sleep on it if you can, and choose one."];
   if (step === "build") {
     const open = tasks.filter((task) => task.status === "open" && !task.by_hand).length;
     const frozen = brief.phase === "build" ? "" : " Only fixes and proof are left, because the deadline is near.";
@@ -169,15 +175,16 @@ function showNow() {
   const [title, text] = describeNow();
   find("now-title").textContent = title;
   find("now-text").textContent = text;
-  const list = { evidence: plan.idea?.evidence, fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`) }[step] || [];
+  const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`) }[step] || [];
   const known = Object.entries(plan.about).map(([person, text]) => `${person === "me" ? "You" : person}: ${text}`);
   const shown = step === "idea" ? known : list;
   redraw("now-list", shown, () => makeItems(shown));
 
-  const canStart = !["choose", "evidence", "done", "over"].includes(step) && !(step === "read" && !plan.has_sources);
+  const canStart = !["choose", "done", "over"].includes(step) && !(step === "read" && !plan.has_sources);
   const isBusy = isJobRunning() || Boolean(plan.holder);
   find("read-form").hidden = step !== "read";
   find("read-button").disabled = isBusy || !getChosenAgent();
+  find("solo-hint").hidden = step !== "read" || Boolean(plan.solo) || plan.has_team || plan.people.length > 1;
   find("about-form").hidden = step !== "idea";
   find("start-step").hidden = !canStart;
   find("free-step").hidden = !plan.holder || isJobRunning();
@@ -185,8 +192,10 @@ function showNow() {
   find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
   find("start-step").textContent = WITHOUT_AGENT[step] || "Do this step";
   find("start-step").disabled = isBusy || !getChosenAgent();
-  find("alone").hidden = (!canStart && step !== "evidence") || step === "read";
+  find("alone").hidden = !canStart || step === "read";
   showAgentChoice();
+  const leftOut = plan.skipped.filter((name) => name !== "video" || plan.brief?.video_seconds !== 0); // a hackathon without a video needs none
+  redraw("left-out", leftOut, () => leftOut.map((name) => makeButton(`Do it after all: ${STEPS[name][0].toLowerCase()}`, () => act("skip", { step: name, undo: true }), "quiet")));
   const stage = getStage(plan.part) || STAGES.at(-1);
   find("open-step").textContent = `Open ${stage.name}`;
   find("open-step").href = `#/${stage.page}`;
@@ -285,9 +294,11 @@ function makeIdea(idea) {
     makeButton("Build this one", () => {
       if (confirm(`Build "${idea.name}"? The agents will plan the work for it next.`)) act("choose", { name: idea.name });
     }, "main"),
-    makeButton(voters.includes(plan.me) ? "Your vote" : "Vote", () => act("vote", { name: idea.name })),
   );
-  buttons.lastChild.setAttribute("aria-pressed", voters.includes(plan.me));
+  if (!plan.solo) {
+    buttons.append(makeButton(voters.includes(plan.me) ? "Your vote" : "Vote", () => act("vote", { name: idea.name })));
+    buttons.lastChild.setAttribute("aria-pressed", voters.includes(plan.me));
+  }
   item.append(makeElement("h3", "vinyl", idea.name), makeElement("p", "", idea.one_line));
   const score = makeElement("div", "score"); // empty without a council, so that all cards keep the same rows
   if (council.total !== undefined) {
@@ -296,7 +307,7 @@ function makeIdea(idea) {
     bar.firstChild.style.width = `${council.total}%`;
     score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", "of 100, the council's estimate"), bar);
   }
-  item.append(score, facts, more, makeElement("p", "voters", voters.length ? `Votes: ${voters.map((name) => (name === "me" ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
+  item.append(score, facts, more, makeElement("p", "voters", plan.solo ? "" : voters.length ? `Votes: ${voters.map((name) => (name === "me" ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
   return item;
 }
 
@@ -304,9 +315,19 @@ function showIdeas() {
   const { idea, ideas } = plan;
   find("ideas-empty").hidden = Boolean(idea) || ideas.length > 0;
   find("ideas-block").hidden = Boolean(idea) || ideas.length === 0;
-  redraw("ideas", [ideas, plan.votes, plan.council], () => ideas.map(makeIdea));
+  find("ideas-hint").textContent = plan.solo ? "Take your time here. No other choice matters as much." : "Everyone can vote on their own laptop. Then one of you decides.";
+  redraw("ideas", [ideas, plan.votes, plan.council, plan.solo], () => ideas.map(makeIdea));
   find("chosen").hidden = !idea;
   if (!idea) return;
+  const others = ideas.filter(({ name }) => name !== idea.name);
+  find("change-idea").hidden = others.length === 0;
+  redraw("other-ideas", [others, idea.name], () => others.map((other) => {
+    const item = makeElement("li", "", `${other.name}: ${other.one_line} `);
+    item.append(makeButton("Build this one instead", () => {
+      if (confirm(`Stop building "${idea.name}" and build "${other.name}"? Open tasks are dropped, and the plan, proof, rank and video start again. The code stays.`)) act("choose", { name: other.name, change: true });
+    }, "quiet"));
+    return item;
+  }));
   find("chosen-by").textContent = `Chosen by ${idea.approved_by === "me" ? "you" : idea.approved_by}. Every agent builds this:`;
   find("chosen-name").textContent = idea.name;
   find("chosen-line").textContent = idea.one_line;
@@ -321,13 +342,15 @@ function showIdeas() {
 // ---------- Build ----------
 
 async function act(path, data) {
+  let answer;
   try {
-    await sendToAllnighter(`plan/${path}`, data);
+    answer = await sendToAllnighter(`plan/${path}`, data);
   } catch (error) {
     alert(error.message);
   }
   document.activeElement.blur();
   await refresh();
+  return answer;
 }
 
 function makeMenu(label, options, value, onChange) {
@@ -362,7 +385,8 @@ function makeTask(task) {
     ...(task.holder ? [makeButton("Free it", () => { if (confirm("Has this agent stopped? Then others may take the task.")) act("free", { name: task.id }); }, "quiet")] : []),
     makeButton("Drop", () => { if (confirm(`Drop the task "${task.title}"?`)) act("task/change", { id: task.id, status: "dropped" }); }, "quiet"),
   );
-  item.append(owners, buttons);
+  if (!plan.solo) item.append(owners);
+  item.append(buttons);
   return item;
 }
 
@@ -380,7 +404,7 @@ function showPlanTasks() {
     ["For a person", open.filter((task) => !task.holder && task.by_hand), "Nothing needs a person."],
     ["Done", done, "The first one is the hardest."],
   ];
-  redraw("task-list", [groups, plan.people.map((person) => person.name)], () => groups.map(([title, group, empty]) => {
+  redraw("task-list", [groups, plan.people.map((person) => person.name), plan.solo], () => groups.map(([title, group, empty]) => {
     const column = makeElement("section");
     const list = makeElement("ul");
     list.append(...(group.length ? group.map(makeTask) : [makeElement("li", "nobody", empty)]));
@@ -392,17 +416,41 @@ function showPlanTasks() {
 // ---------- Team ----------
 
 function showPeople() {
-  redraw("people", [plan.people, Math.floor(Date.now() / 60000)], () => plan.people.map((person) => {
+  const { people, me, solo, has_team: hasTeam } = plan;
+  const states = { working: "Working", online: "Online", away: "Away", invited: "Invited" };
+  redraw("people", [people, plan.agents, hasTeam, Math.floor(Date.now() / 60000)], () => people.map((person) => {
     const item = makeElement("li");
-    const agents = person.agents.map((agent) => getAgentName(agent)).join(", ") || "No agent yet";
+    const isUs = person.name === me;
+    const agents = (isUs ? plan.agents.filter((agent) => agent.here).map((agent) => agent.id) : person.agents).map(getAgentName).join(", ");
     const used = Object.values(person.tokens).reduce((sum, tokens) => sum + tokens, 0);
-    item.append(
-      makeElement("b", "", person.name === "me" ? "You" : person.name === plan.me ? `${person.name} (you)` : person.name), makeElement("span", "detail", agents),
-      makeElement("span", "detail", used ? `${used.toLocaleString()} new tokens used` : "No tokens used by the loop yet"),
+    const name = me === "me" && isUs ? "You" : isUs ? `${person.name} (you)` : person.name;
+    const face = makeElement("span", `face ${person.status}`, name[0].toUpperCase());
+    face.setAttribute("aria-hidden", "true");
+    const words = makeElement("div");
+    words.append(
+      makeElement("b", "", name), makeElement("span", `status ${person.status}`, states[person.status]),
+      ...person.work.map(({ agent, step, title }) => makeElement("span", "work", `${getAgentName(agent)}: ${title || STEPS[step]?.[0] || "in a session of its own"}`)),
     );
+    if (person.status === "invited") words.append(makeElement("span", "detail", hasTeam ? "They have to accept GitHub's invitation, and run: allnighter team on" : "On your list. They can't see this plan yet."));
+    else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${used.toLocaleString()} new tokens used by the loop`].filter(Boolean).join(", ")));
+    item.append(face, words);
+    if (!isUs) item.append(makeButton("Remove", async () => {
+      const lose = hasTeam ? " They lose the team's private repository on GitHub." : "";
+      if (!confirm(`Remove ${person.name} from the team?${lose} Their open tasks become free.`)) return;
+      find("people-result").textContent = (await act("member/remove", { name: person.name }))?.said || "";
+    }, "quiet"));
     return item;
   }));
-  find("no-team").hidden = plan.has_team;
+  find("people-hint").hidden = !hasTeam;
+  find("no-team").hidden = hasTeam || Boolean(solo);
+  find("member-form").hidden = Boolean(solo);
+
+  find("solo-text").textContent = solo ? `You're playing solo with ${getAgentName(solo)}. The plan fits one person, nobody has to vote, and your other agents get no work here.`
+    : hasTeam ? "This project is shared with a team. To play it alone, first leave the team in a terminal: allnighter team off"
+    : "One person and one agent. The plan gets smaller, nobody has to vote, and only the agent that you choose works.";
+  redraw("solo-buttons", [solo, hasTeam, plan.installed], () => (hasTeam ? [] : solo ? [makeButton("Stop playing solo", () => act("solo", { on: false }))]
+    : plan.installed.map((agent) => makeButton(`Play solo with ${getAgentName(agent)}`, () => act("solo", { on: true, agent })))));
+  redraw("learned", plan.lessons, () => (plan.lessons.length ? makeItems(plan.lessons) : [makeElement("li", "nobody", "Nothing yet. After this hackathon, write down what you would do differently.")]));
 }
 
 function showNotes() {
@@ -434,6 +482,12 @@ connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: field
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
 connectForm("deadline-form", "plan/deadline", (fields) => ({ deadline: new Date(fields.deadline.value).toISOString() }), "Saved. Every agent works towards the new deadline.");
 connectForm("note-form", "plan/note", (fields) => ({ text: fields.text.value }), "Saved.");
+connectForm("learn-form", "plan/learn", (fields) => ({ text: fields.text.value }), "Saved. Your next hackathon starts with it.");
+connectForm("member-form", "plan/member/add", (fields) => {
+  const name = fields.name.value.trim();
+  const isSure = !plan.has_team || confirm(`Invite ${name} on GitHub? They may then change this project's repository, and read the team's private one.`);
+  return isSure && { name };
+});
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
 find("free-step").addEventListener("click", () => {

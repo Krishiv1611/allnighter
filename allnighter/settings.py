@@ -27,7 +27,7 @@ def read_settings(project):
     settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     return {
         "test_commands": settings.get("test_commands", []), "roles": settings.get("roles", {}),
-        "start_command": settings.get("start_command", ""),
+        "start_command": settings.get("start_command", ""), "agents": settings.get("agents", []),
     }
 
 

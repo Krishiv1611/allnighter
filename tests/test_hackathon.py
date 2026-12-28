@@ -1,6 +1,7 @@
 """The board, the brief, the time and the choice of the next step."""
 import json
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -9,8 +10,8 @@ from allnighter.code_version import run_git
 from allnighter.git_tools import EMPTY_FOLDER
 from allnighter.hack_commands import describe_missing_work, make_step_text
 from allnighter.hackathon import (
-    HOUR, WORK_LASTS, add_note, change_deadline, check_brief, choose_step, describe_status, finish_task, get_phase, is_stuck,
-    list_open_tasks, make_board_note, read_tasks, save, take_next,
+    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_idea, choose_step, describe_status, finish_task, get_phase, is_old,
+    is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
 )
 from allnighter.team_save import make_commit
 from tests.helpers import read_note, run_hook
@@ -35,13 +36,19 @@ def project(tmp_path):
     return tmp_path
 
 
+def list_work(project):
+    """The team's tasks, without what the rules ask of people."""
+    return [task for task in read_tasks(shared.read_board(project)).values() if task["kind"] != "submit"]
+
+
 def prepare(project, *tasks):
     save(project, "brief", BRIEF)
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     shared.put(project, "rivals", [])
     save(project, "idea", IDEA)
     if tasks:
-        save(project, "tasks", list(tasks))
+        add_tasks(project, list(tasks))
+        shared.put(project, "proof_plan", {"seen": [], "chosen": [], "others": []})
 
 
 # ---------- The board ----------
@@ -147,26 +154,60 @@ def test_the_steps_come_in_order(project):
     assert step() == "choose"
     save(project, "idea", IDEA)
     assert step() == "plan"
-    save(project, "tasks", [TASK])
+    with pytest.raises(ValueError, match="main path"):
+        save(project, "tasks", [TASK])
+    add_tasks(project, [{**TASK, "added": True}])  # one that a person added is no plan
+    assert step() == "plan"
+    save(project, "tasks", [{**TASK, "first": True}])
+    assert step() == "evidence"  # before the building starts, because it can need hours or other people
+    shared.put(project, "proof_plan", {"seen": ["tests"], "chosen": [], "others": []})
     assert step() == "build"
-    finish_task(project, list_open_tasks(shared.read_board(project))[0]["id"], "works")
+    for _ in range(2):
+        finish_task(project, list_open_tasks(shared.read_board(project))[0]["id"], "works")
     assert step() == "check"
     shared.put(project, "check", {"code_version": "v1", "problems": ["broken"]})
     assert step() == "fix"
     shared.put(project, "check", {"code_version": "v1", "problems": []})
-    assert step() == "evidence"
-    shared.put(project, "evidence/1", {"verified": False, "running": True})  # it can go on for hours
     assert step() == "rank"
+    shared.put(project, "rival_proof", {"strong": ["tests", "users"]})
+    assert step() == "evidence"  # strong rivals show a kind of proof that nobody has thought about
+    shared.put(project, "proof_plan", {"seen": ["tests", "users"], "chosen": [], "others": []})
     shared.put(project, "ranking", {"code_version": "v1", "rank": 3, "of": 3})
     assert step() == "improve"  # the last place is no success
     shared.put(project, "ranking", {"code_version": "v1", "rank": 2, "of": 30})
     assert step() == "video"
     shared.put(project, "video", {})
+    assert step() == "eyes"  # a stranger looks at the video
+    shared.put(project, "eyes", {"video": {"weaknesses": []}})
     assert step() == "submit"
     shared.put(project, "submission", {"must": {}})
     assert step() == "final"
-    shared.put(project, "final", {"code_version": "v1", "problems": []})
+    broken = {"code_version": "v1", "problems": ["In a fresh copy, pytest fails: x"], "repairable": ["In a fresh copy, pytest fails: x"]}
+    shared.put(project, "final", {**broken, "tries": {"In a fresh copy, pytest fails": 1}})
+    assert step() == "fix"  # one repair, and then a person must look
+    shared.put(project, "final", {**broken, "tries": {"In a fresh copy, pytest fails": 2}})
     assert step() == "done"
+
+
+def test_a_stranger_sees_the_product_before_the_first_ranking(project):
+    prepare(project)
+    shared.put(project, "task/1", {**TASK, "status": "done", "order": 1})
+    shared.put(project, "check", {"code_version": "v1", "problems": [], "pictures": True})
+    shared.put(project, "skipped", ["evidence"])
+    assert choose_step(shared.read_board(project), "v1") == "eyes"
+
+
+def test_people_hear_about_the_upload_and_about_newer_proof(project):
+    save(project, "brief", BRIEF)
+    shared.put(project, "video", {"time": 100, "code_version": "v1"})
+    shared.put(project, "evidence/1", {"claim": "5 parents used it", "proof": "a.md", "verified": True, "how": "", "time": 200})
+    shared.put(project, "eyes", {"video": {"time": 150, "weaknesses": [{"problem": "The name comes too late.", "fix": "Say it first."}]}})
+    text = " ".join(list_waiting(shared.read_board(project), "v1"))
+    assert "Upload the video" in text and "5 parents used it" in text and "Say it first." in text
+    shared.put(project, "video", {"time": 300, "code_version": "v1"})
+    shared.put(project, "submission", {"must": {"video": "https://youtu.be/abc"}})
+    text = " ".join(list_waiting(shared.read_board(project), "v1"))
+    assert "Upload the video" not in text and "5 parents" not in text and "Say it first" not in text  # the new video may have both
 
 
 def test_a_step_can_be_skipped_for_the_whole_team(project):
@@ -191,8 +232,32 @@ def test_a_problem_that_stays_cannot_stop_the_project(project):
     shared.put(project, "check", check)
     assert choose_step(shared.read_board(project), "v1") == "fix"
     shared.put(project, "check", {**check, "tries": {"npm test failed": 3}})
-    assert choose_step(shared.read_board(project), "v1") == "evidence"
+    assert choose_step(shared.read_board(project), "v1") == "rank"
     assert "Still broken after several tries: npm test failed" in describe_status(shared.read_board(project), "v1")
+
+
+def test_a_broken_main_path_is_found_while_tasks_are_still_open(project):
+    def step():
+        return choose_step(shared.read_board(project), "v1")
+
+    prepare(project, {**TASK, "first": True}, {**TASK, "title": "later"})
+    assert step() == "build"
+    finish_task(project, list_open_tasks(shared.read_board(project))[0]["id"], "works")
+    assert step() == "check"
+    shared.put(project, "check", {"time": time.time(), "code_version": "v1", "problems": ["npm test failed"], "tries": {"npm test failed": 1}})
+    assert step() == "fix"
+    shared.put(project, "repairing", time.time() + 1)
+    assert choose_step(shared.read_board(project), "v2") == "check"  # did the repair help?
+    shared.put(project, "check", {"time": time.time() + 2, "code_version": "a teammate's", "problems": ["npm test failed"]})
+    assert step() == "build"  # the problem is in their code, so they repair it
+
+
+def test_one_agent_with_the_proof_or_the_video_does_not_stop_the_others(project):
+    prepare(project, {**TASK, "title": "for agents"})
+    shared.put(project, "rival_proof", {"strong": ["users"]})
+    assert take_next(project, "me", "claude")[0] == "evidence"
+    step, task, owner = take_next(project, "me", "codex")
+    assert (step, task["title"], owner) == ("build", "for agents", "")
 
 
 def test_what_only_a_person_can_do_never_blocks_the_agents(project):
@@ -282,6 +347,100 @@ def test_a_step_holds_only_what_the_agent_needs(project):
     assert "is doing the step 'build' right now" in make_step_text(project, "codex")
 
 
+def test_reading_the_rules_early_does_not_eat_the_building_time(project):
+    begins = time.time() + 10 * 24 * HOUR
+    brief = check_brief({**BRIEF, "begins": to_iso(begins), "deadline": to_iso(begins + 24 * HOUR)})
+    assert get_phase(brief, begins + HOUR) == "build" and get_phase(brief, begins + 21 * HOUR) == "finish"
+    assert get_phase(brief) == "build"
+    with pytest.raises(ValueError, match="after its deadline"):
+        check_brief({**BRIEF, "begins": "2099-03-01"})
+    with pytest.raises(ValueError, match="Write the start"):
+        check_brief({**BRIEF, "begins": "next Friday"})
+
+
+def to_iso(seconds):
+    return datetime.fromtimestamp(seconds, timezone.utc).isoformat()
+
+
+def test_people_hear_from_the_start_what_only_they_can_do(project):
+    brief = {**BRIEF, "people": [{"title": "Everyone registers", "until": "Sat 30 Jan, 18:00"}]}
+    save(project, "brief", brief)
+    save(project, "brief", brief)  # a corrected brief adds nothing twice
+    waiting = list_waiting(shared.read_board(project), "v1")
+    assert len(waiting) == 2 and "draft" in waiting[0] and waiting[1].startswith("Everyone registers") and "Until: Sat 30 Jan" in waiting[1]
+    prepare(project)
+    assert choose_step(shared.read_board(project), "v1") == "plan"  # these are no plan
+
+
+def test_rules_that_can_disqualify_reach_every_agent(project):
+    save(project, "brief", {**BRIEF, "old_code": "Only new code", "ai_use": "Name every AI tool"})
+    note = make_board_note(project, "claude")
+    assert "Only new code" in note and "Name every AI tool" in note
+
+
+def test_others_work_beside_the_main_path_if_they_have_files_of_their_own(project):
+    prepare(project, {**TASK, "first": True, "files": ["src/app"]}, {**TASK, "title": "api", "files": ["src"]}, {**TASK, "title": "sample data", "files": ["data/"]}, {**TASK, "title": "unclear"})
+    assert take_next(project, "krish", "claude")[1]["title"] == "Main path"
+    assert take_next(project, "asha", "codex")[1]["title"] == "sample data"
+    assert "Somebody else is building the main path" in make_step_text(project, "antigravity") or take_next(project, "me", "antigravity")[2]
+    assert take_next(project, "ravi", "claude")[1:] == (None, "asha/codex")
+
+
+@pytest.mark.parametrize("some, others, expected", [
+    (["src/app.py"], ["src/"], True), (["src"], ["src/api"], True), (["src"], ["srv"], False), (["docs/a.md"], ["docs/b.md"], False), (["."], ["x"], True),
+    (["web\\app.js"], ["./web"], True),
+])
+def test_files_that_two_tasks_would_share(some, others, expected):
+    assert share_files(some, others) is expected
+
+
+def test_finished_work_must_be_committed(project):
+    run_git(project, "init", "-q")
+    run_git(project, "add", "app.py")
+    run_git(project, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit", "-qm", "start")
+    prepare(project, {**TASK, "files": ["app.py"]})
+    task_id = list_work(project)[0]["order"] and next(key for key, task in read_tasks(shared.read_board(project)).items() if task["kind"] != "submit")
+    (project / "app.py").write_text("x = 2\n")
+    with pytest.raises(ValueError, match="app.py isn't committed"):
+        finish_task(project, task_id, "works")
+    run_git(project, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit", "-qam", "done")
+    finish_task(project, task_id, "works")
+
+
+def test_another_idea_starts_its_own_plan_and_keeps_the_old_work(project):
+    save(project, "brief", BRIEF)
+    save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
+    prepare(project, TASK, {**TASK, "title": "finished"})
+    done = next(key for key, task in read_tasks(shared.read_board(project)).items() if task["title"] == "finished")
+    finish_task(project, done, "works")
+    shared.put(project, "video", {"file": "a.mp4"})
+    shared.put(project, "evidence/1", {"claim": "5 parents", "proof": "a.md", "verified": True, "how": "asha read it", "time": 1})
+    assert "already building" in choose_idea(project, "SafePlate", "me")
+    with pytest.raises(ValueError, match="--change"):
+        choose_idea(project, "Other", "me")
+    choose_idea(project, "Other", "me", change=True)
+    board = shared.read_board(project)
+    assert board["idea"]["name"] == "Other" and "video" not in board and board["old/SafePlate/video"] == {"file": "a.mp4"}
+    assert sorted(task["status"] for task in list_work(project)) == ["done", "dropped"]
+    assert not board["evidence/1"]["verified"] and board["evidence/1"]["attached"]  # a person says if it still counts
+    assert choose_step(board, "v1") == "plan"
+
+
+def test_a_skipped_step_can_come_back(project):
+    prepare(project)
+    skip_step(project, "video")
+    assert "video" in list_skipped(shared.read_board(project))
+    skip_step(project, "video", undo=True)
+    assert list_skipped(shared.read_board(project)) == []
+    assert list_skipped({"brief": {"video_seconds": 0}}) == ["video"]  # a live contest
+
+
+def test_rivals_are_looked_at_again_later(project):
+    prepare(project)
+    brief = {**shared.get(project, "brief"), "started": time.time(), "deadline_time": time.time() + 50 * HOUR}
+    assert not is_old(brief, time.time() - 4 * HOUR) and is_old(brief, time.time() - 6 * HOUR)
+
+
 # ---------- What agents hear ----------
 
 def test_a_decision_reaches_every_agent_once(project):
@@ -312,6 +471,40 @@ def test_a_clock_that_runs_ahead_cannot_win_twice(project, monkeypatch):
     shared.put(project, "idea", "ours")
     shared.receive_board(project, "krish")
     assert shared.get(project, "idea") == "ours"
+
+
+def put_on_github(project, place, rows):
+    commit = make_commit(project, "asha", EMPTY_FOLDER, "Allnighter board\n\n" + json.dumps(rows))
+    run_git(project, "update-ref", f"refs/allnighter-team-board/{place}", commit)
+
+
+def test_a_lost_database_comes_back_from_github(project):
+    run_git(project, "init", "-q")
+    put_on_github(project, shared.my_place(project, "krish"), [{"key": "idea", "value": "ours", "person": "me", "time": 5.0}])
+    shared.receive_board(project, "krish")
+    assert shared.read_rows(project)["idea"]["person"] == shared.ME and shared.get(project, "idea") == "ours"
+    put_on_github(project, shared.my_place(project, "krish"), [{"key": "idea", "value": "old", "person": "me", "time": time.time()}])
+    shared.receive_board(project, "krish")
+    assert shared.get(project, "idea") == "ours"  # from then on, our own database knows best
+
+
+def test_a_damaged_database_does_not_stop_the_work(project):
+    shared.put(project, "a", 1)
+    (project / ".allnighter" / "allnighter.db").write_bytes(b"this is no database" * 500)
+    assert shared.read_board(project) == {}
+    shared.put(project, "a", 2)
+    assert shared.get(project, "a") == 2 and len(list((project / ".allnighter").glob("damaged-*.db"))) == 1
+
+
+def test_a_result_for_other_code_does_not_replace_ours(project):
+    """Otherwise two laptops with different code would check for ever."""
+    run_git(project, "init", "-q")
+    version = shared.get_code_version(project)
+    shared.put(project, "check", {"code_version": version, "problems": []})
+    theirs = {"code_version": "other", "problems": ["broken"]}
+    put_on_github(project, "asha/12345678", [{"key": key, "value": theirs, "person": "me", "time": time.time() + 1} for key in ("check", "final")])
+    shared.receive_board(project, "krish")
+    assert shared.get(project, "check")["code_version"] == version and shared.get(project, "final") == theirs
 
 
 def test_an_agent_hears_which_code_of_its_team_is_missing(project):

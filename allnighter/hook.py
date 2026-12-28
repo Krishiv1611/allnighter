@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from allnighter.agents import make_answer, make_event, make_refusal, read_message
-from allnighter.board import renew
+from allnighter.board import put, renew, say_active
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
 from allnighter.hackathon import WORK_LASTS
@@ -71,7 +71,9 @@ def handle_prompt(project, event):
         return make_activity_note(project, event["session_id"], events)
 
     save_event(project, event)  # first, so a slow network or a problem can't lose the request
-    if read_team(project):
+    team = read_team(project)
+    say_active(project, team["me"] if team else "me", event["agent"])
+    if team:
         start_saving(project)
         fetch_if_old(project)
     if not can_edit(project, get_role(project, event["agent"], [*session, event])):  # then its answer is a review
@@ -104,7 +106,12 @@ def handle(agent, event_name, message):
         event["code_version"] = get_code_version(project)
     save_event(project, event)
     team = read_team(project)
-    renew(project, f"{team['me'] if team else 'me'}/{agent}", after=10 * 60, lasts=WORK_LASTS)  # still busy with its step
+    person = team["me"] if team else "me"
+    renew(project, f"{person}/{agent}", after=10 * 60, lasts=WORK_LASTS)  # still busy with its step
+    if event_name in ("Stop", "StopFailure"):
+        put(project, f"active/{person}/{agent}", False)
+    else:
+        say_active(project, person, agent)
     if team:
         start_saving(project, now=event["kind"] == "stopped")
     return make_answer(agent, event_name, "")

@@ -23,8 +23,8 @@ from allnighter.settings import get_test_commands, read_settings, set_role
 from allnighter.shared_handoff import has_unshared_code
 from allnighter.storage import read_events
 from allnighter.tasks import OUR_PROMPT, find_tasks, get_task
-from allnighter.board import put
-from allnighter.hack_commands import get_person, list_installed_agents, share
+from allnighter.board import put, say_active
+from allnighter.hack_commands import get_person, list_agents, share
 from allnighter.jobs import Worker
 from allnighter.plan_page import add_plan
 from allnighter.team_sync import fetch_everything, read_state, read_team
@@ -179,6 +179,8 @@ def keep_in_sync(project):
     last_fetch = 0
     while True:
         if time.time() - last_fetch > TEAM_EVERY:
+            if say_active(project, get_person(project), "app"):
+                share(project)
             fetch_everything(project)
             last_fetch = time.time()
         if settings_path(project).exists():
@@ -205,7 +207,7 @@ def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
     if not no_browser:
         # Give the server a second to start before the browser asks for the page.
         threading.Timer(1, webbrowser.open, [address]).start()
-    put(project, f"person/{get_person(project)}", {"agents": list_installed_agents()})  # teammates see that we are here
+    put(project, f"person/{get_person(project)}", {"agents": list_agents(project)})  # teammates see that we are here
     share(project)
     threading.Thread(target=keep_in_sync, args=[project], daemon=True).start()
     worker = Worker(project)
@@ -213,4 +215,6 @@ def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
         uvicorn.run(create_app(project, worker), host=THIS_COMPUTER, port=port, log_level="warning")
     finally:
         worker.stop()  # nobody could see or stop it any more
+        put(project, f"active/{get_person(project)}/app", False)
+        share(project)
     return 0

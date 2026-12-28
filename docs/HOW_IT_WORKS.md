@@ -55,7 +55,7 @@ A good order for reading the code is the order of this table.
 | `roles.py` | Builder, Reviewer and the team's own roles |
 | `web.py`, `static/` | `allnighter open`: the app's small FastAPI server and its pages |
 | `shared_handoff.py` | Sending and receiving work, for rooms and pull requests |
-| `team.py` | `allnighter team on`, `off` and `take` |
+| `team.py` | The `allnighter team` commands |
 | `github.py` | Asks GitHub who the team is, through `gh` |
 | `safe_files.py` | Decides which files may leave the laptop |
 | `team_save.py` | Saves half-finished work as a hidden commit, and takes a teammate's |
@@ -77,6 +77,8 @@ These files run a hackathon:
 | `hack_commands.py` | The hackathon commands, and the facts that each step needs |
 | `steps/` | The instructions for each step, and the skill that all agents read |
 | `sources.py` | `allnighter read`: turns the hackathon's pages into short text |
+| `people.py` | Who is in the team, who is working right now, and playing solo |
+| `lessons.py` | `allnighter learn`: what one hackathon taught helps in the next one |
 | `council.py` | `allnighter council`: every agent attacks the proposed ideas once |
 | `competitors.py` | `allnighter scan`: finds rivals on GitHub and makes a small card for each |
 | `judge.py` | `allnighter rank`: scores all cards with the hackathon's own criteria |
@@ -84,6 +86,9 @@ These files run a hackathon:
 | `own_app.py` | Starts the project's own app for a check or a recording, if it isn't running |
 | `final_check.py` | `allnighter check --final`: looks at the public project as a judge would |
 | `evidence.py` | `allnighter evidence`: verifies pull requests and long runs, and lets a person confirm the rest |
+| `proof_kinds.py` | Finds six kinds of proof in the rivals' READMEs, without AI |
+| `evidence_plan.py` | `allnighter evidence plan`: chooses the proof for this project |
+| `fresh_eyes.py` | `allnighter eyes`: an agent that knows nothing about the project says what it sees |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
 | `plan_page.py` | The hackathon's plan in the app: its data and its buttons |
 | `jobs.py` | Runs the work that a button starts, one job at a time |
@@ -177,10 +182,10 @@ Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: 
 ## How a hackathon runs
 
 ```text
-read -> research -> idea -> council -> choose -> plan -> build -> check -> evidence -> rank -> video -> submit -> final
-                                                          ^         |                    |
-                                                          |        fix                improve
-                                                          +---------+--------------------+
+read -> research -> idea -> council -> choose -> plan -> evidence -> build -> check -> eyes -> rank -> video -> eyes -> submit -> final
+                                                                      ^        |               |
+                                                                      |       fix           improve
+                                                                      +--------+---------------+
 ```
 
 `list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
@@ -189,6 +194,11 @@ read -> research -> idea -> council -> choose -> plan -> build -> check -> evide
 - **How does finished code reach the others?** `allnighter done` saves the commit. If your copy doesn't contain a teammate's commit, your agent gets the exact `git merge` command, and asks you first.
 - **What if something can't be fixed?** Every problem gets one or two repair steps, and `allnighter run` gives each task two tries. After that it goes on the list for a person, and the project still reaches its video and submission. A missing submission loses more than any bug.
 - **What is only a person's work?** Tasks marked `by_hand`, links that only work on one laptop, evidence that nobody confirmed, and problems that stay. `list_waiting` collects them, and no agent waits for them.
+- **How is the proof chosen?** An agent knows which proof fits a project, but it likes big promises. So it only suggests, and answers a few yes-or-no facts: does the result come from outsiders, can a judge repeat it, is it compared with something? Python gives the points, with the hackathon's weights and the time left, and chooses at most three.
+- **What if rivals have better proof?** Each scan and each comparison looks for six kinds of proof in the rivals' READMEs. When strong rivals show a kind that nobody of us works on, the step "evidence" is due again. These are the rivals' own claims, so they decide only what we collect, and never count as facts.
+- **Why fresh eyes?** Whoever built a page can't see it as a stranger. So an agent gets only the pictures, in an empty folder. It gives no score, so it can't flatter us. What it doesn't understand becomes a task.
+- **What does the check do beyond the demo?** It also presses up to 12 buttons on the first page, and reports each one after which nothing changes: not the page, not the address, no request. It leaves out names like "Delete" or "Pay", and presses nothing on a public address.
+- **What changes in solo mode?** One value on the board, and one setting that lists the allowed agents. The plan's facts then say "one person, alone with Claude Code", and the council asks this agent twice, with the ideas in another order.
 - **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. Each agent is asked only once, because the idea matters more than anything else and one question is cheap.
 - **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
 - **Why is it cheap?** A rival's score is saved with a fingerprint of its card and the criteria. Only new rivals and our own project are scored again. The judge also runs without tools or plugins. In one test, that lowered one question from about 77,500 tokens to about 1,000.
@@ -205,6 +215,7 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 
 - **Why does it run on each laptop and not on a website?** Agents and their usage limits belong to a person's laptop, and a website can't start them. A website would also need sign-in and a server that holds the team's private plan.
 - **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
+- **How does it know who is online?** Each open app and each agent's hook writes a sign of life to the board, at most every 3 minutes. It travels like everything else. After 12 minutes without one, a person counts as away, unless an agent of theirs still holds a task.
 - **What can a button start?** Only a short list of fixed commands. A page can't send a command of its own, and long runs of your own programs start in a terminal.
 - **What happens to a running job?** It is a separate program with its own log. "Stop" ends it and everything it started. Closing the app does the same.
 - **Why does the page not jump while I type?** Each part is drawn again only if its own data changed and nobody is using a field in it.
@@ -310,6 +321,8 @@ Three different AI models reviewed the product and debated it, and a fourth acte
 
 For the hackathon part, a council of four Claude sessions reviewed every stage: a hackathon judge, a tired first-time user, someone who tries to break things, and an accountant who counts tokens. They scored each stage, then voted on 26 proposals without knowing whose each one was. The weakest point was robustness: one problem that couldn't be fixed kept the project from ever reaching its video and submission. One proposal was refused, because it would have made our own ranking look better than it is.
 
+A second council looked at the finished tool: accuracy, reliability, flexibility, cost and the chance to win. Its 30 proposals were judged without names too. Most were about nights that go wrong: a crashed run, a damaged database, two laptops that overwrite each other's results, or a rank that nobody can trust. Refused were a cheaper model for repairs, because a wrong repair costs more than it saves, and blocking every number without proof, because a warning is enough.
+
 ## Known limits
 
 - The hook takes about 0.2 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up.
@@ -327,7 +340,9 @@ For the hackathon part, a council of four Claude sessions reviewed every stage: 
 - Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
 - The board trusts each laptop's clock. Two laptops that claim a task in the same few seconds may both get it.
 - Two windows of the same agent on one laptop count as one, so they can get the same task.
-- Tokens that the judge and the council use aren't counted in `--max-tokens`.
+- A rival's proof is found with patterns in its README. Unusual words are missed, and a claim can be untrue.
+- The check for buttons that do nothing looks only at the first page, and only at real buttons.
+- Removing a teammate takes away the team's private repository. What is on their laptop already stays there.
 - If another program already uses the demo's address, a check looks at that program.
 - The check for leaked keys can't tell a real key from a made-up one in a test. It names the line, so you can decide.
 - The board travels only through team mode, not through rooms.

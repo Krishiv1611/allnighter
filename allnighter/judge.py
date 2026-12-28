@@ -16,8 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.board import list_values, put, read_board
 from allnighter.code_version import get_code_version
-from allnighter.competitors import CARDS, count_signals, fetch_cards, make_own_card, scan
-from allnighter.hackathon import HOUR, get_needed_rank
+from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card, scan
+from allnighter.evidence_plan import save_rival_proof
+from allnighter.hackathon import get_needed_rank, get_phase, is_old
 
 BATCH = 8  # cards in one question
 RIVALS_EACH_TIME = 4  # strong rivals we send along again, so that our new score is comparable
@@ -45,7 +46,7 @@ def make_question(cards, criteria):
     for letter, card in zip(letters, order):
         # Hide the names, so that a judge can't recognise anybody.
         words = [re.escape(word) for word in (card.get("hide") or card["name"]).split("/") if len(word) > 3]
-        readme = re.sub("|".join(words), "[name]", card["readme"], flags=re.IGNORECASE) if words else card["readme"]
+        readme = re.sub(rf"(?<!\w)(?:{'|'.join(words)})(?!\w)", "[name]", card["readme"], flags=re.IGNORECASE) if words else card["readme"]
         shown = ", ".join(name for name, there in card["signals"].items() if there) or "nothing"
         projects.append(f"Project {letter}. {card['files']} files. Found in it: {shown}.\n{mark}\n{readme}\n{mark}")
     question = QUESTION.format(
@@ -89,8 +90,9 @@ def get_total(scores, criteria):
 
 
 def fingerprint(card, criteria):
-    """Changes with the project or the criteria, so that only then the rival is scored again."""
-    return hashlib.sha256(json.dumps([card, criteria], sort_keys=True).encode()).hexdigest()[:12]
+    """Changes with what the judge reads, so that only then the rival is scored again. A new push alone changes nothing."""
+    shown = {name: card[name] for name in ("readme", "files", "signals")}
+    return hashlib.sha256(json.dumps([shown, criteria], sort_keys=True).encode()).hexdigest()[:12]
 
 
 def rank(project, judges, count=CARDS):
@@ -102,10 +104,11 @@ def rank(project, judges, count=CARDS):
     ours = make_own_card(project)
     if not ours["readme"]:
         raise ValueError("Write a README first. Judges, and many AI judges, start there.")
-    if "ranking" not in board and time.time() - board.get("scanned", {}).get("time", time.time()) > 3 * HOUR:
+    if get_phase(board["brief"]) == "build" and is_old(board["brief"], board.get("scanned", {}).get("time", time.time())):
         print("  Many teams published their code only now, so I look for rivals once more...", flush=True)
         board["rivals"] = scan(project, board["scanned"]["words"])
-    cards = {card["name"]: card for card in fetch_cards(project, board["rivals"], count)}
+    chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count)
+    cards = {card["name"]: card for card in chosen}
     if not cards:
         raise ValueError('No rival has a README yet. Search for similar projects: allnighter scan "what your idea does"')
 
@@ -181,10 +184,11 @@ def save_ranking(project, board, criteria, ours, our_results, known, cards):
     ]
     gaps.sort(key=lambda gap: (gap["best"] - gap["ours"]) * gap["weight"], reverse=True)
     shown = count_signals([cards[row["name"]] for row in leaders])
+    save_rival_proof(project, list(cards.values()), [row["name"] for row in leaders])
     ranking = {
         "time": time.time(), "code_version": get_code_version(project),
         "rank": next(place for place, row in enumerate(table, 1) if row["name"] == "us"), "of": len(table),
-        "total": total, "lowest": min(totals), "highest": max(totals), "table": table, "gaps": gaps,
+        "found": len(board["rivals"]), "total": total, "lowest": min(totals), "highest": max(totals), "table": table, "gaps": gaps,
         "judges_said": [result["gap"] for result in our_results],
         "missing": [name for name, there in ours["signals"].items() if not there and shown[name] >= 2],
         "leaders": [{"name": row["name"], "best": row["best"]} for row in leaders],
@@ -198,7 +202,8 @@ def save_ranking(project, board, criteria, ours, our_results, known, cards):
 def describe_ranking(ranking, rows=10):
     """The table and what to improve, as text."""
     names = list(ranking["table"][0]["scores"])
-    lines = [f"Rank {ranking['rank']} of {ranking['of']}, {ranking['total']}/100 (single scores from {ranking['lowest']} to {ranking['highest']}). An AI's estimate, not the jury's.", ""]
+    found = f" ({ranking['of'] - 1} of {ranking['found']} rivals that we found were scored)" if ranking.get("found", 0) >= ranking["of"] else ""
+    lines = [f"Rank {ranking['rank']} of {ranking['of']}{found}, {ranking['total']}/100 (single scores from {ranking['lowest']} to {ranking['highest']}). An AI's estimate, not the jury's.", ""]
     lines.append(f"{'#':>3}  {'project':38} {'total':>5}  " + "  ".join(name[:12] for name in names))
     for place, row in enumerate(ranking["table"], 1):
         if place <= rows or row["name"] == "us":
