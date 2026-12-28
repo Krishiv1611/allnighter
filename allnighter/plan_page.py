@@ -199,6 +199,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "handover": board.get("handover"),
         "ours": board.get("ours"),
         "field": board.get("field"),
+        "found": [{"person": search["person"], "count": len(search["ideas"])} for search in list_values(board, "found").values()],
         "longlist": [{name: idea[name] for name in ("name", "one_line", "user", "total", "from")} for idea in board.get("longlist") or []],
         "ideas": board.get("ideas", []),
         "council": board.get("council", {}),

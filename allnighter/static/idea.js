@@ -22,7 +22,9 @@ function showOurs() {
 const WHOSE = { team: "Yours, as it is today", ours: "A version of yours" };
 
 function showLongList() {
-  const { longlist, idea } = plan;
+  const { longlist, idea, found } = plan;
+  find("ideas-found").hidden = !found.length || Boolean(idea);
+  find("ideas-found").textContent = `Saved so far: ${found.map(({ person, count }) => `${count} ideas from ${person === plan.me ? "you" : person}`).join(", ")}. When every search has ended, the last laptop compares all of them, and the result appears here.`;
   find("longlist-block").hidden = !longlist.length;
   find("longlist-block").open = longlist.length > 0 && !plan.ideas.length && !idea; // until the best ones are ready
   find("longlist-title").textContent = `All ${longlist.length} ideas that the agents thought of`;

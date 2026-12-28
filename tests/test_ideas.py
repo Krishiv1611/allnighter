@@ -185,6 +185,20 @@ def test_the_search_reads_the_rivals_and_ranks_many_ideas(project, agents):
     assert "Nobody helps offline" in text and "The best 8 of 8 ideas" in text
 
 
+def test_whoever_ends_first_hears_that_the_ideas_are_saved(project, agents, capsys):
+    """The page once showed only that the step was over, so it looked like a search without a result."""
+    from allnighter.plan_page import describe_plan
+    from allnighter.jobs import Worker
+
+    save(project, "brief", BRIEF)
+    finish_research(project)
+    put(project, "claim/explore-1", "asha/allnighter")
+    assert explore.explore(project, ["claude"]) is None
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    assert last.startswith("Your 8 ideas are saved. asha is still at work on the ideas.") and "don't start it again" in last
+    assert describe_plan(project, Worker(project))["found"] == [{"person": "me", "count": 8}]
+
+
 def test_the_teams_own_idea_is_judged_like_all_the_others(project, agents):
     save(project, "brief", BRIEF)
     save(project, "ours", OURS)

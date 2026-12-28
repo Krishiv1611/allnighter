@@ -239,7 +239,7 @@ def think_wide(board, field, agents):
 # ---------- The step ----------
 
 def explore(project, agents):
-    """Returns the long list, the best idea first. It's also saved on the board. While teammates still search, it's the old one."""
+    """Returns the long list, the best idea first. It's also saved on the board. None while a teammate still searches or compares."""
     board, team = read_board(project), read_team(project)
     if "brief" not in board:
         raise ValueError("Read the hackathon first.")
@@ -258,8 +258,10 @@ def explore(project, agents):
             fetch_everything(project)
         _, owner = find_search(read_board(project), read_rows(project), person)
     if owner:
-        print(f"{owner.partition('/')[0]} is still looking for ideas. Whoever ends last compares all of them.", flush=True)
-        return board.get("longlist") or []
+        ours = sum(len(search["ideas"]) for search in list_values(read_board(project), "found").values() if search["person"] == person)
+        print(f"{f'Your {ours} ideas are saved. ' if ours else ''}{owner.partition('/')[0]} is still at work on the ideas. "
+              "Whoever ends last compares all of them, and the result appears on the page Idea by itself. So don't start it again.", flush=True)
+        return None
     with hold(project, "explore"):
         return compare(project, agents)
 

@@ -533,8 +533,8 @@ def describe_unproven_numbers(project, *texts):
 def run_explore(project, options):
     from allnighter.explore import describe_longlist, explore
 
-    explore(project, list_agents(project))
-    print(describe_longlist(read_board(project)))
+    if explore(project, list_agents(project)) is not None:
+        print(describe_longlist(read_board(project)))
     share(project)
 
 

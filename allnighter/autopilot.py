@@ -238,8 +238,8 @@ def ask_agents(project, step, agents, resting):
     if step in ("explore", "council", "rank"):  # several opinions are better than one
         try:
             if step == "explore":
-                explore(project, ready)
-                print(describe_longlist(read_board(project)))
+                if explore(project, ready) is not None:  # otherwise it has said who still works on it, and that has to stay the last line
+                    print(describe_longlist(read_board(project)))
             elif step == "council":
                 print(describe_council(ask_council(project, ready)))
             else:
