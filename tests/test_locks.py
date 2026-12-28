@@ -7,8 +7,9 @@ import pytest
 from allnighter import locks
 from allnighter.board import claim, put, read_board, read_rows, release
 from allnighter.hackathon import take_next
-from allnighter.locks import find_holder, hold, notice_locks, take
+from allnighter.locks import find_holder, hold, notice_locks, set_free, take
 from allnighter.team_sync import fetch_everything, read_team, save_for_team
+from tests.helpers import run_hook
 from tests.test_team import api, both_in_team, no_background  # noqa: F401 (fixtures)
 
 
@@ -164,3 +165,40 @@ def test_a_ranking_that_takes_very_long_keeps_its_lock(both_in_team, monkeypatch
         assert read_rows(krish)["claim/rank"]["time"] > before
     time.sleep(0.3)
     assert not find_holder(read_rows(krish), "rank"), "and nothing takes it back afterwards"
+
+
+def send_command(project, session, command):
+    run_hook(project, "claude", "PostToolUse", {"session_id": session, "tool_name": "Bash", "tool_input": {"command": command}, "tool_response": {}})
+
+
+def test_an_agent_that_waits_for_its_person_does_not_block_the_search_for_rivals(both_in_team):
+    """It took the step, said what it would do, and asked for a yes. Nobody could look for rivals for 45 minutes."""
+    krish, asha = both_in_team
+    for name in ("hunt", "video", "task-1"):
+        assert ask(krish, name) == "krish/claude"
+    send_command(krish, "s1", '& "C:\\Apps\\allnighter.exe" next claude')
+    send_command(krish, "s2", "git status")
+    run_hook(krish, "claude", "Stop", {"session_id": "s2", "last_assistant_message": "Nothing changed."})
+    save_for_team(krish)
+    assert ask(asha, "hunt") == "krish/claude", "another window with the same agent says nothing about the step"
+
+    run_hook(krish, "claude", "Stop", {"session_id": "s1", "last_assistant_message": "Shall I start?"})
+    save_for_team(krish)
+    assert ask(asha, "hunt") == "asha/claude"
+    assert ask(asha, "video") == ask(asha, "task-1") == "krish/claude", "what it began there would be lost"
+    with pytest.raises(ValueError, match="asha is doing this right now"):
+        with hold(krish, "hunt"):  # the person says yes after all
+            pass
+
+
+def test_a_person_can_free_what_a_teammates_agent_holds(both_in_team):
+    krish, asha = both_in_team
+    assert ask(krish, "video") == "krish/claude"
+    sync(krish, asha)
+    set_free(asha, read_team(asha), "asha", "video")
+    save_for_team(asha)
+    assert ask(asha, "video") == "asha/claude", "its lock on GitHub has to go too"
+    release(asha, "asha/claude")
+    sync(asha, krish)
+    assert find_holder(read_rows(krish), "video") == ""
+    assert ask(krish, "video", "codex") == "krish/codex", "it is free for everybody, not only for the one who pressed"

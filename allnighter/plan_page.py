@@ -30,6 +30,7 @@ from allnighter.hackathon import (
 )
 from allnighter.jobs import Worker
 from allnighter.lessons import add_lesson, list_lessons
+from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
 from allnighter.people import add_member, describe_people, find_old_versions, play_solo, play_together, read_usual_team, remove_member
@@ -335,7 +336,7 @@ def free(project, data):
     name = get_text(data, "name", 40)
     if get(project, f"claim/{name}") is None:
         raise ValueError("Nobody is doing this.")
-    put(project, f"claim/{name}", "")
+    set_free(project, read_team(project), get_person(project), name)
 
 
 def add_task(project, data):

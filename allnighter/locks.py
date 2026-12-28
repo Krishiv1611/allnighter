@@ -23,6 +23,7 @@ WORK_LASTS = 45 * 60  # after this long without a sign of life, another agent ma
 RENEW_AFTER = 10 * 60
 CLOCKS_DIFFER = 15 * 60  # seconds. A lock that is older than this and WORK_LASTS together is old on every laptop
 ONE_AT_A_TIME = ("hunt", "rank", "video")  # two of these at once would waste hours, or replace each other's result
+ENDS_WITH_TURN = ("hunt", "rank")  # Python takes these locks again when the agent goes on, so one that waits for its person must not block the team
 FREE = ""
 
 # What we know about each lock: when this laptop saw this commit first, and our own holder's name if we have it.
@@ -173,6 +174,21 @@ def list_own(project, agent):
         key.removeprefix("claim/") for key, row in read_rows(project).items()
         if key.startswith("claim/") and row["value"] and row["person"] == ME and row["value"].endswith(f"/{agent}")
     ]
+
+
+def end_turn(project, agent):
+    """This agent did a step and stopped, finished or not. It may wait for an answer for hours."""
+    for name in list_own(project, agent):
+        if name in ENDS_WITH_TURN:
+            put(project, f"claim/{name}", FREE)
+
+
+def set_free(project, team, person, name):
+    """A person says that whoever does this has stopped. A teammate's lock on GitHub has to go too, or nobody could take it for a long time."""
+    if team and read_rows(project)[f"claim/{name}"]["person"] != ME:
+        fetch_team(project, team["url"])  # without GitHub the lock would stay, so this must fail
+        take(project, team, name, f"{person}/app", anyway=True)
+    put(project, f"claim/{name}", FREE)
 
 
 def is_lost(project, name):

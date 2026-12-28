@@ -20,7 +20,7 @@ from allnighter.board import renew, say_active, say_done
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
 from allnighter.hackathon import one_line
-from allnighter.locks import RENEW_AFTER, WORK_LASTS
+from allnighter.locks import RENEW_AFTER, WORK_LASTS, end_turn
 from allnighter.notes import get_role, hear, make_activity_note, make_note, may_change_project
 from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
@@ -30,6 +30,7 @@ from allnighter.tasks import NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_tu
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
 HEARS = {"claude": ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"), "codex": ("UserPromptSubmit", "PostToolUse"), "antigravity": ("PreInvocation",)}  # events whose answer reaches the agent
+TAKES_A_STEP = re.compile(r"allnighter\S*\s+next\b")  # also "C:\\...\\allnighter.exe" next claude
 ALLNIGHTER_FILE = re.compile(r"\.allnighter[\\/]+(tasks|room)[\\/]+(\d+)\.md")
 
 
@@ -144,6 +145,9 @@ def record(project, agent, event_name, data):
         renew(project, f"{person}/{agent}", after=RENEW_AFTER, lasts=WORK_LASTS)  # still busy with its step
     if event_name in ("Stop", "StopFailure"):
         say_done(project, person, lane)
+        # The person can have two windows with the same agent, and only one of them does the step.
+        if any(earlier["kind"] == "command" and TAKES_A_STEP.search(earlier["text"]) for earlier in get_session(read_events(project), event["session_id"])):
+            end_turn(project, agent)
     else:
         say_active(project, person, lane)
     if team:
