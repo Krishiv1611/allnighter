@@ -368,7 +368,7 @@ The steps before the plan were tested with Claude Code and a real hackathon's ri
 | Looking for ideas among 100 rivals | 2.3 minutes | 42,500 | 18 different ideas, each with its chance and its weak points |
 | Researching the best three, with the team's own idea | 6.1 minutes | 114,500 | A stronger version of the team's idea, two alternatives, quotes, rivals and first tries. We opened four of its sources, and all were real |
 
-With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Not tested yet: a real sponsor's credits, the effort settings of Codex and Antigravity, and whether the ideas win.
+With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Antigravity answered a short question with both effort settings. Codex accepted them too, but its sign-in had expired, so it couldn't answer. Not tested yet: a real sponsor's credits, a whole step with Codex or Antigravity, and whether the ideas win.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 

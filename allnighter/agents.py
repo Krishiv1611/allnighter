@@ -173,6 +173,7 @@ AGENTS = {
         "name": "Codex",
         "program": "codex",
         "open_options": [],
+        # shortcut: Codex 0.180 warns that -c is old, but older versions know nothing else. Use --effort after "exec" when -c stops working
         "quick": ["-c", "model_reasoning_effort=low"],
         "think": ["-c", "model_reasoning_effort=high"],
         "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
