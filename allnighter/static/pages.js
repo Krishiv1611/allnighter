@@ -10,7 +10,7 @@ const STAGES = [
   },
   {
     page: "research", parts: ["research"], name: "Research", lead: "What won here before, and who else is building right now.",
-    agents: "Study past winners, and search GitHub for projects like yours.",
+    agents: "Study past winners, and find everybody who takes part.",
     you: "Read the lessons before you choose an idea.",
     get: "Patterns that win, ideas that are too common, and a list of rivals.",
   },

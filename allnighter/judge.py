@@ -16,8 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.board import list_values, put, read_board
 from allnighter.code_version import get_code_version
-from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card, scan
+from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card
 from allnighter.evidence_plan import save_rival_proof
+from allnighter.find_rivals import scan
 from allnighter.hackathon import get_needed_rank, get_phase, is_old
 
 BATCH = 8  # cards in one question

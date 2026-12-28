@@ -95,7 +95,7 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | Step | What happens |
 | --- | --- |
 | Read | The rules, judging criteria, deadline and requirements are saved. You are told about each one that isn't found in the source. |
-| Research | Past winners show what these judges like. A scan finds rival projects on GitHub. |
+| Research | Past winners show what these judges like. A scan finds the other teams, and says how complete its list is. |
 | Idea | You get three ideas that fit the criteria, the time and the gaps between rivals. Then every agent on your laptop attacks them once: why could this lose, and what exists already? The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files, starting with one path that works from start to end. Every agent of every teammate takes the next free task, and hears when a teammate's finished code is missing. |
 | Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. |
@@ -126,11 +126,22 @@ It stops when you must choose the idea. Anything else that only you can do, such
 ### Our rank
 
 ```bash
-allnighter scan        # finds rivals on GitHub, without AI
-allnighter rank        # scores us against the 30 closest ones
+allnighter scan        # finds everybody who takes part, without AI
+allnighter rank        # scores us against the 30 strongest ones
 ```
 
-The judge doesn't know which project is ours, and it is an agent that wrote as little of our code as possible. The rank is an AI's estimate from READMEs and file lists. It shows what to fix, but it doesn't predict the result. Rivals without a public GitHub repository aren't found.
+The scan looks in four places, and shows for each rival how sure it is:
+
+1. **Lists of entries.** It finds the organiser's own GitHub list by itself, and reads galleries that allow it. Only this can find everybody.
+2. **GitHub.** It searches every spelling of the hackathon's name, and splits busy days until nothing is cut off.
+3. **Posts** that teams wrote on dev.to with the hackathon's tag.
+4. **What your agent finds** with its web search, for example on YouTube.
+
+Most teams never mention the hackathon on GitHub, and many galleries open only after the deadline. So nobody can promise you all rivals. When there's no complete list, the scan estimates how many teams are still hidden.
+
+Devpost doesn't let programs read its galleries. Open the gallery in your browser, copy everything, and paste it in the app on the page **Research**. For other lists: `allnighter scan --from <link or file>`.
+
+The judge doesn't know which project is ours, and it is an agent that wrote as little of our code as possible. The rank is an AI's estimate from READMEs and file lists. It shows what to fix, but it doesn't predict the result. Only rivals with public code are scored.
 
 ### Proof that wins
 
@@ -284,7 +295,7 @@ One room belongs to one project, and Allnighter refuses copies of other projects
 
 Team mode was tested on the real GitHub, with two copies of a project on one laptop. Claude Code was killed in the middle of a task, and its work was on GitHub within half a minute. A second Claude Code took that work after one plain sentence, and another one finished it after "Please continue". Antigravity chose the right command too, but was run in a mode that can't ask for permission. Not tested yet: real invitations and removals, three people on three laptops, Codex in a team, and Claude's real usage limit.
 
-The hackathon steps were tested with one small web app and Claude Code. The scan found 334 rivals in 25 seconds without AI. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. Starting a Claude Code session for one step used about 31,300 tokens, and 17,700 after we turned off what a step doesn't need. In a trial with a small page, `allnighter check` found a button that did nothing, and `allnighter eyes` named three real weaknesses in 10 seconds. `allnighter check --final` was tried on this repository. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
+The hackathon steps were tested with one small web app and Claude Code. The first version of the scan found 334 rivals. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. Starting a Claude Code session for one step used about 31,300 tokens, and 17,700 after we turned off what a step doesn't need. In a trial with a small page, `allnighter check` found a button that did nothing, and `allnighter eyes` named three real weaknesses in 10 seconds. `allnighter check --final` was tried on this repository. The scan was tested with five finished Microsoft hackathons whose entries are public, and three of them weren't used while building it. By itself it found the list of entries each time, and with it 90% to 98% of the entries whose code is still public, in under a minute. Without a list, it finds only 16% to 34%, and the older scan found 14% to 22%. For a large Devpost hackathon with a closed gallery, it found about 3,000 projects in 97 seconds, but nobody can check how many are missing. Pasting a real Devpost gallery wasn't tested. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 
@@ -295,7 +306,7 @@ These were real sessions on Windows. macOS and Linux haven't been tested, and po
 - The record stays in your project's `.allnighter` folder, and Git ignores it. It includes your requests, commands and their output.
 - Allnighter itself sends nothing anywhere unless you share it or turn on team mode. In a room, friends also see your name, branch and changed file names.
 - **Your agents do send what they read to their own companies.** When Codex reads a task that Claude Code worked on, that text goes to OpenAI. Antigravity sends it to Google, and Claude Code to Anthropic. Only connect agents that you trust with the project.
-- **A scan and a rank use the internet.** The hackathon's name goes to GitHub's search. READMEs and file names, ours and our rivals', go to the company of the agent that judges.
+- **A scan and a rank use the internet.** The hackathon's name goes to GitHub's search and to dev.to, and the scan opens the hackathon's own links. READMEs and file names, ours and our rivals', go to the company of the agent that judges.
 - **The council sends your ideas to the companies of the agents it asks.** `allnighter check --final` opens the links in your submission.
 - **The video's words go to Microsoft's voice service.** Use `allnighter video --silent` to avoid that.
 - Room messages aren't encrypted, so use a Wi-Fi network you trust.

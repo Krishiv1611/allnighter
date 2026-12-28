@@ -256,16 +256,51 @@ function showResearch() {
   find("start-scan").disabled = isJobRunning() || !brief;
   find("scan-first").hidden = Boolean(brief);
   find("found-title").textContent = plan.rivals ? `${plan.rivals} rivals` : "No rivals found yet";
-  redraw("found", rivals, () => rivals.map((rival) => {
-    const item = makeElement("li");
-    item.append(makeProjectLink(rival.name), makeElement("span", "detail", rival.description || "No description"));
-    return item;
-  }));
+  if (plan.coverage) find("coverage").textContent = plan.coverage;
+  redraw("closed-lists", plan.closed_lists, () => {
+    find("list-paste").open = plan.closed_lists.length > 0;
+    return [makeElement("b", "", "This list doesn't let programs read it. Open it and copy it for us: "), ...plan.closed_lists.map((place) => makeLink(place, place))];
+  });
+  find("closed-lists").hidden = !plan.closed_lists.length;
+  const shown = allRivals.length >= plan.rivals ? allRivals : rivals;
+  find("all-rivals").hidden = shown.length >= plan.rivals;
+  find("all-rivals").textContent = `Show all ${plan.rivals} rivals`;
+  redraw("found", shown, () => shown.map(makeRival));
+}
+
+let allRivals = []; // the page asks for them only when a person wants to see everybody
+let copiedLinks = "";
+const HOW_SURE = { listed: ["working", "On the list"], named: ["working", "Names it"], likely: ["Outdated", "Maybe"], similar: ["invited", "Similar idea"] };
+
+function makeRival(rival) {
+  const item = makeElement("li");
+  const [style, text] = HOW_SURE[rival.sure] || HOW_SURE.similar;
+  item.append(rival.page ? makeLink(rival.page, rival.name) : makeProjectLink(rival.name), " ", makeElement("span", `status ${style}`, text));
+  item.append(makeElement("span", "detail", rival.description || rival.title || "No description"));
+  return item;
+}
+
+function keepLinks(html) {
+  // Only the links and their words of a copied page. DOMParser runs nothing that is in it.
+  const copied = new DOMParser().parseFromString(html, "text/html");
+  const page = document.createElement("div");
+  copied.querySelectorAll("a[href]").forEach((link) => {
+    const words = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    const clean = document.createElement("a");
+    clean.setAttribute("href", link.getAttribute("href"));
+    while (words.nextNode()) if (words.currentNode.data.trim()) clean.append(makeElement("b", "", words.currentNode.data.trim()));
+    page.append(clean);
+  });
+  return page.innerHTML;
 }
 
 function makeProjectLink(name) {
-  const link = makeElement("a", "", name);
-  Object.assign(link, { href: `https://github.com/${name}`, target: "_blank", rel: "noopener noreferrer" });
+  return makeLink(`https://github.com/${name}`, name);
+}
+
+function makeLink(address, text) {
+  const link = makeElement("a", "", text);
+  if (/^https?:\/\//.test(address)) Object.assign(link, { href: address, target: "_blank", rel: "noopener noreferrer" });
   return link;
 }
 
@@ -503,6 +538,18 @@ find("start-team").addEventListener("click", async () => {
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
+find("list-pasted").addEventListener("paste", (event) => {
+  copiedLinks = keepLinks(event.clipboardData.getData("text/html"));
+});
+connectForm("list-form", "plan/start", (fields) => {
+  const data = { what: "scan", link: fields.link.value, pasted: fields.pasted.value && (copiedLinks || fields.pasted.value) };
+  copiedLinks = "";
+  return data;
+}, "Reading the list now.");
+find("all-rivals").addEventListener("click", async () => {
+  allRivals = await (await fetch("/api/rivals")).json();
+  refresh();
+});
 find("free-step").addEventListener("click", () => {
   if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { name: plan.step });
 });

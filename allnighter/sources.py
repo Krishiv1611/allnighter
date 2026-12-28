@@ -13,10 +13,15 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from allnighter.board import get, put
+
 HELPFUL = re.compile(r"rule|judg|criteria|faq|prize|resource|schedule|track|timeline|requirement|detail|theme|challenge", re.I)
 MOST_HELPFUL = re.compile(r"rule|judg|criteria|requirement|prize|track", re.I)
 READ_AT_MOST = 100_000  # characters that an agent reads in full, about 25,000 tokens. It only searches the rest
 MAX_LINKS = 8  # more pages from the same site
+LISTS = re.compile(r"github\.com/[\w-]+/[\w.-]+|\.github\.io/[\w.-]+|galler|showcase|submission|/projects?\b", re.I)  # all entries may be there
+KEPT_LINKS = 30
+BROWSER = {"User-Agent": "Mozilla/5.0 (compatible; Allnighter)"}
 MAX_TEXT = 60_000  # characters of one page
 # Hours from UTC. PT and ET change with the season.
 ZONES = {
@@ -79,7 +84,7 @@ def download(address):
     """Return the answer. A blocked or missing page becomes a ValueError that says what to do."""
     save_it = "Open it in your browser, save it as HTML, PDF or text, then run: allnighter read <that file>"
     try:
-        answer = httpx.get(address, timeout=30, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; Allnighter)"})
+        answer = httpx.get(address, timeout=30, follow_redirects=True, headers=BROWSER)
     except httpx.HTTPError as error:
         raise ValueError(f"couldn't be reached ({type(error).__name__}). {save_it}")
     if answer.status_code in (401, 403, 429) or "<title>Just a moment" in answer.text[:2000]:
@@ -123,7 +128,7 @@ def save_text(project, name, origin, lines, seen):
 def read_sources(project, places):
     """Read links and files. Prints one line for each, and returns how many worked."""
     sources_folder(project).mkdir(parents=True, exist_ok=True)
-    seen, worked, total = set(), 0, 0
+    seen, worked, total, lists = set(), 0, 0, get(project, "links", [])
     waiting = [(place, True) for place in places]  # True: also follow this page's helpful links
     done = set()
     while waiting:
@@ -142,6 +147,7 @@ def read_sources(project, places):
                     continue
                 address = str(answer.url)  # a page can send us on, for example to www
                 lines, links = read_html(answer.text)
+                lists += [urljoin(address, link) for link in links if LISTS.search(link)]
                 if follow:
                     waiting += [(link, False) for link in find_helpful_links(address, links)]
                 name = urlparse(address).netloc + urlparse(address).path
@@ -166,6 +172,8 @@ def read_sources(project, places):
             print(f"  {saved}  about {size // 4} tokens  {note}")
         except ValueError as error:
             print(f"  {place} {error}")
+    if lists:
+        put(project, "links", list(dict.fromkeys(lists))[:KEPT_LINKS])  # the scan looks for rivals there
     return worked
 
 

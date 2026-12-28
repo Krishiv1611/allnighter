@@ -15,6 +15,7 @@ from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.evidence_plan import compare_proof
+from allnighter.find_rivals import describe_coverage
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
     SKIPPABLE, add_note, change_deadline, choose_idea, choose_step, find_holder, find_waiting, get_freeze_time, get_phase, get_start,
@@ -22,6 +23,7 @@ from allnighter.hackathon import (
 )
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.people import add_member, describe_people, play_solo, play_together, remove_member
+from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
 from allnighter.team import describe_agreement, look_at_team
@@ -92,7 +94,9 @@ def describe_plan(project, worker):
         ),
         "winners": board.get("winners"),
         "rivals": len(board.get("rivals", [])),
-        "rival_list": [{"name": rival["name"], "description": rival.get("description", "")} for rival in board.get("rivals", [])[:MAX_RIVALS]],
+        "rival_list": describe_rivals(board)[:MAX_RIVALS],
+        "coverage": describe_coverage(board["rivals"], board.get("scanned", {})) if board.get("rivals") else "",
+        "closed_lists": [place for place, problem in board.get("scanned", {}).get("problems", {}).items() if problem == CLOSED],
         "ranking": ranking and {**ranking, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
         "history": board.get("history", []),
         "evidence": [{**item, "id": item_id, "running": evidence.is_running(item)} for item_id, item in list_values(board, "evidence").items()],
@@ -105,6 +109,10 @@ def describe_plan(project, worker):
         "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
     }
+
+
+def describe_rivals(board):
+    return [{name: rival.get(name, "") for name in ("name", "title", "description", "sure", "page")} for rival in board.get("rivals", [])]
 
 
 # ---------- What the buttons do ----------
@@ -132,9 +140,23 @@ def start_job(project, worker, data):
         if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
             raise ValueError("Choose at most 48 hours and 20 million tokens.")
         return worker.start("loop", [["run", "--hours", str(hours), "--max-tokens", str(tokens)]])
+    if what == "scan" and (data.get("link") or data.get("pasted")):
+        return worker.start("scan", [["scan", "--from", get_list(project, data)]])
     if what not in JOBS:
         raise ValueError("The page can't start that.")
     worker.start(what, [JOBS[what]])
+
+
+def get_list(project, data):
+    """A list of entries that the person knows: its link, or what they copied from a gallery that is closed to programs."""
+    link, pasted = get_text(data, "link"), get_text(data, "pasted", 2_000_000)
+    if not pasted:
+        if not re.match(r"https?://", link):
+            raise ValueError("A link starts with https://")
+        return link
+    path = Path(project) / ".allnighter" / "pasted-list.html"
+    path.write_text(pasted, encoding="utf-8")
+    return str(path)
 
 
 def start_reading(project, worker, data):
@@ -216,6 +238,10 @@ def add_plan(app, project, worker, our_page_only):
     @app.get("/api/plan")
     def show_plan():
         return describe_plan(project, worker)
+
+    @app.get("/api/rivals")
+    def show_rivals():
+        return describe_rivals(read_board(project))
 
     @app.get("/api/file/{name}")
     def show_file(name: str):

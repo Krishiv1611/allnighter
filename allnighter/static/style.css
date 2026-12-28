@@ -275,6 +275,7 @@ summary { width: fit-content; padding: 6px 0; color: var(--accent); font-weight:
 .criteria .bar, .criteria .detail { grid-column: 1 / -1; }
 .share { font-weight: 750; font-variant-numeric: tabular-nums; }
 .winner { margin-top: 10px; overflow-wrap: anywhere; }
+#list-form { max-width: 640px; }
 .found { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 32px; margin-top: 16px; }
 .found li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .found a { font-weight: 700; }

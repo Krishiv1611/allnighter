@@ -80,7 +80,9 @@ These files run a hackathon:
 | `people.py` | Who is in the team, who is working right now, and playing solo |
 | `lessons.py` | `allnighter learn`: what one hackathon taught helps in the next one |
 | `council.py` | `allnighter council`: every agent attacks the proposed ideas once |
-| `competitors.py` | `allnighter scan`: finds rivals on GitHub and makes a small card for each |
+| `find_rivals.py` | `allnighter scan`: finds everybody who takes part, and says how sure and how complete that is |
+| `rival_lists.py` | Reads lists of entries: GitHub repositories, galleries, posts and files |
+| `competitors.py` | Makes a small card for each of the strongest rivals |
 | `judge.py` | `allnighter rank`: scores all cards with the hackathon's own criteria |
 | `checks.py`, `browser.py` | `allnighter check`: build, tests, leaked keys, and the demo in a real browser |
 | `own_app.py` | Starts the project's own app for a check or a recording, if it isn't running |
@@ -197,6 +199,10 @@ read -> research -> idea -> council -> choose -> plan -> evidence -> build -> ch
 - **What if something can't be fixed?** Every problem gets one or two repair steps, and `allnighter run` gives each task two tries. After that it goes on the list for a person, and the project still reaches its video and submission. A missing submission loses more than any bug.
 - **What is only a person's work?** Tasks marked `by_hand`, links that only work on one laptop, evidence that nobody confirmed, and problems that stay. `list_waiting` collects them, and no agent waits for them.
 - **How is the proof chosen?** An agent knows which proof fits a project, but it likes big promises. So it only suggests, and answers a few yes-or-no facts: does the result come from outsiders, can a judge repeat it, is it compared with something? Python gives the points, with the hackathon's weights and the time left, and chooses at most three.
+- **How are rivals found?** In five hackathons with a public list of entries, only 12% to 30% of the entries contained the word "hackathon" at all. So the scan reads lists first. An issue list counts as one if at least 8% of its issues link to their author's own project: real lists had 12% to 75%, normal projects at most 4%.
+- **Why aren't forks counted?** In one hackathon, 714 of 818 projects that named it were untouched copies of the organiser's sample. Forks count only on the organiser's list, and only if somebody changed them.
+- **Why isn't the name enough?** Many events are called "AI Agents Hackathon". A project is "named" if it mentions the organiser too, and otherwise only "maybe".
+- **How can it know how many are hidden?** It compares two sources that don't know each other. If our search had found 6 of 12 entries that we know from the web, it probably misses about half of all. In tests with 25 known entries, the typical estimate was within a quarter of the real number, but single ones were up to two thirds off.
 - **What if rivals have better proof?** Each scan and each comparison looks for six kinds of proof in the rivals' READMEs. When strong rivals show a kind that nobody of us works on, the step "evidence" is due again. These are the rivals' own claims, so they decide only what we collect, and never count as facts.
 - **Why fresh eyes?** Whoever built a page can't see it as a stranger. So an agent gets only the pictures, in an empty folder. It gives no score, so it can't flatter us. What it doesn't understand becomes a task.
 - **What does the check do beyond the demo?** It also presses up to 12 buttons on the first page, and reports each one after which nothing changes: not the page, not the address, no request. It leaves out names like "Delete" or "Pay", and presses nothing on a public address.
@@ -343,6 +349,8 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - Codex's and Antigravity's plans aren't saved yet, only Claude Code's.
 - If two agents work in one folder, their code is saved together.
 - The rank is an estimate from READMEs and file lists. Real judges see more, and private or late rivals are missing.
+- The scan misses teams with private code, and teams that hand in at the last minute. It repeats itself when you rank, if the last one is old.
+- A hackathon with an ordinary name and no public list stays mostly hidden. In tests, the search alone found 16% to 34%.
 - Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
 - The board trusts each laptop's clock. Two laptops that claim a task in the same few seconds may both get it.
 - Two windows of the same agent on one laptop count as one, so they can get the same task.

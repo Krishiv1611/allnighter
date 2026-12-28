@@ -132,11 +132,25 @@
       </div>
       <section aria-labelledby="found-title">
         <h2 id="found-title">Rivals</h2>
-        <p class="hint">Projects on GitHub that look like entries to this hackathon. The scan needs no AI, so repeat it when more teams publish.</p>
+        <p id="coverage" class="hint">The scan looks for lists of entries, then searches GitHub for everybody who names this hackathon. It needs no AI, so repeat it when more teams publish.</p>
         <p id="scan-first" class="hint">Read the hackathon first, on the page <a href="#/rules">Rules</a>. The scan needs its name.</p>
         <button id="start-scan" type="button">Look for new rivals</button>
         <p id="scan-result" class="result bad" role="status"></p>
+        <form id="list-form">
+          <h3>Do you know a gallery or a list of all entries?</h3>
+          <p class="hint">It's the only way to find everybody, because most teams never mention the hackathon on GitHub.</p>
+          <p id="closed-lists" class="notice-box" hidden></p>
+          <label for="list-link">Its link</label>
+          <input id="list-link" name="link" type="url" placeholder="https://">
+          <details id="list-paste">
+            <summary>The site doesn't let programs read it?</summary>
+            <label for="list-pasted">Open the gallery, press Ctrl+A and Ctrl+C there, and paste it here. Repeat this for each of its pages.</label>
+            <textarea id="list-pasted" name="pasted" rows="4"></textarea>
+          </details>
+          <button>Add these entries</button>
+        </form>
         <ul id="found" class="found"></ul>
+        <button id="all-rivals" type="button" class="quiet" hidden></button>
       </section>
     </div>
 

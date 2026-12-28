@@ -361,13 +361,16 @@ def run_choose(project, options):
 
 
 def run_scan(project, options):
-    from allnighter.competitors import describe_scan, fetch_cards, scan
+    from allnighter.competitors import describe_scan, fetch_cards
     from allnighter.evidence_plan import save_rival_proof
+    from allnighter.find_rivals import describe_coverage, scan
 
-    rivals = scan(project, options.words)
+    rivals = scan(project, options.words, options.places or [])
+    for place, problem in get(project, "scanned")["problems"].items():
+        print(f"  Not read: {place} {problem}")
     cards = fetch_cards(project, rivals)
     save_rival_proof(project, cards)
-    print(describe_scan(rivals, cards))
+    print(describe_scan(rivals, cards, describe_coverage(rivals, get(project, "scanned"))))
     share(project)
 
 
@@ -568,7 +571,9 @@ def add_commands(commands, get_project):
     choose = add("choose", run_choose, "build this one of the proposed ideas")
     choose.add_argument("name")
     choose.add_argument("--change", action="store_true", help="give up the idea that you are building now")
-    add("scan", run_scan, "find rival projects on GitHub").add_argument("words", nargs="*", help="searches, each in quotes")
+    scanning = add("scan", run_scan, "find everybody who takes part in this hackathon")
+    scanning.add_argument("words", nargs="*", help="searches for similar ideas, each in quotes")
+    scanning.add_argument("--from", dest="places", action="append", metavar="LIST", help="a gallery's link, a saved page, a file with one entry in each line, or a GitHub project such as owner/name")
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
     done = add("done", run_done, "finish a task")

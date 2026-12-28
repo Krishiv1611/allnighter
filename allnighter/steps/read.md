@@ -4,7 +4,7 @@ STEP: Read the hackathon.
 2. Read the files that the command marks with READ. In the ones marked ONLY SEARCH, just search for words such as must, eligible, disqualif and deadline. If a page was blocked or almost empty, open it in your browser tool, or ask the user to save it as a file.
 3. Write .allnighter/brief.json. Copy each quote exactly, because Python checks it against the sources.
 
-{"name": "...", "sources": ["https://..."], "tags": ["official hashtag or GitHub topic, if any"],
+{"name": "the hackathon's name as people write it, without its edition or sponsor", "organiser": "one name, such as Microsoft", "sources": ["https://..."], "tags": ["official hashtag or GitHub topic, if any"],
  "begins": "2027-01-30T18:00:00+05:30", "deadline": "2027-01-31T17:00:00+05:30", "deadline_quote": "exact words",
  "criteria": [{"name": "Impact", "weight": 30, "means": "in at most 20 words", "quote": "exact words"}],
  "must": ["every requirement that can disqualify us, one each: public repository, sponsor's API, video under 3 minutes, ..."],

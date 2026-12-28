@@ -12,6 +12,7 @@ from allnighter import hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board
 from allnighter.hackathon import save
 from allnighter.jobs import Worker
+from allnighter.rival_lists import CLOSED
 from allnighter.setup_project import turn_on
 from allnighter.web import create_app
 from tests.test_hackathon import BRIEF, PROPOSED, TASK, prepare
@@ -170,6 +171,7 @@ def test_the_deadline_can_move(project):
     ("role", {"name": "two words", "text": "x"}), ("start", {"what": "rm -rf"}), ("start", {}),
     ("start", {"what": "step", "agent": "codex"}), ("start", {"what": "step", "agent": "claude; rm"}),
     ("start", {"what": "loop", "hours": 1000}), ("start", {"what": "loop", "tokens": "many"}),
+    ("start", {"what": "scan", "link": "C:/secret.txt"}), ("start", {"what": "scan", "link": "--help"}),
     ("read", {"agent": "claude", "links": "file:///etc/passwd"}), ("read", {"agent": "claude", "links": "--help"}), ("read", {"agent": "claude"}),
 ])
 def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, data):
@@ -181,7 +183,8 @@ def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, da
 @pytest.mark.parametrize("data, commands", [
     ({"what": "step", "agent": "claude"}, [["run", "--rounds", "1", "--agents", "claude"]]),
     ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--hours", "2.5", "--max-tokens", "90000"]]),
-    ({"what": "check"}, [["check"]]),
+    ({"what": "check"}, [["check"]]), ({"what": "scan"}, [["scan"]]),
+    ({"what": "scan", "link": "https://hacks.example/showcase"}, [["scan", "--from", "https://hacks.example/showcase"]]),
 ])
 def test_only_fixed_commands_are_started(project, worker, data, commands):
     press(open_app(project, worker), "start", **data)
@@ -277,7 +280,41 @@ def test_the_page_gets_what_the_research_found(project):
     put(project, "rivals", [{"name": f"team{number}/app", "stars": 3} for number in range(70)])
     plan = see(open_app(project))
     assert plan["winners"]["lessons"] == ["b"] and plan["rivals"] == 70
-    assert len(plan["rival_list"]) == 60 and plan["rival_list"][0] == {"name": "team0/app", "description": ""}
+    assert len(plan["rival_list"]) == 60 and plan["rival_list"][0]["name"] == "team0/app" and plan["coverage"]
+    assert len(open_app(project).get("/api/rivals").json()) == 70
+
+
+def test_a_copied_gallery_arrives_without_its_code(project, worker):
+    pytest.importorskip("playwright")
+    from allnighter.browser import open_browser
+
+    save(project, "brief", BRIEF)
+    put(project, "rivals", [])
+    put(project, "scanned", {"problems": {"https://x.devpost.com/project-gallery": CLOSED}})
+    port = web.find_free_port(8980)
+    server = uvicorn.Server(uvicorn.Config(create_app(project, worker), port=port, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    wait_for(lambda: server.started)
+    copied = """<script>window.bad = 1</script><a href="https://devpost.com/software/owl" onclick="window.bad = 1"><img src=x onerror="window.bad = 1">
+        <h5> Owl &amp; Co </h5><p>Helps <i>nurses</i></p></a>"""
+    try:
+        with open_browser() as browser:
+            page = browser.new_page()
+            page.goto(f"http://127.0.0.1:{port}/#/research")
+            page.get_by_label("Open the gallery, press Ctrl+A").fill("Owl & Co")  # it's open already, because the list is closed
+            page.evaluate("""html => {
+                const data = new DataTransfer();
+                data.setData("text/html", html);
+                document.getElementById("list-pasted").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+            }""", copied)
+            page.get_by_role("button", name="Add these entries").click()
+            page.get_by_text("Reading the list now.").wait_for()
+            assert page.evaluate("window.bad") is None
+    finally:
+        server.should_exit = True
+    path = project / ".allnighter" / "pasted-list.html"
+    assert worker.started == [["scan", "--from", str(path)]]
+    assert path.read_text(encoding="utf-8") == '<a href="https://devpost.com/software/owl"><b>Owl &amp; Co</b><b>Helps</b><b>nurses</b></a>'
 
 
 def test_a_person_can_click_from_the_idea_to_a_finished_task(project):

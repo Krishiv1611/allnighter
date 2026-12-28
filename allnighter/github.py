@@ -11,8 +11,8 @@ GITHUB_TIMEOUT = 30  # seconds
 NOT_INSTALLED = "This needs GitHub's tool. Install it from https://cli.github.com, then run: gh auth login"
 
 
-def run_gh(project, *arguments, text=None):
-    """Run GitHub's command-line tool and return what it prints."""
+def run_gh(project, *arguments, text=None, accept_part=False):
+    """Run GitHub's command-line tool and return what it prints. `accept_part`: an answer with gaps is good enough."""
     program = shutil.which("gh")
     if program is None:
         raise ValueError(NOT_INSTALLED)
@@ -23,7 +23,7 @@ def run_gh(project, *arguments, text=None):
         )
     except subprocess.TimeoutExpired:
         raise ValueError("GitHub didn't answer in time. Please try again.")
-    if result.returncode != 0:
+    if result.returncode != 0 and not (accept_part and '"data":{' in result.stdout):
         raise ValueError(f"GitHub said: {result.stderr.strip()}")
     return result.stdout
 
@@ -32,6 +32,12 @@ def ask(project, path, *options):
     """Ask GitHub's API one question and return the answer."""
     answer = run_gh(project, "api", path, *options)
     return json.loads(answer) if answer.strip() else None
+
+
+def ask_graph(project, query, **variables):
+    """Ask for many things at once. What GitHub can't find is None in the answer."""
+    answer = run_gh(project, "api", "graphql", "--input", "-", text=json.dumps({"query": query, "variables": variables}), accept_part=True)
+    return json.loads(answer)["data"]
 
 
 def sign_in(project):
