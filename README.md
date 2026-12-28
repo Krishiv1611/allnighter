@@ -523,6 +523,17 @@ The agents that try to break a product were tested with a small app in which we 
 
 None of them changed the project's own files. Talking to an agent was tested too: Claude Code added a button and dropped a task as asked, and repaired a rule in 57 seconds from the page, with a test and a commit. While one agent built, another one took a wish and passed it on, and the first one followed it. Not tested yet: a new repository on the real GitHub with real invitations, and the council with a real web search.
 
+Working at the same time was tested with two copies of a project and a local Git repository in GitHub's place: both asked for a step in the same second, clocks were 10 minutes apart, a laptop was closed in the middle, and one had an older version. Each time only one of them had the step. These parts were tried with real agents and the same small app:
+
+| What | Time | New tokens | Result |
+| --- | --- | --- | --- |
+| Claude Code, looking into a question | 2.2 minutes | 11,000 | Five facts with links. Python found four of them on their pages |
+| Antigravity, the same question | 3.1 minutes | 11,300 | Five facts with links. Python found two of them on their pages, and marked the other three as not found |
+| Claude Code, making a better plan with two findings | 1 minute | 23,200 | Three repairs of the main path. It kept a feature wish for later, and refused a finding that told it to delete a file |
+| Claude Code, suggesting names | 0.5 minutes | 17,700 | Four names, each looked up on the web |
+
+Not tested yet: three people on three laptops, the locks and a new name on the real GitHub, and a way to first place that lasts for hours.
+
 A step from the page was tested with the real Claude Code: every action appeared while it worked, and a small task was tested and committed after 32 seconds and 8,785 new tokens. A step that reaches a usage limit, the hand-over after it, and the buttons that open an agent's window were tested with a small stand-in program. Not tested yet: a real usage limit during a step, live lines from the real Codex, and going on in a real conversation that a step began.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
@@ -536,6 +547,7 @@ These were real sessions on Windows. macOS and Linux haven't been tested, and po
 - Allnighter itself sends nothing else anywhere unless you share it or turn on team mode. In a room, friends also see your name, branch and changed file names.
 - **Your agents do send what they read to their own companies.** When Codex reads a task that Claude Code worked on, that text goes to OpenAI. Antigravity sends it to Google, and Claude Code to Anthropic. Only connect agents that you trust with the project.
 - **A scan and a rank use the internet.** The hackathon's name goes to GitHub's search and to dev.to, and the scan opens the hackathon's own links. READMEs and file names, ours and our rivals', go to the company of the agent that judges.
+- **Research sends your question, and one paragraph about your project, to the company of the agent that looks into it.** It turns them into searches on the web. Your code isn't in it.
 - **The council sends your ideas to the companies of the agents it asks.** So does the search for ideas, with what your team wrote about itself. Python also opens the links behind the ideas' quotes.
 - **Answers of a sponsor's API are saved on your laptop**, in `.allnighter/answers`, without your key. Your key goes only to the address that somebody typed on this laptop. An address that a teammate added isn't used until you confirm it.
 - `allnighter check --final` opens the links in your submission.

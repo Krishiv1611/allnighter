@@ -1,6 +1,7 @@
 """The search for the idea, taking over a project that exists already, and a context of its own for each hackathon."""
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -331,3 +332,12 @@ def test_the_idea_gets_the_best_model_and_small_questions_a_cheap_one(monkeypatc
     assert commands == [quick, careful]
     assert autopilot.make_command(agent, "go", "idea")[0][1:3] == careful[:2]
     assert careful[1] not in autopilot.make_command(agent, "go", "build")[0]
+
+
+def test_a_link_of_googles_search_becomes_the_pages_own_address(monkeypatch):
+    answers = {"a": "https://forum.example/1", "b": "javascript:alert(1)"}
+    monkeypatch.setattr(explore.httpx, "head", lambda link, timeout: SimpleNamespace(headers={"location": answers[link[-1]]}))
+    google = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/"
+    assert explore.find_real_address(google + "a") == "https://forum.example/1"
+    assert explore.find_real_address(google + "b") == google + "b", "only a web address may replace it"
+    assert explore.find_real_address("https://forum.example/2") == "https://forum.example/2"

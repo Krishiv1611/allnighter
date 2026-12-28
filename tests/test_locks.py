@@ -151,3 +151,16 @@ def test_a_step_that_a_teammate_has_just_finished_is_not_done_twice(both_in_team
     save_for_team(krish)
     release(asha, "asha/claude")
     assert take_next(asha, "asha", "codex")[0] == "research", "her board didn't know that the hunt is over, but the lock did"
+
+
+def test_a_ranking_that_takes_very_long_keeps_its_lock(both_in_team, monkeypatch):
+    krish, asha = both_in_team
+    monkeypatch.setattr(locks, "RENEW_AFTER", 0.1)
+    with hold(krish, "rank"):
+        before = read_rows(krish)["claim/rank"]["time"]
+        give_up = time.time() + 10
+        while read_rows(krish)["claim/rank"]["time"] == before and time.time() < give_up:
+            time.sleep(0.05)
+        assert read_rows(krish)["claim/rank"]["time"] > before
+    time.sleep(0.3)
+    assert not find_holder(read_rows(krish), "rank"), "and nothing takes it back afterwards"

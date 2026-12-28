@@ -323,6 +323,7 @@ def scouting(project, night):
                 board = read_board(project)
                 if not free or is_target_reached(board) or count_idle_rounds(board) >= MOST_ROUNDS or not find_angles(board, read_rows(project)):
                     continue
+                known = set(list_values(board, "finding"))
                 with open(log, "w", encoding="utf-8") as file:
                     process = subprocess.Popen(
                         [sys.executable, "-P", "-m", "allnighter.cli", "research", "--next", "--agents", ",".join(free)], cwd=project,
@@ -331,11 +332,13 @@ def scouting(project, night):
                     while process.poll() is None:
                         if is_over.wait(1):
                             stop(process)
-                said = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
-                if said and not is_over.is_set():
-                    print(f"  Beside it: {one_line(said[0] if process.returncode == 0 else said[-1], 300)}", flush=True)
-                if process.returncode:
+                if process.returncode and not is_over.is_set():
+                    said = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+                    print(f"  The research beside it didn't work: {one_line(said[-1] if said else '', 300)}", flush=True)
                     is_over.wait(SHORT_REST)
+                for finding_id, finding in list_values(read_board(project), "finding").items():
+                    if finding_id not in known and finding["person"] == night.person and finding["agent"]:
+                        print(f"  Found out beside it: {finding['summary']}", flush=True)
             except (OSError, ValueError, RuntimeError) as error:  # research is a help. It must never end the night
                 print(f"  The research beside it stopped: {error}", flush=True)
                 is_over.wait(SHORT_REST)
@@ -464,7 +467,7 @@ def do_round(project, night):
     night.number += 1
     print(f"\nRound {night.number}: {step}", flush=True)
     by_python = step in ("explore", "council", "eyes", "rank")
-    say_active(project, night.person, "allnighter" if by_python else agent, name_step(step, task))
+    say_active(project, night.person, agent, name_step(step, task))
     share_board(project)
     night.working = agent
     try:
@@ -474,7 +477,7 @@ def do_round(project, night):
         return let_agent_work(project, night, step, agent, started, name_step(step, task))
     finally:
         night.working = ""
-        say_done(project, night.person, "allnighter" if by_python else agent)
+        say_done(project, night.person, agent)
 
 
 def scan_alone(project, night):

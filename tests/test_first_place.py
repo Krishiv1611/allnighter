@@ -9,6 +9,7 @@ import pytest
 from allnighter import autopilot, first_place, hackathon
 from allnighter.board import add_number, get, put, read_board, say_active
 from allnighter.hackathon import add_tasks, choose_step, count_idle_rounds, read_tasks, skip_step
+from allnighter.research import save_finding
 from allnighter.settings import read_settings
 from tests.test_evidence_and_checks import loop, run_stand_in  # noqa: F401 (fixture)
 from tests.test_hackathon import TASK, TESTED, prepare, project  # noqa: F401 (fixture)
@@ -145,7 +146,9 @@ def test_another_agent_does_research_while_the_first_one_builds(project, monkeyp
         if "research" not in command:
             return real(command, **options)  # Windows ends programs with one of its own
         commands.append(command)
-        return real([sys.executable, "-c", "print('Parents trust a list')" if len(commands) == 1 else "import time; time.sleep(60)"], **options)
+        if len(commands) == 1:
+            save_finding(project, "What do parents say?", {"summary": "Parents trust a list"}, "me", "antigravity", "users")
+        return real([sys.executable, "-c", "pass" if len(commands) == 1 else "import time; time.sleep(60)"], **options)
 
     monkeypatch.setattr(autopilot.subprocess, "Popen", start)
     monkeypatch.setattr(autopilot, "find_angles", lambda *_: ["users"])
@@ -154,7 +157,7 @@ def test_another_agent_does_research_while_the_first_one_builds(project, monkeyp
     with autopilot.scouting(project, night):
         while len(commands) < 2 and time.time() - began < 20:
             time.sleep(0.05)
-    assert "Beside it: Parents trust a list" in capsys.readouterr().out
+    assert "Found out beside it: Parents trust a list" in capsys.readouterr().out
     assert commands[0][-2:] == ["--agents", "antigravity"], "never the one that builds"
     assert time.time() - began < 25, "and it ends together with the run"
 

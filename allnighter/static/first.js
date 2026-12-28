@@ -41,7 +41,7 @@ find("first-join").addEventListener("change", () => {
 // ---------- The team, right now ----------
 
 function describeWork({ agent, step, title, what }) {
-  return `${getAgentName(agent)}: ${title || what || STEPS[step.split("-")[0]]?.[0] || "in a session of its own"}`;
+  return `${getAgentName(agent)}: ${title || STEPS[step.split("-")[0]]?.[0] || what || "in a session of its own"}`;
 }
 
 function showBusy() {

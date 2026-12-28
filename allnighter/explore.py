@@ -12,6 +12,8 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+import httpx
+
 from allnighter.agents import AGENTS
 from allnighter.adopt import describe_ours
 from allnighter.board import list_values, put, read_board, read_rows
@@ -300,11 +302,23 @@ def describe_longlist(board, count=BEST):
 
 # ---------- Is it true that people have this problem? ----------
 
+def find_real_address(link):
+    """Antigravity cites pages through links of Google's search that stop working after some weeks."""
+    if "grounding-api-redirect" not in link:
+        return link
+    try:
+        address = httpx.head(link, timeout=10).headers.get("location", "")
+    except httpx.HTTPError:
+        return link
+    return address if address.startswith(("https://", "http://")) else link
+
+
 def check_needs(ideas):
     """Look up each quoted sentence of "need" at its link. Marks it as "seen": yes, no, or closed if the site refuses programs."""
     from allnighter.sources import download, is_page, read_html, simplify
 
     def look(item):
+        item = {**item, "source": find_real_address(item["source"])}
         try:
             answer = download(item["source"])
             words = " ".join(read_html(answer.text)[0]) if is_page(answer) else ""

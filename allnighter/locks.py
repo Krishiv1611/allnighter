@@ -10,6 +10,7 @@ locks with the next push, together with the results. So nobody sees a free step 
 This file belongs to the hook too, so it needs only Python's standard library.
 """
 import json
+import threading
 import time
 from contextlib import closing, contextmanager
 from functools import wraps
@@ -129,7 +130,7 @@ def take(project, team, name, holder, anyway=False):
 @contextmanager
 def hold(project, name):
     """For what Python does itself, such as the ranking. Nothing happens if an agent of this laptop took the step already."""
-    from allnighter.team_sync import read_team  # it needs this file
+    from allnighter.team_sync import read_team, start_saving  # it needs this file
 
     team, rows = read_team(project), read_rows(project)
     person = team["me"] if team else "me"
@@ -138,9 +139,19 @@ def hold(project, name):
         owner = take(project, team, name, f"{person}/allnighter")
         if owner != f"{person}/allnighter":
             raise ValueError(f"{owner.partition('/')[0]} is doing this right now, and only one member at a time can. You see the result here as soon as it's ready.")
+    is_over, holder = threading.Event(), find_holder(read_rows(project), name)
+
+    def stay():  # judges with the highest effort can need longer than a lock lasts, and no hook speaks for Python
+        while not is_over.wait(RENEW_AFTER):
+            put(project, f"claim/{name}", holder)
+            if team:
+                start_saving(project)
+
+    threading.Thread(target=stay, daemon=True).start()
     try:
         yield
     finally:
+        is_over.set()
         if not is_ours and find_holder(read_rows(project), name) == f"{person}/allnighter":
             put(project, f"claim/{name}", FREE)
 
