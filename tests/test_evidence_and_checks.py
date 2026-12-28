@@ -22,9 +22,11 @@ from allnighter.settings import set_role, write_settings
 from allnighter.setup_project import turn_on
 from allnighter.proof import is_test_command, result_is_clear
 from allnighter.settings import find_test_commands
+from allnighter.storage import read_events
+from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
 from allnighter.web import find_free_port
 from allnighter.git_tools import git
-from tests.helpers import run_git
+from tests.helpers import record, run_git
 from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, list_work, prepare, project  # noqa: F401 (a fixture)
 
 SECOND = 1 / 3600  # in hours
@@ -562,7 +564,8 @@ def loop(project, monkeypatch):
     prepare(project, TASK)
     calls = {"names": [], "agent": lambda name: {"tokens": 10, "answer": "ok", "out_of_usage": False}}
 
-    def run_agent(_, name, skip, step):
+    def run_agent(_, name, skip, step, title):
+        calls["title"] = title
         calls["names"].append(name)
         calls["skip"] = skip
         return calls["agent"](name)
@@ -586,7 +589,7 @@ def test_the_loop_stops_when_nothing_changes(project, monkeypatch):
     put(project, "longlist", [])
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     names = []
-    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, skip, step: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, *_rest: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "changed nothing" in autopilot.run(project, ["claude", "codex", "antigravity"], "me", 10, 1, 1000)
     assert names == ["claude", "codex", "antigravity"]  # each agent gets a try
 
@@ -679,6 +682,38 @@ def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monke
     assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
 
 
+def run_stand_in(project, monkeypatch, code, title="Main path"):
+    """A small program in the agent's place. Returns (what run_agent says, the prompt that the program got)."""
+    (project / "agent.py").write_text(f"import json, sys, time\nopen('prompt.txt', 'w').write(sys.stdin.read())\n{code}\n")
+    monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt, step: ([sys.executable, "agent.py"], prompt))
+    result = autopilot.run_agent(project, "claude", set(), "build", title)
+    return result, (project / "prompt.txt").read_text()
+
+
+def test_an_agent_is_told_the_name_of_its_step(project, loop, monkeypatch):
+    loop["run"](rounds=1)
+    assert loop["title"] == TASK["title"]
+    monkeypatch.undo()
+    _, prompt = run_stand_in(project, monkeypatch, "print(json.dumps({'result': 'ok'}))", "Save two allergies")
+    record(project, "prompt", prompt)
+    assert find_tasks(read_events(project))[0]["goal"] == "Save two allergies"
+
+
+@pytest.mark.parametrize("events, is_told", [
+    ([("edit", "app.py")], True),
+    ([("edit", "app.py"), ("claim", "I couldn't finish it.")], True),  # the task is still open, so its next agent needs to know
+    ([], False),  # nothing was done
+])
+def test_the_next_agent_goes_on_where_the_last_one_stopped(project, events, is_told):
+    prepare(project, TASK)
+    number = record(project, "prompt", f"{RUN_PROMPT}: allnighter next claude\n{NAMES_STEP}{TASK['title']}")
+    for kind, text in events:
+        record(project, kind, text)
+    text = make_step_text(project, "codex")
+    assert (f"Read .allnighter/tasks/{number}.md" in text) is is_told
+    assert (project / ".allnighter" / "tasks" / f"{number}.md").exists() is is_told
+
+
 def test_the_loop_stops_at_the_token_limit(project, loop):
     loop["agent"] = lambda name: put(project, "demo", name) or {"tokens": 600, "answer": "ok", "out_of_usage": False}
     assert "token limit" in loop["run"]()
@@ -712,7 +747,7 @@ def test_an_agent_that_may_not_edit_gets_no_steps(project, loop):
 
 def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatch):
     calls = []
-    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, skip, step: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, *_: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "Give me the hackathon's page" in autopilot.run(project, ["claude"], "me", 1, 1, 1000) and calls == []
     (project / ".allnighter" / "sources").mkdir()
     (project / ".allnighter" / "sources" / "page.txt").write_text("rules")

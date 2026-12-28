@@ -9,6 +9,8 @@ import time
 
 CONTINUE_PROMPT = "Read .allnighter/handoff.md and continue the task described there."
 RUN_PROMPT = "Run this command and do exactly the one step that it describes, then stop"  # how `allnighter run` starts an agent
+NAMES_STEP = "This step: "  # the last line of that prompt, so that others see the step's name and not our instructions
+STEP_PROMPT = re.compile(re.escape(RUN_PROMPT) + r".*\n" + NAMES_STEP, re.DOTALL)
 OUR_PROMPT = re.compile(
     re.escape(CONTINUE_PROMPT) + r"(?: This is Allnighter task (?P<task>\d+)\.)?(?: Your role is (?P<role>\w+)\.)?\s*"
 )
@@ -101,10 +103,20 @@ def follow_links(piece, pieces):
     return min(visited)  # two pieces point at each other
 
 
+def name_step(step, task):
+    """What a step is called in the record. The next agent finds earlier work on it by this name."""
+    return task["title"] if task else f"The hackathon's step '{step}'"
+
+
+def was_cut_off(task):
+    """The agent was stopped, or reached its limit. Otherwise the last event is the agent's own reply."""
+    return task["events"][-1]["kind"] != "claim"
+
+
 def get_requests(events):
     """What the person asked for, without the words Allnighter added itself."""
     requests = [
-        OUR_PROMPT.sub("", event["text"], count=1).strip()
+        STEP_PROMPT.sub("", OUR_PROMPT.sub("", event["text"], count=1), count=1).strip()
         for event in events if event["kind"] in ("prompt", "received")
     ]
     return [request for request in requests if request]

@@ -17,7 +17,7 @@ from allnighter.roles import describe_role
 from allnighter.room_state import list_friend_handoffs, make_room_note
 from allnighter.settings import get_saved_role, get_test_commands
 from allnighter.team_notes import make_team_changes_note, make_team_note
-from allnighter.tasks import OUR_PROMPT, RUN_PROMPT, find_tasks, get_requests
+from allnighter.tasks import OUR_PROMPT, RUN_PROMPT, find_tasks, get_requests, was_cut_off
 
 ONE_WEEK = 7 * 24 * 60 * 60
 TEN_MINUTES = 10 * 60
@@ -69,8 +69,12 @@ def find_news(session_id, last_message, events):
             and event["kind"] not in ("role", "joined") and time.time() - event["time"] < ONE_WEEK
         )
 
-    # The steps of `allnighter run` are on the board already, so nobody has to hear about them again.
-    tasks = [task for task in find_tasks(events) if not task["goal"].startswith(RUN_PROMPT) and any(is_news(event) for event in task["events"])]
+    def is_on_the_board(task):
+        """What a step of `allnighter run` achieved is on the board already. It is news only if it was cut off, or if a person went on with it."""
+        prompts = [event["text"] for event in task["events"] if event["kind"] == "prompt"]
+        return bool(prompts) and prompts[-1].startswith(RUN_PROMPT) and not was_cut_off(task)
+
+    tasks = [task for task in find_tasks(events) if not is_on_the_board(task) and any(is_news(event) for event in task["events"])]
     with_work = [task for task in tasks if task["has_work"]]
     return (with_work or tasks)[:MAX_TASKS]
 

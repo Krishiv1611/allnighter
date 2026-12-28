@@ -33,7 +33,7 @@ from allnighter.push import push_work
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.sources import has_sources
-from allnighter.tasks import RUN_PROMPT
+from allnighter.tasks import NAMES_STEP, RUN_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
@@ -54,7 +54,8 @@ NEEDS_A_PERSON = {
 }
 PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}\n"
-    "Nobody is watching, so don't ask questions. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one sentence about the result."
+    "Nobody is watching, so don't ask questions. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one sentence about the result.\n"
+    + NAMES_STEP + "{name}"
 )
 
 
@@ -107,10 +108,10 @@ def read_result(output):
     return tokens, str(answer)
 
 
-def run_agent(project, agent, skip, step=""):
+def run_agent(project, agent, skip, step="", name=""):
     """Let one agent do one step. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
-    command, text = make_command(agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped), step)
+    command, text = make_command(agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped, name=name), step)
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     with tempfile.TemporaryFile() as file:
         process = subprocess.Popen(
@@ -323,7 +324,7 @@ def do_round(project, night):
         return ""
 
     started = time.time()
-    step, _, owner = take_next(project, night.person, agent, skip=skip | {*busy})
+    step, task, owner = take_next(project, night.person, agent, skip=skip | {*busy})
     if owner:
         return wait_for(project, night, step, owner)
     night.waiting_for = ""
@@ -332,7 +333,7 @@ def do_round(project, night):
     if step in ("explore", "council", "evidence", "eyes", "rank"):
         ask_for_step(project, night, step)
         return ""
-    return let_agent_work(project, night, step, agent, started)
+    return let_agent_work(project, night, step, agent, started, name_step(step, task))
 
 
 def wait_for(project, night, step, owner):
@@ -365,9 +366,9 @@ def ask_for_step(project, night, step):
         night.skip.add(step)
 
 
-def let_agent_work(project, night, step, agent, started):
+def let_agent_work(project, night, step, agent, started, name):
     before = look(project)
-    result = run_agent(project, agent, night.skip, step)
+    result = run_agent(project, agent, night.skip, step, name)
     held = release(project, f"{night.person}/{agent}", started)  # finished or not, someone else may go on now
     minutes = (time.time() - started) / 60
     night.used += result["tokens"]

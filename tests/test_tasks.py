@@ -91,9 +91,30 @@ def test_an_unknown_task_is_explained(tmp_path):
         get_task(read_events(tmp_path), 99)
 
 
-def test_steps_of_the_loop_are_not_told_as_news(tmp_path):
-    record(tmp_path, "prompt", tasks.RUN_PROMPT + ": allnighter next claude", session="a")
-    record(tmp_path, "edit", "app.py", session="a")
+def do_step(project, name, *events, session="a"):
+    record(project, "prompt", f"{tasks.RUN_PROMPT}: allnighter next claude\nNobody is watching.\n{tasks.NAMES_STEP}{name}", session=session)
+    for kind, text in events:
+        record(project, kind, text, session=session)
+
+
+def test_a_step_of_the_loop_is_known_by_its_name(tmp_path):
+    do_step(tmp_path, "Save two allergies", ("edit", "app.py"))
+    assert goals(find_tasks(read_events(tmp_path))) == ["Save two allergies"]
+
+
+@pytest.mark.parametrize("ending", [("edit", "app.py"), ("command", "pytest"), ("stopped", "its usage limit")])
+def test_a_step_that_was_cut_off_is_told_as_news(tmp_path, ending):
+    do_step(tmp_path, "Save two allergies", ("edit", "app.py"), ending)
+    assert goals(find_news("b", {"id": 0, "time": 0}, read_events(tmp_path))) == ["Save two allergies"]
+
+
+def test_what_a_person_adds_to_an_ended_step_is_news(tmp_path):
+    do_step(tmp_path, "Save two allergies", ("edit", "app.py"), ("claim", "It works."), ("prompt", "Make the header smaller"), ("claim", "Done."))
+    assert goals(find_news("b", {"id": 0, "time": 0}, read_events(tmp_path))) == ["Save two allergies"]
+
+
+def test_a_step_that_ended_by_itself_is_not_told_as_news(tmp_path):
+    do_step(tmp_path, "Save two allergies", ("edit", "app.py"), ("claim", "It works."))  # the board knows its result
     record(tmp_path, "prompt", "Add login", session="c")
     record(tmp_path, "edit", "login.py", session="c")
     assert goals(find_news("b", {"id": 0, "time": 0}, read_events(tmp_path))) == ["Add login"]
