@@ -397,6 +397,7 @@
         <div>
           <section aria-labelledby="met-title">
             <h2 id="met-title">Did we meet every rule?</h2>
+            <p class="hint">An agent wrote these answers, so read them yourself. A tick means only that Python opened the link without your login.</p>
             <ul id="met" class="ticks"></ul>
           </section>
           <section aria-labelledby="final-title">
@@ -462,6 +463,7 @@
     <div id="page-agents" class="page" hidden>
       <section class="block" aria-labelledby="agents-title">
         <h2 id="agents-title">Your agents</h2>
+        <p class="hint">Open one to ask or change anything, as you always do. Allnighter records it, so the others hear about it.</p>
         <ul id="agents" class="rows"></ul>
         <p id="team" class="hint" role="status" hidden></p>
         <details>
@@ -515,6 +517,7 @@
         <div class="columns even">
           <section aria-labelledby="timeline-title">
             <h2 id="timeline-title">What happened</h2>
+            <button id="open-conversation" type="button"></button>
             <ol id="timeline" class="timeline"></ol>
           </section>
 
@@ -566,10 +569,12 @@
       <div id="start" class="start">
         <div class="inline">
           <button id="start-step" class="main" type="button"></button>
+          <button id="start-together" type="button">Do it with me</button>
           <a id="open-step" class="button"></a>
           <button id="free-step" type="button">This agent has stopped</button>
           <button id="skip-step" type="button">Go on without this</button>
         </div>
+        <p id="together-hint" class="hint">"Do it with me" opens the agent's own window. There you can type anything, and it asks you first.</p>
         <p id="start-result" class="result bad" role="status"></p>
         <div id="left-out" class="inline"></div>
         <details id="alone">
@@ -579,7 +584,7 @@
             <label>New tokens at most <input name="tokens" type="number" min="10000" max="20000000" step="10000" value="500000" required></label>
             <button>Start</button>
           </form>
-          <p class="hint">Step after step, with every agent on this laptop. They stop at your limits, and when a decision is yours. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
+          <p class="hint">Step after step, with every agent on this laptop. They stop after the step that reaches a limit, and when a decision is yours. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
         </details>
       </div>
     </section>
@@ -590,6 +595,7 @@
         <b id="job-title"></b>
         <span id="job-last" class="job-last"></span>
         <button id="job-stop" type="button">Stop</button>
+        <button id="job-open" type="button">Open its conversation</button>
         <button id="job-close" type="button">Close</button>
       </div>
       <details id="job-details">

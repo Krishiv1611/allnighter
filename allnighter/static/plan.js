@@ -194,7 +194,8 @@ function showNow() {
   find("skip-step").hidden = !plan.can_skip || isBusy;
   find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
   find("start-step").textContent = WITHOUT_AGENT[step] || "Do this step";
-  find("start-step").disabled = isBusy || !getChosenAgent();
+  find("start-step").disabled = find("start-together").disabled = isBusy || !getChosenAgent();
+  find("start-together").hidden = find("together-hint").hidden = !canStart || step in WITHOUT_AGENT;
   find("alone").hidden = !canStart || step === "read";
   showAgentChoice();
   const leftOut = plan.skipped.filter((name) => name !== "video" || plan.brief?.video_seconds !== 0); // a hackathon without a video needs none
@@ -506,6 +507,7 @@ find("start-team").addEventListener("click", async () => {
   refresh();
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
+find("start-together").addEventListener("click", () => act("open", { agent: getChosenAgent(), together: true }));
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
 find("start-fresh").addEventListener("click", async () => {
   if (!confirm(`Put the plan of ${plan.brief.name} away for the whole team? The code stays. Rules, rivals, ideas, tasks, proof and the video move into .allnighter/old.`)) return;

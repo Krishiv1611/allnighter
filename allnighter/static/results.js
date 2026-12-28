@@ -32,7 +32,7 @@ function showCheck() {
   showEyes("app");
   find("start-check").disabled = isJobRunning();
   find("check-text").textContent = !check ? "Not checked yet. This needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
-    : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : "Everything passed on the newest code.";
+    : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : `${describePassed(check)}, on the newest code.`;
   redraw("check-list", check, () => (check ? [
     ...check.problems.map((text) => makeChecked("Failed", "Problem", text)),
     ...(check.person || []).map((text) => makeChecked("Outdated", "For you", text)),
@@ -98,7 +98,7 @@ function showEvidence() {
   const { evidence } = plan;
   redraw("evidence", evidence, () => (evidence.length
     ? evidence.map((item) => {
-      const [status, text] = item.verified ? ["Proven", "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
+      const [status, text] = item.verified ? ["Proven", item.measured ? "Measured" : "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
       const row = makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
       if (item.attached && !item.verified) row.append(makeButton("I read it, and it shows this", () => act("evidence/confirm", { id: item.id })));
       if (item.running) row.append(makeButton("Stop this run", () => act("evidence/stop", { id: item.id })));
@@ -226,15 +226,15 @@ function showVideo() {
 // ---------- Submit: everybody sees the answers, so any of you can hand them in ----------
 
 function showSubmission() {
-  const { submission, video, pictures, brief, final } = plan;
+  const { submission, video, pictures, answers, final } = plan;
   find("submission-block").hidden = !submission?.text;
   if (submission?.text && find("submission").textContent !== submission.text) find("submission").textContent = submission.text;
   find("submission-video").textContent = !submission ? "An agent writes them when the video is ready." : !video ? "There is no video yet."
     : pictures.video ? "The video is on this laptop: .allnighter/video/final.mp4" : `The video is on ${video.person}'s laptop.`;
-  const met = submission?.must || {};
-  redraw("met", [brief?.must, met], () => (brief?.must || []).map((name) => {
-    const item = makeElement("li", met[name] ? "met" : "", name);
-    item.append(makeElement("span", "detail", met[name] || "Not answered yet"));
+  redraw("met", answers, () => answers.map(({ name, answer, state }) => {
+    const item = makeElement("li", state === "opened" ? "met" : "", name);
+    const before = { opened: "Opens for a stranger: ", broken: "Doesn't open for a stranger: ", said: "The agent says: ", missing: "Not answered yet" }[state];
+    item.append(makeElement("span", "detail", before + answer));
     return item;
   }));
   find("start-final").disabled = isJobRunning();
@@ -269,13 +269,15 @@ function showJob() {
   const { job } = plan;
   find("job").hidden = !job || job.started === closedJob;
   if (!job) return;
-  const ends = { finished: "Finished", stopped: "Stopped", failed: "It didn't work" };
+  const foundProblems = job.result === "failed" && plan[job.name]?.problems?.length && plan[job.name].time >= job.started; // a check that finds something has worked
+  const ends = { finished: "Finished", stopped: "Stopped", failed: foundProblems ? "Finished, and found problems" : "It didn't work" };
   const time = describeDuration((job.ended || Date.now() / 1000) - job.started);
-  find("job").className = `job dark ${job.ended ? job.result : "running"}`;
+  find("job").className = `job dark ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
   find("job-title").textContent = job.ended ? `${ends[job.result]} after ${time}` : `${JOB_NAMES[job.name]}, ${time}`;
   find("job-last").textContent = job.lines.findLast((line) => line.trim()) || "";
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
+  find("job-open").hidden = !job.ended || !["step", "read", "loop"].includes(job.name); // to say what was wrong, or to ask why
   const text = job.lines.join("\n");
   const log = find("job-log");
   if (log.textContent === text) return;
@@ -295,6 +297,7 @@ connectStart("start-final", "final-result", () => ({ what: "final" }));
 connectStart("start-preview", "video-result", () => ({ what: "preview" }));
 connectStart("start-video", "video-result", () => ({ what: "video" }));
 find("job-stop").addEventListener("click", () => act("stop", {}));
+find("job-open").addEventListener("click", () => act("open", { last_step: true }));
 find("job-close").addEventListener("click", () => {
   closedJob = plan.job.started;
   showJob();

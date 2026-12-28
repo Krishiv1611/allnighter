@@ -32,6 +32,8 @@ from allnighter.secrets_filter import hide_secrets
 
 PULL_REQUEST = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+LASTED = re.compile(rf"({NUMBER.pattern})[\s-]*(day|hour|minute)", re.IGNORECASE)  # shortcut: "six hours" in words isn't noticed, add words if somebody writes them
+IN_HOURS = {"day": 24, "hour": 1, "minute": 1 / 60}
 SAVE_EVERY = 60  # seconds
 HANGS = 60  # seconds that a repeated command may always take
 ENOUGH = 0.9  # of repeated runs must pass. The number of failures is always shown
@@ -142,7 +144,7 @@ def is_running(item):
 
 def describe_state(item):
     if item["verified"]:
-        return "VERIFIED"
+        return "MEASURED by our own program" if item.get("measured") else "VERIFIED"
     return "RUNNING" if is_running(item) else "ATTACHED, nobody confirmed it yet" if item.get("attached") else "NOT VERIFIED"
 
 
@@ -212,7 +214,7 @@ def measure_now(project, claim, command, belongs):
     last = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")
     how = f"measured on {time.strftime('%d %B')}: {last[:200]}"
     report = write_report(project, evidence_id, claim, " ".join(command), how, output)
-    put(project, f"evidence/{evidence_id}", {"claim": claim, "proof": report, "verified": True, "how": how, "time": time.time(), **belongs})
+    put(project, f"evidence/{evidence_id}", {"claim": claim, "proof": report, "verified": True, "measured": True, "how": how, "time": time.time(), **belongs})
     finish(project, belongs, how)
     return evidence_id, how
 
@@ -289,11 +291,20 @@ def start_in_background(project, arguments):
     return text
 
 
+def check_time(claim, hours):
+    """A run of a minute can't show that something works for 6 hours."""
+    for number, unit in LASTED.findall(claim):
+        claimed = float(number.replace(",", "")) * IN_HOURS[unit.lower()]
+        if claimed * 0.99 > hours:  # as in save_run
+            raise ValueError(f"The claim says {number} {unit}s, but this run lasts only {hours:g} hours. Use --hours {claimed:g}, or change the claim.")
+
+
 def run_long(project, claim, command, hours, every=0, task_id=""):
     """Run a command for hours, or again every few seconds, and record what happened.
 
     Time when the laptop slept isn't counted: only the ticks that we really saw.
     """
+    check_time(claim, hours)
     tick = min(5, every or 5)  # seconds between two looks
     project, belongs, evidence_id = Path(project), find_task(project, task_id), secrets.token_hex(3)
     log_path = project / ".allnighter" / "evidence" / f"{evidence_id}.log"

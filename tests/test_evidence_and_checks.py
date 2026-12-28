@@ -107,6 +107,23 @@ def test_a_long_run_records_what_really_happened(project, code, every, verified,
     assert saved["verified"] is verified and words in how, how
 
 
+@pytest.mark.parametrize("claim, hours, is_fine", [
+    ("Ran alone for 6 hours without a crash", SECOND, False), ("A 6-hour run", 5.9, False), ("Up for 2 days", 47, False), ("Ran 90 minutes", 1, False),
+    ("Ran alone for 6 hours", 6, True), ("Ran 90 minutes", 1.5, True), ("Ran 20 minutes", 0.333333, True), ("Answers 500 questions without a crash", SECOND, True), ("Works in 3 hospitals", SECOND, True),
+])
+def test_a_run_must_last_as_long_as_its_claim_says(claim, hours, is_fine):
+    if is_fine:
+        return evidence.check_time(claim, hours)
+    with pytest.raises(ValueError, match="change the claim"):
+        evidence.check_time(claim, hours)
+
+
+def test_a_claim_of_hours_is_refused_before_the_run_starts(project):
+    with pytest.raises(ValueError, match="6 hours"):
+        evidence.run_long(project, "Ran alone for 6 hours", [sys.executable, "-c", "open('started.txt', 'w')"], SECOND)
+    assert not (project / "started.txt").exists() and not list_values(read_board(project), "evidence")
+
+
 def test_a_run_that_was_stopped_early_is_not_proof(project, monkeypatch):
     def press_ctrl_c(_):
         raise KeyboardInterrupt
@@ -237,6 +254,12 @@ def commit_all(project):
 
 def test_a_project_that_strangers_can_use_passes(project, published):
     assert final_check.run_final_check(project)["problems"] == []
+
+
+def test_the_links_that_opened_are_remembered(project, published):
+    put(project, "submission", {"must": {"video": "https://youtu.be/x", "demo": "https://app.example"}, "text": ""})
+    published["https://youtu.be/x"] = "isn't a video on YouTube"
+    assert final_check.run_final_check(project)["opened"] == ["https://app.example"]
 
 
 def test_a_fresh_copy_runs_the_persons_own_test_command(project, published, monkeypatch, capfd):
@@ -601,6 +624,40 @@ def test_an_agent_that_crashes_leaves_the_work_to_the_others(project, loop):
     assert loop["names"] == ["claude", "codex", "codex"]
 
 
+def test_one_step_that_failed_says_so(project, loop, monkeypatch, capsys):
+    monkeypatch.chdir(project)
+    monkeypatch.setattr("allnighter.hack_commands.list_installed_agents", lambda: ["claude"])
+    loop["agent"] = lambda name: {"tokens": 3, "answer": "You've hit your session limit", "failed": True, "out_of_usage": True}
+    assert main(["run", "--rounds", "1", "--agents", "claude"]) == 1
+    assert capsys.readouterr().out.strip().splitlines()[-1] == "Claude Code didn't finish: You've hit your session limit"
+    assert get(project, "usage/me/claude") == 3  # what it used still counts
+
+
+def test_one_step_that_worked_ends_with_the_agents_own_words(project, loop, monkeypatch, capsys):
+    monkeypatch.chdir(project)
+    add_note(project, "x")
+    assert list_waiting(read_board(project), "v1")  # a person has something to do, but that is no result of this step
+    loop["agent"] = lambda name: {"tokens": 3, "answer": "The menu check works.", "failed": False, "out_of_usage": False}
+    assert main(["run", "--rounds", "1", "--agents", "claude"]) == 0
+    assert "The menu check works." in capsys.readouterr().out.strip().splitlines()[-1]
+
+
+def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
+    put(project, "proof_plan", None)
+    monkeypatch.setattr(autopilot, "choose_step", lambda *_: "evidence")
+    monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("evidence", None, ""))
+    monkeypatch.setattr(autopilot, "plan_proof", lambda *_: (_ for _ in ()).throw(RuntimeError("not signed in")))
+    with pytest.raises(ValueError, match="not signed in"):
+        loop["run"](rounds=1)
+
+
+def test_an_agent_that_crashed_does_not_look_busy(project, loop):
+    put(project, "active/me/claude", True)
+    put(project, "active/me/app", True)
+    loop["run"](rounds=1)
+    assert not get(project, "active/me/claude") and get(project, "active/me/app")
+
+
 @pytest.fixture
 def clock(monkeypatch):
     """Hours pass in no time. Every look at the clock is a little later than the last one, as in real life."""
@@ -697,6 +754,40 @@ def test_an_agent_is_told_the_name_of_its_step(project, loop, monkeypatch):
     _, prompt = run_stand_in(project, monkeypatch, "print(json.dumps({'result': 'ok'}))", "Save two allergies")
     record(project, "prompt", prompt)
     assert find_tasks(read_events(project))[0]["goal"] == "Save two allergies"
+
+
+def test_a_person_sees_what_the_agent_does_while_it_works(project, monkeypatch):
+    """The stand-in ends well only if its first line was shown before it went on."""
+    said = []
+
+    def show(text, **_):
+        said.append(text)
+        if "menu" in text:
+            (project / "seen.txt").touch()
+
+    monkeypatch.setattr("builtins.print", show)
+    result, _ = run_stand_in(project, monkeypatch, f"""
+import os
+def say(text): print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": text}}]}}}}), flush=True)
+say("I read the menu")
+end = time.time() + 15
+while not os.path.exists("seen.txt") and time.time() < end: time.sleep(0.05)
+sys.stdout.write('{{"type": "assistant", "message": {{"content": [{{"type": "tool_use", "name": "Edit", ')  # half a line
+sys.stdout.flush()
+time.sleep(0.6)
+print('"input": {{"file_path": ' + json.dumps(os.path.join(os.getcwd(), "app.py")) + '}}}}]}}}}')
+print(json.dumps({{"type": "result", "result": "seen" if os.path.exists("seen.txt") else "nobody saw it", "usage": {{"input_tokens": 7}}}}))""")
+    assert result == {"tokens": 7, "answer": "seen", "failed": False, "out_of_usage": False}
+    assert said == ["  I read the menu", "  Edit app.py"]
+
+
+def test_words_in_a_tests_output_are_no_usage_limit(project, monkeypatch):
+    code = """print(json.dumps({"type": "user", "text": "test_login: usage limit reached " + "x" * 3000}))
+print(json.dumps({"type": "result", "result": "The internet is gone."})); sys.exit(1)"""
+    result, _ = run_stand_in(project, monkeypatch, code)
+    assert result["failed"] and not result["out_of_usage"]
+    result, _ = run_stand_in(project, monkeypatch, code.replace("The internet is gone.", "You've hit your usage limit"))
+    assert result["out_of_usage"]
 
 
 @pytest.mark.parametrize("events, is_told", [

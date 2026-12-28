@@ -102,6 +102,7 @@ These files run a hackathon:
 | `desktop.py` | The Windows app: its window, and the first page with all projects and tools |
 | `../installer/` | Makes the Windows setup |
 | `jobs.py` | Runs the work that a button starts, one job at a time |
+| `agent_window.py` | Opens an agent in a window of its own: for any question, for the next step, or with an old conversation |
 | `starter.py` | `allnighter new`: a web app to start from |
 | `look.py`, `looks/` | `allnighter look`: starts the design of a video |
 | `video.py` | `allnighter video`: records, speaks, draws and joins the scenes |
@@ -202,6 +203,7 @@ read -> (adopt) -> research -> explore -> idea -> council -> choose -> plan -> e
 `list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
 
 - **How do agents share the work?** A task or step is claimed for 45 minutes. The hook renews the claim while its agent works. If the agent stops, the claim ends and the next one takes it. You can also free it in the app at once.
+- **What if an agent reaches its limit in the middle of a step?** The last line of the step's prompt is its name, and `tasks.py` uses that as the goal, so other agents see "Save two allergies" and not our instructions. `allnighter next` looks for earlier work with the same name and tells the next agent to read it first. If a teammate's agent began the task, it gets a `git diff` command that shows the unfinished code and changes nothing. A step that ended normally is on the board already, so nobody hears about it twice.
 - **How does finished code reach the others?** `allnighter done` saves the commit. If your copy doesn't contain a teammate's commit, your agent gets the exact `git merge` command, and asks you first. The code itself arrives because `push.py` pushes it, after `allnighter done` and after each step of `allnighter run`.
 - **Why does Python push, and not the agent?** A push can't be taken back, so it must be the same careful steps each time: fetch, look for keys in every new commit, join newer work, then a normal push that GitHub refuses if somebody was quicker. Then it starts again, at most three times. It undoes a merge with conflicts and never forces a push. A problem is saved on the board, so a person sees it on the page Tonight. A key or a conflict also becomes the next agent's step, but only once, so a problem that no agent can solve doesn't use up the night. A sandbox such as Codex's may also keep an agent away from your sign-in, but `allnighter run` works outside of it.
 - **What if something can't be fixed?** Every problem gets one or two repair steps, and `allnighter run` gives each task two tries. After that it goes on the list for a person, and the project still reaches its video and submission. A missing submission loses more than any bug.
@@ -246,6 +248,9 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 - **How do three people see one plan?** Every button writes to the board and sends it to the team's private repository. Each app fetches from there every 20 seconds.
 - **How does it know who is online?** Each open app and each agent's hook writes a sign of life to the board, at most every 3 minutes. It travels like everything else. After 12 minutes without one, a person counts as away, unless an agent of theirs still holds a task.
 - **What can a button start?** Only a short list of fixed commands. A page can't send a command of its own, and long runs of your own programs start in a terminal.
+- **Why is there no chat in the app?** Claude Code, Codex and Antigravity each have a good one, with approvals and changes to look at. A copy would be worse, and would need the inside of three products. So `agent_window.py` opens the real one, in the project's folder. A task's title becomes part of that command line, so `name_step` takes out every sign that could start another program.
+- **How does the page know what a working agent does?** Claude Code and Codex print one line of JSON for each action. `run_agent` reads these lines while the agent works, and `describe_line` in `agents.py` turns each one into words.
+- **When does a step count as failed?** When its agent ends with an error or without an answer, for example at a usage limit. `allnighter run --rounds 1` then ends with an error too, so the page says "It didn't work" and the reason.
 - **What happens to a running job?** It is a separate program with its own log. "Stop" ends it and everything it started. Closing the app does the same.
 - **Why does the page not jump while I type?** Each part is drawn again only if its own data changed and nobody is using a field in it.
 

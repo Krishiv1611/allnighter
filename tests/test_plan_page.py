@@ -1,4 +1,5 @@
 """The hackathon's plan on the page: its data, its buttons, the work it starts, and two teammates who use it together."""
+import json
 import subprocess
 import sys
 import threading
@@ -8,7 +9,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from allnighter import hack_commands, plan_page, web
+from allnighter import checks, hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board
 from allnighter.hackathon import save
 from allnighter.jobs import Worker
@@ -227,6 +228,33 @@ def test_pushing_is_on_until_somebody_turns_it_off(project):
     assert see(app)["pushes"]
 
 
+@pytest.mark.parametrize("answer, final, state", [
+    ("", None, "missing"),
+    ("yes, it is live", {}, "said"),  # only words, which nobody can open
+    ("https://youtu.be/x", None, "said"),
+    ("https://youtu.be/x", {}, "opened"),
+    ("Here: https://youtu.be/x. And https://a.example", {}, "said"),  # one of them was never opened
+    ("https://youtu.be/x", {"code_version": "older"}, "said"),
+    ("https://youtu.be/y", {"problems": ["https://youtu.be/y isn't a video on YouTube"]}, "broken"),
+    ("http://localhost:3000", {"problems": ["http://localhost:3000 only works on this laptop. Put it online"]}, "broken"),
+])
+def test_an_answer_gets_a_tick_only_if_its_link_opened(answer, final, state):
+    board = {"brief": {"must": ["video"]}, "submission": {"must": {"video": answer}}}
+    if final is not None:
+        board["final"] = {"code_version": "v1", "problems": [], "opened": ["https://youtu.be/x"], **final}
+    assert plan_page.describe_answers(board, "v1") == [{"name": "video", "answer": answer, "state": state}]
+
+
+def test_the_page_says_when_nothing_was_tested(project):
+    app = open_app(project)
+    (project / ".allnighter" / "settings.json").write_text("{}")
+    checks.run_checks(project)
+    assert see(app)["check"]["tested"] is False and see(app)["check"]["skipped"]
+    (project / ".allnighter" / "settings.json").write_text(json.dumps({"test_commands": ["git --version"]}))
+    checks.run_checks(project)
+    assert see(app)["check"]["tested"] is True
+
+
 # ---------- Long work ----------
 
 def wait_for(condition, seconds=20):
@@ -254,10 +282,12 @@ def test_only_one_job_runs_and_it_can_be_stopped(project):
     with pytest.raises(ValueError, match="already running"):
         worker.start("check", [["check"]])
     claim(project, "claim/build", "me/claude", 60)
+    put(project, "active/me/claude", True)
     worker.stop()
     wait_for(lambda: worker.describe()["ended"])
     assert worker.describe()["result"] == "stopped"
     assert get(project, "claim/build") == ""  # nobody waits for a stopped agent
+    assert not get(project, "active/me/claude")  # and it isn't shown as busy
     size = alive.stat().st_size
     time.sleep(0.4)
     assert alive.stat().st_size == size  # also the program that our program had started

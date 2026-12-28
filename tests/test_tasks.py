@@ -108,6 +108,11 @@ def test_a_step_that_was_cut_off_is_told_as_news(tmp_path, ending):
     assert goals(find_news("b", {"id": 0, "time": 0}, read_events(tmp_path))) == ["Save two allergies"]
 
 
+def test_a_steps_name_is_safe_in_a_command_line():
+    assert tasks.name_step("build", {"title": 'Say "hi" & run\n%PATH% | more'}) == "Say hi run PATH more"
+    assert tasks.name_step("build", {"title": "एलर्जी की चेतावनी, for 2 kids' menus"}) == "एलर्जी की चेतावनी, for 2 kids' menus"
+
+
 def test_what_a_person_adds_to_an_ended_step_is_news(tmp_path):
     do_step(tmp_path, "Save two allergies", ("edit", "app.py"), ("claim", "It works."), ("prompt", "Make the header smaller"), ("claim", "Done."))
     assert goals(find_news("b", {"id": 0, "time": 0}, read_events(tmp_path))) == ["Save two allergies"]

@@ -162,6 +162,7 @@ AGENTS = {
         "name": "Claude Code",
         "program": "claude",
         "open_options": [],
+        "resume_options": ["--resume"],  # and then the conversation's ID
         # No tools, so it can only answer. Without the person's plugins, one question costs
         # about 1,000 tokens instead of 77,000.
         "think": {"effort": "high"},
@@ -171,7 +172,7 @@ AGENTS = {
         "models": ["fable", "opus", "sonnet", "haiku"],  # each name means the newest one of its family
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "ask_options": ["-p", "--tools", "", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
-        "run_options": ["-p", "--output-format", "json", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],
+        "run_options": ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],
         # Things of the person's account that no step uses. Without them a session starts with 18,000 tokens instead of 31,000.
         "run_settings": {"ENABLE_CLAUDEAI_MCP_SERVERS": "false", "CLAUDE_CODE_DISABLE_ARTIFACT": "1", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1"},
         "read": read_claude,
@@ -184,6 +185,7 @@ AGENTS = {
         "name": "Codex",
         "program": "codex",
         "open_options": [],
+        "resume_options": ["resume"],
         "think": {"effort": "high"},
         "work": {},
         "quick": {"effort": "low"},
@@ -204,6 +206,7 @@ AGENTS = {
         "name": "Antigravity",
         "program": "agy",
         "open_options": ["-i"],
+        "resume_options": ["--conversation"],
         "think": {"effort": "high"},
         "work": {},
         "quick": {"effort": "low"},
@@ -238,6 +241,37 @@ def make_refusal(agent, reason):
     return json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
     }})
+
+
+def describe_line(line):
+    """What one line of a working agent's output tells a person, or "". Claude Code and Codex print JSON for each thing they do.
+
+    shortcut: Antigravity prints nothing before its end, use its "stream-json" once somebody has seen what it looks like
+    """
+    try:
+        data = json.loads(line)
+        if data["type"] == "assistant":  # Claude Code
+            return " ".join(filter(None, map(describe_part, data["message"]["content"])))
+        item = data["item"]  # Codex
+        if item["type"] == "command_execution":
+            return f"> {item['command']}" if data["type"] == "item.started" else ""
+        if item["type"] == "file_change":
+            return "Edit " + ", ".join(change["path"] for change in item["changes"])
+        return item.get("text", "") if data["type"] == "item.completed" else ""
+    except (ValueError, KeyError, TypeError):  # any other line
+        return ""
+
+
+def describe_part(part):
+    """One part of Claude Code's message: its words, or a tool that it uses."""
+    if part["type"] == "text":
+        return part["text"]
+    if part["type"] != "tool_use":
+        return ""
+    if "command" in part["input"]:
+        return f"> {part['input']['command']}"
+    about = next((part["input"][name] for name in ("file_path", "pattern", "query", "url") if name in part["input"]), "")
+    return f"{part['name']} {about}".strip()
 
 
 def read_message(agent, event_name, data):

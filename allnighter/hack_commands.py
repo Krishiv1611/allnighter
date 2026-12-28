@@ -606,7 +606,7 @@ def run_evidence(project, options):
         print(f"{evidence_id}: {evidence.describe_state(get(project, f'evidence/{evidence_id}'))}, {how}")
     elif options.action == "measure":
         evidence_id, how = evidence.measure(project, options.claim, options.command, options.task)
-        print(f"{evidence_id}: VERIFIED, {how}\nCommit the new report in the folder evidence, so that judges can open it.")
+        print(f"{evidence_id}: MEASURED by our own program, {how}\nCommit the new report in the folder evidence, so that judges can open it.")
     elif options.action == "stop":
         evidence.stop_run(project, options.id)
         print("It ends within a few seconds, and what happened so far is saved.")
@@ -667,7 +667,8 @@ def run_loop(project, options):
     if unknown or not agents:
         raise ValueError(f"Choose from: {', '.join(AGENTS)}")
     print(run(project, agents, get_person(project), options.rounds, options.hours, options.max_tokens))
-    print(describe_waiting(project).replace("THE USER (tell them, and offer your help)", "YOU"))
+    if options.rounds > 1 and (waiting := list_waiting(read_board(project), get_code_version(project))):
+        print("Only you can do this:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting))
     share(project)
 
 

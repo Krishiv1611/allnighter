@@ -12,11 +12,13 @@ from fastapi.responses import FileResponse
 
 from allnighter import evidence
 from allnighter.adopt import hand_over
+from allnighter.agent_window import open_from_page
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
+from allnighter.final_check import find_links
 from allnighter.find_rivals import describe_coverage
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
@@ -67,6 +69,26 @@ def describe_sponsors(brief):
     """The strongest first, with the words that a person reads."""
     order, sponsors = list(COUNTS), brief.get("sponsors", [])
     return [{**item, "share": get_share(brief, item)} for item in sorted(sponsors, key=lambda item: order.index(item["counts"]))]
+
+
+def describe_answers(board, version):
+    """How we met each rule. An agent wrote these answers, so only a link that Python opened, on this very code, gets a tick."""
+    met = (board.get("submission") or {}).get("must", {})
+    final = board.get("final") or {}
+    if final.get("code_version") != version:
+        final = {}
+    answers = []
+    for name in (board.get("brief") or {}).get("must", []):
+        answer = str(met.get(name) or "")
+        links = find_links(answer)
+        if any(problem.startswith(f"{link} ") for link in links for problem in final.get("problems", [])):
+            state = "broken"
+        elif links and all(link in final.get("opened", []) for link in links):
+            state = "opened"
+        else:
+            state = "said" if answer else "missing"
+        answers.append({"name": name, "answer": answer, "state": state})
+    return answers
 
 
 def describe_plan(project, worker):
@@ -128,6 +150,7 @@ def describe_plan(project, worker):
         "voice": board.get("voice", ""),
         "scenes": list_scenes(project),
         "submission": board.get("submission"),
+        "answers": describe_answers(board, version),
         "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
     }
@@ -235,6 +258,7 @@ def add_plan(app, project, worker, our_page_only):
     actions = {
         "start": lambda data: start_job(project, worker, data),
         "stop": lambda data: worker.stop(),
+        "open": lambda data: open_from_page(project, worker.job, data),
         "read": lambda data: start_reading(project, worker, data),
         "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
         "adopt": lambda data: hand_over(project, get_text(data, "text")),

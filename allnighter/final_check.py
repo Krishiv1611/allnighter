@@ -120,24 +120,32 @@ def check_readme(project):
     return problems, [link for link in links if link.startswith("http") and not is_local(link)]
 
 
+def find_links(text):
+    return [link.rstrip(".,;:") for link in LINK.findall(text)]
+
+
 def check_links(project):
+    """Returns (problems, the links that opened)."""
     problems, readme_links = check_readme(project)
     submission, demo = get(project, "submission") or {}, get(project, "demo") or {}
     text = " ".join([submission.get("text", ""), *map(str, submission.get("must", {}).values()), demo.get("url", "")])
-    links = list(dict.fromkeys([link.rstrip(".,;:") for link in LINK.findall(text)] + readme_links))[:MAX_LINKS]
+    links = list(dict.fromkeys(find_links(text) + readme_links))[:MAX_LINKS]
     print(f"  opening {len(links)} links...", flush=True)
     problems += [f"{link} only works on this laptop. Put it online" for link in links if is_local(link)]
     with ThreadPoolExecutor(6) as workers:
         results = list(workers.map(lambda link: (link, open_link(link)), [link for link in links if not is_local(link)]))
-    return problems + [f"{link} {trouble}. Open it in a private browser window, as a judge would" for link, trouble in results if trouble]
+    problems += [f"{link} {trouble}. Open it in a private browser window, as a judge would" for link, trouble in results if trouble]
+    return problems, [link for link, trouble in results if not trouble]
 
 
 def run_final_check(project):
     print("Looking at the project as a judge would:")
-    problems = [*find_leaks(project), *check_github(project), *check_links(project), *try_fresh_copy(project)]
+    before = [*find_leaks(project), *check_github(project)]
+    broken, opened = check_links(project)
+    problems = [*before, *broken, *try_fresh_copy(project)]
     repairable = [problem for problem in problems if problem.startswith(REPAIRABLE)]
     result = {
-        "time": time.time(), "code_version": get_code_version(project), "problems": problems, "repairable": repairable,
+        "time": time.time(), "code_version": get_code_version(project), "problems": problems, "repairable": repairable, "opened": opened,
         "tries": count_tries(read_rows(project), repairable, "final"),
     }
     put(project, "final", result)
