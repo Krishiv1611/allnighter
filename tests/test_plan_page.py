@@ -291,7 +291,7 @@ def test_a_copied_gallery_arrives_without_its_code(project, worker):
     save(project, "brief", BRIEF)
     put(project, "rivals", [])
     put(project, "scanned", {"problems": {"https://x.devpost.com/project-gallery": CLOSED}})
-    port = web.find_free_port(8980)
+    port = web.find_free_port(9180)
     server = uvicorn.Server(uvicorn.Config(create_app(project, worker), port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()
     wait_for(lambda: server.started)
