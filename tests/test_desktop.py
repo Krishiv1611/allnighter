@@ -1,0 +1,164 @@
+"""The Windows app: its first page, opening and copying projects, and leaving nothing broken behind."""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from allnighter import cli, desktop, plan_page
+from allnighter.setup_project import read_projects, remember_project, turn_off, turn_on
+from tests.helpers import run_git
+from tests.test_hackathon import BRIEF
+from tests.test_plan_page import FakeWorker, open_app, press
+from tests.test_team import api, both_in_team  # noqa: F401 (fixtures)
+
+pytestmark = pytest.mark.skipif(os.name != "nt", reason="the app is made for Windows")
+
+
+@pytest.fixture
+def start(monkeypatch):
+    monkeypatch.setattr(cli, "is_installed", lambda agent: agent == "claude")
+    monkeypatch.setattr(desktop, "servers", {})
+    app = desktop.create_start_app()
+    app.state.port = 8764
+    yield TestClient(app, base_url="http://127.0.0.1", headers={"X-Allnighter": "1"})
+    for server, _ in desktop.servers.values():
+        server.should_exit = True
+        server.thread.join(20)
+
+
+def ask(start, action, expect=200, **data):
+    answer = start.post(f"/api/start/{action}", json=data)
+    assert answer.status_code == expect, answer.text
+    return answer.json()
+
+
+def test_a_new_folder_becomes_a_project_with_its_own_pages(start, tmp_path):
+    folder = tmp_path / "my app"
+    folder.mkdir()
+    assert ask(start, "open", folder=str(folder)) == {"needs_git": "my app"} and not (folder / ".git").exists()
+    address = ask(start, "open", folder=str(folder), start_git=True)["address"]
+    assert address.endswith("/?start=8764") and httpx.get(address).status_code == 200
+    assert "hook.py" in (folder / ".claude" / "settings.local.json").read_text()
+
+    (folder / "src").mkdir()
+    assert ask(start, "open", folder=str(folder / "src"))["address"] == address  # a folder inside it means the same project
+    projects = start.get("/api/start").json()["projects"]
+    assert [(project["name"], project["is_open"]) for project in projects] == [("my app", True)]
+    ask(start, "forget", folder=str(folder))
+    assert start.get("/api/start").json()["projects"] == [] and folder.is_dir()
+
+
+def test_a_folder_that_holds_everything_is_no_project(start, tmp_path, monkeypatch):
+    assert "doesn't exist" in ask(start, "open", 400, folder=str(tmp_path / "gone"))["detail"]
+    assert "doesn't exist" in ask(start, "open", 400, folder="")["detail"]
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    for folder in (tmp_path, tmp_path.anchor):
+        assert "much more than one project" in ask(start, "open", 400, folder=str(folder))["detail"]
+
+
+def test_a_project_is_copied_from_github(start, tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setattr("allnighter.git_tools.git", lambda *arguments, **_: commands.append(arguments))
+    monkeypatch.setattr(desktop, "pick_folder", lambda title: str(tmp_path))
+    for link in ("--upload-pack=calc", "ext::sh -c calc", "https://github.com/owner", "file:///c:/x/y"):
+        assert "Paste the project's address" in ask(start, "copy", 400, link=link)["detail"]
+    assert "shop is here" in ask(start, "copy", link="https://github.com/krish/shop.git")["said"]
+    assert commands == [(str(tmp_path), "clone", "--", "https://github.com/krish/shop.git", str(tmp_path / "shop"))]
+    (tmp_path / "shop").mkdir()
+    assert "exists already" in ask(start, "copy", 400, link="https://github.com/krish/shop")["detail"]
+
+
+def test_only_known_tools_are_installed_and_opened(start, monkeypatch):
+    commands = []
+    monkeypatch.setattr(desktop, "open_terminal", commands.append)
+    monkeypatch.setattr(desktop.shutil, "which", lambda program: program)
+    ask(start, "install", tool="ffmpeg")
+    ask(start, "open-tool", tool="gh")
+    assert commands == ["winget install --exact --id Gyan.FFmpeg --source winget", "gh auth login --web --git-protocol https"]
+    ask(start, "install", 400, tool="calc & del")
+    ask(start, "open-tool", 400, tool="git")
+    assert len(commands) == 2
+
+
+def test_a_missing_tool_is_shown_and_a_new_one_is_noticed(start, tmp_path, monkeypatch):
+    import winreg
+
+    monkeypatch.setenv("PATH", str(tmp_path / "old"))
+    monkeypatch.setattr(winreg, "QueryValueEx", lambda key, name: (str(tmp_path / "new"), 1))
+    state = lambda: {tool["id"]: tool["state"] for tool in start.get("/api/start").json()["tools"]}
+    assert state()["ffmpeg"] == "missing"
+    (tmp_path / "new").mkdir()
+    (tmp_path / "new" / "ffmpeg.exe").write_text("")
+    assert state()["ffmpeg"] == "ready"
+
+
+def test_other_websites_cannot_press_the_buttons(start):
+    assert start.post("/api/start/install", json={"tool": "git"}, headers={"X-Allnighter": ""}).status_code == 403
+    assert start.get("/api/start", headers={"Host": "evil.example"}).status_code == 400
+
+
+def test_removing_the_app_leaves_the_users_own_hooks(tmp_path):
+    own = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "my-own"}]}]}, "model": "opus"}
+    path = tmp_path / ".claude" / "settings.local.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(own))
+    turn_on(tmp_path, ["pytest"], ["claude", "codex", "antigravity"])
+    assert "hook.py" in path.read_text()
+    turn_off(tmp_path)
+    settings = json.loads(path.read_text())
+    assert settings["hooks"]["Stop"] == own["hooks"]["Stop"] and settings["model"] == "opus"
+    left = [file for file in tmp_path.rglob("*") if file.is_file() and "hook.py" in file.read_text(errors="replace")]
+    assert left == [] and not (tmp_path / ".claude" / "skills" / "allnighter").exists() and (tmp_path / ".allnighter" / "settings.json").exists()
+
+
+def test_the_last_used_project_comes_first(tmp_path):
+    for name in ("a", "b", "a"):
+        remember_project(tmp_path / name)
+    assert [Path(folder).name for folder in read_projects()] == ["a", "b"]
+
+
+def test_a_person_agrees_in_the_app_before_the_team_starts(krish, api):
+    worker = FakeWorker(krish)
+    app = open_app(krish, worker)
+    said = press(app, "team/look")["said"]
+    assert "krish/shop-allnighter (private on GitHub)" in said and "asha, ravi" in said and "will create this private repository" in said
+    assert api.team is None  # only looked at
+    press(app, "start", what="team")
+    assert worker.started == [["team", "on", "--yes"]]
+
+
+def test_a_click_opens_a_project_and_leads_back(start, tmp_path):
+    pytest.importorskip("playwright")
+    import threading
+
+    import uvicorn
+
+    from allnighter.browser import open_browser
+    from allnighter.hackathon import save
+    from allnighter.web import find_free_port
+
+    turn_on(tmp_path, ["pytest"], [])
+    run_git(tmp_path, "init", "-q")
+    save(tmp_path, "brief", BRIEF)
+    remember_project(tmp_path)
+    start.app.state.port = find_free_port(8950)
+    server = uvicorn.Server(uvicorn.Config(start.app, port=start.app.state.port, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    desktop.wait_until(lambda: server.started)
+    try:
+        with open_browser() as browser:
+            page, errors = browser.new_page(), []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{start.app.state.port}")
+            page.get_by_text("Test Hack").wait_for()
+            page.get_by_role("button", name="Open", exact=True).click()
+            page.locator("#hack-name", has_text="Test Hack").wait_for()
+            page.get_by_role("link", name="All projects").click()
+            page.get_by_role("button", name="Go back to it").wait_for()
+            assert errors == []
+    finally:
+        server.should_exit = True

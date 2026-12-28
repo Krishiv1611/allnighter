@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Allnighter</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="preload" href="/static/fonts/vinyl.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="first">
+  <svg class="filters" aria-hidden="true">
+    <filter id="cut" x="-20%" y="-20%" width="140%" height="140%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="4"/><feGaussianBlur stdDeviation="2"/>
+      <feComponentTransfer result="edge"><feFuncA type="linear" slope="9" intercept="-3"/></feComponentTransfer>
+      <feFlood flood-color="#fff"/><feComposite operator="in" in2="edge"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </svg>
+  <main>
+    <div class="page" data-stage="tonight">
+      <header class="flood">
+        <div class="flood-text">
+          <h1>Allnighter</h1>
+          <p class="lead">What are you building tonight?</p>
+          <section class="now dark" aria-labelledby="open-title">
+            <h2 id="open-title">Open a project</h2>
+            <p>Choose its folder on this laptop. For something new, choose an empty one.</p>
+            <div class="inline start"><button id="pick" class="main" type="button">Choose a folder</button></div>
+            <p id="open-result" class="result bad" role="status"></p>
+            <details>
+              <summary>Your team has it on GitHub already?</summary>
+              <form id="copy-form">
+                <label for="link">The project's address on GitHub</label>
+                <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" required>
+                <button>Copy it to this laptop</button>
+              </form>
+            </details>
+          </section>
+        </div>
+        <svg class="sticker" viewBox="0 0 100 100" aria-hidden="true"><use href="/static/stickers.svg#tonight"/></svg>
+      </header>
+
+      <div class="columns">
+      <section aria-labelledby="projects-title">
+        <h2 id="projects-title">Your projects</h2>
+        <ul id="projects" class="projects"></ul>
+      </section>
+
+      <section aria-labelledby="tools-title">
+        <h2 id="tools-title">This laptop</h2>
+        <p id="tools-text" class="hint"></p>
+        <ul id="tools" class="tools"></ul>
+        <p id="tools-result" class="result" role="status"></p>
+      </section>
+      </div>
+      <p id="version" class="hint"></p>
+    </div>
+  </main>
+  <script src="/static/base.js"></script>
+  <script src="/static/start.js"></script>
+</body>
+</html>

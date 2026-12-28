@@ -1,0 +1,313 @@
+"""The Windows app: a window of its own, with a first page to choose a project.
+
+The installer's shortcut runs `pythonw -m allnighter.desktop`. The first page also shows
+which tools are missing on this laptop, because whoever installs an app expects no terminal.
+Each project then gets the same pages as with `allnighter open`.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from importlib.metadata import version
+from pathlib import Path
+
+HOME = Path.home() / ".allnighter"
+START_PORT, PROJECT_PORT = 8764, 8765
+SECONDS_TO_START = 30
+# {id: (name, what for, its name in winget, the program, what to type to sign in, whether nothing works without it)}
+TOOLS = {
+    "git": ("Git", "Saves every step of your project.", "Git.Git", "git", "", True),
+    "gh": ("GitHub's tool", "Shares the plan with your team, and finds rivals.", "GitHub.cli", "gh", "gh auth login --web --git-protocol https", False),
+    "claude": ("Claude Code", "An agent. You need at least one of these three.", "Anthropic.ClaudeCode", "claude", "claude", False),
+    "codex": ("Codex", "An agent.", "OpenAI.Codex", "codex", "codex", False),
+    "antigravity": ("Antigravity", "An agent.", "Google.AntigravityCLI", "agy", "agy", False),
+    "ffmpeg": ("ffmpeg", "Builds the demo video.", "Gyan.FFmpeg", "ffmpeg", "", False),
+}
+# tkinter runs in a program of its own, because it breaks when several threads use it.
+PICK_FOLDER = """
+import sys, tkinter
+from tkinter import filedialog
+sys.stdout.reconfigure(encoding="utf-8")
+window = tkinter.Tk()
+window.withdraw()
+window.attributes("-topmost", True)
+print(filedialog.askdirectory(parent=window, title=sys.argv[1], mustexist=True))
+"""
+
+servers = {}  # {a project's folder: (its server, its address)}
+
+
+# ---------- What this laptop has ----------
+
+def refresh_path():
+    """A tool that was installed a moment ago is only in Windows' settings, not yet in the ones that we started with."""
+    import winreg
+
+    from allnighter.git_tools import get_options
+
+    folders = os.environ["PATH"].split(os.pathsep)
+    before = len(folders)
+    for root, name in (
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), (winreg.HKEY_CURRENT_USER, "Environment"),
+    ):
+        try:
+            with winreg.OpenKey(root, name) as key:
+                text = os.path.expandvars(winreg.QueryValueEx(key, "Path")[0])
+        except OSError:
+            continue
+        folders += [folder for folder in text.split(os.pathsep) if folder and folder not in folders]
+    if len(folders) > before:
+        os.environ["PATH"] = os.pathsep.join(folders)
+        get_options.cache_clear()  # Git signs in through gh, which may be new
+
+
+def describe_tools():
+    refresh_path()
+    tools = []
+    for tool, (name, why, _, program, sign_in, needed) in TOOLS.items():
+        path = shutil.which(program)
+        state = "ready" if path else "missing"
+        if tool == "gh" and path and subprocess.run([path, "auth", "token"], capture_output=True).returncode != 0:
+            state = "signed out"
+        tools.append({"id": tool, "name": name, "why": why, "state": state, "needed": needed, "can_open": bool(path and sign_in)})
+    return tools
+
+
+def open_terminal(command):
+    """A window that the person can see and type in."""
+    subprocess.Popen(["cmd", "/k", command], cwd=Path.home(), creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+
+def install_tool(tool):
+    if tool not in TOOLS:
+        raise ValueError("Allnighter doesn't know this tool.")
+    if shutil.which("winget") is None:
+        raise ValueError(f"Windows' own installer (winget) is missing here. Install {TOOLS[tool][0]} from its website.")
+    open_terminal(f"winget install --exact --id {TOOLS[tool][2]} --source winget")
+
+
+def open_tool(tool):
+    if tool not in TOOLS or not TOOLS[tool][4]:
+        raise ValueError("Allnighter can't open this tool.")
+    open_terminal(TOOLS[tool][4])
+
+
+# ---------- Projects ----------
+
+def describe_known_project(folder):
+    from allnighter.board import read_board
+
+    known = {"folder": folder, "name": Path(folder).name, "exists": Path(folder).is_dir(), "is_open": folder in servers}
+    board = read_board(folder) if known["exists"] else {}
+    brief = board.get("brief") or {}
+    return {**known, "hackathon": brief.get("name", ""), "deadline": brief.get("deadline_time"), "idea": (board.get("idea") or {}).get("name", "")}
+
+
+def pick_folder(title):
+    result = subprocess.run([sys.executable, "-P", "-c", PICK_FOLDER, title], capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        raise ValueError("Windows couldn't show the folders. Paste the folder's path instead.")
+    return result.stdout.strip()
+
+
+def find_top(folder):
+    """The main folder of the project, also if the person chose one inside it."""
+    from allnighter.code_version import run_git
+    from allnighter.settings import find_project
+
+    if not folder or not Path(folder).is_dir():
+        raise ValueError("This folder doesn't exist.")
+    top = find_project(folder) or (run_git(folder, "rev-parse", "--show-toplevel") or folder).strip()
+    project = Path(top).resolve()
+    if project == Path.home() or project == Path(project.anchor):
+        raise ValueError("This folder holds much more than one project. Choose the folder of your project.")
+    return project
+
+
+def open_project(folder, start_git, start_port):
+    """Connect the agents, and serve the project's pages. Returns their address."""
+    from allnighter.cli import connect_agents
+    from allnighter.code_version import run_git
+    from allnighter.git_tools import git
+    from allnighter.web import find_free_port, make_server, run_server
+
+    if shutil.which("git") is None:
+        raise ValueError("Install Git first. You find it below, under This laptop.")
+    project = find_top(folder)
+    if run_git(project, "rev-parse", "--git-dir") is None:
+        if not start_git:
+            return {"needs_git": project.name}
+        git(project, "init", "-b", "main")
+    connect_agents(project)
+    if str(project) not in servers:
+        port = find_free_port(PROJECT_PORT)
+        server = make_server(project, port)
+        thread = threading.Thread(target=run_server, args=[project, server])
+        thread.start()
+        server.thread = thread
+        wait_until(lambda: server.started or not thread.is_alive())
+        if not server.started:
+            raise ValueError(f"The project didn't open. The reason is in {HOME / 'app.log'}")
+        servers[str(project)] = (server, f"http://127.0.0.1:{port}/?start={start_port}")
+    return {"address": servers[str(project)][1]}
+
+
+def copy_project(link):
+    """Get the team's project from GitHub, into a folder that the person chooses."""
+    from allnighter.git_tools import git
+    from allnighter.setup_project import remember_project
+
+    link = link.strip().removesuffix("/")
+    if not re.fullmatch(r"https://[\w.-]+(/[\w.-]+){2}", link):
+        raise ValueError("Paste the project's address, such as https://github.com/owner/project")
+    if shutil.which("git") is None:
+        raise ValueError("Install Git first. You find it below, under This laptop.")
+    parent = pick_folder("Where should the project's folder go?")
+    if not parent:
+        return "Nothing was copied, because you chose no folder."
+    project = Path(parent).resolve() / link.rpartition("/")[2].removesuffix(".git")
+    if project.exists():
+        raise ValueError(f"{project} exists already. Open it instead.")
+    git(parent, "clone", "--", link, str(project), timeout=900)
+    remember_project(project)
+    return f"{project.name} is here now. Open it below."
+
+
+# ---------- The first page ----------
+
+def create_start_app():
+    from fastapi import Body, Depends, FastAPI, HTTPException
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+    from allnighter.setup_project import read_projects, remember_project
+    from allnighter.web import STATIC_FOLDER, check_our_page
+
+    app = FastAPI(title="Allnighter")
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+    app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
+    actions = {
+        "pick": lambda data: {"folder": pick_folder("Choose your project's folder")},
+        "open": lambda data: open_project(data["folder"], data.get("start_git") is True, app.state.port),
+        "copy": lambda data: {"said": copy_project(data["link"])},
+        "forget": lambda data: remember_project(data["folder"], forget=True),
+        "install": lambda data: install_tool(data["tool"]),
+        "open-tool": lambda data: open_tool(data["tool"]),
+    }
+
+    @app.get("/")
+    def show_page():
+        return FileResponse(STATIC_FOLDER / "start.html")
+
+    @app.get("/api/start")
+    def show_start():
+        return {"app": "Allnighter", "version": version("allnighter"), "projects": [describe_known_project(folder) for folder in read_projects()], "tools": describe_tools()}
+
+    @app.post("/api/start/{action}", dependencies=[Depends(check_our_page)])
+    def do_action(action: str, data: dict = Body()):
+        if action not in actions:
+            raise HTTPException(404, "The page can't do that.")
+        try:
+            return actions[action](data) or {}
+        except (ValueError, KeyError, OSError) as error:
+            raise HTTPException(400, str(error))
+
+    return app
+
+
+# ---------- The window ----------
+
+def wait_until(is_ready):
+    give_up = time.time() + SECONDS_TO_START
+    while not is_ready() and time.time() < give_up:
+        time.sleep(0.1)
+
+
+def find_browser():
+    """Edge is part of Windows, and Chrome can do the same."""
+    folders = [os.environ.get(name, "") for name in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    for program in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+        for folder in folders:
+            if folder and (Path(folder) / program).is_file():
+                return Path(folder) / program
+    raise ValueError("Allnighter needs Microsoft Edge or Google Chrome for its window.")
+
+
+def open_window(address):
+    """A browser window without tabs. Its own profile keeps it apart from the person's browser, so this program ends when it closes."""
+    return subprocess.Popen([
+        find_browser(), f"--app={address}", f"--user-data-dir={HOME / 'window'}", "--window-size=1360,900",
+        "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-sync",
+    ])
+
+
+def show_problem(text):
+    import ctypes
+
+    ctypes.windll.user32.MessageBoxW(None, text, "Allnighter", 0x10)
+
+
+def run_app():
+    import uvicorn
+
+    from allnighter.web import find_free_port
+
+    app = create_start_app()
+    app.state.port = find_free_port(START_PORT)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=app.state.port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    wait_until(lambda: server.started)
+    address = f"http://127.0.0.1:{app.state.port}"
+    (HOME / "app.address").write_text(address, encoding="utf-8")
+    try:
+        open_window(address).wait()
+    finally:
+        (HOME / "app.address").unlink(missing_ok=True)
+        for project_server, _ in servers.values():
+            project_server.should_exit = True
+        for project_server, _ in servers.values():
+            project_server.thread.join(20)  # it stops its agents, and tells the team that we left
+
+
+def main():
+    HOME.mkdir(exist_ok=True)
+    if "--remove" in sys.argv:  # the uninstaller asks for this, because agents would call a program that is gone
+        from allnighter.setup_project import read_projects, turn_off
+
+        for folder in read_projects():
+            if Path(folder).is_dir():
+                turn_off(folder)
+        shutil.rmtree(HOME / "window", ignore_errors=True)
+        return
+    if sys.stdout is None:
+        # We were started without a console. Then each Git command would flash a black window, so go on with a hidden one.
+        with open(HOME / "app.log", "w", encoding="utf-8") as log:
+            subprocess.Popen(
+                [Path(sys.executable).with_name("python.exe"), "-P", "-m", "allnighter.desktop"], cwd=HOME,
+                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        return
+
+    from allnighter.git_tools import hold_lock
+
+    try:
+        with hold_lock(HOME / "app.lock", "open"):
+            run_app()
+    except ValueError as error:
+        if str(error) != "open":
+            show_problem(str(error))
+            return
+        wait_until((HOME / "app.address").exists)  # it may have started a second ago
+        open_window((HOME / "app.address").read_text(encoding="utf-8"))
+    except Exception:
+        show_problem(f"Allnighter couldn't start. The reason is in {HOME / 'app.log'}")
+        raise
+
+
+if __name__ == "__main__":
+    main()

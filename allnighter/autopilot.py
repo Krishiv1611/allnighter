@@ -64,20 +64,8 @@ def stop_file(project):
 
 @contextmanager
 def only_one(project):
-    """Two runs in one folder would work against each other. The system frees this lock when its program ends, however that happens."""
-    with open(Path(project) / ".allnighter" / "run.lock", "a+b") as lock:
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise ValueError("Allnighter is already working in this folder. To stop that: allnighter run --stop")
+    """Two runs in one folder would work against each other."""
+    with hold_lock(Path(project) / ".allnighter" / "run.lock", "Allnighter is already working in this folder. To stop that: allnighter run --stop"):
         stop_file(project).unlink(missing_ok=True)
         yield
 

@@ -24,6 +24,7 @@ from allnighter.lessons import add_lesson, list_lessons
 from allnighter.people import add_member, describe_people, play_solo, play_together, remove_member
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
+from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
 
 MAX_RIVALS = 60  # that the page lists
@@ -33,7 +34,7 @@ PICTURES = {
 }
 JOBS = {
     "check": ["check"], "rank": ["rank"], "scan": ["scan"], "preview": ["video", "--preview"], "video": ["video"],
-    "council": ["council"], "final": ["check", "--final"], "evidence": ["evidence", "plan"], "eyes": ["eyes"],
+    "council": ["council"], "final": ["check", "--final"], "evidence": ["evidence", "plan"], "eyes": ["eyes"], "team": ["team", "on", "--yes"],
 }
 
 
@@ -203,6 +204,7 @@ def add_plan(app, project, worker, our_page_only):
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
         "free": lambda data: free(project, data),
         "skip": lambda data: skip_step(project, data.get("step"), bool(data.get("undo"))),
+        "team/look": lambda data: describe_agreement(*look_at_team(Path(project))[1:]),
         "member/add": lambda data: add_member(project, get_text(data, "name", 40)),
         "member/remove": lambda data: remove_member(project, get_text(data, "name", 40)),
         "solo": lambda data: play_solo(project, get_text(data, "agent", 20)) if data.get("on") else play_together(project),

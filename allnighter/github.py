@@ -5,6 +5,7 @@ People are already signed in to it, so Allnighter never sees a password.
 import json
 import shutil
 import subprocess
+import sys
 
 GITHUB_TIMEOUT = 30  # seconds
 NOT_INSTALLED = "This needs GitHub's tool. Install it from https://cli.github.com, then run: gh auth login"
@@ -40,6 +41,8 @@ def sign_in(project):
     except ValueError as error:
         if str(error) == NOT_INSTALLED:
             raise
+        if not sys.stdin or not sys.stdin.isatty():  # the app started this, so nobody can type here
+            raise ValueError("Sign in to GitHub first: on the first page of the app, or in a terminal with gh auth login")
         print("Please sign in to GitHub first.")
         subprocess.run([shutil.which("gh"), "auth", "login", "--web", "--git-protocol", "https"], cwd=project)
     return ask(project, "user")["login"]

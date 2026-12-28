@@ -52,6 +52,25 @@ def keep_awake():
     yield
 
 
+@contextmanager
+def hold_lock(path, problem):
+    """Only one program at a time gets past this. The system frees the lock when the program ends, however that happens."""
+    with open(path, "a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError(problem)
+        yield
+
+
 def stop(process):
     """Stop a program and everything it started. Git uses helper programs that would keep us waiting."""
     if os.name == "nt":

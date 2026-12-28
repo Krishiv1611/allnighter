@@ -65,10 +65,8 @@ def invite_missing_people(project, team_name, people, me):
             print(f"Invited {person}.")
 
 
-def run_on(options):
-    from allnighter.cli import connect_agents
-
-    project = Path.cwd()
+def look_at_team(project):
+    """Ask GitHub who would be in. Returns (our name, the people, the team's repository, whether it has to be created). Nothing is shared yet."""
     if not (project / ".git").exists():
         raise ValueError("Run this in the main folder of your Git project.")
     if room_settings_path(project).exists():
@@ -80,14 +78,26 @@ def run_on(options):
     name = github.find_project_name(project)
     left = {person.lower() for person, value in list_values(read_board(project), "member").items() if not value["in"]}
     people = [person for person in github.find_people(project, name) if person.lower() not in left]
-    team_name, is_new = find_team_repository(project, name)
+    return me, people, *find_team_repository(project, name)
 
-    print(SCREEN.format(repository=team_name, people=", ".join(people)))
+
+def describe_agreement(people, team_name, is_new):
+    """What a person must know before they say yes."""
+    text = SCREEN.format(repository=team_name, people=", ".join(people))
     if len(people) == 1:
-        print("You're the only one here. Add your teammates as collaborators on GitHub, then run this again.")
+        text += "\nYou're the only one here. Add your teammates as collaborators on GitHub, then do this again."
     if is_new:
-        print("Allnighter will create this private repository now and invite these people.")
-    if not said_yes("Agree?"):
+        text += "\nAllnighter will create this private repository now and invite these people."
+    return text
+
+
+def run_on(options):
+    from allnighter.cli import connect_agents
+
+    project = Path.cwd()
+    me, people, team_name, is_new = look_at_team(project)
+    print(describe_agreement(people, team_name, is_new))
+    if not options.yes and not said_yes("Agree?"):
         print("Nothing was created or saved.")
         return 0
 

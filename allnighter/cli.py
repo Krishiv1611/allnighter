@@ -14,7 +14,7 @@ from allnighter.code_version import run_git
 from allnighter.hack_commands import add_commands
 from allnighter.roles import add_role, can_edit, check_role, describe_role, read_roles, remove_role
 from allnighter.settings import find_project, get_saved_role, get_test_commands, read_settings
-from allnighter.setup_project import turn_on
+from allnighter.setup_project import remember_project, turn_on
 from allnighter.storage import read_events
 from allnighter.tasks import find_choices, find_tasks, make_continue_prompt
 from allnighter.team_sync import read_team, start_saving
@@ -53,6 +53,7 @@ def run_on(options):
 def connect_agents(project, test=None, new_roles=None, start_command=None):
     agents = [agent for agent in AGENTS if is_installed(agent)]
     turn_on(project, test, agents, new_roles, start_command)
+    remember_project(project)
     roles = read_settings(project)["roles"]
     test_commands = get_test_commands(project)
 
@@ -219,7 +220,7 @@ def add_team_commands(commands):
     team.set_defaults(run=run_team)
     actions = team.add_subparsers(dest="action", required=True, metavar="action")
 
-    actions.add_parser("on", help="connect this project's GitHub collaborators")
+    actions.add_parser("on", help="connect this project's GitHub collaborators").add_argument("--yes", action="store_true", help="you agreed already, in the app")
     actions.add_parser("off", help="stop saving, and delete your saves")
     actions.add_parser("list", help="who is in the team, and who is working right now")
     actions.add_parser("add", help="invite somebody").add_argument("person", help="their GitHub name")

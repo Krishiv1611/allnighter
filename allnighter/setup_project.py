@@ -10,6 +10,7 @@ from allnighter.settings import read_settings, write_settings
 
 HOOK_FILE = Path(__file__).resolve().parent / "hook.py"
 SKILL_FILE = Path(__file__).resolve().parent / "steps" / "SKILL.md"
+SKILL_FOLDERS = (".claude/skills/allnighter", ".agents/skills/allnighter")  # Codex and Antigravity share the second one
 HOOK_TIMEOUT = 20  # seconds
 OUR_HOOKS = ("allnighter/hook.py", "lobby/hook.py")  # this project used to be called Lobby
 
@@ -31,14 +32,20 @@ def make_hook(agent, event_name):
 
 def add_grouped_hooks(settings, agent):
     """Claude Code and Codex use the same layout. Keep the user's own hooks."""
+    remove_hooks(settings)
     all_hooks = settings.setdefault("hooks", {})
     for event_name in AGENTS[agent]["hook_events"]:
-        groups = all_hooks.get(event_name, [])
-        other_groups = [group for group in groups if not any(name in json.dumps(group) for name in OUR_HOOKS)]
         group = {"hooks": [make_hook(agent, event_name)]}
         if event_name == "PreToolUse":  # only ask us about tools that edit files
             group["matcher"] = AGENTS[agent]["edit_tools"]
-        all_hooks[event_name] = other_groups + [group]
+        all_hooks[event_name] = [*all_hooks.get(event_name, []), group]
+
+
+def remove_hooks(settings):
+    """Leave only the user's own hooks."""
+    settings.pop("allnighter", None)  # Antigravity's section
+    for event_name, groups in settings.get("hooks", {}).items():
+        settings["hooks"][event_name] = [group for group in groups if not any(name in json.dumps(group) for name in OUR_HOOKS)]
 
 
 def add_antigravity_hooks(settings):
@@ -89,11 +96,38 @@ def add_skill(project, agents):
     """One short skill for all agents. They only read its first lines until the person asks for hackathon work."""
     names = []
     for agent in agents:
-        name = ".claude/skills/allnighter" if agent == "claude" else ".agents/skills/allnighter"  # Codex and Antigravity share one
+        name = SKILL_FOLDERS[0] if agent == "claude" else SKILL_FOLDERS[1]
         names.append(name + "/")
         (project / name).mkdir(parents=True, exist_ok=True)
         shutil.copy(SKILL_FILE, project / name / "SKILL.md")
     return names
+
+
+def projects_path():
+    return Path.home() / ".allnighter" / "projects.json"
+
+
+def read_projects():
+    """The folders on this laptop that use Allnighter, the last used one first."""
+    path = projects_path()
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def remember_project(project, forget=False):
+    others = [folder for folder in read_projects() if folder != str(project)]
+    write_json(projects_path(), others if forget else [str(project), *others])
+
+
+def turn_off(project):
+    """Disconnect the agents, for example before Allnighter is removed. The project's record stays."""
+    for agent in AGENTS.values():
+        path = Path(project) / agent["hook_file"]
+        if path.exists():
+            settings = read_hook_file(path)
+            remove_hooks(settings)
+            write_json(path, settings)
+    for name in SKILL_FOLDERS:
+        shutil.rmtree(Path(project) / name, ignore_errors=True)
 
 
 def turn_on(project, test_commands, agents, roles=None, start_command=None):

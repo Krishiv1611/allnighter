@@ -7,3 +7,5 @@ __pycache__/
 .superpowers/
 .env
 .claude/
+installer/build/
+installer/dist/

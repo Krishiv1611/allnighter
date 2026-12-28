@@ -174,10 +174,10 @@ def create_app(project, worker=None):
     return app
 
 
-def keep_in_sync(project):
+def keep_in_sync(project, server):
     """Runs in the background while the page is open."""
     last_fetch = 0
-    while True:
+    while not server.should_exit:
         if time.time() - last_fetch > TEAM_EVERY:
             if say_active(project, get_person(project), "app"):
                 share(project)
@@ -207,14 +207,28 @@ def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
     if not no_browser:
         # Give the server a second to start before the browser asks for the page.
         threading.Timer(1, webbrowser.open, [address]).start()
+    try:
+        run_server(project, make_server(project, port))
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def make_server(project, port):
+    worker = Worker(project)
+    server = uvicorn.Server(uvicorn.Config(create_app(project, worker), host=THIS_COMPUTER, port=port, log_level="warning"))
+    server.worker = worker
+    return server
+
+
+def run_server(project, server):
+    """Serve one project's app until Ctrl+C, or until somebody sets server.should_exit."""
     put(project, f"person/{get_person(project)}", {"agents": list_agents(project)})  # teammates see that we are here
     share(project)
-    threading.Thread(target=keep_in_sync, args=[project], daemon=True).start()
-    worker = Worker(project)
+    threading.Thread(target=keep_in_sync, args=[project, server], daemon=True).start()
     try:
-        uvicorn.run(create_app(project, worker), host=THIS_COMPUTER, port=port, log_level="warning")
+        server.run()
     finally:
-        worker.stop()  # nobody could see or stop it any more
+        server.worker.stop()  # nobody could see or stop it any more
         put(project, f"active/{get_person(project)}/app", False)
         share(project)
-    return 0

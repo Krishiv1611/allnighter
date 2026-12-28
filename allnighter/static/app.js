@@ -75,5 +75,17 @@ window.addEventListener("hashchange", () => {
   window.scrollTo(0, 0);
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+// The Windows app has a first page with all projects. It tells us where that is.
+const startPort = Number(new URLSearchParams(location.search).get("start"));
+let isLeaving = false;
+if (startPort) {
+  find("all-projects").hidden = false;
+  find("all-projects").href = `http://127.0.0.1:${startPort}/`;
+  find("all-projects").addEventListener("click", () => { isLeaving = true; });
+  window.addEventListener("beforeunload", (event) => {
+    if (!isLeaving && plan && isJobRunning()) event.preventDefault(); // closing the window would stop the agents
+  });
+}
 showPage();
 keepRefreshing();

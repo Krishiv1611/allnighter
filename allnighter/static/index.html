@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Allnighter</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%231a1330'/%3E%3Cpath d='M9 3a5 5 0 1 0 4 7 4.5 4.5 0 0 1-4-7z' fill='%23ffe04a'/%3E%3C/svg%3E">
+  <link rel="icon" href="/static/icon.svg">
   <link rel="preload" href="/static/fonts/vinyl.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -31,6 +31,7 @@
     <div class="side-top">
       <a class="brand" href="#/tonight">Allnighter</a>
       <span id="project-name" class="project"></span>
+      <a id="all-projects" class="project" hidden>All projects</a>
     </div>
     <div id="side-time" class="side-time" hidden>
       <b id="side-left"></b>
@@ -349,8 +350,10 @@
             <button>Add to the team</button>
           </form>
           <div id="no-team" class="notice-box" hidden>
-            <p><b>Only this laptop sees this plan.</b> To share it, each of you runs this once in your own copy of the project. The project's owner goes first.</p>
-            <pre class="terminal">allnighter team on</pre>
+            <p><b>Only this laptop sees this plan.</b> To share it, each of you presses this once in your own copy of the project. The project's owner goes first.</p>
+            <button id="start-team" type="button">Share it with my team</button>
+            <p id="team-result" class="result bad" role="status"></p>
+            <p class="hint">In a terminal: allnighter team on</p>
           </div>
         </section>
         <div>

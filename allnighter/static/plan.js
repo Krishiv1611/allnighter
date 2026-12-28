@@ -25,7 +25,7 @@ const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", preview: "Making preview pictures", video: "Making the video",
   council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a judge would",
-  eyes: "A stranger looks at it",
+  eyes: "A stranger looks at it", team: "Sharing this project with your team",
 };
 const WITHOUT_AGENT = { check: "Run the check", rank: "Compare us now", council: "Ask the council", evidence: "Choose the proof", eyes: "Let a stranger look", final: "Look as a judge would" }; // Python starts these itself
 
@@ -487,6 +487,19 @@ connectForm("member-form", "plan/member/add", (fields) => {
   const name = fields.name.value.trim();
   const isSure = !plan.has_team || confirm(`Invite ${name} on GitHub? They may then change this project's repository, and read the team's private one.`);
   return isSure && { name };
+});
+find("start-team").addEventListener("click", async () => {
+  find("start-team").disabled = true;
+  find("team-result").textContent = "Asking GitHub who is in your team.";
+  try {
+    const { said } = await sendToAllnighter("plan/team/look", {});
+    find("team-result").textContent = "";
+    if (confirm(`${said}\n\nDo you agree?`)) await sendToAllnighter("plan/start", { what: "team" });
+  } catch (error) {
+    find("team-result").textContent = error.message;
+  }
+  find("start-team").disabled = false;
+  refresh();
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
