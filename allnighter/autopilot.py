@@ -25,7 +25,7 @@ from allnighter.explore import describe_longlist, explore
 from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import hold_lock, keep_awake, stop
-from allnighter.find_rivals import scan_if_old
+from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, add_note, choose_idea, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
@@ -330,7 +330,10 @@ def do_round(project, night):
         join_team_work(project, night.person)
         print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
         return ""
-    agent = pick_agent(project, night.builders, night.resting, night.rounds_done, night.person)
+    workers = [agent for agent in night.builders if step != "hunt" or not AGENTS[agent].get("without_github")]
+    agent = pick_agent(project, workers, night.resting, night.rounds_done, night.person)
+    if agent is None and step == "hunt":
+        return scan_alone(project, night)
     if agent is None:
         wake = min(night.resting[agent] for agent in night.builders)
         if wake > night.give_up:
@@ -351,6 +354,16 @@ def do_round(project, night):
         ask_for_step(project, night, step)
         return ""
     return let_agent_work(project, night, step, agent, started, name_step(step, task))
+
+
+def scan_alone(project, night):
+    """No agent that can use GitHub is free. Python's own scan finds many rivals too, and the night goes on."""
+    if night.rounds == 1:
+        raise ValueError("Claude Code or Antigravity must lead this search, and neither can work right now. Codex works in a sandbox without your GitHub sign-in. Without an agent you always can: allnighter scan")
+    print("No agent can lead the search for rivals right now, so I scan without one.", flush=True)
+    night.skip.add("hunt")
+    scan(project)
+    return ""
 
 
 def wait_for(project, night, step, owner):

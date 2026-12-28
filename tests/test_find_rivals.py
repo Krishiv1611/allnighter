@@ -135,6 +135,13 @@ def test_an_agent_can_try_its_own_clues(project, github, monkeypatch):
     assert get(project, "tried") == {"acme-sdk": [90, 4, 1], "acme + vercel": [9, 8, 0]} and len(get(project, "rivals")) == 1
 
 
+def test_a_refused_search_is_no_result(project, github, monkeypatch):
+    monkeypatch.setattr(find_rivals, "ask_graph", lambda *_, **__: (_ for _ in ()).throw(ValueError("API rate limit exceeded")))
+    with pytest.raises(ValueError, match="rate limit"):
+        find_rivals.try_clues(project, ["acme-sdk"])
+    assert not get(project, "tried")
+
+
 def test_a_clue_that_an_agent_keeps_works_in_every_later_scan(project, github, monkeypatch):
     make_clue_world(monkeypatch, {("acme-sdk",): (90, 4), ("app",): (90, 60), ("gemini",): (9000, 9)})
     github["found"] = {'"acme-sdk"': [make_item("new/app", "It talks to acme-sdk")]}

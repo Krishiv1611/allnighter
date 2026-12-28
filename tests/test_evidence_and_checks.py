@@ -846,6 +846,21 @@ def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatc
     assert calls == ["claude"]
 
 
+def test_only_an_agent_that_can_use_github_leads_the_hunt(project, monkeypatch):
+    calls = []
+    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, *_: calls.append(agent) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "scan", lambda _: calls.append("scan"))
+    save(project, "brief", BRIEF)
+    skip_step(project, "adopt")
+    autopilot.run(project, ["codex", "claude"], "me", 1, 1, 1000)
+    assert calls == ["claude"]
+    with pytest.raises(ValueError, match="Claude Code or Antigravity must lead"):
+        autopilot.run(project, ["codex"], "me", 1, 1, 1000)
+    calls.clear()
+    autopilot.run(project, ["codex"], "me", 2, 1, 1000)
+    assert calls[:2] == ["scan", "codex"], "the night goes on with the next step"
+
+
 def test_a_person_chooses_the_idea(project, monkeypatch):
     save(project, "brief", BRIEF)
     skip_step(project, "adopt")

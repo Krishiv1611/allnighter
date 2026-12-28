@@ -185,6 +185,12 @@ def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, da
     assert worker.started is None
 
 
+def test_another_agent_hunts_if_the_chosen_one_cannot_use_github(project, worker, monkeypatch):
+    monkeypatch.setattr(plan_page, "list_agents", lambda _: ["claude", "codex"])
+    press(open_app(project, worker), "start", what="hunt", agent="codex")
+    assert worker.started == [["run", "--hunt"]]
+
+
 @pytest.mark.parametrize("data, commands", [
     ({"what": "step", "agent": "claude"}, [["run", "--rounds", "1", "--agents", "claude"]]),
     ({"what": "loop", "hours": "2.5", "tokens": "90000"}, [["run", "--hours", "2.5", "--max-tokens", "90000"]]),

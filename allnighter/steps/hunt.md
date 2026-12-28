@@ -2,6 +2,8 @@ STEP: Hunt for everybody who takes part.
 
 You lead this search, and Python reads in bulk for you. Most teams never write the hackathon's name on GitHub, so think like them: what would I have written, used or copied? A missed rival with the same idea can cost us everything.
 
+If GitHub asks you to sign in, your sandbox hides the user's sign-in. Ask the user to let you run these commands outside of it. If nobody is there, stop and say so.
+
 1. Run: allnighter scan
    Leave this out if NOW says that a scan ran in the last hour. It reads the organiser's lists, searches every spelling of the name, and takes its first clues from the rules.
 2. Open the READMEs of 5 different entries that it found: gh repo view <owner/name>. Look for what entries share and other projects don't:
@@ -10,7 +12,7 @@ You lead this search, and Python reads in bulk for you. Most teams never write t
    allnighter scan --try "acme-sdk" "acme + vercel" "best use of acme"
    For each one you see how many projects name it since the start and before it, how many aren't on our list, and examples. A good clue became much more common, and its examples are entries. If strangers come along, add a second word. If nothing comes, use fewer or other words.
 4. Keep the good ones: allnighter scan --clue "acme-sdk" "acme + vercel"
-   Every later scan uses them again without tokens.
+   This scans again and can take some minutes, so keep all good clues of a round together. Every later scan uses them without tokens.
 5. The new entries teach you new words, so repeat steps 2 to 4. Stop when two rounds together bring fewer than 3 new entries, or after 5 rounds.
 6. Look where this search can't:
    - in the code: gh search code "ACME_API_KEY" --limit 60 --json repository --jq ".[].repository.nameWithOwner"

@@ -188,6 +188,7 @@ AGENTS = {
         "program": "codex",
         "open_options": [],
         "resume_options": ["resume"],
+        "without_github": True,  # its sandbox hides the person's sign-in, and that's good
         "think": {"effort": "high"},
         "work": {},
         "quick": {"effort": "low"},

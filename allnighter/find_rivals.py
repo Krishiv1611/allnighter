@@ -185,8 +185,10 @@ def try_clues(project, texts):
     begin, last = find_window(brief, time.time())
     ours, lines, tried = {rival["name"] for rival in get(project, "rivals", [])}, [], {}
     with ThreadPoolExecutor(WORKERS) as workers:
+        found, problem = search(project, workers, {write_clue(clue): IDEA_REQUESTS for clue in clues}, begin - EARLY, last)
+        if problem:  # otherwise the agent takes "0 projects" for a result
+            raise ValueError(problem)
         counts = count_clues(project, workers, clues, begin, last)
-        found, _ = search(project, workers, {write_clue(clue): IDEA_REQUESTS for clue in clues}, begin - EARLY, last)
     for clue in clues:
         (now, before), items = counts[clue], list(found[write_clue(clue)].values())
         new = [item for item in items if item["nameWithOwner"] not in ours and not item["isEmpty"] and item["stargazerCount"] < FAMOUS]
