@@ -177,12 +177,13 @@ def read_sources(project, places):
     return worked
 
 
+def simplify(text):
+    return re.sub(r"\W+", " ", text).lower().strip()
+
+
 def find_missing_quotes(project, brief):
     """What the brief says without a source that contains it. An agent may have made it up."""
     texts = [path.read_text(encoding="utf-8") for path in sources_folder(project).glob("*.txt")]
-
-    def simplify(text):
-        return re.sub(r"\W+", " ", text).lower().strip()
 
     everything = simplify(" ".join(texts))
     quotes = [("the deadline", brief.get("deadline_quote"))] + [(criterion["name"], criterion.get("quote")) for criterion in brief["criteria"]]

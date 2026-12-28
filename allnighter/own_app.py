@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from allnighter.credits import saver
 from allnighter.git_tools import stop
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
 
@@ -64,7 +65,7 @@ def running(project, address):
 
     folder, command = found
     print(f"  starting the app: {command}...", flush=True)
-    with TemporaryFile() as log:
+    with saver(project), TemporaryFile() as log:
         process = subprocess.Popen(
             command, cwd=folder, shell=True, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
             env={**os.environ, "PORT": str(urlparse(address).port or 80), "BROWSER": "none"},

@@ -14,7 +14,7 @@ from allnighter.board import claim, get, list_values, put, read_board, read_rows
 from allnighter.browser import make_address
 from allnighter.cli import main
 from allnighter.hack_commands import make_step_text
-from allnighter.hackathon import add_note, choose_idea, choose_step, finish_task, list_waiting, read_tasks, save, take_next
+from allnighter.hackathon import add_note, choose_idea, choose_step, finish_task, list_waiting, read_tasks, save, skip_step, take_next
 from allnighter.look import look_folder, pick_directions, start_look
 from allnighter.music import play, read_chord
 from allnighter.own_app import answers
@@ -562,7 +562,7 @@ def loop(project, monkeypatch):
     prepare(project, TASK)
     calls = {"names": [], "agent": lambda name: {"tokens": 10, "answer": "ok", "out_of_usage": False}}
 
-    def run_agent(_, name, skip):
+    def run_agent(_, name, skip, step):
         calls["names"].append(name)
         calls["skip"] = skip
         return calls["agent"](name)
@@ -581,10 +581,12 @@ def test_the_loop_leaves_a_task_that_nobody_touches_to_a_person(project, loop):
 
 def test_the_loop_stops_when_nothing_changes(project, monkeypatch):
     save(project, "brief", BRIEF)
+    skip_step(project, "adopt")
     put(project, "rivals", [])
+    put(project, "longlist", [])
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     names = []
-    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, skip: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "run_agent", lambda _, name, skip, step: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "changed nothing" in autopilot.run(project, ["claude", "codex", "antigravity"], "me", 10, 1, 1000)
     assert names == ["claude", "codex", "antigravity"]  # each agent gets a try
 
@@ -671,7 +673,7 @@ def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monke
     """The agent ends at once, but the server that it started goes on for 20 seconds."""
     (project / "agent.py").write_text(
         "import json, subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'])\nprint(json.dumps({'result': 'ok', 'usage': {'input_tokens': 7}}))")
-    monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt: ([sys.executable, "agent.py"], prompt))
+    monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt, step: ([sys.executable, "agent.py"], prompt))
     started = time.time()
     assert autopilot.run_agent(project, "claude", set()) == {"tokens": 7, "answer": "ok", "failed": False, "out_of_usage": False}
     assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
@@ -710,7 +712,7 @@ def test_an_agent_that_may_not_edit_gets_no_steps(project, loop):
 
 def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatch):
     calls = []
-    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, skip: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
+    monkeypatch.setattr(autopilot, "run_agent", lambda project, agent, skip, step: calls.append(agent) or save(project, "brief", BRIEF) and {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "Give me the hackathon's page" in autopilot.run(project, ["claude"], "me", 1, 1, 1000) and calls == []
     (project / ".allnighter" / "sources").mkdir()
     (project / ".allnighter" / "sources" / "page.txt").write_text("rules")
@@ -720,11 +722,12 @@ def test_an_agent_reads_the_hackathon_once_its_page_is_saved(project, monkeypatc
 
 def test_a_person_chooses_the_idea(project, monkeypatch):
     save(project, "brief", BRIEF)
+    skip_step(project, "adopt")
     put(project, "rivals", [])
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
-    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question: json.dumps(
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: json.dumps(
         {letter: {"scores": {"Impact": 9, "Quality": 4}, "loses": "ten others built it", "test_first": "read a menu"} for letter in "AB"}))
     assert "your decision" in autopilot.run(project, ["claude"], "me", 5, 1, 1000)
     assert "idea" not in read_board(project)

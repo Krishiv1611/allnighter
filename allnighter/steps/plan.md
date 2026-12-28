@@ -8,8 +8,9 @@ STEP: Split the work so that every teammate's agents have something to do.
 2. Rules:
 - "first": true only for the ugly but complete main path on one laptop. Nothing else starts before it, so begin it with the riskiest part. It must work before half of the time is over.
 - "by_hand": true for what only a person can do: putting the main path online as soon as it works, making accounts and keys, asking real users. Agents skip these, and the user sees them in a list.
-- Every criterion needs a task that earns its points, and the heaviest ones need the most. Each prize we enter needs its sponsor's tool in the main path, not at the edge.
+- Every criterion needs a task that earns its points, and the heaviest ones need the most. Each prize we enter needs its sponsor's tool in the main path, not at the edge. The first task says what each tool that counts does there.
 - If the main path needs an AI service, it must also work when that service fails or its quota is used up: with a saved example that is clearly labelled as one. Judges may come days later.
+- Paid calls: the first task also puts every call to a sponsor's API into one place of the code, which reads the API's address from its environment variable.
 - After that, tasks must not touch the same files, so agents can work at the same time.
 - While one agent builds the main path, the others wait, unless a task has "files" of its own that the main path doesn't touch. So give the main path its "files" too, and plan at least two such tasks: realistic sample data, labelled examples for a benchmark, or a page of its own.
 - Spread tasks over the people and agents below, so that no single account reaches its limit.

@@ -292,6 +292,15 @@ summary { width: fit-content; padding: 6px 0; color: var(--accent); font-weight:
 .idea details { margin: 0; }
 .idea .facts { align-content: start; margin-top: 0; }
 .idea .inline, .start .inline:not(form) { align-items: center; }
+.idea h4 { margin-top: 16px; color: var(--quiet); font-size: 0.9375rem; font-weight: 400; }
+.quotes { display: grid; gap: 10px; margin-top: 6px; overflow-wrap: anywhere; }
+.quotes .status { display: inline-block; }
+.longlist { display: grid; margin-top: 12px; padding: 0; list-style: none; }
+.longlist li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.longlist .points { font-family: var(--vinyl); font-size: 1.5rem; line-height: 1.1; }
+.sponsors { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 28px 40px; margin-top: 20px; }
+.sponsors li { display: grid; align-content: start; gap: 6px; overflow-wrap: anywhere; }
+.sponsors .status { display: inline-block; margin-left: 10px; }
 
 /* ---------- Build ---------- */
 

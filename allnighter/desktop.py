@@ -156,6 +156,26 @@ def open_project(folder, start_git, start_port):
     return {"address": servers[str(project)][1]}
 
 
+def start_hackathon(name, start_port):
+    """A new folder for each hackathon, so that its rules, rivals and ideas never mix with those of another one."""
+    from allnighter.code_version import run_git
+    from allnighter.settings import find_project
+
+    folder = re.sub(r"[^\w]+", "-", name.strip().lower()).strip("-_")[:60]
+    if not folder:
+        raise ValueError("Write the hackathon's name first.")
+    parent = pick_folder("Where should the folder of this hackathon go?")
+    if not parent:
+        return {}
+    if find_project(parent) or run_git(parent, "rev-parse", "--git-dir") is not None:
+        raise ValueError("This place is inside another project. Choose one outside of it, so that the two stay apart.")
+    project = Path(parent).resolve() / folder
+    if project.exists():
+        raise ValueError(f"{project} exists already. Open it instead.")
+    project.mkdir()
+    return open_project(str(project), True, start_port)
+
+
 def copy_project(link):
     """Get the team's project from GitHub, into a folder that the person chooses."""
     from allnighter.git_tools import git
@@ -192,6 +212,7 @@ def create_start_app():
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
     app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
     actions = {
+        "new": lambda data: start_hackathon(str(data["name"]), app.state.port),
         "pick": lambda data: {"folder": pick_folder("Choose your project's folder")},
         "open": lambda data: open_project(data["folder"], data.get("start_git") is True, app.state.port),
         "copy": lambda data: {"said": copy_project(data["link"])},

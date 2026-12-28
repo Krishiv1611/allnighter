@@ -140,8 +140,11 @@ def test_a_person_can_free_what_a_crashed_agent_holds(project):
 def test_a_step_can_be_skipped_on_the_page(project):
     save(project, "brief", BRIEF)
     app = open_app(project)
+    press(app, "skip", step="adopt")
     assert (see(app)["step"], see(app)["can_skip"]) == ("research", True)
     press(app, "skip", step="research")
+    assert (see(app)["step"], see(app)["can_skip"]) == ("explore", True)
+    press(app, "skip", step="explore")
     assert (see(app)["step"], see(app)["can_skip"]) == ("idea", False)
 
 
@@ -282,6 +285,31 @@ def test_the_page_gets_what_the_research_found(project):
     assert plan["winners"]["lessons"] == ["b"] and plan["rivals"] == 70
     assert len(plan["rival_list"]) == 60 and plan["rival_list"][0]["name"] == "team0/app" and plan["coverage"]
     assert len(open_app(project).get("/api/rivals").json()) == 70
+
+
+def test_the_page_shows_sponsors_what_everybody_builds_and_all_ideas(project):
+    sponsors = [{"tool": "Maps", "counts": "no"}, {"tool": "Gemini API", "counts": "criterion", "why": "Impact", "credits": "25 dollars"}]
+    save(project, "brief", {**BRIEF, "sponsors": sponsors})
+    put(project, "api/Gemini API", {"url": "https://api.example", "variable": "MODEL_BASE_URL", "limit": 200})
+    put(project, "used/asha/Gemini API", {"paid": 12, "saved": 80, "tokens": 900})
+    put(project, "used/ravi/Gemini API", {"paid": 3, "saved": 0, "tokens": 100})
+    put(project, "field", {"kinds": [{"what": "Chat", "count": 31}], "gaps": [], "strongest": [], "of": 100})
+    put(project, "longlist", [{**PROPOSED, "total": 61.0, "from": "people", "said": []}])
+    plan = see(open_app(project))
+    assert [(item["tool"], item["share"]) for item in plan["sponsors"]] == [("Gemini API", 0.6), ("Maps", 0)]
+    assert (plan["credits"][0]["paid"], plan["credits"][0]["saved"], plan["credits"][0]["allowed"]) == (15, 80, 100)
+    assert plan["field"]["kinds"][0]["count"] == 31
+    assert plan["longlist"] == [{"name": "SafePlate", "one_line": PROPOSED["one_line"], "user": "a parent", "total": 61.0, "from": "people"}]
+
+
+def test_a_person_hands_over_an_idea_and_starts_another_hackathon(project):
+    app = open_app(project)
+    press(app, "adopt", text="An app that reads menus")
+    save(project, "brief", BRIEF)
+    assert (see(app)["step"], see(app)["part"], see(app)["handover"]["text"]) == ("adopt", "idea", "An app that reads menus")
+    assert "The code stays" in press(app, "fresh")["said"]
+    assert see(app)["step"] == "read" and see(app)["handover"] is None
+    assert "no hackathon yet" in press(app, "fresh", 400)["detail"]
 
 
 def test_a_copied_gallery_arrives_without_its_code(project, worker):

@@ -24,9 +24,16 @@
           <h1>Allnighter</h1>
           <p class="lead">What are you building tonight?</p>
           <section class="now dark" aria-labelledby="open-title">
-            <h2 id="open-title">Open a project</h2>
-            <p>Choose its folder on this laptop. For something new, choose an empty one.</p>
-            <div class="inline start"><button id="pick" class="main" type="button">Choose a folder</button></div>
+            <h2 id="open-title">A new hackathon</h2>
+            <p>It gets a folder of its own, so its rules, rivals and ideas never mix with those of another one.</p>
+            <form id="new-form">
+              <label for="new-name">What is it called?</label>
+              <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required>
+              <button class="main">Start it</button>
+            </form>
+            <h3>You have begun already?</h3>
+            <p>Open the project's folder. The agents find out what works, and go on from there.</p>
+            <div class="inline start"><button id="pick" type="button">Open a folder</button></div>
             <p id="open-result" class="result bad" role="status"></p>
             <details>
               <summary>Your team has it on GitHub already?</summary>

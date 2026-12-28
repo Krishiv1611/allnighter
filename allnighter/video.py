@@ -24,6 +24,7 @@ from allnighter.code_version import get_code_version
 from allnighter.look import LOOKS, look_folder
 from allnighter.music import find_problems as find_music_problems, make_filter, make_music
 from allnighter.own_app import running
+from allnighter.sponsors import mentions
 from allnighter.voices import describe_voice, find_last_voice, find_recording, find_voice_errors, get_seconds, get_voice, remember_voice, spread_words
 
 SIZE = [1920, 1080]
@@ -31,7 +32,6 @@ FPS = 30
 WORDS_PER_SECOND = 2.6
 PAUSE = 0.35  # seconds of quiet after each scene
 FASTEST = 1.6  # a recording may play at most this much faster to fit its words
-SMALL_WORDS = ("a", "an", "and", "any", "the", "of", "or", "for", "to", "in", "on", "with", "use", "ai", "api", "sdk")
 PARTS = ("hook", "demo", "feature", "evidence", "limits", "close")
 REAL = {"demo": "steps", "clip": "file", "image": "file"}  # scenes with something real, and what each needs
 
@@ -122,17 +122,11 @@ def find_unsaid(story, board):
     if story.get("on_purpose"):
         return []
     brief, hidden = board.get("brief") or {}, ("part", "show", "covers", "steps", "file", "voice", "evidence")
-    text = " ".join(str(value) for scene in story["scenes"] for name, value in scene.items() if name not in hidden).lower()
-
-    def is_said(name, share):
-        """Compares only the start of each word, so that "innovative" counts for "Innovation"."""
-        words = [word for word in re.findall(r"[^\W\d_]{2,}", re.sub(r"\(.*?\)", "", name.lower())) if word not in SMALL_WORDS]
-        found = sum(bool(re.search(rf"\b{re.escape(word[:5])}", text)) for word in words)
-        return not words or found and found >= share * len(words)
+    text = " ".join(str(value) for scene in story["scenes"] for name, value in scene.items() if name not in hidden)
 
     return [
-        *(f"{item['name']} (a criterion)" for item in brief.get("criteria", []) if not is_said(item["name"], 0)),
-        *(f"{tool} (a sponsor's tool)" for tool in map(str, brief.get("sponsor_tools", [])) if not is_said(tool, 0.5)),
+        *(f"{item['name']} (a criterion)" for item in brief.get("criteria", []) if not mentions(text, item["name"], share=0)),
+        *(f"{tool} (a sponsor's tool)" for tool in map(str, brief.get("sponsor_tools", [])) if not mentions(text, tool)),
     ]
 
 

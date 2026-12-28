@@ -19,12 +19,14 @@ from allnighter.board import get, put, read_board, read_rows, release
 from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
+from allnighter.credits import saver
 from allnighter.evidence_plan import describe_proof_plan, plan_proof
+from allnighter.explore import describe_longlist, explore
 from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import hold_lock, keep_awake, stop
 from allnighter.hack_commands import find_missing_work
-from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
+from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, add_note, choose_idea, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
@@ -34,6 +36,7 @@ from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
 STEP_TIMEOUT = 45 * 60  # seconds
+THINK_HARD = ("idea", "plan")  # steps that get more effort, because every later step depends on them
 REST = 30 * 60  # seconds before we try an agent again that reached its limit
 SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails again
 LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
@@ -70,14 +73,15 @@ def only_one(project):
         yield
 
 
-def make_command(agent, prompt):
+def make_command(agent, prompt, step=""):
     """Return (the command, what it reads from its input)."""
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise ValueError(f"{AGENTS[agent]['name']} is not installed.")
+    command = [program, *(AGENTS[agent]["think"] if step in THINK_HARD else [])]
     if agent == "antigravity":  # it takes the prompt as an argument
-        return [program, "-p", prompt, *AGENTS[agent]["run_options"]], ""
-    return [program, *AGENTS[agent]["run_options"]], prompt
+        return [*command, "-p", prompt, *AGENTS[agent]["run_options"]], ""
+    return [*command, *AGENTS[agent]["run_options"]], prompt
 
 
 def read_result(output):
@@ -101,10 +105,10 @@ def read_result(output):
     return tokens, str(answer)
 
 
-def run_agent(project, agent, skip):
+def run_agent(project, agent, skip, step=""):
     """Let one agent do one step. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
-    command, text = make_command(agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped))
+    command, text = make_command(agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped), step)
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     with tempfile.TemporaryFile() as file:
         process = subprocess.Popen(
@@ -140,6 +144,16 @@ def needs_a_person(project, step):
     return step == "choose" or step == "read" and not has_sources(project)
 
 
+def go_on_with_own_idea(project, name, person):
+    """The team decided for this idea long ago, so the night doesn't have to stop for it. A better one stays a suggestion."""
+    choose_idea(project, name, person)
+    council = get(project, "council", {})
+    best = max(council, key=lambda idea: council[idea].get("total", 0), default=name)
+    advice = f' The council prefers {best} ({council[best]["total"]:.0f} against {council.get(name, {}).get("total", 0):.0f} of 100). To change: allnighter choose "{best}" --change' if best != name else ""
+    add_note(project, f"Nobody was there to choose, so the agents went on with the team's own idea, {name}.{advice}")
+    print(f"I go on with your own idea, {name}.{advice}", flush=True)
+
+
 def pick_agent(project, agents, resting, rounds_done, person):
     """The task's own agent if it can work now, or else the one that worked least."""
     ready = [agent for agent in agents if resting.get(agent, 0) <= time.time()]
@@ -164,9 +178,13 @@ def add_usage(project, person, agent, tokens):
 def ask_agents(project, step, agents, resting):
     """Steps where Python asks an agent only a short question. Returns True if it worked."""
     ready = [agent for agent in sort_judges(project, agents) if resting.get(agent, 0) <= time.time()]
-    if step == "council":
+    if step in ("explore", "council"):
         try:
-            print(describe_council(ask_council(project, ready)))
+            if step == "explore":
+                explore(project, ready)
+                print(describe_longlist(read_board(project)))
+            else:
+                print(describe_council(ask_council(project, ready)))
         except RuntimeError:  # nobody could answer, so the internet may be gone
             resting.update({agent: time.time() + SHORT_REST for agent in ready})
             raise
@@ -241,7 +259,8 @@ def run(project, agents, person, rounds, hours, max_tokens):
         while night.number < rounds:
             started = time.time()
             try:
-                reason = do_round(project, night)
+                with saver(project):  # whatever an agent starts pays for each answer only once
+                    reason = do_round(project, night)
             except Exception as error:  # a locked file or a browser that hangs must not end the night
                 night.crashes += 1
                 if rounds == 1 or night.crashes == MAX_CRASHES:
@@ -267,6 +286,9 @@ def do_round(project, night):
         return "Everything is ready. Check the submission yourself, then submit it."
     if step == "over":
         return "The deadline has passed."
+    if step == "choose" and night.rounds > 1 and (own := get(project, "ours")):
+        go_on_with_own_idea(project, own["name"], night.person)
+        return ""
     if needs_a_person(project, step):
         return NEEDS_A_PERSON[step]
     if stop_file(project).exists():
@@ -305,7 +327,7 @@ def do_round(project, night):
     night.waiting_for = ""
     night.number += 1
     print(f"\nRound {night.number}: {step}", flush=True)
-    if step in ("council", "evidence", "eyes", "rank"):
+    if step in ("explore", "council", "evidence", "eyes", "rank"):
         ask_for_step(project, night, step)
         return ""
     return let_agent_work(project, night, step, agent, started)
@@ -343,7 +365,7 @@ def ask_for_step(project, night, step):
 
 def let_agent_work(project, night, step, agent, started):
     before = look(project)
-    result = run_agent(project, agent, night.skip)
+    result = run_agent(project, agent, night.skip, step)
     held = release(project, f"{night.person}/{agent}", started)  # finished or not, someone else may go on now
     minutes = (time.time() - started) / 60
     night.used += result["tokens"]

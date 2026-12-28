@@ -92,6 +92,18 @@ find("pick").addEventListener("click", async () => {
   }
   find("pick").disabled = false;
 });
+find("new-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  document.body.classList.add("opening");
+  try {
+    const { address } = await sendToAllnighter("start/new", { name: event.target.elements.name.value });
+    if (address) location.href = address;
+    else document.body.classList.remove("opening");
+  } catch (error) {
+    document.body.classList.remove("opening");
+    find("open-result").textContent = error.message;
+  }
+});
 connectForm("copy-form", "start/copy", (fields) => ({ link: fields.link.value }));
 
 async function keepRefreshing() {

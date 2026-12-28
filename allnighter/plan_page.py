@@ -11,34 +11,37 @@ from fastapi import Body, HTTPException
 from fastapi.responses import FileResponse
 
 from allnighter import evidence
+from allnighter.adopt import hand_over
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
+from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
 from allnighter.find_rivals import describe_coverage
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, add_note, change_deadline, choose_idea, choose_step, find_holder, find_waiting, get_freeze_time, get_phase, get_start,
-    is_stuck, is_target_reached, list_skipped, needs_fresh_eyes, read_tasks, save_tasks, skip_step,
+    SKIPPABLE, add_note, change_deadline, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_phase, get_start,
+    is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, read_tasks, save_tasks, skip_step,
 )
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.people import add_member, describe_people, play_solo, play_together, remove_member
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
+from allnighter.sponsors import COUNTS, get_share
 from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
 
 MAX_RIVALS = 60  # that the page lists
-PART_OF = {"council": "idea", "choose": "idea", "fix": "check", "improve": "rank", "final": "submit"}  # small steps inside a big one
+PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "fix": "check", "improve": "rank", "final": "submit"}  # small steps inside a big one
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
     "sample": "video/sample/voice.mp3",
 }
 JOBS = {
     "check": ["check"], "rank": ["rank"], "scan": ["scan"], "preview": ["video", "--preview"], "video": ["video"],
-    "council": ["council"], "final": ["check", "--final"], "evidence": ["evidence", "plan"], "eyes": ["eyes"], "team": ["team", "on", "--yes"],
+    "explore": ["explore"], "council": ["council"], "final": ["check", "--final"], "evidence": ["evidence", "plan"], "eyes": ["eyes"], "team": ["team", "on", "--yes"],
 }
 
 
@@ -59,9 +62,16 @@ def find_pictures(project):
     return {name: int((folder / path).stat().st_mtime) for name, path in PICTURES.items() if (folder / path).is_file()}
 
 
+def describe_sponsors(brief):
+    """The strongest first, with the words that a person reads."""
+    order, sponsors = list(COUNTS), brief.get("sponsors", [])
+    return [{**item, "share": get_share(brief, item)} for item in sorted(sponsors, key=lambda item: order.index(item["counts"]))]
+
+
 def describe_plan(project, worker):
     rows = read_rows(project)
     board = read_board(project)
+    follow_team(project, board)
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
     step = choose_step(board, version)
     check = board.get("check")
@@ -84,7 +94,13 @@ def describe_plan(project, worker):
         "waiting": [{"page": page, "text": text} for page, text in find_waiting(board, version)],
         "has_sources": has_sources(project),
         "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief), "started": get_start(brief)},
+        "sponsors": describe_sponsors(brief or {}),
+        "credits": describe_use(board),
         "about": list_values(board, "about"),
+        "handover": board.get("handover"),
+        "ours": board.get("ours"),
+        "field": board.get("field"),
+        "longlist": [{name: idea[name] for name in ("name", "one_line", "user", "total", "from")} for idea in board.get("longlist") or []],
         "ideas": board.get("ideas", []),
         "council": board.get("council", {}),
         "votes": list_values(board, "vote"),
@@ -219,6 +235,8 @@ def add_plan(app, project, worker, our_page_only):
         "stop": lambda data: worker.stop(),
         "read": lambda data: start_reading(project, worker, data),
         "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
+        "adopt": lambda data: hand_over(project, get_text(data, "text")),
+        "fresh": lambda data: leave_hackathon(project),
         "vote": lambda data: put(project, f"vote/{get_person(project)}", get_text(data, "name", 200)),
         "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project), bool(data.get("change"))),
         "task": lambda data: add_task(project, data),

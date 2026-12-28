@@ -1,0 +1,132 @@
+// The page "Idea": what the team has already, all ideas that the agents thought of, the ones to choose from, and the chosen one.
+
+// ---------- What the team had before ----------
+
+function showOurs() {
+  const { idea, ours, handover, brief } = plan;
+  find("ours-ask").hidden = Boolean(idea || ours || handover);
+  find("ours-found").hidden = !handover || Boolean(idea || ours);
+  find("ours-found").textContent = `${handover?.text ? `You said: "${handover.text}"` : `This folder has code already (${handover?.files} files).`} ${brief ? "An agent finds out what works, and the search for ideas starts from there." : "First read the hackathon. Then an agent takes it over."}`;
+  find("ours-block").hidden = !ours || Boolean(idea);
+  if (!ours) return;
+  find("ours-name").textContent = ours.name;
+  find("ours-line").textContent = ours.one_line;
+  redraw("ours-facts", ours, () => makeFacts([["For", ours.user], [ours.runs ? "The main path works" : "The main path doesn't work yet", ours.main_path]]));
+  const fill = (id, items) => redraw(id, items, () => (items.length ? makeItems(items) : [makeElement("li", "nobody", "Nothing that the agent found.")]));
+  fill("ours-works", (ours.works || []).map((item) => item.what));
+  fill("ours-missing", ours.missing || []);
+}
+
+// ---------- The long list ----------
+
+const WHOSE = { team: "Yours, as it is today", ours: "A version of yours" };
+
+function showLongList() {
+  const { longlist, idea } = plan;
+  find("longlist-block").hidden = !longlist.length;
+  find("longlist-block").open = longlist.length > 0 && !plan.ideas.length && !idea; // until the best ones are ready
+  find("longlist-title").textContent = `All ${longlist.length} ideas that the agents thought of`;
+  redraw("longlist", longlist, () => longlist.map((entry) => {
+    const item = makeElement("li");
+    const words = makeElement("div");
+    words.append(makeElement("b", "", entry.name), ...(WHOSE[entry.from] ? [" ", makeElement("span", "status working", WHOSE[entry.from])] : []), makeElement("span", "detail", `${entry.one_line} For: ${entry.user}`));
+    item.append(makeElement("span", "points", String(Math.round(entry.total))), words);
+    return item;
+  }));
+}
+
+// ---------- The ideas to choose from ----------
+
+function describeCouncil(name) {
+  const council = plan.council[name];
+  const join = (word) => [...new Set((council?.said || []).map((said) => said[word]?.replace(/\.$/, "")).filter(Boolean))].join("; ");
+  return { total: council?.total, loses: join("loses"), exists: join("exists"), test_first: join("test_first") };
+}
+
+// Real people's words with their links. Python looked for each one on its page.
+function makeProofOfNeed(idea) {
+  const list = makeElement("ul", "quotes");
+  list.append(...(idea.need || []).map((need) => {
+    const item = makeElement("li", "", `"${need.quote}" `);
+    item.append(makeLink(need.source, "Read it there"));
+    if (need.seen && need.seen !== "yes") item.append(" ", makeElement("span", "status Outdated", need.seen === "no" ? "Not found on that page" : "Page closed to programs"));
+    return item;
+  }));
+  return list;
+}
+
+function describeUses(sponsors) {
+  return Object.entries(sponsors || {}).filter(([, use]) => use).map(([tool, use]) => `${tool}: ${use}`).join("; ");
+}
+
+function describeClosest(idea) {
+  return (idea.rivals || []).map((rival) => `${rival.name}: ${[rival.does, rival.lacks && `lacks ${rival.lacks}`].filter(Boolean).join(", ")}`).join("; ");
+}
+
+function makeIdea(idea) {
+  const item = makeElement("article", "idea");
+  const voters = Object.entries(plan.votes).filter(([, name]) => name === idea.name).map(([person]) => person);
+  const council = describeCouncil(idea.name);
+  const facts = makeElement("dl", "facts");
+  facts.append(...makeFacts([["For", idea.user], ["How it helps", idea.main_path], ["Time to a working version", idea.hours && `${idea.hours} hours`], ["Sponsors' tools", describeUses(idea.sponsors)], ["What changes for you", idea.changes], ["Why it could lose", council.loses || idea.risk]]));
+  const more = makeElement("details");
+  const moreFacts = makeElement("dl", "facts");
+  moreFacts.append(...makeFacts([
+    ["What rivals can't do", idea.different], ["Closest rivals", describeClosest(idea)], ["Exists already", council.exists], ["What we tried", idea.tried],
+    ["Biggest risk", idea.risk], ["Test this first", council.test_first], ["Proof we can get", idea.evidence.join("; ")],
+  ]));
+  more.append(makeElement("summary", "", "Rivals, risk and proof"), moreFacts);
+  if (idea.need?.length) more.append(makeElement("h4", "", "Who has this problem"), makeProofOfNeed(idea));
+  const buttons = makeElement("div", "inline");
+  buttons.append(
+    makeButton("Build this one", () => {
+      if (confirm(`Build "${idea.name}"? The agents will plan the work for it next.`)) act("choose", { name: idea.name });
+    }, "main"),
+  );
+  if (!plan.solo) {
+    buttons.append(makeButton(voters.includes(plan.me) ? "Your vote" : "Vote", () => act("vote", { name: idea.name })));
+    buttons.lastChild.setAttribute("aria-pressed", voters.includes(plan.me));
+  }
+  item.append(makeElement("h3", "vinyl", idea.name), makeElement("p", "", `${plan.ours?.name === idea.name ? "Your own idea. " : ""}${idea.one_line}`));
+  const score = makeElement("div", "score"); // empty without a council, so that all cards keep the same rows
+  if (council.total !== undefined) {
+    const bar = makeElement("div", "bar");
+    bar.append(makeElement("i"));
+    bar.firstChild.style.width = `${council.total}%`;
+    score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", "of 100, the council's estimate"), bar);
+  }
+  item.append(score, facts, more, makeElement("p", "voters", plan.solo ? "" : voters.length ? `Votes: ${voters.map((name) => (name === "me" ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
+  return item;
+}
+
+function showIdeas() {
+  const { idea, ideas } = plan;
+  showOurs();
+  showLongList();
+  find("ideas-empty").hidden = Boolean(idea || plan.ours || plan.brief) || ideas.length > 0;
+  find("ideas-block").hidden = Boolean(idea) || ideas.length === 0;
+  find("ideas-hint").textContent = plan.solo ? "Take your time here. No other choice matters as much." : "Everyone can vote on their own laptop. Then one of you decides.";
+  redraw("ideas", [ideas, plan.votes, plan.council, plan.solo, plan.ours?.name], () => ideas.map(makeIdea));
+  find("chosen").hidden = !idea;
+  if (!idea) return;
+  const others = ideas.filter(({ name }) => name !== idea.name);
+  find("change-idea").hidden = others.length === 0;
+  redraw("other-ideas", [others, idea.name], () => others.map((other) => {
+    const item = makeElement("li", "", `${other.name}: ${other.one_line} `);
+    item.append(makeButton("Build this one instead", () => {
+      if (confirm(`Stop building "${idea.name}" and build "${other.name}"? Open tasks are dropped, and the plan, proof, rank and video start again. The code stays.`)) act("choose", { name: other.name, change: true });
+    }, "quiet"));
+    return item;
+  }));
+  find("chosen-by").textContent = `Chosen by ${idea.approved_by === "me" ? "you" : idea.approved_by}. Every agent builds this:`;
+  find("chosen-name").textContent = idea.name;
+  find("chosen-line").textContent = idea.one_line;
+  const council = describeCouncil(idea.name);
+  redraw("chosen-facts", [idea, council], () => makeFacts([
+    ["For", idea.user], ["The main path", idea.main_path], ["Features", idea.features.join("; ")], ["What rivals can't do", idea.different], ["Sponsors' tools", describeUses(idea.sponsors)], ["Closest rivals", describeClosest(idea)],
+    ["What the AI does", idea.ai_role], ["Built with", Array.isArray(idea.stack) ? idea.stack.join(", ") : idea.stack], ["Proof we can get", idea.evidence.join("; ")],
+    ["Biggest risk", idea.risk], ["Why it could lose", council.loses], ["Exists already", council.exists], ["Test this first", council.test_first],
+  ]));
+}
+
+connectForm("ours-form", "plan/adopt", (fields) => ({ text: fields.text.value }));

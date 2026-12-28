@@ -38,7 +38,7 @@ A good order for reading the code is the order of this table.
 
 | File | What it does |
 | --- | --- |
-| `agents.py` | Everything that differs between the three agents |
+| `agents.py` | Everything that differs between the three agents, also how each is told to think quickly or carefully |
 | `storage.py` | Saves and reads events with SQLite |
 | `secrets_filter.py` | Hides passwords and keys |
 | `tasks.py` | Groups events into tasks |
@@ -76,6 +76,10 @@ These files run a hackathon:
 | `hackathon.py` | Checks what agents save, and chooses the next step |
 | `hack_commands.py` | The hackathon commands, and the facts that each step needs |
 | `steps/` | The instructions for each step, and the skill that all agents read |
+| `sponsors.py` | Which sponsors' tools bring points, and whether idea, plan and code really use them |
+| `credits.py` | `allnighter credits`: a small server that pays for each answer of an API only once |
+| `adopt.py` | `allnighter adopt`: takes over an idea or a project that exists already |
+| `explore.py` | `allnighter explore`: what all rivals build, many ideas, and a check of every quote |
 | `sources.py` | `allnighter read`: turns the hackathon's pages into short text |
 | `people.py` | Who is in the team, who is working right now, and playing solo |
 | `lessons.py` | `allnighter learn`: what one hackathon taught helps in the next one |
@@ -187,10 +191,10 @@ Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: 
 ## How a hackathon runs
 
 ```text
-read -> research -> idea -> council -> choose -> plan -> evidence -> build -> check -> eyes -> rank -> video -> eyes -> submit -> final
-                                                                      ^        |               |
-                                                                      |       fix           improve
-                                                                      +--------+---------------+
+read -> (adopt) -> research -> explore -> idea -> council -> choose -> plan -> evidence -> build -> check -> eyes -> rank -> video -> eyes -> submit -> final
+                                                                                            ^        |               |
+                                                                                            |       fix           improve
+                                                                                            +--------+---------------+
 ```
 
 `list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
@@ -206,6 +210,13 @@ read -> research -> idea -> council -> choose -> plan -> evidence -> build -> ch
 - **How can it know how many are hidden?** It compares two sources that don't know each other. If our search had found 6 of 12 entries that we know from the web, it probably misses about half of all. In tests with 25 known entries, the typical estimate was within a quarter of the real number, but single ones were up to two thirds off.
 - **What if rivals have better proof?** Each scan and each comparison looks for six kinds of proof in the rivals' READMEs. When strong rivals show a kind that nobody of us works on, the step "evidence" is due again. These are the rivals' own claims, so they decide only what we collect, and never count as facts.
 - **Why fresh eyes?** Whoever built a page can't see it as a stranger. So an agent gets only the pictures, in an empty folder. It gives no score, so it can't flatter us. What it doesn't understand becomes a task.
+- **Why so many ideas from separate questions?** One agent that is asked for 20 ideas repeats itself. So each question starts from another place, and Python drops twins. The council then sees all of them in a mixed order, without where they came from.
+- **Why must an idea quote people?** An agent can make any problem sound real. So each idea needs two quotes with links, and Python looks for the exact words on the page. "Not found" and "the site is closed to programs" are shown to you, not hidden.
+- **How does it take over a project?** Python sees code when the rules are first saved, or a person says what the idea is. An agent then tries the project, and saves what works as finished tasks. The main path counts as working only with demo steps that Python can repeat. The team's own idea joins the long list and is judged without a name. In the last part of the time, or if the team says so, the idea stays as it is.
+- **How does a second hackathon start clean?** `leave_hackathon` removes everything from the board except what is about people, and moves the files of the old one into `.allnighter/old`. It writes a new number on the board. A teammate's laptop sees that number at its next step, and puts its own old files away too.
+- **How are credits saved?** While our programs run, the variable with the API's address points to a small server on this laptop. It makes a fingerprint of each question, without the key. If the answer is known, it returns the saved bytes. Otherwise it asks the API, and equal questions at the same moment wait for one answer. Only POST requests are saved, because GET often asks whether something is ready.
+- **Doesn't a saved answer hide problems?** It returns the same words that the real API gave, so the product behaves the same. Proof is measured with `fresh`, which always asks the API, and a failed answer is never saved.
+- **Why can't a teammate's address be used at once?** The project's key is sent to that address. A changed board could send it to a stranger, so each person types or confirms the address on their own laptop.
 - **What does the check do beyond the demo?** It also presses up to 12 buttons on the first page, and reports each one after which nothing changes: not the page, not the address, no request. It leaves out names like "Delete" or "Pay", and presses nothing on a public address.
 - **What changes in solo mode?** One value on the board, and one setting that lists the allowed agents. The plan's facts then say "one person, alone with Claude Code", and the council asks this agent twice, with the ideas in another order.
 - **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. Each agent is asked only once, because the idea matters more than anything else and one question is cheap.
@@ -218,7 +229,7 @@ read -> research -> idea -> council -> choose -> plan -> evidence -> build -> ch
 The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a build step:
 
 - `pages.js`: the list of all pages, their texts, and when a stage has earned its sticker. Start here to change a page.
-- `plan.js` (from the rules to the tasks), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
+- `plan.js` (rules, research, tasks and team), `idea.js` (the ideas), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
 - `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
 - `stickers.svg`: one drawing for each page. `style.css` gives each stage its colours, from dusk to sunrise.
 - `start.html` and `start.js` are the first page of the Windows app.
@@ -365,6 +376,11 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - The menu of voices is a file from December 2026. If Microsoft adds or removes a voice, the menu doesn't know it. Its voices come through `edge-tts`, which isn't an official interface.
 - A recording stays on the laptop where it was made, so the same laptop must make the video.
 - The board travels only through team mode, not through rooms.
+- Saved answers work only for APIs over HTTP whose address can be changed. Calls from the browser itself, WebSocket, gRPC, a program inside Docker and the published demo go around them. An answer that streams arrives in one piece.
+- The limit counts calls and not money, because every company calculates prices in its own way.
+- Whether code really uses a sponsor's tool is decided by its name in the code. A comment with that name is enough, so the rank and the council look at the use itself.
+- A quote is found only if the page shows it without a click or sign-in.
+- After `allnighter fresh`, agents can still read about earlier work on the same code, because that record belongs to the project and not to the hackathon.
 - The app doesn't know about work that was started in a terminal, except that a step or task is taken.
 - A look that defines `window.frame` needs a picture for every frame, so it renders more slowly. A preview checks for text that is cut off or covered, but not for weak contrast.
 - Rooms work on one Wi-Fi network without encryption. Overlap checks compare file names and only cover uncommitted changes.

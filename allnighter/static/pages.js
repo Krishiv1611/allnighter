@@ -15,9 +15,9 @@ const STAGES = [
     get: "Patterns that win, ideas that are too common, and a list of rivals.",
   },
   {
-    page: "idea", parts: ["idea"], name: "Idea", lead: "Three ideas, attacked before you spend a weekend on one.",
-    agents: "Suggest three ideas that fit the rules. Then each agent says why every one of them could lose.",
-    you: "Say what you know well, compare the ideas, and choose one.",
+    page: "idea", parts: ["idea"], name: "Idea", lead: "The choice that matters most, so it gets the most care.",
+    agents: "Read what the rivals build, think of about 20 ideas, and test the best three: real people's words, the closest rivals, a first try.",
+    you: "Say what you know well, or which idea you have already. Then compare, and choose one.",
     get: "One idea with one user, one clear path and proof you can collect.",
   },
   {

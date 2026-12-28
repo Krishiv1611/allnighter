@@ -3,14 +3,18 @@
 Python decides the next step, so no agent has to read the whole plan. The hook
 uses this file, so it needs only Python's standard library.
 """
+import json
 import re
 import secrets
+import shutil
 import time
 from datetime import datetime
 from pathlib import Path
 
 from allnighter.board import claim, get, list_values, put, read_board, release
 from allnighter.code_version import get_code_version, list_changed_names, run_git
+from allnighter.settings import read_settings, write_settings
+from allnighter.sponsors import check_first_task, check_idea_use, check_sponsors, describe_sponsor, list_focus
 from allnighter.team_notes import allnighter_command
 
 HOUR = 60 * 60
@@ -22,7 +26,13 @@ MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "video")  # one agent is enough for these, and the others go on with what comes next
-SKIPPABLE = ("research", "council", "evidence", "eyes", "rank", "improve", "video")
+SKIPPABLE = ("adopt", "research", "explore", "council", "evidence", "eyes", "rank", "improve", "video")
+IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
+ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo")  # the only things on the board that outlive a hackathon
+ITS_FILES = (  # in .allnighter, what belongs to one hackathon
+    "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
+    "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
+)
 NO_ANSWER = re.compile(r"\W*(no|none|to ?do|tbd|later|pending|soon|n/?a|not yet|unknown|x+)?\W*", re.IGNORECASE)
 NOBODY = re.compile(r"\W*(every(one|body)|any(one|body)|all|people|users)\W*", re.IGNORECASE)
 
@@ -67,20 +77,41 @@ def check_brief(brief):
             raise ValueError(f"The weight of {criterion['name']} must be a number above 0. Use 1 for all if the rules give none.")
     if not isinstance(brief.get("frontend"), bool):
         raise ValueError("Say if judges will see a user interface: \"frontend\": true or false")
+    brief = check_sponsors(brief)
     return {**brief, "deadline_time": deadline.timestamp(), "started": brief.get("started") or time.time()}
 
 
-def check_ideas(ideas, criteria):
+def check_research(idea, has_rivals, is_first):
+    """An idea starts with real people who have the problem and with what exists already, not with a nice thought."""
+    need_list(idea.get("need", []), dict, "need", '[{"quote": "their exact words", "source": "https://..."}]')
+    if len([item for item in idea.get("need", []) if item.get("quote") and re.match(r"https?://", str(item.get("source")))]) < 2:
+        raise ValueError(f"{idea['name']}: \"need\" must quote 2 real people or studies that show the problem, each with its link. If you find none, nobody misses this product, so replace the idea.")
+    need_list(idea.get("rivals", []), dict, "rivals", '[{"name": "owner/project", "does": "what it does well", "lacks": "what it can\'t do"}]')
+    if has_rivals and not any(item.get("name") and item.get("lacks") for item in idea.get("rivals", [])):
+        raise ValueError(f"{idea['name']}: open the code or README of the closest rival, and say in \"rivals\" what it does and what it lacks.")
+    if is_first and not idea.get("tried"):
+        raise ValueError(f"{idea['name']}: you recommend this one, so try its riskiest part for a few minutes, and say in \"tried\" what happened.")
+
+
+def check_ideas(ideas, brief, has_rivals=False, ours=None):
+    """ours: the idea that the team had already. It must be one of them, so that nobody gives it up without a comparison."""
     if not isinstance(ideas, list) or not 2 <= len(ideas) <= 5:
         raise ValueError("This must be a JSON list of 2 to 5 ideas, so that the team can choose.")
-    for idea in ideas:
+    for number, idea in enumerate(ideas):
         need(idea, "name", "hours", "risk", "scores")
-        missing = [item["name"] for item in criteria if item["name"] not in idea["scores"]]
+        missing = [item["name"] for item in brief["criteria"] if item["name"] not in idea["scores"]]
         if missing:
             raise ValueError(f"{idea['name']}: also score {', '.join(missing)}, with the same names as in the brief.")
+        check_idea_use(idea, brief)
+        check_research(idea, has_rivals, is_first=number == 0)
     names = [check_idea({**idea, "approved_by": "nobody yet"})["name"] for idea in ideas]
     if len(set(names)) < len(names):
         raise ValueError("Give each idea its own name.")
+    if ours:
+        if ours["name"] not in names:
+            raise ValueError(f"One of them must be the team's own idea under its name, {ours['name']}, in its best version. Then the team can compare.")
+        for idea in ideas:
+            need(idea, "changes")
     return ideas
 
 
@@ -151,7 +182,11 @@ def add_people_tasks(project, brief):
     """What the rules ask of people and no agent can do. They see it from the first hour, because it can't be rescued at the end."""
     known = {task["title"] for task in read_tasks(read_board(project)).values()}
     draft = {"title": "Create our entry on the hackathon's page now, and keep it as a draft", "done_when": "The draft names everybody in the team"}
-    for number, item in enumerate([draft, *brief.get("people", [])]):
+    credits = [
+        {"title": f"Get the credits for {item['tool']}: {item['credits']}", "done_when": "The credits are in the account, and its key is in the project's .env. Some sponsors need days to approve them" + (f". Get them here: {item['claim']}" if item.get("claim") else "")}
+        for item in brief.get("sponsors", []) if item.get("credits")
+    ]
+    for number, item in enumerate([draft, *credits, *brief.get("people", [])]):
         need(item, "title")
         if item["title"] not in known:
             task = {"title": item["title"], "done_when": item.get("done_when") or "You did it", "until": item.get("until", "")}
@@ -164,20 +199,86 @@ def save_tasks(project, tasks):
     return f"Saved {len(add_tasks(project, tasks))} tasks."
 
 
-def save(project, kind, value):
+def squeeze(name):
+    return re.sub(r"[\W_]+", "", str(name).lower())
+
+
+def check_same_hackathon(old, new):
+    """Rules, rivals and proof of two hackathons in one plan would mislead every agent."""
+    if old.get("name") and squeeze(old["name"]) != squeeze(new["name"]):
+        raise ValueError(
+            f"This project belongs to the hackathon {old['name']}, and each hackathon needs its own rules, rivals, idea and proof. Ask the user which one is right:\n"
+            f"- {new['name']} is another hackathon: start it in a new folder (in the app: New hackathon).\n"
+            "- It is another one, but this project shall take part: allnighter fresh. That puts the old plan away and keeps the code. Then read the pages again.\n"
+            "- It is the same one, and only its name was wrong: allnighter save brief <file> --same")
+
+
+def put_files_away(project, hackathon):
+    """Move what this laptop saved for the last hackathon out of the way. Nothing is deleted. Returns the folder."""
+    home = Path(project) / ".allnighter"
+    folder = home / "old" / f"{time.strftime('%Y-%m-%d-%H%M%S')}-{secrets.token_hex(2)}"
+    folder.mkdir(parents=True)
+    try:
+        for name in ITS_FILES:
+            if (home / name).exists():
+                shutil.move(home / name, folder / name)
+    except OSError as error:
+        raise ValueError(f"Another program uses a file of the last hackathon. Close it, then try again. {error}")
+    write_settings(project, {**read_settings(project), "apis": {}, "hackathon": hackathon})
+    return folder
+
+
+def follow_team(project, board):
+    """A teammate began another hackathon with this project. The old files on this laptop would mislead our agents."""
+    if board.get("hackathon", "") != read_settings(project)["hackathon"]:
+        put_files_away(project, board.get("hackathon", ""))
+
+
+def leave_hackathon(project):
+    """Put everything about this hackathon away, so that the next one starts with an empty context. The code stays."""
+    from allnighter.autopilot import only_one  # it needs this file
+
+    board, new = read_board(project), secrets.token_hex(4)
+    if "brief" not in board:
+        raise ValueError("This project has no hackathon yet.")
+    with only_one(project):  # no agent may work while its plan disappears
+        folder = put_files_away(project, new)
+    (folder / "board.json").write_text(json.dumps(board, ensure_ascii=False, indent=1), encoding="utf-8")
+    put(project, "hackathon", new)
+    for key in {*board} - {"hackathon"}:
+        if not key.startswith(ABOUT_PEOPLE):
+            put(project, key, None)
+    if "idea" in board:  # the code stays, so the next hackathon begins with it
+        put(project, "handover", {"text": f"This was built for {board['brief']['name']}. {board['idea']['name']}: {board['idea']['one_line']}", "files": 0})
+    return f"The plan of {board['brief']['name']} is put away in {folder.relative_to(project).as_posix()}. The code stays. Now read the next hackathon."
+
+
+def save(project, kind, value, is_same=False):
     """Check and save one part of the board. Returns what to tell the agent."""
     brief = get(project, "brief") or {"criteria": [], "must": []}
     if kind == "tasks":
-        if isinstance(value, list) and not has_plan(read_board(project)) and not any(isinstance(task, dict) and task.get("first") for task in value):
-            raise ValueError('A plan needs one task with "first": true: the ugly but complete main path on one laptop. Nothing else is worth much without it.')
+        board = read_board(project)
+        if isinstance(value, list) and not has_plan(board) and not runs_already(board):
+            if not any(isinstance(task, dict) and task.get("first") for task in value):
+                raise ValueError('A plan needs one task with "first": true: the ugly but complete main path on one laptop. Nothing else is worth much without it.')
+            check_first_task(value, get(project, "idea") or {}, brief)
         return save_tasks(project, value)
+    if kind == "ours":
+        from allnighter.adopt import save_ours  # it needs this file
+
+        return save_ours(project, value)
     if kind == "brief":
         value = check_brief(value)
+        if not is_same:
+            check_same_hackathon(brief, value)
         value["started"] = brief.get("started", value["started"])  # a new deadline doesn't start the hackathon again
     elif kind == "idea":
         value = check_idea(value)
     elif kind == "ideas":
-        value = check_ideas(value, brief["criteria"])
+        value = check_ideas(value, brief, bool(get(project, "rivals")), get(project, "ours"))
+        before = {idea["name"]: idea for idea in get(project, "ideas", [])}
+        unchanged = [idea["name"] for idea in value if before.get(idea["name"]) == idea]
+        put(project, "council", {name: said for name, said in get(project, "council", {}).items() if name in unchanged})  # it judged the older words
     elif kind == "winners":
         value = check_winners(value)
     elif kind == "submission":
@@ -186,11 +287,15 @@ def save(project, kind, value):
         value = check_demo(value)
     put(project, kind, value)
     if kind == "brief":
+        from allnighter.adopt import notice_code
+
         add_people_tasks(project, value)
+        if not brief.get("name"):  # the first time. Later, the code may be our own
+            notice_code(project)
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "winners", "ideas", "idea", "tasks", "demo", "submission")
+SAVE_KINDS = ("brief", "ours", "winners", "ideas", "idea", "tasks", "demo", "submission")
 
 
 def leave_idea(project, old):
@@ -302,6 +407,14 @@ def get_phase(brief, now=None):
     return "finish" if now >= get_freeze_time(brief) else "build"
 
 
+def describe_idea_time(brief, now=None):
+    """How long the search for the idea may take. A good idea is worth more than a few more hours of building."""
+    now = now or time.time()
+    total = get_total_time(brief)
+    left = get_start(brief) + min(max(IDEA_TIME * total, HOUR), 12 * HOUR) - now
+    return f"{left / HOUR:.1f} hours" if left > HOUR / 2 else "half an hour, because it's late already"
+
+
 def describe_time(brief, now=None):
     left = brief["deadline_time"] - (now or time.time())
     if left <= 0:
@@ -342,6 +455,12 @@ def has_plan(board):
         task["kind"] != "submit" and not task.get("added") and task["status"] != "dropped" and task.get("idea", name) == name
         for task in read_tasks(board).values()
     )
+
+
+def runs_already(board):
+    """True if the team handed over a main path that works, and kept its idea."""
+    ours = board.get("ours") or {}
+    return ours.get("runs", False) and ours["name"] == board.get("idea", {}).get("name")
 
 
 def list_open_tasks(board, person="", agent="", beside=False):
@@ -437,13 +556,17 @@ def list_due_steps(board, version):
     phase, check, ranking = get_phase(board["brief"]), board.get("check"), board.get("ranking")
     if phase == "over":
         yield "over"
+    if "idea" not in board and "ours" not in board and ("handover" in board or phase == "finish"):
+        yield "adopt"
     if phase == "build":
         if "rivals" not in board or "winners" not in board:
             yield "research"
         if "idea" not in board:
             if "ideas" not in board:
+                if "longlist" not in board:
+                    yield "explore"
                 yield "idea"
-            if any(idea["name"] not in board.get("council", {}) for idea in board["ideas"]):
+            if any(idea["name"] not in board.get("council", {}) for idea in board["ideas"]):  # also after an idea was changed
                 yield "council"
             yield "choose"
         if not has_plan(board):
@@ -538,6 +661,7 @@ def find_holder(rows, name):
 def take_next(project, person, agent, take=False, skip=()):
     """Choose a step and claim it. Returns (step, task or None, who has it if we don't)."""
     board = read_board(project)
+    follow_team(project, board)
     step = choose_step(board, get_code_version(project), skip)
     holder, lasts = f"{person}/{agent}", 0 if take else WORK_LASTS
     if step in ("over", "done"):
@@ -580,6 +704,11 @@ def make_board_note(project, agent):
         rules = [f"{name}: {one_line(brief[key], 300)}" for name, key in (("Code from before the start", "old_code"), ("Use of AI", "ai_use")) if brief.get(key)]
         if rules:
             lines.append("Allnighter: rules of this hackathon that can disqualify us. " + " ".join(rules))
+        focus = list_focus(brief)
+        if focus:
+            lines.append("Allnighter: sponsors decide points here, so build around their tools. " + "; ".join(one_line(describe_sponsor(brief, item), 200) for item in focus))
+        if list_values(board, "api") or any(item.get("credits") for item in brief.get("sponsors", [])):
+            lines.append("Allnighter: sponsors' credits are limited. Start the project, its tests and experiments only like this: allnighter credits run -- <command>. See: allnighter credits")
         rule = " Feature freeze: only fix, record the video and submit." if frozen else ""
         lines.append(
             f"Allnighter: this project is for the hackathon {one_line(board['brief']['name'], 80)}.{idea}{rule} "

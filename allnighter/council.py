@@ -13,9 +13,11 @@ from allnighter.board import put, read_board
 from allnighter.competitors import find_similar, mark_as_data
 from allnighter.hackathon import describe_time
 from allnighter.judge import get_total, read_answer
+from allnighter.sponsors import describe_sponsors
 
+ANSWER_TIMEOUT = 180  # seconds
 WORDS = ("loses", "exists", "test_first")
-SHOWN = ("one_line", "user", "main_path", "different", "ai_role", "evidence", "stack", "hours", "risk")
+SHOWN = ("one_line", "user", "main_path", "different", "sponsors", "need", "rivals", "tried", "ai_role", "evidence", "stack", "hours", "risk")
 
 QUESTION = """Judge these hackathon ideas as three people at once: a strict judge of this hackathon, the user that an idea names, and an engineer who must build it in the time left.
 Score each idea from 0 to 10 on each criterion. 5 is an average entry and 9 or more is rare. Don't be polite: a weak idea costs the team its whole weekend.
@@ -23,7 +25,7 @@ Score each idea from 0 to 10 on each criterion. 5 is an average entry and 9 or m
 Time left: {time}
 Criteria:
 {criteria}
-
+{sponsors}
 Rivals that exist already:
 {rivals}
 
@@ -42,22 +44,28 @@ def make_council_question(board):
     ideas = []
     for letter, idea in zip(letters, shuffled):
         ideas.append(f"Idea {letter}: " + json.dumps({name: idea[name] for name in SHOWN if idea.get(name)}, ensure_ascii=False))
-        similar = find_similar(idea, every)
+        similar = find_similar(idea, every, count=5 if len(shuffled) < 6 else 2)
         rivals += [f"Sound similar to idea {letter}:", *(f"- {rival['name']}: {rival['description'][:150]}" for rival in similar)] if similar else []
     return QUESTION.format(
-        time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria),
+        time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria), sponsors=describe_sponsors(board["brief"]),
         rivals=mark_as_data("\n".join(rivals) or "none found"), ideas="\n".join(ideas),
         names=", ".join(f"{json.dumps(item['name'])}: 0" for item in criteria),
     ), letters
 
 
 def ask_council(project, agents):
-    """Ask every agent once. Saves {idea: {"total", "said"}}. An agent that can't answer is left out."""
-    from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
-
     board = read_board(project)
     if not board.get("ideas"):
         raise ValueError("There are no ideas yet. Run: allnighter next <agent>")
+    council = judge_ideas(board, agents)
+    put(project, "council", council)
+    return council
+
+
+def judge_ideas(board, agents, timeout=ANSWER_TIMEOUT):
+    """Ask every agent once. Returns {idea: {"total", "said"}}. An agent that can't answer is left out."""
+    from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
+
     criteria = board["brief"]["criteria"]
 
     if len(agents) == 1:
@@ -66,7 +74,7 @@ def ask_council(project, agents):
     def ask_one(agent):
         question, letters = make_council_question(board)
         try:
-            return agent, read_answer(ask_agent(agent, question), letters, criteria, WORDS)
+            return agent, read_answer(ask_agent(agent, question, timeout=timeout, think=True), letters, criteria, WORDS)
         except (RuntimeError, ValueError) as error:
             print(f"  {AGENTS[agent]['name']} couldn't judge: {error}")
             return agent, None
@@ -76,15 +84,13 @@ def ask_council(project, agents):
         answers = [(agent, answer) for agent, answer in workers.map(ask_one, agents) if answer]
     if not answers:
         raise RuntimeError("No agent could judge the ideas right now.")
-    council = {
+    return {
         name: {
             "total": round(sum(get_total(answer[name]["scores"], criteria) for _, answer in answers) / len(answers), 1),
             "said": [{"agent": agent, **{word: answer[name][word] for word in WORDS}} for agent, answer in answers],
         }
         for name in (idea["name"] for idea in board["ideas"])
     }
-    put(project, "council", council)
-    return council
 
 
 def describe_council(council):

@@ -147,6 +147,9 @@ def read_last_reply(transcript_path):
 
 # ---------- One table that describes every agent ----------
 
+# "quick" and "think" come right after the program's name. Quick is for the many small questions, such as a score for a rival.
+# Think is for what decides the whole hackathon: the idea and the plan. It takes the best model that the account has by default.
+# A step without either uses the model and the effort that the agent itself has as its default.
 AGENTS = {
     "claude": {
         "name": "Claude Code",
@@ -154,7 +157,9 @@ AGENTS = {
         "open_options": [],
         # No tools, so it can only answer. Without the person's plugins, one question costs
         # about 1,000 tokens instead of 77,000.
-        "ask_options": ["-p", "--tools", "", "--model", "sonnet", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
+        "quick": ["--model", "sonnet"],
+        "think": ["--effort", "high"],
+        "ask_options": ["-p", "--tools", "", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
         "run_options": ["-p", "--output-format", "json", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],
         # Things of the person's account that no step uses. Without them a session starts with 18,000 tokens instead of 31,000.
         "run_settings": {"ENABLE_CLAUDEAI_MCP_SERVERS": "false", "CLAUDE_CODE_DISABLE_ARTIFACT": "1", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1"},
@@ -168,7 +173,9 @@ AGENTS = {
         "name": "Codex",
         "program": "codex",
         "open_options": [],
-        "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-c", "model_reasoning_effort=low", "-"],
+        "quick": ["-c", "model_reasoning_effort=low"],
+        "think": ["-c", "model_reasoning_effort=high"],
+        "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
         "run_options": ["exec", "--json", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "-"],
         "read": read_codex,
         "hook_file": ".codex/hooks.json",
@@ -180,7 +187,9 @@ AGENTS = {
         "name": "Antigravity",
         "program": "agy",
         "open_options": ["-i"],
-        "ask_options": ["--effort", "low", "-p"],
+        "quick": ["--effort", "low"],
+        "think": ["--effort", "high"],
+        "ask_options": ["-p"],
         "run_options": ["--output-format", "json"],
         "read": read_antigravity,
         "hook_file": ".agents/hooks.json",

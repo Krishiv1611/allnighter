@@ -24,7 +24,11 @@ IDEA = {
     "name": "SafePlate", "one_line": "Parents see what is safe to eat.", "user": "a parent", "main_path": "paste a menu",
     "features": ["Menu check"], "different": "any menu", "evidence": ["5 parents"], "approved_by": "Asha",
 }
-PROPOSED = {**IDEA, "hours": 10, "risk": "menus as photos", "scores": {"Impact": 8, "Quality": 6}}
+PROPOSED = {
+    **IDEA, "hours": 10, "risk": "menus as photos", "scores": {"Impact": 8, "Quality": 6},
+    "need": [{"quote": "I read every label twice", "source": "https://forum.example/1"}, {"quote": "The menu never says it", "source": "https://forum.example/2"}],
+    "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "read one menu, 9 of 10 dishes right",
+}
 TASK = {"title": "Main path", "done_when": "it works", "kind": "feature"}
 
 
@@ -144,9 +148,13 @@ def test_the_steps_come_in_order(project):
 
     assert step() == "read"
     save(project, "brief", BRIEF)
+    assert step() == "adopt"  # the folder has code already
+    skip_step(project, "adopt")
     assert step() == "research"
     shared.put(project, "rivals", [])
     save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    assert step() == "explore"
+    shared.put(project, "longlist", [])
     assert step() == "idea"
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     assert step() == "council"
@@ -222,7 +230,7 @@ def test_a_step_can_be_skipped_for_the_whole_team(project):
 def test_steps_that_others_build_on_cannot_be_skipped(project):
     save(project, "brief", BRIEF)
     assert choose_step({}, "v", ["read"]) == "read"
-    assert choose_step({**shared.read_board(project), "rivals": [], "winners": {}}, "v", ["idea", "nonsense"]) == "idea"
+    assert choose_step({**shared.read_board(project), "rivals": [], "winners": {}, "longlist": []}, "v", ["adopt", "idea", "nonsense"]) == "idea"
 
 
 def test_a_problem_that_stays_cannot_stop_the_project(project):

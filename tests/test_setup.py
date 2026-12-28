@@ -55,7 +55,7 @@ def test_settings_are_saved(project):
 def test_running_it_again_keeps_earlier_choices(project):
     turn_on(project, ["npm test"], ["claude"], {"codex": "reviewer"})
     turn_on(project, None, ["claude"])
-    assert read_settings(project) == {"test_commands": ["npm test"], "roles": {"codex": "reviewer"}, "start_command": "", "agents": []}
+    assert read_settings(project) == {"test_commands": ["npm test"], "roles": {"codex": "reviewer"}, "start_command": "", "agents": [], "apis": {}, "hackathon": ""}
 
 
 def test_tests_added_later_are_found(project):

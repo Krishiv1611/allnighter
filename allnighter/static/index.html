@@ -93,6 +93,11 @@
             <ul id="must" class="todo"></ul>
           </section>
         </div>
+        <section id="sponsors-block" aria-labelledby="sponsors-title" hidden>
+          <h2 id="sponsors-title">Sponsors</h2>
+          <p class="hint">Where judges look at the use of a tool, every idea has to be built around it. The agents ask each question only once, so that the credits last until the judging.</p>
+          <ul id="sponsors" class="sponsors"></ul>
+        </section>
         <div class="columns">
           <section aria-labelledby="more-title">
             <h2 id="more-title">Good to know</h2>
@@ -108,6 +113,12 @@
                 <input id="deadline" name="deadline" type="datetime-local" required>
                 <button>Save deadline</button>
               </form>
+            </details>
+            <details>
+              <summary>Is this project for another hackathon now?</summary>
+              <p class="hint">A new hackathon belongs into a new folder. If this project itself takes part in another one, put the old plan away first. The code stays, and so does what you know about your team.</p>
+              <button id="start-fresh" type="button">Put this plan away</button>
+              <p id="fresh-result" class="result" role="status"></p>
             </details>
           </section>
         </div>
@@ -128,6 +139,8 @@
           <ul id="open" class="plain-list"></ul>
           <h3>Too many teams build this</h3>
           <ul id="crowded" class="plain-list"></ul>
+          <h3 id="strongest-title">The strongest so far</h3>
+          <ul id="strongest" class="plain-list"></ul>
         </section>
       </div>
       <section aria-labelledby="found-title">
@@ -157,6 +170,17 @@
     <!-- ==================== Idea ==================== -->
     <div id="page-idea" class="page" hidden>
       <p id="ideas-empty" class="empty">No ideas yet. Read the rules first, because the ideas must fit them.</p>
+      <p id="ours-found" class="notice-box" hidden></p>
+      <section id="ours-block" aria-labelledby="ours-name" hidden>
+        <p class="hint">What you had when the agents took over:</p>
+        <h2 id="ours-name" class="vinyl"></h2>
+        <p id="ours-line" class="big"></p>
+        <dl id="ours-facts" class="facts wide"></dl>
+        <div class="columns even">
+          <div><h3>Works already</h3><ul id="ours-works" class="plain-list"></ul></div>
+          <div><h3>Broken or missing</h3><ul id="ours-missing" class="plain-list"></ul></div>
+        </div>
+      </section>
       <section id="chosen" aria-labelledby="chosen-name" hidden>
         <p id="chosen-by" class="hint"></p>
         <h2 id="chosen-name" class="vinyl"></h2>
@@ -169,6 +193,20 @@
         <p id="ideas-hint" class="hint"></p>
         <div id="ideas" class="ideas"></div>
       </section>
+      <section id="ours-ask" aria-labelledby="ours-title" hidden>
+        <h2 id="ours-title">Do you have an idea or a project already?</h2>
+        <p class="hint">Then nobody starts from zero. The agents keep what works, look for a stronger version of your idea, and compare both with what else could win.</p>
+        <form id="ours-form">
+          <label for="ours-text">Your idea, in your own words. If you have code, it must be in this project's folder.</label>
+          <textarea id="ours-text" name="text" rows="3" placeholder="An app that reads the menu and warns parents of kids with allergies. The photo part works."></textarea>
+          <button>Start from this</button>
+        </form>
+      </section>
+      <details id="longlist-block" hidden>
+        <summary id="longlist-title"></summary>
+        <p class="hint">Each agent searched from another starting point, and then all of them judged every idea without knowing whose it is. The number is their estimate, of 100.</p>
+        <ol id="longlist" class="longlist"></ol>
+      </details>
     </div>
 
     <!-- ==================== Build ==================== -->
@@ -554,6 +592,7 @@
   <script src="/static/pages.js"></script>
   <script src="/static/work.js"></script>
   <script src="/static/plan.js"></script>
+  <script src="/static/idea.js"></script>
   <script src="/static/results.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/app.js"></script>

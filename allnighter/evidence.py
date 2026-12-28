@@ -24,6 +24,7 @@ import httpx
 from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import run_git
 from allnighter.competitors import get_own_name
+from allnighter.credits import saver
 from allnighter.git_tools import DETACHED, keep_awake, stop
 from allnighter.github import ask
 from allnighter.hackathon import add_tasks, finish_task, read_begin, read_tasks
@@ -188,6 +189,11 @@ def list_numbers(text):
 def measure(project, claim, command, task_id=""):
     """Run a benchmark once. The claim may only use numbers that the program printed."""
     project, belongs = Path(project), find_task(project, task_id)
+    with saver(project, fresh=True):  # a saved answer would measure nothing
+        return measure_now(project, claim, command, belongs)
+
+
+def measure_now(project, claim, command, belongs):
     process = start(command, project, subprocess.PIPE)
     try:
         output = process.communicate(timeout=MEASURE_TIMEOUT)[0].decode("utf-8", errors="replace")
@@ -300,7 +306,7 @@ def run_long(project, claim, command, hours, every=0, task_id=""):
     def save(finished):
         save_run(project, evidence_id, claim, run, log_path, belongs, finished)
 
-    with keep_awake(), open(log_path, "ab") as log:
+    with keep_awake(), saver(project, fresh=True), open(log_path, "ab") as log:
         process, next_start, last_save, before, started = start(command, project, log), 0, time.time(), time.time(), time.time()
         print(
             f"Evidence {evidence_id}: running for {hours} hours. Keep the laptop open and charging. "

@@ -15,7 +15,7 @@ You connect your agents once. After that, they pass context to each other by the
 1. Download `Allnighter-Setup-<version>.exe` from the [newest release](https://github.com/Krishiv1611/allnighter/releases/latest) and open it. It installs for your account only, so it needs no admin rights.
 2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**.
 3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
-4. Choose your project's folder. If your team has the project on GitHub already, paste its address, and Allnighter copies it to your laptop.
+4. Type the hackathon's name and press **Start it**. It gets a folder of its own. If you have begun already, open your project's folder instead, or paste its address on GitHub.
 5. On the page **Team**, press **Share it with my team**. You see who gets access to what before anything is shared.
 
 The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open the newest setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
@@ -54,9 +54,9 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | Page | What it is for |
 | --- | --- |
 | **Tonight** | The time left, the next step, what waits for one of you, and who works on what. One button lets an agent do the next step. Another lets your agents go on alone, within your limits. |
-| **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, and the deadline. |
-| **Research** | What past winners did, which ideas are too common, and every rival. |
-| **Idea** | Compare the ideas, vote, and choose one. |
+| **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, the deadline, and which sponsors' tools bring points. |
+| **Research** | What past winners did, what most rivals build, what nobody solves, and every rival. |
+| **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
 | **Check** | What works on the newest code, what doesn't, and pictures of the demo on a computer and a phone. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. |
@@ -95,8 +95,9 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | Step | What happens |
 | --- | --- |
 | Read | The rules, judging criteria, deadline and requirements are saved. You are told about each one that isn't found in the source. |
+| Take over | Only if you have an idea or code already. An agent tries what works, lists what is missing, and goes on from there. |
 | Research | Past winners show what these judges like. A scan finds the other teams, and says how complete its list is. |
-| Idea | You get three ideas that fit the criteria, the time and the gaps between rivals. Then every agent on your laptop attacks them once: why could this lose, and what exists already? The team votes, and **you choose.** |
+| Idea | Agents read what up to 100 rivals build, think of about 20 ideas and test the best ones. You get three. Every agent on your laptop then says why each could lose. The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files, starting with one path that works from start to end. Every agent of every teammate takes the next free task, and hears when a teammate's finished code is missing. |
 | Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. |
 | Proof | Allnighter chooses the proof that would convince these judges, and makes tasks from it. This happens before the building starts, because real users and long runs take time. |
@@ -106,6 +107,50 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | A stranger's look | Python opens your public repository and every link without your login, and installs and tests a fresh copy, as a judge would. |
 
 In the last part of the time, new features stop and only fixing, the video and the submission are left. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
+
+### You have begun already
+
+Open the folder with your code, or tell an agent which idea you have. Both work at any time before you choose an idea, also a few hours before the deadline:
+
+```bash
+allnighter adopt "An app that reads the menu and warns parents of kids with allergies"
+```
+
+An agent then starts your project and tries it, because a README often promises more than the code does. What works is kept as finished tasks. What is broken or missing becomes the plan.
+
+It also looks for a stronger version of your idea. Yours is judged together with all the others, and the judges don't know which one it is. You see what each change would cost, and you decide. If you say that your idea must stay, or if only the last part of the time is left, Allnighter skips the search and finishes what you have.
+
+### How the idea is found
+
+No other step decides as much, so it may take 12% of the whole time, for example almost 3 hours of a day.
+
+1. **What the rivals build.** One agent reads the projects of up to 100 rivals at once, also what they say they couldn't do. You see what too many build, and what nobody solves.
+2. **Many ideas.** Four searches start from different places: the people you can reach, the gaps between rivals, why earlier winners won, and the sponsors' tools or what became possible lately. If you have an idea already, one search improves yours. The council judges all of them.
+3. **Tests for the best five.** An agent looks for real people who have the problem and copies their words with the link. Python opens each link and tells you if the words aren't there. The agent also opens the closest rivals' code and tries the riskiest part.
+4. **Your choice** between three ideas, each with its quotes, its closest rival and what was tried.
+
+Tell it what you know well first, on the page **Idea** or with `allnighter about "My sister is a vet"`. Several past winners solved a problem from their own work or family.
+
+### Sponsors and their credits
+
+If judges look at the use of a sponsor's tool, the tool has to carry the product. Allnighter refuses an idea or a plan that doesn't use it, and warns you if only the README mentions it.
+
+Credits from sponsors are limited, so each answer of an API is paid only once:
+
+```bash
+allnighter credits add "OpenAI API" --url https://api.openai.com/v1 --variable OPENAI_BASE_URL --limit 500
+allnighter credits run -- npm run dev
+```
+
+Your project then asks Allnighter instead of the API. A new question goes to the API, and its answer is saved. The same question gets the saved answer, word for word and for free. Checks, tests and recordings use this by themselves, and proof always asks the real API. At most half of the limit can be used while you build, because the video and the judges need credits too. The agents add the API themselves, and only you may raise a limit.
+
+This works for APIs that your code calls over HTTPS and whose address you can set with a variable. Servers and databases of a sponsor can't be saved this way, so there the agents only get rules.
+
+### Several hackathons
+
+Each hackathon gets a folder of its own, so rules, rivals, ideas and proof never mix. Only your lessons and what Allnighter knows about your team travel with you. If one project takes part in a second hackathon, run `allnighter fresh`, or use the button on the page **Rules**. The old plan moves to `.allnighter/old`, and the code stays. If somebody saves the rules of another hackathon by mistake, Allnighter refuses and explains the choice.
+
+### Leaving steps out
 
 If a step doesn't fit your hackathon, leave it out: `allnighter skip video`. `--undo` brings it back.
 
@@ -121,7 +166,7 @@ allnighter run --hours 3 --max-tokens 500000
 
 It does step after step with whichever installed agent still has usage left, and stops at the limits you set. It never pushes, publishes or posts.
 
-It stops when you must choose the idea. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails, another one takes over. `allnighter run --stop` ends it, also from another window.
+It stops when you must choose the idea. If you brought your own, it goes on with that one and tells you if the council prefers another. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails, another one takes over. `allnighter run --stop` ends it, also from another window.
 
 ### Our rank
 
@@ -181,6 +226,18 @@ Allnighter also tells you which criteria and sponsor's tools the video never men
 - Each agent receives one short step with only the facts it needs, and `allnighter run` starts a new short session for it.
 - Work that goes nowhere is stopped: after two tries without a result, the step or task is left out or given to you.
 - What one agent learned is saved for all, so nobody reads the same page or scores the same rival twice.
+
+### Which models are used
+
+Allnighter has no model of its own. It uses the agents on your laptop, with your accounts:
+
+| What | Claude Code | Codex | Antigravity |
+| --- | --- | --- | --- |
+| Looking for ideas, the council, and the steps Idea and Plan | Your account's default model, high effort | Your model, high effort | Your model, high effort |
+| All other steps, such as building, repairing and the video | Your account's default model and effort | The model and effort in your Codex settings | The model and effort in your Antigravity settings |
+| Many small questions: the rank, the choice of proof, fresh eyes and summaries | Sonnet, default effort | Your model, low effort | Your model, low effort |
+
+In December 2026, Claude's default model was Opus 5.6. When Allnighter starts Claude Code, it leaves out your personal settings, because they can cost many tokens. So a model that you chose there with `/model` doesn't count. To use another one for a project, write `{"model": "sonnet"}` into its `.claude/settings.json`. If you talk to an agent yourself, it uses whatever you chose there.
 
 ## What your agents do now
 
@@ -253,7 +310,9 @@ You don't need these every day.
 | --- | --- |
 | `allnighter on --test "npm test"` | Sets your test command, if Allnighter didn't find it |
 | `allnighter on --start "python app.py"` | Sets the command that starts your app, so that checks and recordings can start it |
+| `allnighter explore` | Looks for ideas once more, with the newest rivals |
 | `allnighter council` | Lets your agents attack the ideas once more |
+| `allnighter credits` | Shows how much of each API's limit your team has used |
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
 | `allnighter eyes` | Lets an agent look at your product's pictures or video as a stranger |
 | `allnighter team list` | Shows who is in and who is working |
@@ -301,6 +360,16 @@ Team mode was tested on the real GitHub, with two copies of a project on one lap
 
 The hackathon steps were tested with one small web app and Claude Code. The first version of the scan found 334 rivals. The app came 29th of 30, and `allnighter run` then fixed, ranked and improved it for about 58,000 new tokens. Two videos with different looks and music were made from one story. A 72-second video with a voice from the menu and one recorded scene took 58 seconds. Of the 155 voices, 153 spoke, and the Danish and the Greek one didn't answer that day. Recording was tested only with the browser's test microphone. In the app, a real Claude Code read a pasted hackathon in 24 seconds and proposed three ideas in 33 seconds, for about 44,000 new tokens together. A real council, with Claude Code only, attacked three ideas in 11 seconds, and the next step split the chosen one into 8 tasks for about 23,000 new tokens. In another test, `allnighter run` alone took a one-page sample from an open task to a tested page, a 69-second video and the form's answers in 5 minutes, for about 140,000 new tokens. Starting a Claude Code session for one step used about 31,300 tokens, and 17,700 after we turned off what a step doesn't need. In a trial with a small page, `allnighter check` found a button that did nothing, and `allnighter eyes` named three real weaknesses in 10 seconds. `allnighter check --final` was tried on this repository. The scan was tested with five finished Microsoft hackathons whose entries are public, and three of them weren't used while building it. By itself it found the list of entries each time, and with it 90% to 98% of the entries whose code is still public, in under a minute. Without a list, it finds only 16% to 34%, and the older scan found 14% to 22%. For a large Devpost hackathon with a closed gallery, it found about 3,000 projects in 97 seconds, but nobody can check how many are missing. Pasting a real Devpost gallery wasn't tested. Two teammates' apps shared votes, ideas and roles in a test with local Git repositories. Not tested yet: the app on three laptops through GitHub, a complete hackathon, a run of several hours, and `allnighter run` with Codex or Antigravity. Their options come from their documentation.
 
+The steps before the plan were tested with Claude Code and a real hackathon's rivals:
+
+| What | Time | New tokens | Result |
+| --- | --- | --- | --- |
+| Taking over a half-finished app | 1.5 minutes | 21,800 | It found the bug that we had planted, and two features that existed only in the README |
+| Looking for ideas among 100 rivals | 2.3 minutes | 42,500 | 18 different ideas, each with its chance and its weak points |
+| Researching the best three, with the team's own idea | 6.1 minutes | 114,500 | A stronger version of the team's idea, two alternatives, quotes, rivals and first tries. We opened four of its sources, and all were real |
+
+With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Not tested yet: a real sponsor's credits, the effort settings of Codex and Antigravity, and whether the ideas win.
+
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
@@ -311,7 +380,9 @@ These were real sessions on Windows. macOS and Linux haven't been tested, and po
 - Allnighter itself sends nothing anywhere unless you share it or turn on team mode. In a room, friends also see your name, branch and changed file names.
 - **Your agents do send what they read to their own companies.** When Codex reads a task that Claude Code worked on, that text goes to OpenAI. Antigravity sends it to Google, and Claude Code to Anthropic. Only connect agents that you trust with the project.
 - **A scan and a rank use the internet.** The hackathon's name goes to GitHub's search and to dev.to, and the scan opens the hackathon's own links. READMEs and file names, ours and our rivals', go to the company of the agent that judges.
-- **The council sends your ideas to the companies of the agents it asks.** `allnighter check --final` opens the links in your submission.
+- **The council sends your ideas to the companies of the agents it asks.** So does the search for ideas, with what your team wrote about itself. Python also opens the links behind the ideas' quotes.
+- **Answers of a sponsor's API are saved on your laptop**, in `.allnighter/answers`, without your key. Your key goes only to the address that somebody typed on this laptop. An address that a teammate added isn't used until you confirm it.
+- `allnighter check --final` opens the links in your submission.
 - **The video's words go to Microsoft's voice service.** Read the scenes aloud yourself, or use `allnighter video --silent`, to avoid that. Your recordings stay on your laptop.
 - Room messages aren't encrypted, so use a Wi-Fi network you trust.
 - Common password and key formats are hidden before saving. This can't catch every secret.

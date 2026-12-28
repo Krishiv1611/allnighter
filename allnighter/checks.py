@@ -14,11 +14,13 @@ from pathlib import Path
 from allnighter.board import put, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.competitors import make_own_card
+from allnighter.credits import saver
 from allnighter.git_tools import stop
 from allnighter.hackathon import has_frontend, name_problem
 from allnighter.own_app import NoAnswer, is_local, running
 from allnighter.safe_files import MAX_SIZE, find_secret, has_secret_name
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
+from allnighter.sponsors import find_unused
 
 COMMAND_TIMEOUT = 15 * 60  # seconds
 SIZES = {"desktop": (1280, 800), "phone": (390, 844)}
@@ -217,6 +219,20 @@ def check_demo(project, board):
         return [], [f"the demo: {error}"], person
 
 
+def check_sponsor_use(project, board):
+    """Judges read the code. A sponsor's tool that is only in the README costs more trust than it brings."""
+    if "brief" not in board or "idea" not in board:
+        return []
+    texts = [
+        path.read_text(encoding="utf-8", errors="replace") for name in list_project_files(project)
+        if name.suffix.lower() not in (".md", ".txt", ".rst") and not name.name.startswith("LICEN") and (path := Path(project) / name).is_file() and path.stat().st_size <= MAX_SIZE
+    ]
+    return [
+        f"Sponsor {tool} isn't used: judges look at its use, and no file of the code names it. Build it into the main path, or tell the user why it doesn't fit"
+        for tool in find_unused(board["idea"], board["brief"], texts)
+    ]
+
+
 def count_tries(rows, problems, key="check"):
     """1 when a problem is found, and 1 more for each repair step that didn't remove it.
 
@@ -240,7 +256,8 @@ def run_checks(project):
         where = folder.relative_to(project).as_posix()
         label = name if where == "." else f"{name} (in {where})"
         print(f"  {label}...", flush=True)
-        problem = run_command(folder, command)
+        with saver(project):  # tests that ask a sponsor's API get saved answers
+            problem = run_command(folder, command)
         passed.append(label) if not problem else problems.append(f"{label} failed: {problem}")
 
     leaks = find_leaks(project)
@@ -254,7 +271,9 @@ def run_checks(project):
         problems.append("Missing license: add a file called LICENSE")
 
     rows = read_rows(project)
-    found, left_out, person = check_demo(project, {key: row["value"] for key, row in rows.items()})
+    board = {key: row["value"] for key, row in rows.items() if row["value"] is not None}
+    problems += check_sponsor_use(project, board)
+    found, left_out, person = check_demo(project, board)
     problems, skipped = problems + found, skipped + left_out
     was_shown = "demo" in {key for key, row in rows.items() if row["value"]} and (Path(project) / ".allnighter" / "check" / "desktop.png").is_file()
     if was_shown and not found and not any(item.startswith("the demo") for item in left_out):

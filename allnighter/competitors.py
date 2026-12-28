@@ -33,6 +33,10 @@ SIGNALS = {
 }
 
 
+# Sections in which a team says what its project can't do. That is where the next good idea can be.
+LIMITS = re.compile(r"^#+[^\n]*(?:limitation|known issue|challenge|future|roadmap|what'?s next|next step|to-?do)[^\n]*\n(.*?)(?=^#|\Z)", re.IGNORECASE | re.MULTILINE | re.DOTALL)
+
+
 # ---------- Cards ----------
 
 def get_own_name(project):
@@ -72,7 +76,7 @@ def make_card(name, readme, files, description="", homepage="", license=""):
     further_down = [quote for quote in proof.values() if quote in text and quote not in shown]
     return {
         "name": name, "description": description, "readme": "\n".join([shown, *(f"[further down] {quote}" for quote in further_down)]),
-        "files": len(files), "signals": signals, "proof": proof,
+        "files": len(files), "signals": signals, "proof": proof, "limits": " ".join(" ".join(LIMITS.findall(text)).split())[:300],
     }
 
 
@@ -85,7 +89,7 @@ def fetch_card(project, rival):
     path = cards_folder(project) / f"{rival['name'].replace('/', '__')}.json"
     if path.exists():
         card = json.loads(path.read_text(encoding="utf-8"))
-        if card["pushed"] == rival["pushed"] and "proof" in card:  # an older version of Allnighter saved none
+        if card["pushed"] == rival["pushed"] and "limits" in card:  # an older version of Allnighter saved none
             return card
     try:
         readme = run_gh(project, "api", f"repos/{rival['name']}/readme", "-H", "Accept: application/vnd.github.raw")
@@ -123,7 +127,7 @@ def choose_cards(cards, rivals, scored, count=CARDS):
     return best + [card for card in cards if card["name"] in scored and card not in best]
 
 
-def find_similar(idea, rivals, count=5):
+def find_similar(idea, rivals, count=5, enough=2):
     """The rivals that share the most unusual words with an idea, the closest first. No AI, so it's only a hint where to look."""
     def read_words(*texts):
         return {word.rstrip("s")[:8] for word in re.findall(r"[a-z]{4,}", " ".join(map(str, texts)).lower())}
@@ -135,7 +139,7 @@ def find_similar(idea, rivals, count=5):
     found = []
     for rival, words in described:
         shared = [word for word in words & ours if common[word] <= usual]
-        if len(shared) >= 2:
+        if len(shared) >= enough:
             found.append((sum(1 / common[word] for word in shared) + len(shared), rival))
     return [rival for _, rival in sorted(found, key=lambda item: item[0], reverse=True)][:count]
 

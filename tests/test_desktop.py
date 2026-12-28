@@ -52,6 +52,19 @@ def test_a_new_folder_becomes_a_project_with_its_own_pages(start, tmp_path):
     assert start.get("/api/start").json()["projects"] == [] and folder.is_dir()
 
 
+def test_each_hackathon_gets_a_folder_of_its_own(start, tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop, "pick_folder", lambda title: str(tmp_path))
+    assert ask(start, "new", name="Kiro Hack: 2027!")["address"].endswith("/?start=8764")
+    folder = tmp_path / "kiro-hack-2027"
+    assert (folder / ".git").is_dir()
+    assert "exists already" in ask(start, "new", 400, name="Kiro Hack 2027")["detail"]
+    assert "name first" in ask(start, "new", 400, name=" ../ ")["detail"]
+    monkeypatch.setattr(desktop, "pick_folder", lambda title: str(folder))
+    assert "inside another project" in ask(start, "new", 400, name="Second")["detail"]
+    monkeypatch.setattr(desktop, "pick_folder", lambda title: "")  # the person changed their mind
+    assert ask(start, "new", name="Third") == {}
+
+
 def test_a_folder_that_holds_everything_is_no_project(start, tmp_path, monkeypatch):
     assert "doesn't exist" in ask(start, "open", 400, folder=str(tmp_path / "gone"))["detail"]
     assert "doesn't exist" in ask(start, "open", 400, folder="")["detail"]

@@ -5,22 +5,26 @@ import sys
 import time
 from pathlib import Path
 
+from allnighter.adopt import describe_better, describe_handover, describe_ours, hand_over
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import get_code_version, list_project_files, run_git
+from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    SAVE_KINDS, SKIPPABLE, add_note, check_brief, choose_idea, describe_status, describe_time, finish_task, get_phase, get_start,
-    get_total_time, has_frontend, list_open_tasks, list_waiting, one_line, read_tasks, save, skip_step, take_next,
+    SAVE_KINDS, SKIPPABLE, add_note, check_brief, choose_idea, describe_idea_time, describe_status, describe_time, finish_task, get_phase, get_start,
+    get_total_time, has_frontend, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
 )
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.people import play_solo, play_together
 from allnighter.settings import read_settings
+from allnighter.sponsors import describe_sponsors
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 
 STEPS = Path(__file__).parent / "steps"
-STEP_OF = {"brief": "read", "winners": "research", "ideas": "idea", "tasks": "plan", "submission": "submit"}  # what a save finishes
+STEP_OF = {"brief": "read", "ours": "adopt", "winners": "research", "ideas": "idea", "tasks": "plan", "submission": "submit"}  # what a save finishes
 MAX_FILES = 40  # names that a build step shows
+CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "video")  # steps in which an agent may call a paid API
 
 
 def get_person(project):
@@ -56,23 +60,33 @@ def pick(value, *names):
     return {name: value[name] for name in names if value and value.get(name)}
 
 
+def describe_explore(project, board):
+    return "The team says about itself: " + to_text(list_values(board, "about") or "nothing yet")
+
+
 def describe_research(project, board):
+    ours = f"\nOur idea so far, so also search for projects like it: {board['ours']['one_line']}" if "ours" in board else ""
     if "rivals" not in board:
-        return "No scan yet. Don't open the rivals one by one. `allnighter scan` prints the closest ones."
-    return f"{len(board['rivals'])} rivals are saved. Missing: {'winners' if 'winners' not in board else 'nothing'}."
+        return "No scan yet. Don't open the rivals one by one. `allnighter scan` prints the closest ones." + ours
+    return f"{len(board['rivals'])} rivals are saved. Missing: {'winners' if 'winners' not in board else 'nothing'}." + ours
 
 
 def describe_idea(project, board):
     from allnighter.competitors import mark_as_data
+    from allnighter.explore import describe_longlist
 
+    explored = board.get("longlist") or board.get("field")
     rivals = [f"{rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", [])[:25] if rival["description"]]
     return "\n".join([
+        f"Time for the idea: {describe_idea_time(board['brief'])}. Use it, because nothing later repairs a weak idea. If nobody is watching, save the ideas within 35 minutes, because your session ends soon after that.",
+        *filter(None, [describe_better(board)]),
         "The team says about itself: " + to_text(list_values(board, "about") or "nothing yet"),
         *([describe_team(board)] if board.get("solo") else []),
         "We learned in earlier hackathons: " + to_text(list_lessons(board) or "nothing yet"),
-        "Brief: " + to_text(pick(board["brief"], "criteria", "must", "tracks", "sponsor_tools", "frontend", "old_code")),
+        "Brief: " + to_text(pick(board["brief"], "criteria", "must", "tracks", "frontend", "old_code")),
+        *filter(None, [describe_sponsors(board["brief"])]),
         "Winners taught: " + to_text(pick(board.get("winners"), "lessons", "crowded", "open")),
-        "Closest rivals:", mark_as_data("\n".join(rivals) or "none found"),
+        mark_as_data(describe_longlist(board) if explored else "Closest rivals:\n" + ("\n".join(rivals) or "none found")),
     ])
 
 
@@ -81,7 +95,8 @@ def describe_choice(project, board):
 
     votes = list_values(board, "vote")
     return "\n".join([
-        *(f"- {idea['name']}: {idea['one_line']} ({idea['hours']} hours, risk: {idea['risk']})" for idea in board["ideas"]),
+        *(f"- {idea['name']}: {idea['one_line']} ({idea['hours']} hours, risk: {idea['risk']}{'. Changes: ' + idea['changes'] if idea.get('changes') else ''})" for idea in board["ideas"]),
+        *([f"The team's own idea is {board['ours']['name']}. Say honestly if another one is worth the change."] if "ours" in board else []),
         "What the council says:\n" + describe_council(board["council"]) if board.get("council") else "The council didn't judge them.",
         "Votes: " + to_text(votes or "none yet"),
     ])
@@ -105,8 +120,11 @@ def describe_team(board):
 def describe_plan(project, board):
     return "\n".join([
         "Idea: " + to_text(board.get("idea")),
+        *([describe_ours(board), "Keep what works. Plan only what is missing, broken, or weaker than the strongest rivals. " + (
+            'The main path works, so no task needs "first".' if runs_already(board) else "The first task finishes the main path with the code that exists.")] if "ours" in board else []),
         describe_criteria(board),
-        "Prizes and sponsor tools: " + to_text(pick(board["brief"], "tracks", "sponsor_tools", "old_code")),
+        "Prizes and old code: " + to_text(pick(board["brief"], "tracks", "old_code")),
+        *filter(None, [describe_sponsors(board["brief"])]),
         "Requirements: " + to_text(board["brief"]["must"]),
         "Winners taught: " + to_text((board.get("winners") or {}).get("lessons", [])),
         "We learned before: " + to_text(list_lessons(board) or "nothing yet"),
@@ -115,8 +133,20 @@ def describe_plan(project, board):
     ])
 
 
+def describe_adopt(project, board):
+    return "\n".join(filter(None, [describe_handover(project, board), describe_sponsors(board["brief"]), describe_code(project)]))
+
+
 def describe_build(project, board):
     """Cheap facts, so that a new session doesn't have to explore the project first."""
+    return "\n".join(filter(None, [
+        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "ai_role", "stack", "sponsors")),
+        describe_sponsors(board["brief"]),
+        describe_code(project),
+    ]))
+
+
+def describe_code(project):
     from allnighter.checks import find_commands
 
     files = [path.as_posix() for path in list_project_files(project)]
@@ -127,8 +157,6 @@ def describe_build(project, board):
     ]
     start = read_settings(project)["start_command"]
     return "\n".join(filter(None, [
-        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "ai_role", "stack")),
-        "Sponsor tools: " + to_text(board["brief"]["sponsor_tools"]) if board["brief"].get("sponsor_tools") else "",
         "Build and test with: " + ("; ".join(commands) or "nothing yet"),
         f"Start it with: {start}" if start else "",
         f"Files: {', '.join(files[:MAX_FILES])}{more}" if files else "The project is still empty.",
@@ -149,7 +177,7 @@ def describe_improve(project, board):
     from allnighter.judge import describe_ranking
 
     tasks = [f"{one_line(task['title'], 80)} ({task['status']})" for task in read_tasks(board).values()]
-    return mark_as_data(describe_ranking(board["ranking"])) + "\nTasks so far, so don't repeat them: " + "; ".join(tasks)
+    return describe_sponsors(board["brief"]) + "\n" + mark_as_data(describe_ranking(board["ranking"])) + "\nTasks so far, so don't repeat them: " + "; ".join(tasks)
 
 
 def describe_proof(project, board):
@@ -180,6 +208,7 @@ def describe_submit(project, board):
         "Rules about our code: " + to_text(pick(board["brief"], "old_code", "ai_use") or "none known. If AI helped, say so if the form asks"),
         "How judges see it: " + to_text(board["brief"].get("judging") or "unknown"),
         describe_criteria(board),
+        *filter(None, [describe_sponsors(board["brief"])]),
         "Prizes we can enter: " + to_text((board.get("idea") or {}).get("tracks") or board["brief"].get("tracks", [])),
         "Our README misses, compared with strong rivals: " + (", ".join(missing) or "nothing"),
         describe_proof(project, board),
@@ -212,7 +241,7 @@ def describe_missing_work(project, board, person):
 
 
 FACTS = {
-    "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
+    "adopt": describe_adopt, "explore": describe_explore, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
     "improve": describe_improve, "video": describe_video, "submit": describe_submit,
 }
 
@@ -272,6 +301,8 @@ def make_step_text(project, agent, take=False, skip=()):
         parts.append(f"NOW\nYour task: {to_text(pick(task, 'id', 'title', 'done_when', 'kind', 'files', 'notes'))}\n{describe_build(project, board)}")
     elif step in FACTS:
         parts.append("NOW\n" + FACTS[step](project, board))
+    if step in CAN_SPEND:
+        parts.append(describe_credits(project, board))
     parts.append(describe_waiting(project))
     text = "\n\n".join(filter(None, parts))
     command = allnighter_command()
@@ -315,10 +346,16 @@ def run_save(project, options):
 
         missing = find_missing_quotes(project, check_brief(value))
         value["unconfirmed"] = missing
-    print(save(project, options.kind, value))
+    if options.kind == "ideas":
+        from allnighter.explore import check_needs, describe_needs
+        from allnighter.hackathon import check_ideas
+
+        value = check_needs(check_ideas(value, get(project, "brief") or {"criteria": []}, bool(get(project, "rivals")), get(project, "ours")))
+    print(save(project, options.kind, value, options.same))
     if options.kind == "brief":
         share_lessons(project, get_person(project))
     if options.kind == "ideas":
+        print(describe_needs(value))
         print(describe_similar(value, get(project, "rivals", [])))
     if options.kind == "submission":
         print(describe_unproven_numbers(project, (get(project, "submission") or {}).get("text", ""), make_readme(project)))
@@ -349,6 +386,48 @@ def describe_unproven_numbers(project, *texts):
 
     numbers = find_unproven_numbers(project, *texts)
     return "No proof on record shows these numbers. Take them out, or record proof for them: " + "; ".join(numbers) if numbers else ""
+
+
+def run_explore(project, options):
+    from allnighter.explore import describe_longlist, explore
+
+    explore(project, list_agents(project))
+    print(describe_longlist(read_board(project)))
+    share(project)
+
+
+def run_about(project, options):
+    put(project, f"about/{get_person(project)}", options.text)
+    print("Saved. The search for ideas starts with it.")
+    share(project)
+
+
+def run_adopt(project, options):
+    print(hand_over(project, options.text))
+    share(project)
+
+
+def run_fresh(project, options):
+    print(leave_hackathon(project))
+    share(project)
+
+
+def run_credits(project, options):
+    from allnighter.credits import add_api, run_saved
+
+    if options.action == "add":
+        add_api(project, options.tool, options.url, options.variable, options.limit)
+        print(f"Saved. Now start the project like this: allnighter credits run -- <command>. Its library must read the API's address from {options.variable}.")
+    elif options.action == "run":
+        if not options.command:
+            raise ValueError("Say what to run, after two dashes: allnighter credits run -- npm run dev")
+        code, said = run_saved(project, options.command, options.fresh)
+        print(said)
+        share(project)
+        return code
+    else:
+        print(describe_credits(project, read_board(project)) or 'No sponsor gives credits here, and no paid API is added. Add one with: allnighter credits add "<tool>" --url <address> --variable <name> --limit <calls>')
+    share(project)
 
 
 def run_council(project, options):
@@ -575,6 +654,22 @@ def add_commands(commands, get_project):
     saving = add("save", run_save, "save a part of the plan, from a JSON file")
     saving.add_argument("kind", choices=SAVE_KINDS)
     saving.add_argument("file", help="the JSON file, or - to read it from the input")
+    saving.add_argument("--same", action="store_true", help="it's the same hackathon, and only its name was corrected")
+    add("about", run_about, "say what you know well, and who could try the project").add_argument("text")
+    add("adopt", run_adopt, "take over an idea or a project that you began without Allnighter").add_argument("text", nargs="?", default="", help="your idea, in your own words")
+    add("fresh", run_fresh, "put this hackathon's plan away, so that another one starts with an empty context")
+    add("explore", run_explore, "read the rivals' projects, and let every agent look for ideas")
+
+    credits = add("credits", run_credits, "pay for each answer of a sponsor's API only once")
+    actions = credits.add_subparsers(dest="action", metavar="action")
+    actions.add_parser("show", help="see what was used, and the rules")
+    api = actions.add_parser("add", help="answer equal questions to this API from saved copies")
+    api.add_argument("tool", help="its name as in the brief, such as \"Gemini API\"")
+    api.add_argument("--url", required=True, help="the API's address, such as https://api.openai.com/v1")
+    api.add_argument("--variable", required=True, help="the environment variable from which its library reads that address, such as OPENAI_BASE_URL")
+    api.add_argument("--limit", type=int, required=True, help="how many calls the credits pay for")
+    saved = actions.add_parser("run", help="start a command whose calls are saved and counted. Write it after two dashes: -- npm run dev")
+    saved.add_argument("--fresh", action="store_true", help="ask the API again, also when an answer is saved")
 
     add("council", run_council, "let every agent on this laptop attack the proposed ideas")
     choose = add("choose", run_choose, "build this one of the proposed ideas")

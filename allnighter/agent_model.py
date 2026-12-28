@@ -16,7 +16,8 @@ PICTURE_COSTS = 6000  # characters that cost about as much as one picture
 spent = []  # (agent, tokens) of each question, for the token limit of `allnighter run`. About 4 characters are a token
 
 
-def ask_agent(agent, question, pictures=()):
+def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False):
+    """think: use the account's best model and more effort, because this answer decides a lot."""
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise RuntimeError(f"{AGENTS[agent]['name']} is not installed.")
@@ -24,7 +25,7 @@ def ask_agent(agent, question, pictures=()):
     # We run in an empty folder, so the agent can't read or change the project
     # and Allnighter doesn't record this question as part of the user's work.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty_folder:
-        command, asked = [program, *AGENTS[agent]["ask_options"]], len(question)
+        command, asked = [program, *AGENTS[agent]["think" if think else "quick"], *AGENTS[agent]["ask_options"]], len(question)
         if pictures:
             asked += len(pictures) * PICTURE_COSTS
             names = [shutil.copy(picture, empty_folder) for picture in pictures]
@@ -37,11 +38,11 @@ def ask_agent(agent, question, pictures=()):
             question = ""
         try:
             result = subprocess.run(
-                command, input=question, cwd=empty_folder, timeout=ANSWER_TIMEOUT,
+                command, input=question, cwd=empty_folder, timeout=timeout,
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
             )
         except subprocess.TimeoutExpired:
-            raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {ANSWER_TIMEOUT // 60} minutes.")
+            raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {timeout // 60} minutes.")
 
     answer = result.stdout.strip()
     spent.append((agent, (asked + len(answer)) // 4))
