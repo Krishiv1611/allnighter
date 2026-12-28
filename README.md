@@ -279,8 +279,8 @@ If a push to `main` also puts your app online, each finished task goes online to
 ### Our rank
 
 ```bash
-allnighter scan        # finds the other teams, without AI
-allnighter run --hunt  # an agent looks for more of them, with ideas of its own
+allnighter run --hunt  # an agent leads the search for the other teams
+allnighter scan        # the part of it that needs no AI, to repeat it at any time
 allnighter rank        # scores us against the 30 strongest ones
 ```
 
@@ -289,7 +289,9 @@ The scan looks in four places, and shows for each rival how sure it is:
 1. **Lists of entries.** It finds the organiser's own GitHub list by itself, and reads galleries that allow it. Only this can find everybody.
 2. **GitHub.** It searches every spelling of the hackathon's name, and splits busy days until nothing is cut off. Many teams never write that name and only say what they used. So the scan also takes the product and the sponsors' tools from the rules, and checks which of them, alone or two together, suddenly many more projects name than before.
 3. **Posts** that teams wrote on dev.to with the hackathon's tag.
-4. **What your agent finds.** It reads some entries, thinks of words that teams use without naming the hackathon, and tries them: `allnighter scan --try "acme-sdk" "acme + vercel"` shows what each one would bring. Good ones are kept with `--clue`, and every later scan uses them without tokens. The agent also searches code and the web, for example YouTube. Claude Code or Antigravity leads this, because Codex's sandbox hides your GitHub sign-in. If only Codex is free, the scan runs without an agent. A hunt can take half an hour. In one real challenge, Claude raised the entries found in a sample from 21 to 27 of 30, with about 78,000 new tokens.
+4. **What your agent finds.** It reads some entries, thinks of words that teams use without naming the hackathon, and tries them: `allnighter scan --try "acme-sdk" "acme + vercel"` shows what each one would bring. Good ones are kept with `--clue`, and every later scan uses them without tokens. The agent also searches code and the web, because many entries have only a video, a website or code on GitLab. It goes on until several searches in a row bring nothing new. Claude Code or Antigravity leads this, because Codex's sandbox hides your GitHub sign-in. If only Codex is free, the scan runs without an agent. A hunt can take half an hour. In one real challenge, Claude raised the entries found in a sample from 21 to 27 of 30, with about 78,000 new tokens.
+
+The agent decides who is on the list. It reads the doubtful projects, and `allnighter scan --drop <owner/name>` keeps out those that are no rivals. It also looks for projects that do something similar outside of the hackathon. GitHub finds many strangers for such words, so nothing is saved until the agent has read it and keeps it: `allnighter scan --keep <owner/name>`. The app counts these separately from your rivals.
 
 Most teams never mention the hackathon on GitHub, and many galleries open only after the deadline. So nobody can promise you all rivals. When there's no complete list, the scan estimates how many teams are still hidden, or checks itself with a second search through commit messages.
 

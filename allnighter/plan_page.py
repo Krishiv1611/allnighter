@@ -21,7 +21,7 @@ from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
 from allnighter.final_check import find_links
-from allnighter.find_rivals import describe_coverage
+from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
@@ -210,7 +210,8 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
             key=lambda note: note["time"], reverse=True,
         ),
         "winners": board.get("winners"),
-        "rivals": len(board.get("rivals", [])),
+        "rivals": count_rivals(board.get("rivals", [])),
+        "projects": len(board.get("rivals", [])),
         "rival_list": describe_rivals(board)[:MAX_RIVALS],
         "coverage": describe_coverage(board["rivals"], board.get("scanned", {})) if board.get("rivals") else "",
         "closed_lists": [place for place, problem in board.get("scanned", {}).get("problems", {}).items() if problem == CLOSED],

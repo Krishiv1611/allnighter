@@ -18,7 +18,7 @@ from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import get_code_version, run_git
 from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card
 from allnighter.evidence_plan import save_rival_proof
-from allnighter.find_rivals import scan_if_old
+from allnighter.find_rivals import count_rivals, scan_if_old
 from allnighter.hackathon import get_needed_rank
 from allnighter.locks import only_one_member
 
@@ -113,7 +113,7 @@ def rank(project, judges, count=CARDS):
     chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count)
     cards = {card["name"]: card for card in chosen}
     if not cards:
-        raise ValueError('No rival has a README yet. Search for similar projects: allnighter scan "what your idea does"')
+        raise ValueError('No rival has a README yet. Search for similar projects with: allnighter scan "what your idea does". Then keep the closest ones with --keep')
 
     marks = {name: fingerprint(card, criteria) for name, card in cards.items()}
     known = {
@@ -193,7 +193,7 @@ def save_ranking(project, board, criteria, ours, our_results, known, cards):
     ranking = {
         "time": time.time(), "code_version": get_code_version(project),
         "rank": next(place for place, row in enumerate(table, 1) if row["name"] == "us"), "of": len(table),
-        "found": len(board["rivals"]), "total": total, "lowest": min(totals), "highest": max(totals), "table": table, "gaps": gaps,
+        "found": count_rivals(board["rivals"]), "total": total, "lowest": min(totals), "highest": max(totals), "table": table, "gaps": gaps,
         "sure": len(totals) >= SURE and min(totals) > max(row["total"] for row in leaders),  # every single answer puts us first, not only their average
         "judges_said": [result["gap"] for result in our_results],
         "missing": [name for name, there in ours["signals"].items() if not there and shown[name] >= 2],

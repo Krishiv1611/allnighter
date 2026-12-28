@@ -8,7 +8,7 @@ That's why we start with lists of entries (rival_lists.py), and say how sure we 
   Many teams only name what they used. So the scan takes the product and the sponsors' tools from the rules, and counts which of
   them, alone or two together, suddenly many more projects name than before. These clues count too, see find_clues.
 - likely: it names only one of them, together with a hackathon, or a weaker clue. Many of these are something else.
-- similar: it does something similar. It may not take part at all.
+- similar: an agent read it, and it does something similar. It probably doesn't take part.
 
 At the end we compare: how many of the listed entries did our own search find? That says how much it misses.
 """
@@ -39,6 +39,7 @@ KEPT = 4000  # rivals on the board, which the whole team shares
 FAMOUS = 1000  # stars. Such a project was hardly made at a hackathon, so real entries come first
 MOST_LISTS = 8  # GitHub projects behind the hackathon's links that we look into
 ENOUGH = 10  # listed entries with code, before we say how much our own search misses
+CLUTTER = re.compile(r"<[^>]*>|!\[[^\]]*\]\([^)]*\)|\[\s*\]\([^)]*\)|[#*]{1,6}")  # pictures and tags at the beginning of a README say nothing about the project
 YEAR = re.compile(r"(?:19|20)\d\d")
 EVENT_WORDS = {"hackathon", "hackathons", "hack", "hacks", "hackfest", "challenge", "contest", "competition", "buildathon"}
 COMMIT_PAGES = 3  # for one text
@@ -47,6 +48,7 @@ STRONG_RISE = 5
 SAME = 0.8  # of a rise that a narrower clue must explain, to replace the broader one
 CROWD = 2000  # projects. A clue that more of them name is a success of its own, such as a new model that everybody tries
 MOST_TRIES, EXAMPLES = 8, 6  # clues that an agent can try at once, and projects that it sees for each
+MOST_SHOWN = 40  # projects that an agent reads about after a search for similar ones
 MOST_TOOLS = 4  # of the sponsors, because every two of them are a question of their own
 GENERIC = {"api", "apis", "sdk", "cli", "platform"}  # people write "Sign-Speak", and not "Sign-Speak API"
 FACTS = """nameWithOwner description createdAt pushedAt isFork isEmpty isPrivate stargazerCount homepageUrl licenseInfo{spdxId}
@@ -184,7 +186,7 @@ def try_clues(project, texts):
     if not brief:
         raise ValueError("Save the brief first, because the search needs the hackathon's dates.")
     begin, last = find_window(brief, time.time())
-    ours, lines, tried = {rival["name"] for rival in get(project, "rivals", [])}, [], {}
+    ours, lines, tried = {rival["name"] for rival in get(project, "rivals", []) if is_checked(rival)}, [], {}
     with ThreadPoolExecutor(WORKERS) as workers:
         found, problem = search(project, workers, {write_clue(clue): IDEA_REQUESTS for clue in clues}, begin - EARLY, last)
         if problem:  # otherwise the agent takes "0 projects" for a result
@@ -214,6 +216,48 @@ def keep_clues(project, texts):
             raise ValueError(f"\"{' + '.join(clue)}\" doesn't show who takes part: {reason}. Add a second word with +, or write the single entries into a file for --from.")
     scanned = get(project, "scanned", {})
     put(project, "scanned", {**scanned, "clues": list({" + ".join(clue): 0 for clue in [*map(read_clue, scanned.get("clues", [])), *counts]})})
+
+
+def is_checked(rival):
+    """False for what versions up to 0.7.0 saved after a search for words. Nobody read these, and many have nothing to do with us."""
+    return rival.get("sure") != "similar" or bool(rival.get("read"))
+
+
+def show_similar(project, texts):
+    """Projects that name these words anywhere, as text. Most of them do something else, so an agent has to read them before one is saved."""
+    begin, last = find_window(get(project, "brief"), time.time())
+    with ThreadPoolExecutor(WORKERS) as workers:
+        found, problem = search(project, workers, {text: IDEA_REQUESTS for text in texts}, begin - EARLY, last)
+    if problem:
+        raise ValueError(problem)
+    known, lines = {rival["name"].lower() for rival in get(project, "rivals", []) if is_checked(rival)} | {*get(project, "strangers", [])}, []
+    for text in texts:
+        words, new = text.lower().split(), []
+        for item in found[text].values():
+            if item["nameWithOwner"].lower() not in known and not item["isEmpty"] and not item.get("isPrivate"):
+                about = " ".join(CLUTTER.sub(" ", f"{item['description'] or ''} {(item['readme'] or {}).get('text') or ''}").split())
+                new.append((sum(word in f"{item['nameWithOwner']} {about[:600]}".lower() for word in words), item["nameWithOwner"], about[:160]))
+        new.sort(key=lambda project_found: project_found[0], reverse=True)  # what says it at the beginning is more likely about it
+        lines += [f"{text}: {len(new)} that aren't on our list{f', the closest {MOST_SHOWN}' if len(new) > MOST_SHOWN else ''}", *(f"  - {name}: {about}" for _, name, about in new[:MOST_SHOWN])]
+    return "\n".join(lines)
+
+
+@only_one_member("hunt")
+def sort_out(project, keep=(), drop=()):
+    """What an agent decided after reading: `keep` does something similar to our idea, and `drop` is no rival, so no later scan brings it back."""
+    rivals, dropped = get(project, "rivals", []), {name.lower() for name in drop}
+    known, checked = {rival["name"].lower() for rival in rivals}, {rival["name"].lower() for rival in rivals if is_checked(rival)}
+    wanted = [name for name in keep if name.lower() not in checked]
+    if wrong := [name for name in wanted if not re.fullmatch(r"[\w.-]+/[\w.-]+", name)] + [name for name in drop if name.lower() not in known]:
+        raise ValueError(f"Nothing was changed. Keep takes names such as owner/project, and drop takes those on our list. Look at: {', '.join(wrong)}")
+    with ThreadPoolExecutor(WORKERS) as workers:
+        items = look_up(project, workers, wanted)
+    if missing := [name for name in wanted if name.lower() not in items]:
+        raise ValueError(f"Nothing was changed. GitHub doesn't show these: {', '.join(missing)}")
+    kept = [{**make_rival(item, "similar"), "read": True} for item in items.values()]
+    put(project, "strangers", sorted(({*get(project, "strangers", [])} | dropped) - {name.lower() for name in keep}))
+    put(project, "rivals", sorted([*(rival for rival in rivals if rival["name"].lower() not in {*dropped, *items}), *kept], key=get_relevance, reverse=True)[:KEPT])
+    return f"Kept {len(kept)} similar projects and dropped {len(dropped)}."
 
 
 def split_time(first, last, total):
@@ -402,33 +446,36 @@ def read_lists(project, workers, places, since):
 
 
 @only_one_member("hunt")
-def scan(project, extra=(), places=()):
+def scan(project, places=()):
     """Find rivals, and add what is new to the board's list. Returns every rival, the most relevant first.
 
-    `extra` are searches for similar ideas, `places` are more lists: links, files or GitHub projects.
+    `places` are more lists: links, files or GitHub projects.
     """
     brief, before = get(project, "brief"), get(project, "scanned", {})
-    if not brief and not extra and not places:
-        raise ValueError('Save the brief first, or say what to look for: allnighter scan "voice triage agent"')
+    if not brief and not places:
+        raise ValueError("Save the brief first, because the search needs the hackathon's name.")
     now = time.time()
     begin, last = find_window(brief, now)
     first = begin - EARLY
     names, organiser = make_pattern(get_names(brief)) if brief else None, (brief or {}).get("organiser", "")
-    words = list(dict.fromkeys([*before.get("words", []), *extra]))
-    put(project, "scanned", {**before, "time": now, "words": words})  # for another scan before the first ranking
+    put(project, "scanned", {**before, "time": now})  # for another scan before the first ranking
 
     by_name = {}
     if brief:
         by_name = {" OR ".join(spell_name(name)): NAME_REQUESTS for name in get_names(brief) if split_name(name)}
         if organiser:
             by_name[f'hackathon "{organiser}"'] = ORGANISER_REQUESTS
-    rivals = {rival["name"]: {"sure": "similar", "shows": 0, "page": "", **rival} for rival in get(project, "rivals", [])}  # version 0.2.0 didn't save these
+    scored, strangers = list_values(read_board(project), "score"), {*get(project, "strangers", [])}
+    rivals = {
+        rival["name"]: {"sure": "similar", "shows": 0, "page": "", **rival} for rival in get(project, "rivals", [])  # version 0.2.0 didn't save these
+        if is_checked(rival) or rival["name"] in scored
+    }
     own_name = get_own_name(project)
     terms, clues = list_terms(brief) if brief else [], []
 
     def add(rival):
         known = rivals.get(rival["name"])
-        if rival["name"].lower() != own_name:
+        if rival["name"].lower() != own_name and rival["name"].lower() not in strangers:
             rivals[rival["name"]] = {**rival, "sure": min(rival["sure"], known["sure"], key=SURE.index)} if known else rival
 
     with ThreadPoolExecutor(WORKERS) as workers:
@@ -441,7 +488,7 @@ def scan(project, extra=(), places=()):
             print(f"  {many:4} new projects name {' and '.join(clue)}. In the same time before, {few} did", flush=True)
             by_name[write_clue(clue)] = NAME_REQUESTS
             clues.append(([make_pattern([term]) for term in clue], "named" if many >= STRONG_RISE * few else "likely"))
-        found, problem = search(project, workers, {**by_name, **{text: IDEA_REQUESTS for text in words}}, first, last)
+        found, problem = search(project, workers, by_name, first, last)
         items = {item["nameWithOwner"].lower(): item for part in found.values() for item in part.values()}
         if problem and not items and not entries and not rivals:
             raise ValueError(problem)
@@ -464,10 +511,8 @@ def scan(project, extra=(), places=()):
         sure = get_sureness(item, names, organiser, clues)
         if sure:
             sure_by_search[name] = sure
-        if not item["isEmpty"] and owner not in organisers:
-            similar = any(item["nameWithOwner"] in found[text] for text in words)
-            if sure or similar:
-                add(make_rival(item, sure or "similar"))
+            if not item["isEmpty"] and owner not in organisers:
+                add(make_rival(item, sure))
     listed = {entry["repo"].lower() for entry in entries}
     entries += [post for post in choose_code(posts, {**looked_up, **items}, write_time(first)) if post["repo"].lower() not in listed]
     checked = 0
@@ -482,7 +527,7 @@ def scan(project, extra=(), places=()):
     team = {person.lower() for person, value in list_values(read_board(project), "member").items() if value["in"]}
     every = sorted((rival for name, rival in rivals.items() if name.split("/")[0].lower() not in team), key=get_relevance, reverse=True)[:KEPT]
     put(project, "rivals", every)
-    put(project, "scanned", {"time": now, "words": words, "clues": before.get("clues", []), "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named"), "commits": cross_check})
+    put(project, "scanned", {"time": now, "clues": before.get("clues", []), "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named"), "commits": cross_check})
     return every
 
 
@@ -508,8 +553,18 @@ def count_sure(rivals):
     return {sure: sum(rival.get("sure") == sure for rival in rivals) for sure in SURE}
 
 
+def count_rivals(rivals):
+    """Without those that only do something similar, because they probably don't take part."""
+    return sum(rival.get("sure") != "similar" for rival in rivals)
+
+
 def describe_coverage(rivals, scanned):
     """Say honestly how complete this is. Returns a few sentences for a person or an agent."""
+    similar = len(rivals) - count_rivals(rivals)
+    return describe_entries(rivals, scanned) + (f" {similar} more projects do something similar, but probably don't take part." if similar else "")
+
+
+def describe_entries(rivals, scanned):
     count, checked, seen = count_sure(rivals), scanned.get("checked", 0), scanned.get("seen", 0)
     others = f"{count['named']} more name this hackathon or its product themselves, and {count['likely']} may belong to it."
     if scanned.get("lists"):

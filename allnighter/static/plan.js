@@ -287,16 +287,16 @@ function showResearch() {
   find("start-scan").disabled = isJobRunning() || !brief;
   find("start-hunt").disabled = isJobRunning() || !brief || !plan.agents.length;
   find("scan-first").hidden = Boolean(brief);
-  find("found-title").textContent = plan.rivals ? `${plan.rivals} rivals` : "No rivals found yet";
+  find("found-title").textContent = plan.rivals ? `${plan.rivals} rivals in this hackathon` : "No rivals found yet";
   if (plan.coverage) find("coverage").textContent = plan.coverage;
   redraw("closed-lists", plan.closed_lists, () => {
     find("list-paste").open = plan.closed_lists.length > 0;
     return [makeElement("b", "", "This list doesn't let programs read it. Open it and copy it for us: "), ...plan.closed_lists.map((place) => makeLink(place, place))];
   });
   find("closed-lists").hidden = !plan.closed_lists.length;
-  const shown = allRivals.length >= plan.rivals ? allRivals : rivals;
-  find("all-rivals").hidden = shown.length >= plan.rivals;
-  find("all-rivals").textContent = `Show all ${plan.rivals} rivals`;
+  const shown = allRivals.length >= plan.projects ? allRivals : rivals;
+  find("all-rivals").hidden = shown.length >= plan.projects;
+  find("all-rivals").textContent = `Show all ${plan.projects} projects`;
   redraw("found", shown, () => shown.map(makeRival));
 }
 

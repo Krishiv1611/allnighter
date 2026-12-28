@@ -188,11 +188,11 @@ def test_an_old_scan_is_repeated_by_itself(project, github, capsys):
     find_rivals.scan_if_old(project)
     assert not github["searches"], "that was only an hour ago"
     put(project, "brief", {**BRIEF, "deadline_time": NOW + 24 * HOUR})
-    put(project, "scanned", {"time": NOW - 20 * HOUR, "words": ["voice agent"]})
+    put(project, "scanned", {"time": NOW - 20 * HOUR})
     github["found"] = {"rag hack": [make_item("new/team", "For RAG Hack by Contoso")]}
     find_rivals.scan_if_old(project)
     assert "1 new, such as new/team" in capsys.readouterr().out
-    assert any("voice agent" in words for words in github["searches"]) and get(project, "scanned")["time"] > NOW - HOUR
+    assert get(project, "scanned")["time"] > NOW - HOUR
 
 
 def test_a_repeated_scan_without_github_stops_nothing(project, github, monkeypatch, capsys):
@@ -241,10 +241,10 @@ def test_copies_count_only_with_work_of_their_own(project, github):
 def test_the_scan_leaves_out_ourselves_and_empty_projects(project, github):
     run_git(project, "init", "-q")
     run_git(project, "remote", "add", "origin", "https://github.com/us/ours.git")
-    github["found"] = {"raghack": [make_item("us/Ours", "raghack contoso"), make_item("a/empty", "raghack contoso", isEmpty=True), make_item("b/rival", "raghack contoso")], "food app": [make_item("c/similar")]}
-    assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project, ["food app"])] == [("b/rival", "named"), ("c/similar", "similar")]
+    github["found"] = {"raghack": [make_item("us/Ours", "raghack contoso"), make_item("a/empty", "raghack contoso", isEmpty=True), make_item("b/rival", "raghack contoso")]}
+    assert [(rival["name"], rival["sure"]) for rival in find_rivals.scan(project)] == [("b/rival", "named")]
     github["found"] = {}
-    assert len(find_rivals.scan(project)) == 2 and get(project, "scanned")["words"] == ["food app"]  # a later scan adds to the list
+    assert len(find_rivals.scan(project)) == 1  # a later scan adds to the list
 
 
 def test_rivals_from_an_older_version_stay(project, github, monkeypatch):
@@ -272,12 +272,12 @@ def test_a_scan_that_github_stops_keeps_what_it_found(project, github, monkeypat
     works = find_rivals.ask_graph
 
     def ask_graph(_, query, words=""):
-        if "food" in words:
+        if words.startswith("hackathon "):
             raise ValueError("GitHub's limit is reached")
         return works(_, query, words)
 
     monkeypatch.setattr(find_rivals, "ask_graph", ask_graph)
-    assert [rival["name"] for rival in find_rivals.scan(project, ["food app"])] == ["b/rival"]
+    assert [rival["name"] for rival in find_rivals.scan(project)] == ["b/rival"]
 
 
 def test_a_scan_without_an_answer_says_why(project, github, monkeypatch):
@@ -400,3 +400,31 @@ def test_reading_the_hackathon_keeps_links_to_possible_lists(project, monkeypatc
 def test_projects_without_code_get_no_card(project, monkeypatch):
     monkeypatch.setattr(competitors, "fetch_card", lambda _, rival: {"name": rival["name"], "readme": "x", "files": 9})
     assert [card["name"] for card in competitors.fetch_cards(project, [{"name": "App 1", "page": "https://x.example"}, {"name": "a/b", "page": ""}])] == ["a/b"]
+
+
+def test_an_agent_decides_which_similar_projects_get_on_the_list(project, github):
+    """A search for similar ideas once put 162 projects on the list that nobody had read. One of them was a music app."""
+    put(project, "rivals", [{"name": "old/music-app", "description": "", "stars": 0, "pushed": "", "sure": "similar"}])
+    music, menu = make_item("a/music", "Sign in, choose a language, search a video"), make_item("b/menu", "Reads menus aloud", description="Menu reader app")
+    github["found"] = {"raghack": [make_item("c/rival", "raghack contoso"), make_item("d/links", "raghack contoso")], "menu reader": [music, menu]}
+    put(project, "rivals", [*get(project, "rivals"), {"name": "b/menu", "description": "", "stars": 0, "pushed": "", "sure": "similar"}])  # it was never read, so the agent has to see it
+    text = find_rivals.show_similar(project, ["menu reader"])
+    assert "2 that aren't on our list" in text and text.index("b/menu") < text.index("a/music"), "the closest first"
+    assert [rival["name"] for rival in find_rivals.scan(project)] == ["c/rival", "d/links"], "a search for words saves nothing, and what nobody read goes"
+
+    github["known"] = {"b/menu": menu}
+    with pytest.raises(ValueError, match="doesn't show these: b/made-up"):
+        find_rivals.sort_out(project, keep=["b/menu", "b/made-up"])
+    with pytest.raises(ValueError, match="Look at: x/unknown"):
+        find_rivals.sort_out(project, drop=["x/unknown"])
+    find_rivals.sort_out(project, keep=["b/menu"], drop=["D/links"])
+    for rivals in (get(project, "rivals"), find_rivals.scan(project)):
+        assert [(rival["name"], rival["sure"]) for rival in rivals] == [("c/rival", "named"), ("b/menu", "similar")], "also after another scan"
+    assert "a/music" in find_rivals.show_similar(project, ["menu reader"]) and "b/menu" not in find_rivals.show_similar(project, ["menu reader"])
+
+
+def test_similar_projects_are_not_counted_as_rivals():
+    rivals = [{"name": f"team{number}/app", "sure": sure} for number, sure in enumerate(["listed", "named", "named", "likely", "similar", "similar"])]
+    assert find_rivals.count_rivals(rivals) == 4
+    assert "2 more projects do something similar" in find_rivals.describe_coverage(rivals, {})
+    assert "do something similar" not in find_rivals.describe_coverage(rivals[:4], {})

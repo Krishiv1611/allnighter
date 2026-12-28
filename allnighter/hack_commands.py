@@ -94,9 +94,10 @@ def describe_hunt(project, board):
 
 def describe_research(project, board):
     from allnighter.competitors import mark_as_data
+    from allnighter.find_rivals import count_rivals
 
     rivals = [f"{rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", []) if rival["description"]]
-    return f"{len(board['rivals'])} rivals are saved. Some of them:\n{mark_as_data(chr(10).join(rivals[:40]))}" if rivals else "No rivals are saved yet, so first run: allnighter scan"
+    return f"{count_rivals(board['rivals'])} rivals are saved. Some of them:\n{mark_as_data(chr(10).join(rivals[:40]))}" if rivals else "No rivals are saved yet, so first run: allnighter scan"
 
 
 def describe_idea(project, board):
@@ -584,24 +585,32 @@ def run_choose(project, options):
 
 
 def run_scan(project, options):
-    from allnighter.competitors import describe_scan, fetch_cards
+    from allnighter.competitors import describe_scan, fetch_cards, mark_as_data
     from allnighter.evidence_plan import save_rival_proof
-    from allnighter.find_rivals import describe_coverage, keep_clues, scan, try_clues
+    from allnighter.find_rivals import describe_coverage, keep_clues, scan, show_similar, sort_out, try_clues
 
     if options.tries:
-        from allnighter.competitors import mark_as_data
-
         print(mark_as_data(try_clues(project, options.tries)))
         print("Nothing was saved. Keep what finds entries: allnighter scan --clue \"...\"")
         return
+    if options.words:
+        print(mark_as_data(show_similar(project, options.words)))
+        print("Nothing was saved. Read those that sound close to our ideas: gh repo view <owner/name>. Then keep what really does something similar: allnighter scan --keep <owner/name> <owner/name>")
+        return
+    if options.keep or options.drop:
+        print(sort_out(project, options.keep or [], options.drop or []))
+        share(project)
+        return
     if options.clues:
         keep_clues(project, options.clues)
-    rivals = scan(project, options.words, options.places or [])
+    rivals = scan(project, options.places or [])
     for place, problem in get(project, "scanned")["problems"].items():
         print(f"  Not read: {place} {problem}")
     cards = fetch_cards(project, rivals)
     save_rival_proof(project, cards)
     print(describe_scan(rivals, cards, describe_coverage(rivals, get(project, "scanned"))))
+    if doubtful := [f"- {rival['name']}: {rival['description'][:120]}" for rival in rivals if rival["sure"] == "likely"][:30]:
+        print("Python isn't sure that these take part, so read them and decide:\n" + mark_as_data("\n".join(doubtful)))
     share(project)
 
 
@@ -968,10 +977,12 @@ def add_commands(commands, get_project):
     choose.add_argument("name")
     choose.add_argument("--change", action="store_true", help="give up the idea that you are building now")
     scanning = add("scan", run_scan, "find everybody who takes part in this hackathon")
-    scanning.add_argument("words", nargs="*", help="searches for similar ideas, each in quotes")
+    scanning.add_argument("words", nargs="*", help="show projects that sound like an idea, each search in quotes. Nothing is saved")
     scanning.add_argument("--from", dest="places", action="append", metavar="LIST", help="a gallery's link, a saved page, a file with one entry in each line, or a GitHub project such as owner/name")
     scanning.add_argument("--try", dest="tries", nargs="+", metavar="CLUE", help='see what a search would bring, such as "acme-sdk" or "acme + vercel"')
     scanning.add_argument("--clue", dest="clues", nargs="+", metavar="CLUE", help="let this and every later scan use these searches too")
+    scanning.add_argument("--keep", nargs="+", metavar="OWNER/NAME", help="these do something similar to our idea. You have read them")
+    scanning.add_argument("--drop", nargs="+", metavar="OWNER/NAME", help="these are no rivals. You have read them, and no later scan brings them back")
     talking = add("talk", run_talk, "say something to an agent, at any step: a question, a wish or a change")
     talking.add_argument("text", nargs="?", default="")
     talking.add_argument("--agent", choices=AGENTS, default="")

@@ -1,6 +1,6 @@
 STEP: Hunt for everybody who takes part.
 
-You lead this search, and Python reads in bulk for you. Most teams never write the hackathon's name on GitHub, so think like them: what would I have written, used or copied? A missed rival with the same idea can cost us everything.
+You lead this search and decide who is a rival. Python only reads in bulk for you. Most teams never write the hackathon's name on GitHub, so think like them: what would I have written, used or copied? A missed rival with the same idea can cost us everything.
 
 If GitHub asks you to sign in, your sandbox hides the user's sign-in. Ask the user to let you run these commands outside of it. If nobody is there, stop and say so.
 
@@ -18,12 +18,20 @@ If GitHub asks you to sign in, your sandbox hides the user's sign-in. Ask the us
    - in the code: gh search code "ACME_API_KEY" --limit 60 --json repository --jq ".[].repository.nameWithOwner"
      GitHub allows few of these in a minute. Such projects can be older than the hackathon, so check their dates.
    - for the gallery or showcase where teams hand in: allnighter scan --from <link>
-   - with your web search, at most 8 searches: the hackathon's name with "project", "demo", "built for" or "team", also on devpost.com, YouTube, LinkedIn, X and Reddit.
+   - with your web search. Many entries have only a video, a website or code on another host, and no GitHub search ever shows them. Combine two of these in each search:
+     what they would say: the hackathon's name, the sponsor's tool, "demo", "built for", "I built", and one typical idea for this theme at a time, such as a kitchen helper or a job interview
+     where they would say it: YouTube, Devpost, GitLab, Hugging Face, Vercel and Netlify pages, LinkedIn, X, Reddit, dev.to, Medium
+     Go on until 6 searches in a row bring no new entry, or after 40. Your session ends after 45 minutes, so add what you found after every 10 searches. Open what looks like an entry, and check that it belongs to this hackathon and this year.
    Write single entries that you found into .allnighter/entries.txt, one in each line: name | link, best to its code | what it does. Then run: allnighter scan --from .allnighter/entries.txt
    Only write entries that you saw yourself in a search result or on a page. If a site blocks you, don't try to get around it. Ask the user to paste its gallery into the app, on the page Research.
-7. Add 3 to 5 short searches for the most likely ideas. They find similar projects that don't take part: allnighter scan "voice triage agent" "pull request reviewer"
-8. Write .allnighter/hunt.json:
+7. Decide about the doubtful ones. The last scan lists those that Python isn't sure about. Read each: gh repo view <owner/name>
+   - It takes part: write it into entries.txt, as in step 6.
+   - It doesn't, or it's only a list of links, a copy or a sample: allnighter scan --drop <owner/name> <owner/name>
+   Leave it as it is if you can't tell. A rival too many costs less than one that we missed.
+8. Look for similar projects that don't take part, with 3 to 5 short searches for the most likely ideas: allnighter scan "voice triage agent" "pull request reviewer"
+   Any project that has these words somewhere comes along, also a music app. So nothing is saved. Read those that sound close, and keep only what does something similar: allnighter scan --keep <owner/name> <owner/name>
+9. Write .allnighter/hunt.json:
 
 {"learned": ["at most 6 things that entries here share, and which clue found the most"], "hidden": "in at most 40 words: which teams we probably still miss, and where a person could look"}
 
-9. Run: allnighter save hunt .allnighter/hunt.json
+10. Run: allnighter save hunt .allnighter/hunt.json
