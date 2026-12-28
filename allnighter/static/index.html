@@ -312,6 +312,23 @@
         </div>
         <p id="video-result" class="result bad" role="status"></p>
       </section>
+      <section aria-labelledby="voice-title">
+        <h2 id="voice-title">Who tells the story</h2>
+        <p class="hint">Choose a voice for the whole team, or let the agent find one that fits the project. The next video uses it.</p>
+        <div class="inline">
+          <label class="voice">Voice <select id="voice"><option value="">The agent chooses one that fits</option></select></label>
+          <button id="listen" type="button">Listen</button>
+          <audio id="sample" controls hidden aria-label="How this voice sounds"></audio>
+        </div>
+        <p id="voice-result" class="result bad" role="status"></p>
+        <details>
+          <summary>Use your own voice instead</summary>
+          <p id="readings-empty" class="hint">The scenes appear here when the agent has written the story on this laptop.</p>
+          <p class="hint">Read the words of a scene aloud. If you leave a scene out, the voice above speaks it. Your recordings stay on this laptop, and end up only in the video.</p>
+          <ul id="readings" class="readings"></ul>
+          <p id="reading-result" class="result bad" role="status"></p>
+        </details>
+      </section>
       <section id="eyes-video-block" aria-labelledby="eyes-video-title" hidden>
         <h2 id="eyes-video-title">What a stranger saw</h2>
         <p class="hint">An agent that knows nothing about the project looked at the scenes and read the words.</p>
@@ -538,6 +555,7 @@
   <script src="/static/work.js"></script>
   <script src="/static/plan.js"></script>
   <script src="/static/results.js"></script>
+  <script src="/static/voice.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

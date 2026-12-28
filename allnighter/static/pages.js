@@ -47,7 +47,7 @@ const STAGES = [
   {
     page: "video", parts: ["video"], name: "Video", lead: "What judges see first, made from your real product.",
     agents: "Write the story and design a look for it. Python records the product, adds the voice and music, and builds the file.",
-    you: "Watch it with sound before anyone else does.",
+    you: "Choose a voice, or read the words yourself. Then watch it with sound before anyone else does.",
     get: "A finished video with captions that doesn't look like the others.",
   },
   {

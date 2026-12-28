@@ -507,7 +507,7 @@ def test_the_preview_finds_text_that_is_cut_off(filmed):
     (look_folder(project) / "index.html").write_text(LOOK.replace('document.createElement("p")', 'Object.assign(document.createElement("p"), {style: "position:absolute;left:95vw;white-space:nowrap;font-size:90px"})'))
     story["scenes"][0]["headline"] = "a very long headline"
     picture, hints = video.make_preview(project, story)
-    assert picture.exists() and hints == ['Scene 1: "a very long headline" is cut off by the edge']
+    assert picture.exists() and hints == ['Scene 1: "a very long headline" is cut off by the edge', "The video never mentions: Impact (a criterion), Quality (a criterion)"]
 
 
 def test_a_mistake_in_the_look_is_explained(filmed):

@@ -28,11 +28,13 @@ from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.sources import has_sources
 from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
+from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
 
 MAX_RIVALS = 60  # that the page lists
 PART_OF = {"council": "idea", "choose": "idea", "fix": "check", "improve": "rank", "final": "submit"}  # small steps inside a big one
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
+    "sample": "video/sample/voice.mp3",
 }
 JOBS = {
     "check": ["check"], "rank": ["rank"], "scan": ["scan"], "preview": ["video", "--preview"], "video": ["video"],
@@ -105,6 +107,8 @@ def describe_plan(project, worker):
         "check": check and {**check, "is_old": check["code_version"] != version},
         "video": board.get("video") and {**board["video"], "person": rows["video"]["person"]},
         "pictures": find_pictures(project),
+        "voice": board.get("voice", ""),
+        "scenes": list_scenes(project),
         "submission": board.get("submission"),
         "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
@@ -230,6 +234,9 @@ def add_plan(app, project, worker, our_page_only):
         "member/add": lambda data: add_member(project, get_text(data, "name", 40)),
         "member/remove": lambda data: remove_member(project, get_text(data, "name", 40)),
         "solo": lambda data: play_solo(project, get_text(data, "agent", 20)) if data.get("on") else play_together(project),
+        "voice": lambda data: choose_voice(project, get_text(data, "voice", 60)),
+        "voice/listen": lambda data: make_sample(project, get_text(data, "voice", 60)),
+        "recording": lambda data: save_recording(project, get_text(data, "id", 16), get_text(data, "sound", 50_000_000)),
         "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),
@@ -245,7 +252,8 @@ def add_plan(app, project, worker, our_page_only):
 
     @app.get("/api/file/{name}")
     def show_file(name: str):
-        path = Path(project) / ".allnighter" / PICTURES.get(name, "nothing")
+        recording = re.fullmatch(r"voice-([0-9a-f]{16})", name)
+        path = get_recording(project, recording[1]) if recording else Path(project) / ".allnighter" / PICTURES.get(name, "nothing")
         if not path.is_file():
             raise HTTPException(404, "This file isn't on this laptop.")
         return FileResponse(path)

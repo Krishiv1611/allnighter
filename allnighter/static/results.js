@@ -211,12 +211,13 @@ function showRank() {
 function showVideo() {
   const { video, pictures } = plan;
   showEyes("video");
+  showVoice();
   find("start-preview").disabled = find("start-video").disabled = isJobRunning();
   find("video").hidden = !pictures.video;
   const address = pictures.video ? `/api/file/video?${pictures.video}` : "";
   if (address && find("video").getAttribute("src") !== address) find("video").src = address;
   find("video-title").textContent = video ? "The finished video" : "No video yet";
-  find("video-text").textContent = pictures.video ? [`${video?.seconds} seconds.`, video?.music && `Music: ${video.music}.`].filter(Boolean).join(" ")
+  find("video-text").textContent = pictures.video ? [`${video?.seconds} seconds.`, video?.voice && `Voice: ${video.voice}.`, video?.music && `Music: ${video.music}.`].filter(Boolean).join(" ")
     : video ? `The video is on ${video.person}'s laptop. Ask them for the file.` : "An agent writes the story first, as its step. After that, these buttons build the video again without AI.";
   find("scenes-block").hidden = !pictures.overview;
   if (pictures.overview) find("overview").src = `/api/file/overview?${pictures.overview}`;

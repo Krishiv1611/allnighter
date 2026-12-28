@@ -24,13 +24,14 @@ from allnighter.code_version import get_code_version
 from allnighter.look import LOOKS, look_folder
 from allnighter.music import find_problems as find_music_problems, make_filter, make_music
 from allnighter.own_app import running
+from allnighter.voices import describe_voice, find_last_voice, find_recording, find_voice_errors, get_seconds, get_voice, remember_voice, spread_words
 
 SIZE = [1920, 1080]
 FPS = 30
 WORDS_PER_SECOND = 2.6
 PAUSE = 0.35  # seconds of quiet after each scene
 FASTEST = 1.6  # a recording may play at most this much faster to fit its words
-VOICE = "en-US-AndrewNeural"
+SMALL_WORDS = ("a", "an", "and", "any", "the", "of", "or", "for", "to", "in", "on", "with", "use", "ai", "api", "sdk")
 PARTS = ("hook", "demo", "feature", "evidence", "limits", "close")
 REAL = {"demo": "steps", "clip": "file", "image": "file"}  # scenes with something real, and what each needs
 
@@ -43,6 +44,11 @@ def count_words(scenes):
 
 def estimate_seconds(scene):
     return max(count_words([scene]) / WORDS_PER_SECOND + PAUSE, scene.get("seconds", 0))
+
+
+def get_length(project, scene):
+    recording = find_recording(project, scene.get("say", ""))
+    return max(get_seconds(recording) + PAUSE, scene.get("seconds", 0)) if recording else estimate_seconds(scene)
 
 
 def find_errors(project, story, board):
@@ -63,20 +69,23 @@ def find_errors(project, story, board):
             errors.append(f'Scene {number} shows a result, so it needs "evidence": "<id>". See: allnighter evidence list')
         if proof and not (evidence.get(proof, {}).get("verified") or evidence.get(proof, {}).get("attached")):
             errors.append(f"Scene {number}: evidence {proof} isn't verified. See: allnighter evidence list")
+    errors += find_voice_errors(story, board)
     if "music" in story:
         errors += find_music_problems(project, story["music"])
     limit = (board.get("brief") or {}).get("video_seconds") or 180
-    seconds = sum(estimate_seconds(scene) for scene in scenes)
+    seconds = sum(get_length(project, scene) for scene in scenes)
     if seconds > limit:
         errors.append(f"About {seconds:.0f} seconds, but only {limit} are allowed. Cut {(seconds - limit) * WORDS_PER_SECOND:.0f} words.")
     return errors
 
 
-def find_weak_points(story, board):
+def find_weak_points(project, story, board):
     """What usually costs points. A story may do it anyway if it says why in "on_purpose"."""
     weak, scenes = [], story["scenes"]
     if story.get("look") == "plain":
         weak.append("The plain look is the same for every team. Start your own with: allnighter look")
+    if not board.get("voice") and get_voice(story, board) == find_last_voice(project):
+        weak.append(f"Your last video had the same voice, {describe_voice(get_voice(story, board))}. Choose another one that fits this story.")
     if scenes[0]["part"] != "hook" or count_words(scenes[:1]) > 22:
         weak.append("Start with a hook of at most 22 words: a real person's moment and what changes.")
     if scenes[-1]["part"] != "close":
@@ -105,7 +114,26 @@ def check_story(project, story, board):
     if not story.get("scenes"):
         return ["The story has no scenes."]
     errors = find_errors(project, story, board)
-    return errors or ([] if story.get("on_purpose") else find_weak_points(story, board))
+    return errors or ([] if story.get("on_purpose") else find_weak_points(project, story, board))
+
+
+def find_unsaid(story, board):
+    """Criteria and sponsor's tools that no scene says or shows. AI judges read the words, so each should come up once."""
+    if story.get("on_purpose"):
+        return []
+    brief, hidden = board.get("brief") or {}, ("part", "show", "covers", "steps", "file", "voice", "evidence")
+    text = " ".join(str(value) for scene in story["scenes"] for name, value in scene.items() if name not in hidden).lower()
+
+    def is_said(name, share):
+        """Compares only the start of each word, so that "innovative" counts for "Innovation"."""
+        words = [word for word in re.findall(r"[^\W\d_]{2,}", re.sub(r"\(.*?\)", "", name.lower())) if word not in SMALL_WORDS]
+        found = sum(bool(re.search(rf"\b{re.escape(word[:5])}", text)) for word in words)
+        return not words or found and found >= share * len(words)
+
+    return [
+        *(f"{item['name']} (a criterion)" for item in brief.get("criteria", []) if not is_said(item["name"], 0)),
+        *(f"{tool} (a sponsor's tool)" for tool in map(str, brief.get("sponsor_tools", [])) if not is_said(tool, 0.5)),
+    ]
 
 
 # ---------- Voice and captions ----------
@@ -123,6 +151,17 @@ async def speak_one(text, voice, rate, path):
                 start = part["offset"] / 10_000_000
                 words.append((start, start + part["duration"] / 10_000_000, part["text"]))
     return words
+
+
+async def speak_patiently(*details):
+    """The service sometimes closes the line before it says a word. A moment later it works."""
+    for tries_left in (2, 1, 0):
+        try:
+            return await speak_one(*details)
+        except Exception as error:
+            if not tries_left or isinstance(error, ImportError) or type(error).__name__ == "NoAudioReceived":
+                raise
+            await asyncio.sleep(1)
 
 
 def guess_words(text):
@@ -311,8 +350,8 @@ def write_frames(folder, frames):
 
 def encode_scene(folder, seconds, size):
     """Pictures and voice become one part of the video. All parts have the same format."""
-    has_voice = (folder / "voice.mp3").exists()
-    voice = ["-i", "voice.mp3"] if has_voice else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+    file = next(folder.glob("voice.*"), None)  # .wav if we recorded it
+    voice = ["-i", file.name] if file else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     run_ffmpeg(
         folder, "-f", "concat", "-safe", "0", "-i", "frames.txt", *voice, "-map", "0:v", "-map", "1:a",
         "-vf", f"scale={size[0]}:{size[1]},setsar=1,fps={FPS},tpad=stop=-1:stop_mode=clone,format=yuv420p", "-af", "apad", "-t", f"{seconds:.3f}",
@@ -336,11 +375,11 @@ def make_overview(folder, count, columns):
         shot.unlink()
 
 
-def make_mark(project, scene, story, look, address, silent):
+def make_mark(project, scene, story, look, address, silent, recording):
     """A scene is made again only if this changes. A demo also depends on the code."""
-    details = {name: value for name, value in story.items() if name not in ("scenes", "on_purpose", "music")}
+    details = {name: value for name, value in story.items() if name not in ("scenes", "on_purpose", "music", "voice")}
     # A look can use every file next to it.
-    files = [path for path in sorted(look.parent.rglob("*")) if path.is_file()] + ([Path(project) / scene["file"]] if scene.get("file") else [])
+    files = [path for path in sorted(look.parent.rglob("*")) if path.is_file()] + ([Path(project) / scene["file"]] if scene.get("file") else []) + ([recording] if recording else [])
     contents = [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]
     code = get_code_version(project) if scene["show"] == "demo" else ""
     return hashlib.sha256(json.dumps([scene, details, contents, address, silent, code], sort_keys=True).encode()).hexdigest()[:16]
@@ -395,6 +434,8 @@ def make_preview(project, story):
     numbers = find_unproven_numbers(project, *[f"{scene.get('number', '')} {scene.get('say', '')}" for scene in story["scenes"]])
     if numbers:
         hints.append("No proof on record shows these numbers, and judges compare them with the code: " + "; ".join(numbers))
+    if unsaid := find_unsaid(story, read_board(project)):
+        hints.append("The video never mentions: " + ", ".join(unsaid))
     return folder / "overview.png", hints
 
 
@@ -403,14 +444,23 @@ def make_video(project, story, silent=False):
     project, board = Path(project), read_board(project)
     jobs, look, size, address = prepare_jobs(project, story, board)
     folder = project / ".allnighter" / "video"
+    voice = get_voice(story, board)
     for job in jobs:
-        job["folder"] = folder / f"scene-{make_mark(project, job['scene'], story, look, address, silent)}"
+        scene = job["scene"]
+        job["recording"] = None if silent else find_recording(project, scene.get("say", ""))
+        if scene.get("say") and not job["recording"]:
+            scene["voice"] = scene.get("voice") or voice
+        job["folder"] = folder / f"scene-{make_mark(project, scene, story, look, address, silent, job['recording'])}"
         job["is_new"] = not (job["folder"] / "done.json").exists()
         job["folder"].mkdir(parents=True, exist_ok=True)
     new = [job for job in jobs if job["is_new"]]
     print(f"  {len(new)} of {len(jobs)} scenes are new.", flush=True)
 
-    spoken = [job for job in new if job["scene"].get("say")]
+    for job in new:
+        if job["recording"]:
+            shutil.copy(job["recording"], job["folder"] / "voice.wav")
+            job["words"] = spread_words(job["scene"]["say"], get_seconds(job["recording"]))
+    spoken = [job for job in new if job["scene"].get("say") and not job["recording"]]
     if silent:
         for job in spoken:
             job["words"] = guess_words(job["scene"]["say"])
@@ -441,7 +491,11 @@ def make_video(project, story, silent=False):
     limit = (board.get("brief") or {}).get("video_seconds") or 180
     if length > limit:
         raise ValueError(f"The video is {length:.0f} seconds long, but only {limit} are allowed. Shorten the words or the demo steps.")
-    result = {"time": time.time(), "file": ".allnighter/video/final.mp4", "seconds": round(length), "code_version": get_code_version(project), "silent": silent, "music": owner}
+    computer = "" if silent else next((describe_voice(voice) for job in jobs if job["scene"].get("say") and not job["recording"]), "")
+    if computer:
+        remember_voice(project, voice)
+    speakers = " and ".join(filter(None, ["your own recordings" if any(job["recording"] for job in jobs) else "", computer]))
+    result = {"voice": speakers, "unsaid": find_unsaid(story, board), "time": time.time(), "file": ".allnighter/video/final.mp4", "seconds": round(length), "code_version": get_code_version(project), "silent": silent, "music": owner}
     put(project, "video", result)
     return folder / "final.mp4", length
 
@@ -449,8 +503,8 @@ def make_video(project, story, silent=False):
 def speak_all(jobs, story):
     async def speak():
         return await asyncio.gather(*[
-            speak_one(
-                job["scene"]["say"], job["scene"].get("voice") or story.get("voice") or VOICE,
+            speak_patiently(
+                job["scene"]["say"], job["scene"]["voice"],
                 job["scene"].get("rate") or story.get("rate") or "+0%", job["folder"] / "voice.mp3",
             ) for job in jobs
         ])
@@ -461,7 +515,9 @@ def speak_all(jobs, story):
     except ImportError:
         raise ValueError(INSTALL)
     except Exception as error:  # the voice comes from the internet, and its library has many kinds of errors
-        raise ValueError(f"The voice service didn't answer ({type(error).__name__}). Try again, or add --silent for captions only.")
+        if type(error).__name__ == "NoAudioReceived":
+            raise ValueError("This voice can't read these words. Choose one for the story's language.")
+        raise ValueError(f"The voice service didn't answer ({type(error).__name__}). Try again, choose another voice, or add --silent for captions only.")
 
 
 def finish_scene(job, look, size, project):

@@ -159,6 +159,8 @@ def describe_proof(project, board):
 
 
 def describe_video(project, board):
+    from allnighter.voices import describe_choice
+
     brief, idea = board["brief"], board.get("idea") or {}
     return "\n".join([
         f"At most {brief.get('video_seconds') or 180} seconds. Criteria: " + ", ".join(item["name"] for item in brief["criteria"]),
@@ -166,6 +168,7 @@ def describe_video(project, board):
         "Sponsor's tools: " + to_text(brief.get("sponsor_tools", [])),
         "Saved demo: " + to_text(board.get("demo") or "none. Save one with: allnighter save demo <file>"),
         describe_proof(project, board),
+        describe_choice(project, board),
     ])
 
 
@@ -499,7 +502,11 @@ def run_look(project, options):
 
 def run_video(project, options):
     from allnighter.video import make_preview, make_video
+    from allnighter.voices import list_voices
 
+    if options.voices:
+        print(list_voices())
+        return
     path = Path(options.story) if options.story else project / ".allnighter" / "video" / "story.json"
     if not path.is_file():
         raise ValueError(f"There is no story at {path}. Run: allnighter next <agent>")
@@ -513,6 +520,8 @@ def run_video(project, options):
         return
     file, seconds = make_video(project, story, options.silent)
     print(f"{file}  {seconds:.0f} seconds\nLook at overview.png next to it, then watch the video with sound.")
+    if unsaid := get(project, "video")["unsaid"]:
+        print("The video never mentions: " + ", ".join(unsaid))
     share(project)
 
 
@@ -611,6 +620,7 @@ def add_commands(commands, get_project):
     video = add("video", run_video, "make the video from a story")
     video.add_argument("--preview", action="store_true", help="only one picture of each scene, to design quickly")
     video.add_argument("story", nargs="?")
+    video.add_argument("--voices", action="store_true", help="list the voices")
     video.add_argument("--silent", action="store_true", help="captions only, without the voice service")
 
     solo = add("solo", run_solo, "play alone, with one of your agents")

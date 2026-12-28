@@ -99,6 +99,7 @@ These files run a hackathon:
 | `starter.py` | `allnighter new`: a web app to start from |
 | `look.py`, `looks/` | `allnighter look`: starts the design of a video |
 | `video.py` | `allnighter video`: records, speaks, draws and joins the scenes |
+| `voices.py` | The menu of voices, and scenes that you read aloud yourself |
 | `music.py` | Plays the music under a video, from chords, tempo and sounds |
 
 ## What is a hook?
@@ -239,7 +240,7 @@ story.json (what is said and shown)   look/index.html (how it is drawn)
               |                                 |
    Python checks the facts           draw(scene, seconds) runs in a browser
    records the real product                     |
-   creates the voice, word by word              |
+   creates or takes the voice                   |
               +---------------+-----------------+
                               v
         engine.js moves the time, and Python takes a picture whenever something changes
@@ -251,6 +252,8 @@ story.json (what is said and shown)   look/index.html (how it is drawn)
 - **Why random directions?** Agents that choose freely tend to choose the same few styles. Python draws the subject's world, layout, motion and captions by chance, and the agent fits them to the project.
 - **Which rules can't be broken?** Results need evidence that was verified or attached, files must exist, and the time limit counts. Rules about storytelling can be broken with a written reason.
 - **Why does Python play the music?** Downloaded music can belong to somebody and get a video blocked. Python adds up sine waves for the chords, and ffmpeg repeats the result and lowers it under the voice.
+- **How does a recording stay with its scene?** Its file is named after the scene's words. If the scenes change places, it still fits, and if the words change, it's no longer used. Nobody tells us when you said each word, so captions share the time by the length of the words, and can be a little early or late.
+- **How does it know that a criterion is missing?** It looks for the beginning of its words in what the video says and shows, so "innovative" counts for "Innovation". It can be wrong, so this is only a warning.
 - **Why is it quick?** Pictures are only taken when something moves, scenes are drawn at the same time, and a scene is reused until its words, look or code change.
 
 ## How rooms work
@@ -359,6 +362,8 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - Removing a teammate takes away the team's private repository. What is on their laptop already stays there.
 - If another program already uses the demo's address, a check looks at that program.
 - The check for leaked keys can't tell a real key from a made-up one in a test. It names the line, so you can decide.
+- The menu of voices is a file from December 2026. If Microsoft adds or removes a voice, the menu doesn't know it. Its voices come through `edge-tts`, which isn't an official interface.
+- A recording stays on the laptop where it was made, so the same laptop must make the video.
 - The board travels only through team mode, not through rooms.
 - The app doesn't know about work that was started in a terminal, except that a step or task is taken.
 - A look that defines `window.frame` needs a picture for every frame, so it renders more slowly. A preview checks for text that is cut off or covered, but not for weak contrast.

@@ -515,6 +515,8 @@ def find_waiting(board, version):
         waiting += [("video", f"A stranger says about the video: {item['problem']} Better: {item['fix']}") for item in eyes.get("weaknesses", [])]
     if video and not re.search(r"youtu\.?be|vimeo\.com|loom\.com|\.mp4\b", str([board.get("submission", {}).get("text"), board.get("submission", {}).get("must")])):
         waiting.append(("video", "Upload the video, for example unlisted on YouTube, and put its link into the README and the form"))
+    if video.get("unsaid"):
+        waiting.append(("video", f"The video never mentions: {', '.join(video['unsaid'])}. AI judges read its words, so let an agent add each once where it fits"))
     newer = [item["claim"] for item in list_values(board, "evidence").values() if item["verified"] and 0 < video.get("time", 0) < item["time"]]
     if newer:
         waiting.append(("proof", f"This was proven after the video was made. Is it in the README and the form? {'; '.join(newer)}"))
