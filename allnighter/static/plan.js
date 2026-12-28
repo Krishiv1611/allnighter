@@ -395,6 +395,7 @@ function makeTask(task) {
 
 function showPlanTasks() {
   const { tasks } = plan;
+  find("push").checked = plan.pushes;
   find("tasks-block").hidden = !plan.idea;
   find("tasks-empty").hidden = Boolean(plan.idea);
   const done = tasks.filter((task) => task.status === "done");
@@ -505,6 +506,7 @@ find("start-team").addEventListener("click", async () => {
   refresh();
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
+find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
 find("start-fresh").addEventListener("click", async () => {
   if (!confirm(`Put the plan of ${plan.brief.name} away for the whole team? The code stays. Rules, rivals, ideas, tasks, proof and the video move into .allnighter/old.`)) return;
   find("fresh-result").textContent = (await act("fresh", {}))?.said || "";

@@ -8,4 +8,4 @@ STEP: Prepare the submission. The user submits it, never you.
    - the words for the given minutes, with the time of each part. Show the product within 20 seconds, and end with the strongest proof.
    - who clicks and who speaks, and what to do if the demo fails: play the recorded video.
    - the 8 hardest questions these judges will ask, each with an honest answer of at most 2 sentences: what is really new, who uses it, what the AI does, what it costs, what doesn't work yet.
-5. Run: allnighter check --final. It looks as a judge would. Fix what you can, and commit it. Then tell the user what only they can do: watch the video, push, make the repository public, upload, and submit at least an hour early.
+5. Run: allnighter check --final. It looks as a judge would. Fix what you can, commit it, and run: allnighter push. Then tell the user what only they can do: watch the video, make the repository public, upload, and submit at least an hour early.

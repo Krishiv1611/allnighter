@@ -29,6 +29,7 @@ from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import NOT_BLOCKING, SKIPPABLE, TRIES, add_note, choose_idea, choose_step, find_holder, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.models import get_choice, make_options
+from allnighter.push import push_work
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.sources import has_sources
@@ -53,7 +54,7 @@ NEEDS_A_PERSON = {
 }
 PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}\n"
-    "Nobody is watching, so don't ask questions. Change files only in this folder. Never push, publish or post anything. Finish with one sentence about the result."
+    "Nobody is watching, so don't ask questions. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one sentence about the result."
 )
 
 
@@ -168,7 +169,7 @@ def pick_agent(project, agents, resting, rounds_done, person):
 
 def look(project):
     """Changes whenever the code or the board really changed. A note alone, such as "I can't do this", is no progress."""
-    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "active/", "person/", "repairing"))), default=0)
+    return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if not key.startswith(("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing"))), default=0)
 
 
 def add_usage(project, person, agent, tokens):
@@ -373,6 +374,10 @@ def let_agent_work(project, night, step, agent, started):
     add_usage(project, night.person, agent, result["tokens"])
     night.rounds_done[agent] = night.rounds_done.get(agent, 0) + 1
     print(f"{AGENTS[agent]['name']}, {minutes:.1f} minutes, {result['tokens']:,} new tokens: {one_line(result['answer'], 300)}", flush=True)
+
+    # Also after an agent that failed at the end, because it commits only what it has tested.
+    if not stop_file(project).exists() and (said := push_work(project, night.person)):
+        print(said, flush=True)
 
     # The internet is gone, nobody is signed in, or a limit is reached. That says nothing about the step, so it's no try.
     night.failures[agent] = night.failures.get(agent, 0) + 1 if result.get("failed") else 0

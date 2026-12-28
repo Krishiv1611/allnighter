@@ -1,0 +1,105 @@
+"""`allnighter push`: finished work goes to the project's own repository on GitHub by itself.
+
+Python pushes and not the agent, because a push can't be taken back. It looks for keys in every
+new commit, joins what teammates pushed, and never replaces anything on GitHub.
+"""
+from pathlib import Path
+
+from allnighter.board import get, put
+from allnighter.code_version import run_git
+from allnighter.git_tools import git
+from allnighter.hackathon import one_line
+from allnighter.safe_files import find_secret_in_commits
+from allnighter.secrets_filter import hide_secrets
+from allnighter.shared_handoff import hide_home_folder
+
+TRIES = 3  # a teammate can push at the same moment
+
+
+class Solvable(ValueError):
+    """The next agent can solve this, unlike a missing sign-in."""
+
+
+def is_in_the_middle(project):
+    """Somebody started to merge or rebase. Then the last commit isn't what they want to publish."""
+    folder = Path(project, (run_git(project, "rev-parse", "--git-dir") or "").strip())
+    return any((folder / name).exists() for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply"))
+
+
+def contains(project, newer, older):
+    return run_git(project, "merge-base", "--is-ancestor", older, newer) is not None
+
+
+def join_newer_work(project, branch, theirs):
+    """What teammates pushed since then becomes part of our branch."""
+    if contains(project, "HEAD", theirs):
+        return
+    if run_git(project, "status", "--porcelain", "--untracked-files=no"):
+        raise ValueError("GitHub has newer work, and some changes here aren't committed. Commit them, then run: allnighter push")
+    if run_git(project, "merge", "--no-edit", theirs) is None:
+        run_git(project, "merge", "--abort")
+        raise Solvable(f"GitHub has newer work that changes the same lines. Run: git merge origin/{branch}, solve it, test it and commit it. Then run: allnighter push")
+
+
+def check_commits(project, commits):
+    if git(project, "log", "--name-only", "--diff-filter=d", "--format=", *commits, "--", ".allnighter"):
+        raise Solvable("A new commit holds the folder .allnighter, which is your private plan, so nothing was pushed. Take it out of that commit, and let Git ignore it. Keep the folder itself.")
+    name = find_secret_in_commits(project, commits)
+    if name:
+        raise Solvable(
+            f"{name} in a new commit holds a key or a password, so nothing was pushed. Take it out of that commit, not only out of the file, because everybody can read old commits. "
+            "Move the key into .env, which Git must ignore, so that it isn't lost. If it is only an example, change it so that it doesn't look real.")
+
+
+def send(project):
+    """Push this branch. Returns what happened, or "" if there is nothing to push."""
+    branch = (run_git(project, "branch", "--show-current") or "").strip()  # empty if no branch is open
+    if not branch or run_git(project, "remote", "get-url", "origin") is None or run_git(project, "rev-parse", "HEAD") is None:
+        return ""
+    theirs, new = f"refs/remotes/origin/{branch}", ["HEAD", "--not", "--remotes=origin"]
+    if contains(project, theirs, "HEAD"):
+        return ""
+    if is_in_the_middle(project):
+        raise ValueError("A merge or a rebase was started here and isn't finished. Finish it or undo it, then run: allnighter push")
+    for tries_left in reversed(range(TRIES)):
+        git(project, "fetch", "--quiet", "origin")
+        is_there = run_git(project, "rev-parse", "--verify", "--quiet", theirs) is not None
+        if not is_there and not git(project, "rev-list", *new):
+            return ""  # a new branch without any work
+        check_commits(project, new)
+        if is_there:
+            join_newer_work(project, branch, theirs)
+        count = len(git(project, "rev-list", "--no-merges", *(["HEAD", "--not", theirs] if is_there else new)).splitlines())
+        try:
+            git(project, "push", "--quiet", *([] if is_there else ["--set-upstream"]), "origin", f"HEAD:refs/heads/{branch}")
+            return f"Pushed {count} {'commit' if count == 1 else 'commits'} to the branch {branch} on GitHub."
+        except ValueError as error:
+            if "[rejected]" not in str(error) or not tries_left:  # that word alone means: somebody was quicker
+                raise
+
+
+def push_work(project, person):
+    """Push, and remember the problem if it doesn't work, so that a person hears about it. Returns what to tell."""
+    if get(project, "no_push"):
+        return ""
+    before = get(project, f"push/{person}") or {}
+    try:
+        said, now = send(project), {}
+    except ValueError as error:
+        problem = one_line(hide_home_folder(hide_secrets(str(error))), 600)
+        said, now = f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "tried": before.get("tried", False)}
+    if now != before:
+        put(project, f"push/{person}", now)
+    return said
+
+
+def take_stuck_push(project, person):
+    """A step of its own, because agents skip what stands beside their step. Only one try, then it waits for a person."""
+    stuck = get(project, f"push/{person}") or {}
+    if get(project, "no_push") or not stuck.get("solvable") or stuck["tried"]:
+        return ""
+    put(project, f"push/{person}", {**stuck, "tried": True})
+    return (
+        f"STEP: Get our newest commits onto GitHub. Until then nobody gets our work.\n\n{stuck['problem']}\n\n"
+        "Keep what both sides wanted. If you can't solve it, undo what you started, for example with git merge --abort, and save a note. Tasks come later, so do only this."
+    )

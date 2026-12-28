@@ -217,6 +217,16 @@ def test_other_websites_cannot_use_the_plan(project, worker, action):
     assert worker.started is None
 
 
+def test_pushing_is_on_until_somebody_turns_it_off(project):
+    prepare(project)
+    app = open_app(project)
+    assert see(app)["pushes"]
+    press(app, "push", on=False)
+    assert not see(app)["pushes"]
+    press(app, "push", on=True)
+    assert see(app)["pushes"]
+
+
 # ---------- Long work ----------
 
 def wait_for(condition, seconds=20):

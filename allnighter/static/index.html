@@ -237,6 +237,11 @@
           </form>
         </details>
       </section>
+      <section aria-labelledby="push-title">
+        <h2 id="push-title">On GitHub</h2>
+        <label class="check"><input id="push" type="checkbox"> Push finished work by itself</label>
+        <p class="hint">After each step, your commits go to the project's repository on GitHub, on the branch that is open here. Allnighter looks for keys in them first, joins what your teammates pushed, and never replaces anything. If something stops it, you find the reason on the page Tonight. This counts for the whole team.</p>
+      </section>
     </div>
 
     <!-- ==================== Check ==================== -->
@@ -574,7 +579,7 @@
             <label>New tokens at most <input name="tokens" type="number" min="10000" max="20000000" step="10000" value="500000" required></label>
             <button>Start</button>
           </form>
-          <p class="hint">Step after step, with every agent on this laptop. They stop at your limits, and when a decision is yours. They never push or publish.</p>
+          <p class="hint">Step after step, with every agent on this laptop. They stop at your limits, and when a decision is yours. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
         </details>
       </div>
     </section>

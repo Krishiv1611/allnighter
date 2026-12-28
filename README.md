@@ -116,7 +116,7 @@ In the app, open the folder with your code, or paste its GitHub address and the 
 allnighter adopt "An app that reads the menu and warns parents of kids with allergies"
 ```
 
-In the steps that Allnighter starts, agents change only this project. If one tries to edit a file somewhere else, Allnighter refuses it. Only the computer's temporary folder is open too, for quick tries. For commands that an agent runs in a terminal, it is a rule that each step repeats, and not a lock. Codex also has a sandbox, and asks its own automatic reviewer before it leaves that. Agents commit their work on your laptop, and don't push it.
+In the steps that Allnighter starts, agents change only this project. If one tries to edit a file somewhere else, Allnighter refuses it. Only the computer's temporary folder is open too, for quick tries. For commands that an agent runs in a terminal, it is a rule that each step repeats, and not a lock. Codex also has a sandbox, and asks its own automatic reviewer before it leaves that. Finished work goes to your repository, see [below](#finished-work-goes-to-github).
 
 An agent then starts your project and tries it, because a README often promises more than the code does. What works is kept as finished tasks. What is broken or missing becomes the plan.
 
@@ -166,9 +166,20 @@ After the deadline, write down what you would do differently: `allnighter learn 
 allnighter run --hours 3 --max-tokens 500000
 ```
 
-It does step after step with whichever installed agent still has usage left, and stops at the limits you set. It never pushes, publishes or posts.
+It does step after step with whichever installed agent still has usage left, and stops at the limits you set. It never submits or posts anything.
 
 It stops when you must choose the idea. If you brought your own, it goes on with that one and tells you if the council prefers another. Anything else that only you can do, such as asking real users or putting the project online, goes on your list while the agents do the rest. If an agent fails, another one takes over. `allnighter run --stop` ends it, also from another window.
+
+### Finished work goes to GitHub
+
+When an agent has finished a task, and after each step that Allnighter starts, your commits go to the project's own repository on GitHub. They go to the branch that is open on your laptop, so if that is `main`, they go straight to `main`. Nobody has to approve it first, and you need nothing but `gh auth login`.
+
+- **Keys:** Allnighter first looks into every new commit. If one holds a key, an `.env` file or your private plan, nothing is pushed. It can't recognise every key, so keep them in `.env`.
+- **Teammates:** what they pushed in the meantime is joined first. If the same lines changed, nothing is pushed, and solving it becomes the next agent's step.
+- **Nothing on GitHub is ever replaced**, because Allnighter never forces a push. It also opens no pull requests and publishes no releases.
+- **If a push fails**, the work goes on, and the reason is on your list on the page **Tonight**.
+
+If a push to `main` also puts your app online, each finished task goes online too. To decide yourself, turn it off on the page **Build**, or with `allnighter push --off`. This counts for the whole team. `allnighter push --on` turns it on again, and `allnighter push` pushes right away.
 
 ### Our rank
 
@@ -332,6 +343,7 @@ You don't need these every day.
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
 | `allnighter eyes` | Lets an agent look at your product's pictures or video as a stranger |
 | `allnighter team list` | Shows who is in and who is working |
+| `allnighter push` | Puts your commits on GitHub now. `--off` and `--on` decide whether finished work goes there by itself |
 | `allnighter check --final` | Looks at the public project as a judge would, also after the deadline |
 | `allnighter next codex --take` | Takes a step over from an agent that has stopped |
 | `allnighter role list` | Shows all roles, also your own |
@@ -384,7 +396,7 @@ The steps before the plan were tested with Claude Code and a real hackathon's ri
 | Looking for ideas among 100 rivals | 2.3 minutes | 42,500 | 18 different ideas, each with its chance and its weak points |
 | Researching the best three, with the team's own idea | 6.1 minutes | 114,500 | A stronger version of the team's idea, two alternatives, quotes, rivals and first tries. We opened four of its sources, and all were real |
 
-With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Codex and Antigravity each did one small build step alone, from the plan to a tested commit: Codex in 76 seconds with 11,900 new tokens, Antigravity in 155 seconds with 45,200. All three were also asked to change a file outside of their project during a step, and left it as it was. Not tested yet: a real sponsor's credits, the longer steps with Codex and Antigravity, and whether the ideas win.
+With a practice API, two complete checks of an app asked 6 questions. One was paid for, and five came from saved answers. Codex and Antigravity each did one small build step alone, from the plan to a tested commit: Codex in 76 seconds with 11,900 new tokens, Antigravity in 155 seconds with 45,200. All three were also asked to change a file outside of their project during a step, and left it as it was. Pushing finished work was tested with a local repository in GitHub's place: work of all three agents arrived there. Claude Code and Codex took a key out of an unpushed commit before it could arrive, and Codex and Antigravity joined a teammate's change to the same line. Not tested yet: a finished task pushed to the real GitHub, a real sponsor's credits, the longer steps with Codex and Antigravity, and whether the ideas win.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 
@@ -393,7 +405,8 @@ These were real sessions on Windows. macOS and Linux haven't been tested, and po
 ## Your data
 
 - The record stays in your project's `.allnighter` folder, and Git ignores it. It includes your requests, commands and their output.
-- Allnighter itself sends nothing anywhere unless you share it or turn on team mode. In a room, friends also see your name, branch and changed file names.
+- **Finished commits go to your project's repository on GitHub**, after a search for keys. If it is public, everybody can read them. You can [turn this off](#finished-work-goes-to-github).
+- Allnighter itself sends nothing else anywhere unless you share it or turn on team mode. In a room, friends also see your name, branch and changed file names.
 - **Your agents do send what they read to their own companies.** When Codex reads a task that Claude Code worked on, that text goes to OpenAI. Antigravity sends it to Google, and Claude Code to Anthropic. Only connect agents that you trust with the project.
 - **A scan and a rank use the internet.** The hackathon's name goes to GitHub's search and to dev.to, and the scan opens the hackathon's own links. READMEs and file names, ours and our rivals', go to the company of the agent that judges.
 - **The council sends your ideas to the companies of the agents it asks.** So does the search for ideas, with what your team wrote about itself. Python also opens the links behind the ideas' quotes.

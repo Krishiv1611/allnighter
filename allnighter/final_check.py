@@ -56,7 +56,7 @@ def check_github(project):
         problems.append(f"The repository {name} {trouble}. Make it public before you submit")
     public = (run_git(project, "ls-remote", "origin", "HEAD") or "").split("\t")[0]
     if public != (run_git(project, "rev-parse", "HEAD") or "").strip():
-        problems.append(f"The main branch of {name} on GitHub isn't the code of this laptop. Push or merge the final code")
+        problems.append(f"The main branch of {name} on GitHub isn't the code of this laptop. Commit the final code, merge it into that branch, and run: allnighter push")
     return problems
 
 

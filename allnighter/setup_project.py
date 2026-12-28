@@ -109,8 +109,10 @@ def projects_path():
 
 def read_projects():
     """The folders on this laptop that use Allnighter, the last used one first."""
-    path = projects_path()
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    try:
+        return json.loads(projects_path().read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):  # two programs wrote at the same moment. A project returns when it's opened again
+        return []
 
 
 def remember_project(project, forget=False):

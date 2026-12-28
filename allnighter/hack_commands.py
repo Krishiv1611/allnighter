@@ -16,6 +16,7 @@ from allnighter.hackathon import (
 )
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.people import play_solo, play_together
+from allnighter.push import push_work, take_stuck_push
 from allnighter.settings import read_settings
 from allnighter.sponsors import describe_sponsors
 from allnighter.team_notes import allnighter_command
@@ -159,7 +160,7 @@ def describe_code(project):
     return "\n".join(filter(None, [
         "Build and test with: " + ("; ".join(commands) or "nothing yet"),
         f"Start it with: {start}" if start else "",
-        f"Files: {', '.join(files[:MAX_FILES])}{more}" if files else "The project is still empty.",
+        f"Files that exist now: {', '.join(files[:MAX_FILES])}{more}" if files else "The project is still empty.",
     ]))
 
 
@@ -266,6 +267,8 @@ def describe_end(project, board):
 def make_step_text(project, agent, take=False, skip=()):
     """Everything an agent needs for its next step, and nothing more."""
     person = get_person(project)
+    if text := take_stuck_push(project, person):
+        return text
     step, task, owner = take_next(project, person, agent, take, skip)
     board = read_board(project)
     if step == "over":
@@ -525,7 +528,20 @@ def run_done(project, options):
     finish_task(project, options.task, options.result, get_person(project))
     print(f"Task {options.task} is done.")
     if run_git(project, "status", "--porcelain"):
-        print("Some changes aren't committed yet. Commit them, so that your teammates can get this work.")
+        print("Some changes aren't committed yet. Commit them, so that your teammates can get this work." + ("" if get(project, "no_push") else " Then run: allnighter push"))
+    if said := push_work(project, get_person(project)):
+        print(said)
+    share(project)
+
+
+def run_push(project, options):
+    if options.on or options.off:
+        put(project, "no_push", True if options.off else None)
+        print("Finished work goes to GitHub by itself now." if options.on else "Nothing is pushed any more. Your commits stay on this laptop until you push them.")
+    elif get(project, "no_push"):
+        raise ValueError("Pushing by itself is off in this project, so the user pushes. Only they decide that. To turn it on: allnighter push --on")
+    else:
+        print(push_work(project, get_person(project)) or "Everything is on GitHub already, or this branch has no repository there.")
     share(project)
 
 
@@ -739,6 +755,9 @@ def add_commands(commands, get_project):
     models.add_argument("--model", help="a name that the agent knows, such as opus")
     models.add_argument("--effort", help="low, medium, high, xhigh or max")
     models.add_argument("--default", action="store_true", help="go back to Allnighter's choice")
+    push = add("push", run_push, "put your commits on GitHub, after a search for keys")
+    push.add_argument("--on", action="store_true", help="push finished work by itself, which is the default")
+    push.add_argument("--off", action="store_true", help="never push by itself in this project")
     add("learn", run_learn, "remember something for your next hackathons").add_argument("text")
 
     eyes = add("eyes", run_eyes, "a stranger looks at the product's pictures, or at the video")

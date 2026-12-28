@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from allnighter import cli, desktop, plan_page
+from allnighter import cli, desktop, plan_page, setup_project
 from allnighter.setup_project import read_projects, remember_project, turn_off, turn_on
 from tests.helpers import run_git
 from tests.test_hackathon import BRIEF
@@ -132,6 +132,8 @@ def test_the_last_used_project_comes_first(tmp_path):
     for name in ("a", "b", "a"):
         remember_project(tmp_path / name)
     assert [Path(folder).name for folder in read_projects()] == ["a", "b"]
+    setup_project.projects_path().write_text('["a"]\n]', encoding="utf-8")  # two programs wrote at the same moment
+    assert read_projects() == []
 
 
 def test_a_person_agrees_in_the_app_before_the_team_starts(krish, api):

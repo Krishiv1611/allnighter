@@ -350,7 +350,7 @@ def test_a_step_holds_only_what_the_agent_needs(project):
     text = make_step_text(project, "claude")
     assert "STEP: Do this one task." in text and "Main path" in text and "Judges will see this interface" in text
     assert "STEP: Read the hackathon." not in text
-    assert "Files: app.py" in text and '"ai_role"' not in text
+    assert "Files that exist now: app.py" in text and '"ai_role"' not in text
     assert len(text) < 5000  # about 1,250 tokens
     assert "is doing the step 'build' right now" in make_step_text(project, "codex")
 

@@ -28,7 +28,7 @@ EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path
 NOT_BLOCKING = ("evidence", "video")  # one agent is enough for these, and the others go on with what comes next
 SKIPPABLE = ("adopt", "research", "explore", "council", "evidence", "eyes", "rank", "improve", "video")
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
-ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo")  # the only things on the board that outlive a hackathon
+ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
@@ -629,6 +629,7 @@ def find_waiting(board, version):
         waiting += [("submit", problem) for problem in final["problems"]]
     else:
         waiting += [("check", item) for item in check.get("person", [])]
+    waiting += [("build", f"The newest commits{'' if person == 'me' else ' of ' + person} aren't on GitHub. {stuck['problem']}") for person, stuck in list_values(board, "push").items() if stuck]
     waiting += [
         ("proof", f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app")
         for item in list_values(board, "evidence").values() if item.get("attached") and not item["verified"]

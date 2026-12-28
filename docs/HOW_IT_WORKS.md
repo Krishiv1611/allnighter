@@ -97,6 +97,7 @@ These files run a hackathon:
 | `evidence_plan.py` | `allnighter evidence plan`: chooses the proof for this project |
 | `fresh_eyes.py` | `allnighter eyes`: an agent that knows nothing about the project says what it sees |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
+| `push.py` | `allnighter push`: puts finished commits on GitHub, after a search for keys |
 | `plan_page.py` | The hackathon's plan in the app: its data and its buttons |
 | `desktop.py` | The Windows app: its window, and the first page with all projects and tools |
 | `../installer/` | Makes the Windows setup |
@@ -201,7 +202,8 @@ read -> (adopt) -> research -> explore -> idea -> council -> choose -> plan -> e
 `list_due_steps` in `hackathon.py` is one function with plain conditions. It looks at the board and the code's fingerprint, so any agent that asks gets the right step, and a check or rank of older code doesn't count.
 
 - **How do agents share the work?** A task or step is claimed for 45 minutes. The hook renews the claim while its agent works. If the agent stops, the claim ends and the next one takes it. You can also free it in the app at once.
-- **How does finished code reach the others?** `allnighter done` saves the commit. If your copy doesn't contain a teammate's commit, your agent gets the exact `git merge` command, and asks you first.
+- **How does finished code reach the others?** `allnighter done` saves the commit. If your copy doesn't contain a teammate's commit, your agent gets the exact `git merge` command, and asks you first. The code itself arrives because `push.py` pushes it, after `allnighter done` and after each step of `allnighter run`.
+- **Why does Python push, and not the agent?** A push can't be taken back, so it must be the same careful steps each time: fetch, look for keys in every new commit, join newer work, then a normal push that GitHub refuses if somebody was quicker. Then it starts again, at most three times. It undoes a merge with conflicts and never forces a push. A problem is saved on the board, so a person sees it on the page Tonight. A key or a conflict also becomes the next agent's step, but only once, so a problem that no agent can solve doesn't use up the night. A sandbox such as Codex's may also keep an agent away from your sign-in, but `allnighter run` works outside of it.
 - **What if something can't be fixed?** Every problem gets one or two repair steps, and `allnighter run` gives each task two tries. After that it goes on the list for a person, and the project still reaches its video and submission. A missing submission loses more than any bug.
 - **What is only a person's work?** Tasks marked `by_hand`, links that only work on one laptop, evidence that nobody confirmed, and problems that stay. `list_waiting` collects them, and no agent waits for them.
 - **How is the proof chosen?** An agent knows which proof fits a project, but it likes big promises. So it only suggests, and answers a few yes-or-no facts: does the result come from outsiders, can a judge repeat it, is it compared with something? Python gives the points, with the hackathon's weights and the time left, and chooses at most three.
