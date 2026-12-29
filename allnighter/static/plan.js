@@ -26,6 +26,9 @@ const STEPS = {
   name: ["Find a real name", "An agent suggests names that no rival has. Then all of you say yes to one."],
   jury: ["Let an agent play the jury", "It follows the README in a fresh copy, watches the video, and checks every rule and every claim. What costs points is repaired."],
   done: ["Ready to submit", "Watch the video once more, copy the answers for the form, and submit it yourself. An hour early is best."],
+  early: ["The hackathon hasn't begun yet", "The plan is ready. Many hackathons disqualify for code or commits from before the start, so the agents wait."],
+  paper: ["Make the slides or the document", "The rules want a file. An agent writes it, and Python prints it and counts its pages. You look through it and upload it."],
+  stage: ["Prepare the live final", "An agent writes the pitch for it, and the hardest questions with honest answers. Then you rehearse."],
   over: ["The deadline has passed", "Judges may still open your links, so keep the project online. Then get some sleep."],
 };
 const JOB_NAMES = {
@@ -113,7 +116,7 @@ function showTime() {
   find("line").style.setProperty("--now", getPlace(now));
   find("line").style.setProperty("--freeze", getPlace(brief.freeze_time));
   find("line").classList.toggle("working", isAnyoneWorking());
-  find("mark-start").textContent = `Started ${formatDay(brief.started)}`;
+  find("mark-start").textContent = `${brief.started > now ? "Starts" : "Started"} ${formatDay(brief.started)}`;
   const untilTheEnd = brief.freeze_time >= brief.deadline_time;
   find("mark-freeze").textContent = brief.phase !== "build" ? "New features have stopped" : untilTheEnd ? "New features until the deadline" : `New features stop ${formatDay(brief.freeze_time)}`;
   find("mark-freeze").disabled = brief.phase === "over";
@@ -163,6 +166,8 @@ function describeNow() {
   if (plan.holder) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
   if (step === "read" && plan.has_sources) return [title, "The page is saved. Now an agent has to write down what it asks for."];
   if (plan.submitted && step === "done") return ["It's handed in", `${describePerson(plan.submitted.by)} said so on ${formatDate(plan.submitted.time)}. Keep the project online until the winners are named.`];
+  if (step === "early") return [title, `It begins on ${formatDate(plan.begins)}. ${text}`];
+  if (step === "over" && plan.submitted && brief.final?.time > Date.now() / 1000) return ["Rehearse for the final", `It is on ${formatDate(brief.final.time)}. Say the pitch aloud three times with a clock, and let somebody ask you the questions below.`];
   if (step === "over" && !plan.submitted) return ["The deadline has passed", "Nobody has said that your entry was handed in. Look at the hackathon's page now, and write to the organisers at once if it isn't there."];
   if (step === "done" && plan.waiting.length) return ["Almost ready to submit", "The agents are done. Look at what still waits for one of you, then submit it yourself. An hour early is best."];
   if (step === "choose" && plan.solo) return [title, "Compare the ideas, sleep on it if you can, and choose one."];
@@ -190,14 +195,14 @@ function showNow() {
   const [title, text] = describeNow();
   find("now-title").textContent = title;
   find("now-text").textContent = text;
-  const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`), reread: [...(plan.rules_changed?.new || []), ...(plan.rules_changed?.lost || []).map((name) => `Gone or changed: ${name}`)] }[step] || [];
+  const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`), reread: [...(plan.rules_changed?.new || []), ...(plan.rules_changed?.lost || []).map((name) => `Gone or changed: ${name}`)], over: plan.stage?.questions?.map(({ question, answer }) => `${question} ${answer}`) }[step] || [];
   const known = Object.entries(plan.about).map(([person, text]) => `${describePerson(person)}: ${text}`);
   const looksForIdeas = ["adopt", "explore", "idea"].includes(step);
   if (plan.handover?.text && !plan.ours) known.unshift(`Your idea so far: ${plan.handover.text}`);
   const shown = looksForIdeas || step === "read" ? known : list;
   redraw("now-list", shown, () => shorten("now-list", makeItems(shown), 3));
 
-  const canStart = !["choose", "done", "over"].includes(step) && !(step === "read" && !plan.has_sources);
+  const canStart = !["choose", "done", "over", "early"].includes(step) && !(step === "read" && !plan.has_sources);
   const isBusy = isJobRunning() || Boolean(plan.holder);
   find("read-form").hidden = step !== "read";
   find("read-button").disabled = isBusy || !getChosenAgent();
@@ -211,6 +216,7 @@ function showNow() {
   find("about-form").hidden = !looksForIdeas;
   find("start-step").hidden = !canStart;
   find("free-step").hidden = !plan.holder || isJobRunning();
+  find("allow-early").hidden = step !== "early";
   find("skip-step").hidden = !plan.can_skip || isBusy;
   find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
   const agent = getChosenAgent() ? getAgentName(getChosenAgent()) : "an agent";
@@ -269,6 +275,8 @@ function showRules() {
   const list = (value) => (Array.isArray(value) ? value.join("; ") : value);
   redraw("rules-more", brief, () => makeFacts([
     ["How judging works", brief.judging], ["Prizes", list(brief.tracks)], ["Tools of the sponsors", brief.sponsors ? "" : list(brief.sponsor_tools)],
+    ["It begins", plan.begins && formatDate(plan.begins)], ["Must be handed in too", brief.hand_ins?.map((item) => `${item.what}${item.due ? `, until ${formatDate(item.due)}` : ""}`).join("; ")],
+    ["Live final", brief.final?.time && `${formatDate(brief.final.time)}. ${brief.final.how || ""}`], ["Team", brief.team_size?.length ? `${brief.team_size.join(" to ")} people` : ""], ["Who may enter", brief.who_may_enter],
     ["Code from before the start", brief.old_code], ["AI judges", brief.ai_judges], ["Video", brief.video_seconds && `At most ${brief.video_seconds} seconds`],
     ["Will judges see a user interface?", brief.frontend ? "Yes, so design counts" : "No"], ["Read from", list(brief.sources)],
   ]));
@@ -685,6 +693,9 @@ find("all-rivals").addEventListener("click", async () => {
 find("free-step").addEventListener("click", async () => {
   const { step, holder } = plan; // the page goes on while the person reads the question
   if (await askPerson(`Has ${describeHolder(holder).replace("Your", "your")} stopped?`, "Take this step over", "Then the step is free again, and you can start it here.")) act("free", { name: step, holder });
+});
+find("allow-early").addEventListener("click", async () => {
+  if (await askPerson("Do the rules allow code from before the start?", "Yes, start building", "Read them once more first. If they don't, commits from today can disqualify you.")) act("early", { on: true });
 });
 find("skip-step").addEventListener("click", async () => {
   const { step } = plan;

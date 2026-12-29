@@ -2,6 +2,7 @@
 import base64
 import re
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from allnighter.board import get, put, read_board
@@ -529,3 +530,18 @@ def test_the_page_shows_what_the_organisers_changed(project, real_page):
     page.go("tonight")
     page.locator("#now-title", has_text="The organisers changed something").wait_for()
     assert "Extended: submissions close <b>on Monday</b>" in page.locator("#now-list").inner_text()
+
+
+def test_before_the_start_a_person_can_say_that_code_is_allowed(project, real_page):
+    brief = get(project, "brief")
+    begins = datetime.fromtimestamp(time.time() + 50 * 3600, timezone.utc).isoformat()
+    put(project, "brief", {**brief, "begins": begins, "deadline_time": time.time() + 90 * 3600, "team_size": [2, 4], "final": {"when": "x", "time": time.time() + 200 * 3600, "how": "10 minutes live"},
+                           "hand_ins": [{"what": "Slides <b>for round 1</b>", "due": time.time() + 80 * 3600, "form": "pdf"}]})
+    page = real_page
+    page.go("tonight")
+    page.locator("#now-title", has_text="The hackathon hasn't begun yet").wait_for()
+    assert "It begins on" in page.locator("#now-text").inner_text()
+    page.locator("#allow-early").click()
+    page.get_by_role("button", name="Yes, start building").click()
+    page.locator("#allow-early").wait_for(state="hidden")
+    assert get(project, "early_allowed") is True and "Slides <b>for round 1</b>" in page.locator("body").inner_html().replace("&lt;", "<").replace("&gt;", ">")

@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from allnighter.board import get, put
-from allnighter.hackathon import HOUR, get_phase
+from allnighter.dates import get_last_date
+from allnighter.hackathon import HOUR
 from allnighter.sources import MAX_TEXT, download, is_page, read_html, simplify, sources_folder
 
 LOOK_EVERY = HOUR
@@ -77,7 +78,7 @@ def look_again(project):
 def look_if_old(project):
     """Once an hour, on the laptop that saved the pages."""
     brief = get(project, "brief")
-    if not brief or get_phase(brief) == "over" or time.time() - get(project, "rules_seen", 0) < LOOK_EVERY or not any(sources_folder(Path(project)).glob("*.txt")):
+    if not brief or time.time() > get_last_date(brief) or time.time() - get(project, "rules_seen", 0) < LOOK_EVERY or not any(sources_folder(Path(project)).glob("*.txt")):
         return None
     return look_again(project)
 

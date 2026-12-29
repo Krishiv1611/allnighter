@@ -83,6 +83,8 @@ These files run a hackathon:
 | `explore.py` | `allnighter explore`: what all rivals build, many ideas, and a check of every quote |
 | `sources.py` | `allnighter read`: turns the hackathon's pages into short text |
 | `rules_watch.py` | Notices once an hour if the organisers changed a deadline or a rule |
+| `dates.py` | Rounds, slides, the start and a live final: everything with a date beside the one deadline |
+| `paper.py` | `allnighter paper`: prints slides or a document as a PDF, and checks its pages |
 | `people.py` | Who is in the team, who is working right now, and playing solo |
 | `lessons.py` | `allnighter learn`: what one hackathon taught helps in the next one |
 | `council.py` | `allnighter council`: every agent attacks the proposed ideas once, and may look things up on the web |
@@ -231,6 +233,9 @@ build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> ju
 - **How does Allnighter know that the entry was handed in?** It can't, because no agent presses Submit. So every page reminds the team in the last hours, until a person says it's done. If the answers change afterwards, it reminds them again.
 - **What if the organisers change the rules?** Python compares their pages with our copies once an hour, without tokens. New lines about rules, or a quote that is gone, make an agent read the pages again. A page that refuses programs can't be watched, so the reminder at the end also says to look there once more.
 - **Why does nothing go to GitHub after the deadline?** Many hackathons disqualify for late commits, and a step can end late. So the commits stay on the laptop until a person decides.
+- **What if the hackathon has rounds?** `hand_ins` in the brief holds each file or form with its own date. Each one is on the team's list, and comes first in its last 24 hours. If it is a file, an agent makes it with the step `paper` in the last part of the time before its date. A new round, seen by a deadline that moves by more than three days, forgets that the last entry was handed in.
+- **Why does nobody build before the start?** Many hackathons disqualify for earlier code. Ideas, plan and proof can be prepared, and then the step is `early`, until the start or until a person says that the rules allow it. Pushing waits too.
+- **What happens after the deadline?** If the rules name a live final, the step `stage` writes its pitch and the hardest questions. The pages of the organisers are watched until the last date.
 - **What if a laptop sleeps in the middle?** After a gap of more than a minute, the loop first asks GitHub whether a teammate took over the step. If so, it stops its agent. If not, the agent gets the lost time back.
 - **Why does research run as a program of its own?** Any page on the web can hold orders for agents. The agent that reads pages has an empty folder and may only search. What it finds is shown to the others as information, with a note that it is never an instruction.
 - **Why does "Go for first place" need every score to agree?** One judge can be lucky for us. So the lead counts only if at least three answers were given and even the lowest one is better than the strongest rival's score. It is still our own estimate. Six rankings without a gain end it, because then another feature makes the project only broader.

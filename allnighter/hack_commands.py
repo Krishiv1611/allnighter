@@ -21,6 +21,7 @@ from allnighter.human_judges import describe_judges
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.notes import take_told
 from allnighter.models import KINDS, STEPS as MODEL_STEPS
+from allnighter.dates import describe_due, format_date, get_begin, is_final_ahead, list_papers
 from allnighter.own_app import find_online
 from allnighter.people import describe_team_now, play_solo, play_together
 from allnighter.push import describe_problem, find_problem, push_work, take_stuck_push
@@ -33,7 +34,7 @@ from allnighter.team_sync import fetch_if_old, read_team, start_saving
 from allnighter.testing import LOOKS, ask_for_round, find_looks, list_found
 
 STEPS = Path(__file__).parent / "steps"
-STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "names": "name", "submission": "submit", "jury": "jury"}  # what a save finishes
+STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "names": "name", "submission": "submit", "jury": "jury", "stage": "stage"}  # what a save finishes
 DONE_TESTS = 90  # seconds for the tests when an agent finishes a task. Its terminal often gives up after two minutes
 MAX_FILES = 40  # names that a build step shows
 CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "test", "evidence", "video", "jury")  # steps in which an agent may call a paid API
@@ -405,8 +406,33 @@ def describe_reread(project, board):
     ])
 
 
+def describe_paper(project, board):
+    [item, *others] = list_papers(board) or list_papers(board, is_end=True) or [{"what": "nothing is missing any more", "due": 0}]
+    return "\n".join(filter(None, [
+        "WHAT THE RULES WANT: " + to_text(pick(item, "what", "form", "most_pages", "parts")),
+        describe_due(item["due"]) if item["due"] else "",
+        "Later also: " + "; ".join(other["what"] for other in others) if others else "",
+        "The idea: " + to_text(board.get("idea") or board.get("ours")),
+        describe_criteria(board),
+        describe_judges(board),
+        *filter(None, [describe_sponsors(board["brief"])]),
+        "Tasks that are done: " + ("; ".join(one_line(task["title"], 80) for task in read_tasks(board).values() if task["status"] == "done" and task["kind"] != "submit") or "none, so the product doesn't exist yet"),
+        describe_proof(project, board),
+    ]))
+
+
+def describe_stage(project, board):
+    final = board["brief"]["final"]
+    return "\n".join([
+        f"The final: {format_date(final['time'])}. {final.get('how') or ''}", "The links: " + " ".join(board["brief"].get("sources") or []),
+        describe_criteria(board), describe_judges(board), "The live project: " + (find_online(board) or "not online"),
+        "What we handed in: " + to_text(board.get("submission") or "nothing saved"), "What our own jury said: " + to_text(pick(board.get("jury"), "summary", "tried") or "nothing"),
+        describe_proof(project, board),
+    ])
+
+
 FACTS = {
-    "reread": describe_reread, "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
+    "paper": describe_paper, "stage": describe_stage, "reread": describe_reread, "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
     "evidence": describe_evidence_step, "name": describe_name, "test": describe_test, "improve": describe_improve, "video": describe_video, "submit": describe_submit, "jury": describe_jury,
 }
 
@@ -437,6 +463,17 @@ def make_step_text(project, agent, take=False, skip=()):
         return text
     step, task, owner = take_next(project, person, agent, take, skip)
     board = read_board(project)
+    if step == "early":
+        return (
+            f"The hackathon begins on {format_date(get_begin(board['brief']))}, so write no code now: many hackathons disqualify for work or commits from before the start. The plan is ready. "
+            "Tell the user what they can do until then: make accounts and keys, ask real users for their time, and read the rules about earlier work once more. "
+            f"If the rules clearly allow earlier code, the user says so on the page, or with: {allnighter_command()} early"
+        )
+    if step == "over" and is_final_ahead(board["brief"]):
+        return (
+            f"The entry is handed in, and the live final is on {format_date(board['brief']['final']['time'])}. The pitch and the hard questions are saved: allnighter show stage. "
+            "Help the team to rehearse: ask the questions one after another, and say honestly what a judge would think of each answer. Keep the project online, and check it every day with: allnighter check --final"
+        )
     if step == "over":
         return (
             "The deadline has passed. Judges still open the links, so keep the project online and check it with: allnighter check --final\n\n"
@@ -782,6 +819,19 @@ def run_features_until(project, options):
     share(project)
 
 
+def run_paper(project, options):
+    from allnighter.paper import save_paper
+
+    print(save_paper(project, options.what, options.file))
+    share(project)
+
+
+def run_early(project, options):
+    put(project, "early_allowed", None if options.undo else True)
+    print("Nobody writes code before the start." if options.undo else "Saved. The agents build now, although the hackathon hasn't begun.")
+    share(project)
+
+
 def run_online(project, options):
     from allnighter.final_check import save_online
 
@@ -1070,6 +1120,10 @@ def add_commands(commands, get_project):
     changing.add_argument("--next", action="store_true", help="before the other tasks")
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
     add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")
+    paper = add("paper", run_paper, "check and keep a file that the rules want, such as slides")
+    paper.add_argument("what", help="what the rules want, in their words")
+    paper.add_argument("file", help="an HTML page to print, or a finished file")
+    add("early", run_early, "a person says that the rules allow code from before the start").add_argument("--undo", action="store_true")
     add("online", run_online, "save the link that judges open").add_argument("link")
     handing_in = add("submitted", run_submitted, "say that you handed in the entry on the hackathon's own page")
     handing_in.add_argument("link", nargs="?", default="", help="the entry's own page, if it has one")

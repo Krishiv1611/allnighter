@@ -26,6 +26,7 @@ from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
 from allnighter.credits import saver
+from allnighter.dates import format_date, get_begin
 from allnighter.evidence_plan import is_settled
 from allnighter.explore import describe_longlist, explore
 from allnighter.final_check import describe_final, run_final_check
@@ -416,6 +417,15 @@ def do_round(project, night):
         return "Everything is ready. Check the submission yourself, then submit it."
     if step == "over":
         return "The deadline has passed."
+    if step == "early":
+        begin = get_begin(board["brief"])
+        if night.rounds == 1 or begin > night.give_up:
+            return f"The hackathon begins on {format_date(begin)}, and code from before that can disqualify you. The plan is ready. If the rules allow it: allnighter early"
+        if night.waiting_for != "early":
+            print(f"The plan is ready. I begin to build on {format_date(begin)}, when the hackathon starts.", flush=True)
+            night.waiting_for = "early"
+        pause(project, min(LOOK_AGAIN, max(1, begin - time.time())))
+        return ""
     if night.goal and not board.get("goal"):
         return "Somebody stopped this for the whole team."
     if step == "choose" and night.rounds > 1 and (own := get(project, "ours")):

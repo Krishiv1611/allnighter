@@ -39,7 +39,7 @@ def get_ready(project):
     task_id = next(task_id for task_id, task in read_tasks(read_board(project)).items() if task["title"] == TASK["title"])
     put(project, f"result/{task_id}", {"status": "done", "result": "ok", "time": time.time()})
     for key, value in {"check": {"code_version": "v1", "problems": [], "passed": [], "skipped": []}, "test": TESTED, "video": {"time": 1, "code_version": "v1"},
-                       "submission": {"text": "x", "must": {}, "time": 1}, "final": {"code_version": "v1", "problems": []}, "jury": {"code_version": "v1", "round": 9, "serious": 0, "time": 1}}.items():
+                       "submission": {"text": "x", "must": {"public repository": "https://github.com/a/b"}, "time": 1}, "final": {"code_version": "v1", "problems": []}, "jury": {"code_version": "v1", "round": 9, "serious": 0, "time": 1}}.items():
         put(project, key, value)
     for step in ("eyes", "evidence", "jury", "test"):
         skip_step(project, step)

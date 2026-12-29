@@ -12,6 +12,7 @@ from pathlib import Path
 
 from allnighter.board import get, list_values, put, read_board, read_rows, release
 from allnighter.code_version import get_code_version, list_changed_names, run_git
+from allnighter.dates import check_dates, describe_due, format_date, get_begin, is_early, is_final_ahead, list_papers, name_paper, needs_file, read_date
 from allnighter.locks import WORK_LASTS, find_holder, take
 from allnighter.proof_kinds import KINDS
 from allnighter.settings import read_settings, write_settings
@@ -27,11 +28,11 @@ NOISE = 5  # points. The same project got scores that differ this much, so a sma
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
-NOT_BLOCKING = ("evidence", "name", "video", "reread")  # one agent is enough for these, and the others go on with what comes next
+NOT_BLOCKING = ("evidence", "name", "video", "reread", "paper")  # one agent is enough for these, and the others go on with what comes next
 BESIDE = {"hunt": ("research",), "submit": ("build", "check", "fix"), "fix": ("video",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
 SEARCHES = 3  # members who can look for ideas at the same moment
 MOST_ROUNDS = 6  # rankings without a better score on the way to first place. After that a person must look at it
-SKIPPABLE = ("reread", "adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury")
+SKIPPABLE = ("reread", "adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury", "paper", "stage")
 FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
 NO_MONEY = (
@@ -42,8 +43,10 @@ ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", 
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
-    "proof.json", "steps.json", "test.json", "jury.json", "idea.json", "talk", "told",
+    "stage.json", "hand-in", "proof.json", "steps.json", "test.json", "jury.json", "idea.json", "talk", "told",
 )
+BETWEEN = re.compile(r"(\d[\d,.]*)\s*(?:-|–|—|to|and)\s*(\d[\d,.]*)\s*(char\w*|words?)", re.IGNORECASE)  # "150-250 words"
+NEW_ROUND = 72 * HOUR  # a deadline that moves further than this is no extension, but another round
 LIMIT = re.compile(r"(?:max\w*|at most|up to|limit\w*|under|within)\D{0,15}?(\d[\d,. ]*)\s*(char\w*|words?)", re.IGNORECASE)  # in the name of a form's field
 NO_ANSWER = re.compile(r"\W*(no|none|to ?do|tbd|later|pending|soon|n/?a|not yet|unknown|x+)?\W*", re.IGNORECASE)
 NOBODY = re.compile(r"\W*(every(one|body)|any(one|body)|all|people|users)\W*", re.IGNORECASE)
@@ -89,7 +92,7 @@ def check_brief(brief):
             raise ValueError(f"The weight of {criterion['name']} must be a number above 0. Use 1 for all if the rules give none.")
     if not isinstance(brief.get("frontend"), bool):
         raise ValueError("Say if judges will see a user interface: \"frontend\": true or false")
-    brief = check_sponsors(brief)
+    brief = check_dates(check_sponsors(brief))
     return {**brief, "deadline_time": deadline.timestamp(), "started": brief.get("started") or time.time()}
 
 
@@ -170,6 +173,10 @@ def check_form(answers, fields):
     if empty:
         raise ValueError('Answer each field of the form in "fields", with its name copied word for word. If only a person can fill it, say what they write or upload there. Missing: ' + "; ".join(map(str, empty)))
     for field, answer in answers.items():
+        for least, most, unit in BETWEEN.findall(str(field)):
+            length = len(str(answer).split()) if unit.lower().startswith("w") else len(str(answer))
+            if not int(re.sub(r"\D", "", least)) <= length <= int(re.sub(r"\D", "", most)):
+                raise ValueError(f'The form wants {least} to {most} {unit} for "{field}", and the answer has {length}.')
         for number, unit in LIMIT.findall(str(field)):
             limit, length = int(re.sub(r"\D", "", number)), len(str(answer).split()) if unit.lower().startswith("w") else len(str(answer))
             if 0 < limit < length:
@@ -187,6 +194,9 @@ def check_submission(project, submission, brief):
     lost = [answer for answer in answers.values() if re.fullmatch(r"[\w./\\-]+\.\w{1,5}", answer) and not (Path(project) / answer).is_file()]
     if lost:
         raise ValueError(f"There is no file {', '.join(lost)}. A link starts with https://")
+    unmade = [rule for rule in brief["must"] if needs_file(rule) and not re.search(r"https?://", answers[rule]) and not any((Path(project) / word.strip("\"'(),;")).is_file() for word in answers[rule].split())]
+    if unmade:
+        raise ValueError(f'The rules want a file, and the answer names none that exists: {"; ".join(unmade)}. Make it first (allnighter how paper), and write its name, such as .allnighter/hand-in/slides.pdf')
     check_form(submission.get("fields") or {}, brief.get("form_fields") or [])
     form = Path(project) / ".allnighter" / "submission.md"
     if not form.is_file():
@@ -240,7 +250,7 @@ IS_FINAL = re.compile(r"once submitted|after submi|(?:is|are) final|(?:can't|can
 
 def add_people_tasks(project, brief):
     """What the rules ask of people and no agent can do. They see it from the first hour, because it can't be rescued at the end."""
-    known = {task["title"] for task in read_tasks(read_board(project)).values()}
+    known = {task["title"]: (task_id, task) for task_id, task in read_tasks(read_board(project)).items()}
     warning = next((f". The rules say: {rule}" for rule in brief["must"] if IS_FINAL.search(rule)), "")
     draft = {"title": "Open the form for our entry now, and copy its fields", "done_when": f"Every field with its limit stands in .allnighter/form.md. Save a draft only if the page clearly offers one, and never press Submit yet{warning}"}
     credits = [
@@ -249,11 +259,28 @@ def add_people_tasks(project, brief):
     ]
     tools = [item["tool"].lower() for item in brief.get("sponsors", []) if item.get("credits")]
     people = [item for item in brief.get("people", []) if not ("credit" in str(item.get("title")).lower() and any(tool in item["title"].lower() for tool in tools))]
-    for number, item in enumerate([draft, *credits, *people]):
+    for number, item in enumerate([*make_entry_tasks(brief), draft, *credits, *people]):
         need(item, "title")
-        if item["title"] not in known:
-            task = {"title": item["title"], "done_when": item.get("done_when") or "You did it", "until": item.get("until", "")}
+        due = item.get("due") or (read_date(item["until"], item["title"]) if re.match(r"\d{4}-\d\d-\d\dT", str(item.get("until", ""))) else 0)
+        when = {"until": format_date(due) if due else item.get("until", ""), "due": due}
+        if item["title"] in known:
+            task_id, task = known[item["title"]]
+            if task["status"] == "open" and due and task.get("due") != due:  # the organisers moved it
+                put(project, f"task/{task_id}", {**get(project, f"task/{task_id}"), **when})
+        else:
+            task = {"title": item["title"], "done_when": item.get("done_when") or "You did it", **when}
             put(project, f"task/{secrets.token_hex(3)}", {**task, "kind": "submit", "by_hand": True, "status": "open", "order": time.time() + number / 1000})
+
+
+def make_entry_tasks(brief):
+    """May we enter at all, and what must be handed in before the end?"""
+    size, who = brief.get("team_size"), brief.get("who_may_enter")
+    allowed = [f"a team has {size[0]} to {size[1]} people" if size[0] < size[1] else f"a team has exactly {size[0]} {'person' if size[0] == 1 else 'people'}"] if size else []
+    entry = [{"title": f"Check that you may enter: {one_line('; '.join([*allowed, *([str(who)] if who else [])]), 300)}", "done_when": "It is true for each of you, and everybody is registered. If not, solve it today, because no good project repairs it later"}] if allowed or who else []
+    limit = lambda item: f", at most {item['most_pages']} pages" if item.get("most_pages") else ""  # noqa: E731
+    return entry + [
+        {"title": f"Hand in: {item['what']}", "due": item.get("due", 0), "done_when": f"It is uploaded on the hackathon's page{limit(item)}"} for item in brief.get("hand_ins") or []
+    ]
 
 
 def save_tasks(project, tasks):
@@ -340,6 +367,7 @@ def save(project, kind, value, is_same=False):
         value = check_brief(value)
         if not is_same:
             check_same_hackathon(brief, value)
+        begin_new_round(project, brief, value)
         value["started"] = brief.get("started", value["started"])  # a new deadline doesn't start the hackathon again
         value["finish_hours"] = brief.get("finish_hours")  # a person chose it, and no agent changes it by reading the rules again
     elif kind == "idea":
@@ -355,6 +383,12 @@ def save(project, kind, value, is_same=False):
             raise ValueError(f'Try at least {FEWEST_TRIES} searches of your own first: allnighter scan --try "..." "..."')
     elif kind == "winners":
         value = check_winners(value)
+    elif kind == "stage":
+        need(value, "pitch", "questions")
+        need_list(value["questions"], dict, "questions", '[{"question": "...", "answer": "..."}]')
+        if len(value["questions"]) < 5:
+            raise ValueError("Prepare at least 5 hard questions, because judges ask more than one.")
+        value["time"] = time.time()
     elif kind == "submission":
         value = check_submission(project, value, brief)
     elif kind == "demo":
@@ -374,7 +408,7 @@ def save(project, kind, value, is_same=False):
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "names", "demo", "test", "submission", "jury")
+SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "names", "demo", "test", "submission", "jury", "stage")
 
 
 def check_names(project, names):
@@ -392,12 +426,12 @@ def check_names(project, names):
 def leave_idea(project, old):
     """Another idea needs its own plan, proof, rank, video and submission. The code and the finished tasks stay."""
     board = read_board(project)
-    for key in ("demo", "demo_changed", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury"):
+    for key in ("demo", "demo_changed", "stage", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury"):
         if key in board:
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
     for key in board:
-        if key.startswith(("look/", "ranked/")):  # the parts of test and history
+        if key.startswith(("look/", "ranked/", "paper/")):  # the parts of test and history, and slides about the old idea
             put(project, key, None)
     for task_id, task in read_tasks(board).items():
         if task["status"] == "open" and (task["kind"] != "submit" or task.get("idea")):
@@ -445,7 +479,15 @@ def change_deadline(project, deadline):
         deadline = datetime.fromisoformat(deadline).astimezone(datetime.fromisoformat(brief["deadline"]).tzinfo).isoformat() if re.search(r"(Z|[+-]\d\d:?\d\d)$", deadline) else deadline
     except ValueError:
         pass  # check_brief explains it
-    put(project, "brief", check_brief({**brief, "deadline": deadline}))
+    new = check_brief({**brief, "deadline": deadline})
+    begin_new_round(project, brief, new)
+    put(project, "brief", new)
+
+
+def begin_new_round(project, old, new):
+    """What we handed in for the last round says nothing about the next one."""
+    if old.get("deadline_time") and new["deadline_time"] - old["deadline_time"] > NEW_ROUND and get(project, "submitted"):
+        put(project, "submitted", None)
 
 
 def set_features_until(project, hours):
@@ -531,10 +573,7 @@ def add_note(project, text):
 
 def read_begin(brief):
     """When the hackathon itself begins, or 0 if we don't know. A date alone means midnight in the deadline's time zone."""
-    if not brief.get("begins"):
-        return 0
-    begin = datetime.fromisoformat(brief["begins"])
-    return (begin if begin.tzinfo else begin.replace(tzinfo=datetime.fromisoformat(brief["deadline"]).tzinfo)).timestamp()
+    return get_begin(brief)
 
 
 def get_start(brief):
@@ -782,17 +821,24 @@ def list_due_steps(board, version):
         yield "read"
     phase, check, ranking = get_phase(board["brief"]), board.get("check"), board.get("ranking")
     if phase == "over":
+        if is_final_ahead(board["brief"]) and "stage" not in board:
+            yield "stage"
         yield "over"
     if board.get("rules_changed") and "brief" in board:  # a new deadline or rule comes before everything that builds on the old one
         yield "reread"
     tasks = list_open_tasks(board)
-    if is_last_call(board) and has_plan(board) and not (tasks and tasks[0].get("first")):  # whatever else is left to do, we can hand something in
+    if list_papers(board):  # slides with a date of their own
+        yield "paper"
+    is_very_late = "brief" in board and board["brief"]["deadline_time"] - time.time() < get_reserve(board["brief"]) / 3  # then even a form about half a product is better than none
+    if is_last_call(board) and has_plan(board) and (is_very_late or not (tasks and tasks[0].get("first"))):  # whatever else is left to do, we can hand something in
         if is_early_check_due(board, version) or not tasks and check and check["code_version"] != version:
             yield "check"
         if list_fixable(check, phase):
             yield "fix"
         if is_missing(board, "video"):
             yield "video"
+        if list_papers(board, is_end=True):
+            yield "paper"
         if is_missing(board, "submission"):
             yield "submit"
         if "final" not in board:
@@ -826,6 +872,8 @@ def list_due_steps(board, version):
             yield "evidence"
         if board.get("working_name") and "names" not in board:
             yield "name"
+    if is_early(board) and phase == "build":
+        yield "early"
     if tasks:
         if not tasks[0].get("first"):  # the main path works
             if is_early_check_due(board, version):
@@ -850,6 +898,8 @@ def list_due_steps(board, version):
         yield "video"
     if needs_fresh_eyes(board) == "video":
         yield "eyes"
+    if list_papers(board, is_end=True):
+        yield "paper"
     if is_missing(board, "submission"):
         yield "submit"
     final = board.get("final", {})
@@ -869,6 +919,13 @@ def choose_step(board, version, skip=()):
 
 
 ONLY_HERE = "The demo only works on a laptop"
+
+
+def describe_date(board, task):
+    """Until when a person must do this, and if our file for it is ready."""
+    paper = board.get(f"paper/{name_paper(task['title'].removeprefix('Hand in: '))}") if task["title"].startswith("Hand in: ") else None
+    ready = f". The file is ready, so look through it: {paper['file']}" if paper else ""
+    return ready + (f". {describe_due(task['due'])}" if task.get("due") else f". Until: {task['until']}" if task.get("until") else "")
 
 
 def is_only_said(board, task):
@@ -894,12 +951,12 @@ def find_waiting(board, version):
     if "brief" not in board:
         return []
     # First what the main path waits for, then what has a date, and last what is only about handing in.
-    urgency = lambda task: (not task.get("first"), task["kind"] == "submit" and not task.get("until"), task["order"])  # noqa: E731
+    urgency = lambda task: (not (task.get("due") and task["due"] - time.time() < 24 * HOUR), not task.get("first"), task["kind"] == "submit" and not task.get("until"), task["order"])  # noqa: E731
     tasks, check, final = sorted(read_tasks(board).values(), key=urgency), board.get("check") or {}, board.get("final") or {}
     phase = get_phase(board["brief"])
     waiting = [
         ("proof" if task.get("proof_kind") else "build",  # there it can be marked as done
-         f"{task['title']}. Done when: {task['done_when']}{'. Until: ' + str(task['until']) if task.get('until') else ''}")
+         f"{task['title']}. Done when: {task['done_when']}{describe_date(board, task)}")
         for task in tasks if task["status"] == "open" and task.get("by_hand")
     ]
     if changed := board.get("rules_changed"):
@@ -971,7 +1028,7 @@ def list_choices(board, step, person="", agent="", version=""):
 
 def find_busy(board, rows, step, person, version, holder):
     """Who does this step, if nothing in it is left for us, or "". holder: which of our agents asks, if we know."""
-    if step in ("over", "done", "check", "final"):  # each laptop checks its own code
+    if step in ("over", "done", "early", "check", "final"):  # each laptop checks its own code
         return ""
     if step == "explore":
         return find_search(board, rows, person)[1]
@@ -1004,7 +1061,7 @@ def take_next(project, person, agent, take_over=False, skip=()):
         board, rows = read_board(project), {**read_rows(project), **taken}
         follow_team(project, board)
         step, owner = (choose_step(board, version, skip), "") if take_over else choose_free_step(board, rows, version, person, skip, holder)
-        if owner or step in ("over", "done", "explore"):  # the search for ideas takes its own locks
+        if owner or step in ("over", "done", "early", "explore"):  # the search for ideas takes its own locks
             return step, None, owner
         held = {name for name, _ in list_choices(board, step, person, agent, version) if find_holder(rows, name) == holder}
         for name, task in sorted(list_choices(board, step, person, agent, version), key=lambda choice: choice[0] not in held):  # first what it began

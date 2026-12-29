@@ -77,6 +77,9 @@ def find_errors(project, story, board):
     seconds = sum(get_length(project, scene) for scene in scenes)
     if seconds > limit:
         errors.append(f"About {seconds:.0f} seconds, but only {limit} are allowed. Cut {(seconds - limit) * WORDS_PER_SECOND:.0f} words.")
+    least = (board.get("brief") or {}).get("video_seconds_min") or 0
+    if seconds < least:
+        errors.append(f"About {seconds:.0f} seconds, but the rules want at least {least}. Show more of the product.")
     return errors
 
 

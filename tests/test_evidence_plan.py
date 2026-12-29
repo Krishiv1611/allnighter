@@ -165,11 +165,17 @@ def plan_task(project):
     return get(project, "proof_plan")["chosen"][0]["task"]
 
 
+def write_program(project, code):
+    """A measurement is a program in the project, and no line that somebody typed."""
+    (project / "measure.py").write_text(code)
+    return [sys.executable, "measure.py"]
+
+
 def test_a_proof_task_ends_only_with_a_recorded_result(project, ask):
     task_id = plan_task(project)
     with pytest.raises(ValueError, match="can't see this proof yet"):
         finish_task(project, task_id, "17 of 20")
-    evidence.measure(project, "17 of 20 menus right", [sys.executable, "-c", "print('17 of 20 right, baseline 9')"], task_id)
+    evidence.measure(project, "17 of 20 menus right", write_program(project, "print('17 of 20 right, baseline 9')"), task_id)
     assert read_tasks(read_board(project))[task_id]["status"] == "done"
     item = next(iter(list_values(read_board(project), "evidence").values()))
     assert item["verified"] and get_kind(item) == "benchmark" and "baseline 9" in (project / item["proof"]).read_text()
@@ -178,9 +184,9 @@ def test_a_proof_task_ends_only_with_a_recorded_result(project, ask):
 
 def test_a_claim_may_only_use_numbers_that_were_measured(project):
     with pytest.raises(ValueError, match="19, but the program didn't print that"):
-        evidence.measure(project, "19 of 20 menus right", [sys.executable, "-c", "print('17 of 20')"])
+        evidence.measure(project, "19 of 20 menus right", write_program(project, "print('17 of 20')"))
     with pytest.raises(ValueError, match="exit code 1"):
-        evidence.measure(project, "works", [sys.executable, "-c", "raise SystemExit(1)"])
+        evidence.measure(project, "works", write_program(project, "raise SystemExit(1)"))
     assert not list_values(read_board(project), "evidence")
 
 

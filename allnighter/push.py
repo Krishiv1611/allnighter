@@ -7,8 +7,9 @@ import re
 import time
 from pathlib import Path
 
-from allnighter.board import get, put
+from allnighter.board import get, put, read_board
 from allnighter.code_version import run_git
+from allnighter.dates import is_early
 from allnighter.git_tools import git
 from allnighter.hackathon import get_phase, one_line
 from allnighter.safe_files import find_secret_in_commits
@@ -121,8 +122,12 @@ def get_head(project):
 
 def count_late(project):
     """Commits that aren't on GitHub, although the deadline has passed."""
-    brief, branch = get(project, "brief"), (run_git(project, "branch", "--show-current") or "").strip()
-    if not brief or get_phase(brief) != "over" or not branch or run_git(project, "remote", "get-url", "origin") is None:
+    brief = get(project, "brief")
+    return count_waiting(project) if brief and get_phase(brief) == "over" else 0
+
+
+def count_waiting(project):
+    if not (run_git(project, "branch", "--show-current") or "").strip() or run_git(project, "remote", "get-url", "origin") is None:
         return 0
     return len((run_git(project, "rev-list", "HEAD", "--not", "--remotes=origin") or "").splitlines())
 
@@ -133,6 +138,8 @@ def push_work(project, person, is_late_wanted=False):
         return ""
     before = get(project, f"push/{person}") or {}
     try:
+        if not is_late_wanted and is_early(read_board(project)) and (count := count_waiting(project)):
+            raise ValueError(f"The hackathon hasn't begun, and many disqualify for commits from before the start. So {count} {'commit stays' if count == 1 else 'commits stay'} on this laptop. If the rules allow it, a person says so with: allnighter early")
         if not is_late_wanted and (late := count_late(project)):
             raise ValueError(f"The deadline has passed, and many hackathons disqualify for later changes. So {late} {'commit stays' if late == 1 else 'commits stay'} on this laptop. Only a person may decide otherwise, after a look at the rules: allnighter push --late")
         said, now = send(project), {}

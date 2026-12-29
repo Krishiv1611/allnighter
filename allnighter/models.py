@@ -29,10 +29,10 @@ STAGES = {  # every step of which a person can choose the model
     },
     "Plan and build": {"plan": "Plan", "build": "Build", "fix": "Repair", "talk": "Answer you"},
     "Test and prove": {"test": "Try to break it", "eyes": "Look at it like a stranger", "evidence": "Choose the proof"},
-    "Compare and hand in": {"rank": "Compare with the rivals", "improve": "Choose what to improve", "video": "Make the video", "submit": "Write the submission", "jury": "Play the jury"},
+    "Compare and hand in": {"rank": "Compare with the rivals", "improve": "Choose what to improve", "video": "Make the video", "paper": "Make slides", "submit": "Write the submission", "jury": "Play the jury", "stage": "Prepare the final"},
 }
 STEPS = {step: name for steps in STAGES.values() for step, name in steps.items()}
-THINK_HARD = ("scout", "explore", "idea", "council", "plan", "test", "eyes", "evidence", "rank", "improve", "jury")  # steps that get more effort: what they miss, nobody finds later
+THINK_HARD = ("scout", "explore", "idea", "council", "plan", "test", "eyes", "evidence", "rank", "improve", "jury", "stage")  # steps that get more effort: what they miss, nobody finds later
 LIST_TIMEOUT = 30  # seconds
 known = {}  # {agent: its models}, because asking the programs takes seconds
 

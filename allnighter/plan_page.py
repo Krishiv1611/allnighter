@@ -21,6 +21,7 @@ from allnighter.code_version import get_code_version
 from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
+from allnighter.dates import get_begin
 from allnighter.final_check import find_links, save_online, save_submitted
 from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
@@ -55,7 +56,7 @@ MAX_RIVALS = 60  # that the page lists
 DECIDED = {"use": "put this into the plan", "park": "kept this for later", "reject": "left this out"}
 MAX_WORDS = 8000  # characters of a text that a person writes. They still fit into one command on Windows
 MOST_TALKS = 3  # messages that agents answer at the same moment, and as many questions that they look into
-PART_OF = {"reread": "read", "adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit"}  # small steps inside a big one
+PART_OF = {"reread": "read", "adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit", "paper": "submit", "stage": "submit", "early": "build"}  # small steps inside a big one
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
@@ -243,6 +244,8 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "next_task": next((task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True) if not find_holder(rows, task["id"])), ""),
         "online": find_online(board),
         "submitted": board.get("submitted"),
+        "stage": board.get("stage"),
+        "begins": get_begin(brief or {}),
         "rules_changed": board.get("rules_changed"),
         "demo": (board.get("demo") or {}).get("url", ""),
         "has_readme": any(path.name.lower() in ("readme.md", "readme.rst", "readme.txt", "readme") for path in Path(project).iterdir()),
@@ -517,6 +520,7 @@ def add_plan(app, project, worker, our_page_only):
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
         "online": lambda data: save_online(project, get_text(data, "link", 500)),
+        "early": lambda data: put(project, "early_allowed", True if data.get("on") else None),
         "submitted": lambda data: save_submitted(project, get_person(project), get_text(data, "link", 500), bool(data.get("undo"))),
         "evidence/stop": lambda data: evidence.stop_run(project, get_text(data, "id", 40)),
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
