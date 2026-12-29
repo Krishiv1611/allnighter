@@ -370,7 +370,7 @@ def run(project, agents, person, rounds, hours, max_tokens, goal=0, skip=()):
         raise ValueError("Every step writes files, but none of these agents may edit. Give one a role that can: allnighter on --role claude=builder")
     night = SimpleNamespace(
         builders=builders, person=person, rounds=rounds, give_up=time.time() + hours * 3600, hours=hours, max_tokens=max_tokens, used=0, number=0,
-        crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip={*skip},
+        crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip={*skip}, left_out={*skip},
         goal=goal, working="", watched=0, before=count_usage(project, person),
     )
     if "claude" in builders and os.environ.get("ANTHROPIC_API_KEY"):
@@ -410,6 +410,8 @@ def do_round(project, night):
     step, owner = choose_free_step(board, read_rows(project), get_code_version(project), night.person, skip)
     is_climbing = bool(night.goal) and "brief" in board and get_phase(board["brief"]) == "build"
     if step == "done" and not owner and not is_climbing:
+        if missing := sorted(night.skip - night.left_out):
+            return f"What could be done is done, but it isn't ready. These steps didn't work: {', '.join(missing)}. The reasons stand above. Start them again on the page, or check yourself that you can submit without them."
         return "Everything is ready. Check the submission yourself, then submit it."
     if step == "over":
         return "The deadline has passed."

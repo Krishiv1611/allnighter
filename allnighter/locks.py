@@ -138,7 +138,7 @@ def hold(project, name):
     is_over, holder = threading.Event(), find_holder(read_rows(project), name)
 
     def stay():  # judges with the highest effort can need longer than a lock lasts, and no hook speaks for Python
-        while not is_over.wait(RENEW_AFTER):
+        while not is_over.wait(RENEW_AFTER) and not is_lost(project, name):  # a teammate may have taken it while this laptop slept
             put(project, f"claim/{name}", holder)
             if team:
                 start_saving(project)

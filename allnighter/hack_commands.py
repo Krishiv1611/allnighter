@@ -328,7 +328,7 @@ def describe_jury(project, board):
         describe_criteria(board),
         "Rules: " + "; ".join(filter(None, [*board["brief"]["must"], board["brief"].get("old_code"), board["brief"].get("ai_use")])),
         "How judges see it: " + to_text(board["brief"].get("judging") or "unknown"),
-        "The repository: " + ((run_git(project, "remote", "get-url", "origin") or "").strip() or "not on GitHub yet"),
+        "The repository: " + (re.sub(r"//[^/@]+@", "//", (run_git(project, "remote", "get-url", "origin") or "").strip()) or "not on GitHub yet"),  # without a password in it
         "What we hand in, and how we say that we meet each rule: " + to_text(board.get("submission") or "nothing yet"),
         "The team knows this already, so don't report it: " + "; ".join(problems) if problems else "",
         describe_proof(project, board),
@@ -381,7 +381,9 @@ def describe_waiting(project):
 
 def describe_end(project, board):
     video = board.get("video") or {}
-    place = "on your teammate's laptop" if video and not (Path(project) / video.get("file", "")).is_file() else video.get("file", "not made")
+    place = video.get("file", "not made")
+    if video and not (Path(project) / place).is_file():
+        place = f"{place} is missing on this laptop, so make it again" if read_rows(project)["video"]["person"] == ME else "on your teammate's laptop"
     return "\n".join(filter(None, [
         "Everything is ready. The user submits it, at least an hour before the deadline.",
         f"Answers for the form: .allnighter/submission.md, or in the app (allnighter open). Video: {place}",

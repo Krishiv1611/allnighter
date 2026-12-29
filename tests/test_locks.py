@@ -1,11 +1,13 @@
 """One member at a time: two laptops, one Git repository between them, and no luck involved."""
+import json
 import threading
 import time
+from contextlib import closing
 
 import pytest
 
 from allnighter import locks
-from allnighter.board import claim, put, read_board, read_rows, release
+from allnighter.board import claim, open_board, put, read_board, read_rows, release
 from allnighter.hackathon import take_next
 from allnighter.locks import find_holder, hold, notice_locks, set_free, take
 from allnighter.team_sync import fetch_everything, read_team, save_for_team
@@ -172,6 +174,19 @@ def test_a_ranking_that_takes_very_long_keeps_its_lock(both_in_team, monkeypatch
         assert read_rows(krish)["claim/rank"]["time"] > before
     time.sleep(0.3)
     assert not find_holder(read_rows(krish), "rank"), "and nothing takes it back afterwards"
+
+
+def test_a_ranking_does_not_take_its_lock_back_from_a_teammate(both_in_team, monkeypatch):
+    """The laptop slept, asha took over, and after waking up both believed that they were the only one."""
+    krish, asha = both_in_team
+    monkeypatch.setattr(locks, "RENEW_AFTER", 0.2)
+    with hold(krish, "rank"):
+        with closing(open_board(krish)) as connection:  # what arrives when asha has taken it
+            connection.execute("UPDATE board SET value = ?, person = 'asha', time = ? WHERE key = 'claim/rank'", (json.dumps("asha/claude"), time.time()))
+            connection.commit()
+        time.sleep(0.6)
+        assert find_holder(read_rows(krish), "rank") == "asha/claude"
+    assert find_holder(read_rows(krish), "rank") == "asha/claude"
 
 
 def send_command(project, session, command):

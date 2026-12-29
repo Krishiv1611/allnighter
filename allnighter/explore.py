@@ -317,7 +317,7 @@ def find_real_address(link):
 
 
 def check_needs(ideas):
-    """Look up each quoted sentence of "need" at its link. Marks it as "seen": yes, no, or closed if the site refuses programs."""
+    """Look up each quoted sentence of "need" at its link. Marks it as "seen": yes, no, closed if a program can't read the page, or gone if there is none."""
     from allnighter.sources import download, is_page, read_html, simplify
 
     def look(item):
@@ -325,7 +325,9 @@ def check_needs(ideas):
         try:
             answer = download(item["source"])
             words = " ".join(read_html(answer.text)[0]) if is_page(answer) else ""
-        except ValueError:
+        except ValueError as error:
+            if "programs" not in str(error):  # an agent can invent a link, and then it isn't a shy website
+                return {**item, "seen": "gone"}
             words = ""
         return {**item, "seen": "closed" if not words else "yes" if simplify(item["quote"]) in simplify(words) else "no"}
 
@@ -333,6 +335,9 @@ def check_needs(ideas):
         return [{**idea, "need": list(workers.map(look, idea["need"]))} for idea in ideas]
 
 
+DOUBTS = {"no": "the page has no such words", "gone": "this link doesn't open, so find the right one", "closed": "the site lets no program read it"}
+
+
 def describe_needs(ideas):
-    doubtful = [f"- {idea['name']}: \"{one_line(item['quote'], 100)}\" ({item['source']}, {'the page has no such words' if item['seen'] == 'no' else 'the site lets no program read it'})" for idea in ideas for item in idea["need"] if item["seen"] != "yes"]
+    doubtful = [f"- {idea['name']}: \"{one_line(item['quote'], 100)}\" ({item['source']}, {DOUBTS[item['seen']]})" for idea in ideas for item in idea["need"] if item["seen"] != "yes"]
     return "I couldn't find these quotes on their pages. Open each link and correct it, or tell the user that nobody confirmed it:\n" + "\n".join(doubtful) if doubtful else "Every quote was found on its page."

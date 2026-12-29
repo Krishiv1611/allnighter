@@ -66,12 +66,12 @@ def create(project, name):
     introduce_to_git(project)
     make_first_commit(project, name)
     github.run_gh(project, "repo", "create", name, "--private", "--source", ".", "--remote", "origin")
-    send(project)
     friends = [] if get(project, "solo") else [person for person in read_usual_team() if person.lower() != me.lower()]
     for person in friends:
         put(project, f"member/{person}", {"in": True})
     if friends:
         start_team(project, *look_at_team(project))
+    send(project)  # last, because it stops at a key in the code, and the team is invited all the same
     invited = f"GitHub invited {' and '.join(friends)}. They paste its address on Allnighter's first page, and share the plan on the page Team." if friends else "Only you and the people that you add can see it."
     return f"{me}/{name} is on GitHub now. {invited} Make it public before you submit, if the rules ask for that."
 

@@ -88,6 +88,19 @@ def test_every_new_repository_includes_the_usual_team(folder, hub, monkeypatch):
     assert {key for key in read_board(folder) if key.startswith("member/")} == {"member/ravi", "member/meera", "member/asha"}
 
 
+def test_the_team_is_invited_also_if_the_first_push_is_refused(folder, hub, monkeypatch):
+    """A key in the code stopped the push, and then nobody was ever invited: the next try only said "It's called night-owls already"."""
+    monkeypatch.setattr(team, "start_saving", lambda project, now=False: None)
+    monkeypatch.setattr(team, "fetch_team", lambda project, url: None)
+    monkeypatch.setattr("allnighter.cli.connect_agents", lambda project: None)
+    monkeypatch.setattr(repository, "send", lambda project: (_ for _ in ()).throw(ValueError("app.py holds a key, so nothing was pushed.")))
+    people.save_usual_team("ravi")
+    (folder / ".allnighter").mkdir()
+    with pytest.raises(ValueError, match="holds a key"):
+        repository.set_name(folder, "night-owls")
+    assert read_team(folder) and any("collaborators/ravi" in call for call in hub.calls)
+
+
 def test_somebody_who_plays_solo_invites_nobody(folder, hub):
     people.save_usual_team("ravi")
     (folder / ".allnighter").mkdir()

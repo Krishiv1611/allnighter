@@ -125,6 +125,16 @@ def test_the_agent_that_built_the_least_tests_and_each_look_gets_another(project
     assert autopilot.pick_tester(project, ["claude"], {"claude": time.time() + 99}) is None
 
 
+def test_the_jury_never_sees_a_password_in_the_projects_address(project, monkeypatch):
+    """Some people clone with a token in the address. It would go to the company behind each agent."""
+    from allnighter import hack_commands
+
+    prepare(project)
+    monkeypatch.setattr(hack_commands, "run_git", lambda *_: "https://krish:made-up-token@github.com/krish/shop.git\n")
+    said = hack_commands.describe_jury(project, read_board(project))
+    assert "The repository: https://github.com/krish/shop.git" in said and "made-up-token" not in said
+
+
 def test_the_jury_judges_at_the_end_and_once_more_after_repairs(project, built):
     do_round(project)
     put(project, "skipped", ["evidence", "rank", "improve", "video"])

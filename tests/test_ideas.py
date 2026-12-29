@@ -254,16 +254,18 @@ def test_each_quote_is_looked_up(monkeypatch):
 
     def download(address):
         if "closed" in address:
-            raise ValueError("403")
+            raise ValueError("doesn't let programs read it.")
+        if "invented" in address:
+            raise ValueError("answered 404. Check the link.")
         return Page()
 
     monkeypatch.setattr("allnighter.sources.download", download)
     monkeypatch.setattr("allnighter.sources.is_page", lambda answer: True)
-    need = [{"quote": "I read every label twice", "source": "https://a.example"}, {"quote": "It never happens", "source": "https://a.example"}, {"quote": "x", "source": "https://closed.example"}]
+    need = [{"quote": "I read every label twice", "source": "https://a.example"}, {"quote": "It never happens", "source": "https://a.example"}, {"quote": "x", "source": "https://closed.example"}, {"quote": "y", "source": "https://invented.example"}]
     ideas = explore.check_needs([{"name": "SafePlate", "need": need}])
-    assert [item["seen"] for item in ideas[0]["need"]] == ["yes", "no", "closed"]
+    assert [item["seen"] for item in ideas[0]["need"]] == ["yes", "no", "closed", "gone"]
     said = explore.describe_needs(ideas)
-    assert "It never happens" in said and "no program read it" in said and "label twice" not in said
+    assert "It never happens" in said and "no program read it" in said and "doesn't open" in said and "label twice" not in said
 
 
 @pytest.mark.parametrize("change, words", [

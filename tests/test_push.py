@@ -168,7 +168,7 @@ def test_a_push_that_fails_is_told_and_forgotten_once_it_works(krish, repositori
 def test_done_pushes_and_what_stops_it_becomes_the_next_step(krish, repositories, capsys):
     prepare(krish, TASK, {**TASK, "title": "second"})
     commit(krish, "app.py", "x = 1\n")
-    first = next(iter(read_tasks(read_board(krish))))
+    first = next(name for name, task in read_tasks(read_board(krish)).items() if task["title"] == TASK["title"])
     run_done(krish, SimpleNamespace(task=first, result="it works"))
     assert "Pushed 1 commit" in capsys.readouterr().out
 

@@ -771,7 +771,7 @@ def test_a_task_that_always_takes_too_long_is_set_aside(project, loop, clock):
 
 def test_a_task_that_gets_further_each_time_stays_with_the_agents(project, loop, clock):
     """The main path can need more than two sessions. What an earlier one noted has to stay."""
-    task_id = next(iter(read_tasks(read_board(project))))
+    task_id = next(name for name, task in read_tasks(read_board(project)).items() if task["title"] == TASK["title"])
     put(project, f"task/{task_id}", {**get(project, f"task/{task_id}"), "notes": "Use the camera."})
 
     def agent(name):
@@ -1016,7 +1016,8 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
     monkeypatch.setattr(autopilot, "rank", lambda *_: (_ for _ in ()).throw(ValueError("Write a README first.")))
     put(project, "proof_plan", None)  # and the agents never save proof, bugs or a judgement
     monkeypatch.setattr(autopilot, "run_final_check", lambda project: put(project, "final", {"code_version": now["version"], "problems": []}) or {"problems": []})
-    assert "Everything is ready" in loop["run"](rounds=30)
+    said = loop["run"](rounds=30)
+    assert "it isn't ready" in said and "rank" in said, "nobody submits it because we said that everything is ready"
     board = read_board(project)
     assert "video" in board and "submission" in board
     assert any("npm test failed" in item for item in list_waiting({**board, "final": {}}, now["version"]))  # nobody hides what is broken

@@ -10,6 +10,7 @@ from pathlib import Path
 from allnighter.board import get, list_values, put
 from allnighter.hackathon import one_line, read_tasks
 from allnighter.secrets_filter import hide_secrets
+from allnighter.settings import write_file
 
 SHOWN = 12  # the newest ones
 
@@ -36,7 +37,7 @@ def add_lesson(project, person, text):
     lessons = [*read_lessons(), {"text": hide_secrets(one_line(text, 300)), "hackathon": name, "time": time.time()}]
     path = lessons_path()
     path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(lessons, indent=1, ensure_ascii=False), encoding="utf-8")
+    write_file(path, json.dumps(lessons, indent=1, ensure_ascii=False))
     share_lessons(project, person)
 
 

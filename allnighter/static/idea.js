@@ -52,7 +52,7 @@ function makeProofOfNeed(idea) {
   list.append(...(idea.need || []).map((need) => {
     const item = makeElement("li", "", `"${need.quote}" `);
     item.append(makeLink(need.source, "Read it there"));
-    if (need.seen && need.seen !== "yes") item.append(" ", makeElement("span", "status Outdated", need.seen === "no" ? "Not found on that page" : "Page closed to programs"));
+    if (need.seen && need.seen !== "yes") item.append(" ", makeElement("span", "status Outdated", DOUBTS[need.seen]));
     return item;
   }));
   return list;

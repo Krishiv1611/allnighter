@@ -519,7 +519,7 @@ def describe_time(brief, now=None):
     left = brief["deadline_time"] - (now or time.time())
     if left <= 0:
         return "the deadline has passed"
-    return f"{left / HOUR:.1f} hours left" if left < 72 * HOUR else f"{left / HOUR / 24:.0f} days left"
+    return f"{left / HOUR:.1f} hours left" if left < 72 * HOUR else f"{left // (24 * HOUR):.0f} days left"  # as on the page
 
 
 # ---------- What to do next ----------

@@ -1,6 +1,8 @@
 // What the team found out (on the page "Research"), and the name that everybody agrees on (on the page "Idea").
 
 const VERDICTS = { use: ["working", "In the plan"], park: ["invited", "For later"], reject: ["invited", "Left out"] };
+// What we found when we looked up a quote at its link.
+const DOUBTS = { no: "Not found on that page", gone: "This link doesn't open", closed: "Page closed to programs" };
 
 function makeFinding(finding) {
   const item = makeElement("li", "finding");
@@ -16,7 +18,7 @@ function makeFinding(finding) {
     facts.append(...finding.facts.map((entry) => {
       const fact = makeElement("li", "", `${entry.fact} `);
       fact.append(makeLink(entry.source, "Read it there"));
-      if (entry.seen !== "yes") fact.append(" ", makeElement("span", "status Outdated", entry.seen === "no" ? "Not found on that page" : "Page closed to programs"));
+      if (entry.seen !== "yes") fact.append(" ", makeElement("span", "status Outdated", DOUBTS[entry.seen] || "Nobody looked it up"));
       return fact;
     }), ...finding.so.map((entry) => makeElement("li", "", `So: ${entry}`)));
     more.append(makeElement("summary", "", "Facts and where they stand"), facts);

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from allnighter import lessons
 from allnighter.board import get, put, read_board
+from allnighter.settings import write_file
 
 VOICES = json.loads((Path(__file__).parent / "static" / "voices.json").read_text(encoding="utf-8"))
 VOICE = "en-US-EmmaNeural"  # if nobody chooses
@@ -55,7 +56,7 @@ def read_last_voices():
 def remember_voice(project, voice):
     others = {name: used for name, used in read_last_voices().items() if name != str(Path(project).resolve())}
     videos_path().parent.mkdir(exist_ok=True)
-    videos_path().write_text(json.dumps({**others, str(Path(project).resolve()): voice}, indent=1), encoding="utf-8")
+    write_file(videos_path(), json.dumps({**others, str(Path(project).resolve()): voice}, indent=1))
 
 
 def find_last_voice(project):

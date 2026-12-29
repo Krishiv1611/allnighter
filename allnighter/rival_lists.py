@@ -23,6 +23,7 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from allnighter.github import ask
+from allnighter.settings import write_file
 from allnighter.sources import BROWSER, download, is_page
 
 FEWEST = 5  # fewer links to different projects aren't a list
@@ -236,7 +237,7 @@ def read_posts(project, tags, since):
     else:
         if left := len(posts.keys() - known.keys()):
             print(f"  {left} posts on dev.to are still to read. The next scan goes on from there.", flush=True)
-    path.write_text(json.dumps(known), encoding="utf-8")
+    write_file(path, json.dumps(known))
     return [post for post in known.values() if post["repos"]]
 
 
