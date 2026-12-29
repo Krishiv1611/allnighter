@@ -64,6 +64,16 @@ def test_another_agent_answers_if_the_chosen_one_has_no_usage_left(project, agen
     assert talk.describe_talk(project, {})[0]["agent"] == "codex"
 
 
+def test_an_answer_that_failed_says_what_to_do_now(project, agents):
+    """The chat showed only the last lines that a program printed, such as the end of a Python error."""
+    agents["does"] = lambda agent, prompt: {"tokens": 1, "answer": "Traceback (most recent call last): " + "x" * 400 + " KeyError: 'usage'", "failed": True, "out_of_usage": False}
+    message = talk.say(project, "Why did we lose points?", agent="claude")
+    talk.answer(project, message)
+    shown = talk.describe_talk(project, {})[0]
+    assert shown["state"] == "failed" and "didn't finish. Send it again, or choose another agent." in shown["answer"]
+    assert shown["answer"].endswith("KeyError: 'usage'") and len(shown["answer"]) < 450
+
+
 def test_the_working_agent_hears_what_a_person_says_and_only_once(project):
     def act(session, event="PostToolUse", **data):
         said = handle("claude", event, json.dumps({"session_id": session, "cwd": str(project), "tool_name": "Read", "tool_input": {}, **data}))

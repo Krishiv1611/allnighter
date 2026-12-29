@@ -66,7 +66,7 @@ async function refresh() {
     const isThere = error.message !== NOT_THERE;
     if (isThere) console.error(error);
     find("connection").textContent = isThere ? "Something on this page went wrong. It tries again by itself."
-      : startPort ? "Allnighter was closed. Open it again from the Start menu." : "Not connected. Run: allnighter open";
+      : `Not connected. ${startPort ? "Open Allnighter from the Start menu" : "Start Allnighter again"}, and this page goes on by itself.`;
   }
 }
 

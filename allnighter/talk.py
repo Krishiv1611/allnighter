@@ -89,6 +89,8 @@ def answer(project, message_id, is_busy=False):
                 break
         pushed = push_work(project, get_person(project)) if is_alone else ""
     said = result["answer"].rpartition(MARK)[2].strip()
+    if result["failed"]:  # the end of what it printed is often an error of a program, which helps nobody alone
+        said = f"{name_agent(agent)} didn't finish. Send it again, or choose another agent. The last thing it said: {one_line(said[-300:], 300)}"
     put(project, key, {**message, "agent": agent, "answer": said, "failed": bool(result["failed"]), "ended": time.time()})
     return "\n".join(filter(None, [said, pushed]))
 

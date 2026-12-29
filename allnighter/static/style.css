@@ -409,6 +409,7 @@ th.number, td.number { padding-right: 20px; }
 .job.finished { border-color: var(--good); }
 .job-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; }
 .job-last { flex: 1; min-width: 12ch; overflow: hidden; color: var(--quiet); text-overflow: ellipsis; white-space: nowrap; }
+.job.failed .job-last { flex-basis: 100%; order: 1; max-height: 6em; overflow-y: auto; white-space: normal; overflow-wrap: anywhere; } /* the reason matters most now */
 .job details { margin: 0; }
 .job pre { max-height: 40vh; margin-top: 8px; overflow: auto; }
 

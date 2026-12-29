@@ -21,7 +21,7 @@ def read_name(text):
     """Turn what a person typed into a name that GitHub allows."""
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", text.strip()).strip("-.")[:80].removesuffix(".git")
     if not name:
-        raise ValueError("Write a name with letters or digits, such as night-owls. You can change it later.")
+        raise ValueError("Write a name with English letters or digits, such as night-owls, because GitHub allows nothing else. Your product itself can have any name. You can change it later.")
     return name
 
 

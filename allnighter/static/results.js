@@ -299,6 +299,14 @@ function isJobRunning() {
   return Boolean(plan.job && !plan.job.ended);
 }
 
+// What a person can do after a failure. The reasons are words of the agents' programs.
+function adviseAfter(reason, hasConversation) {
+  if (/limit|usage|quota|credit|429/i.test(reason)) return "Choose another agent, or try again when the limit is over.";
+  if (/sign(ed)? ?in|log(ged)? ?in|\bauth|not logged|401/i.test(reason)) return "Open this agent on the page Agents, and sign in there.";
+  if (/network|internet|connect|resolve|timed? ?out/i.test(reason)) return "Check the internet, then start it again.";
+  return hasConversation ? "Start it again, or press \"Open its conversation\" and ask what went wrong." : "Start it again, or look at everything it printed.";
+}
+
 function showJob() {
   const { job } = plan;
   find("job").hidden = !job || job.started === closedJob;
@@ -309,10 +317,11 @@ function showJob() {
   find("job").className = `job dark ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
   const what = STEPS[job.step]?.[0] || JOB_NAMES[job.name];
   find("job-title").textContent = job.ended ? `${what}: ${ends[job.result].toLowerCase()} after ${time}` : `${what}, ${time}`;
-  find("job-last").textContent = job.lines.findLast((line) => line.trim()) || "";
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
   find("job-open").hidden = !job.ended || !["step", "read", "loop", "first", "replan"].includes(job.name); // to say what was wrong, or to ask why
+  const last = job.lines.findLast((line) => line.trim()) || "";
+  find("job-last").textContent = job.result === "failed" && !foundProblems ? `${last} ${adviseAfter(last, !find("job-open").hidden)}` : last;
   const text = job.lines.join("\n");
   const log = find("job-log");
   if (log.textContent === text) return;

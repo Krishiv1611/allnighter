@@ -104,7 +104,8 @@ function connectForm(id, path, makeData, doneText) {
       result.className = "result";
       result.textContent = doneText || answer.said;
       if (path !== "plan/read") form.reset(); // reading can still fail, and then the person needs what they pasted
-      document.activeElement.blur();
+      if ("goesOn" in form.dataset) form.querySelector("textarea").focus(); // a chat
+      else document.activeElement.blur();
     } catch (error) {
       result.className = "result bad";
       result.textContent = error.message;
