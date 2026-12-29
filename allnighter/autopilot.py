@@ -437,7 +437,7 @@ def do_round(project, night):
     if night.same_check == 2:
         return f"The step '{step}' changes files of the project each time, so its result is always outdated. Add what your build writes to .gitignore."
     scan_if_old(project)
-    if step in ("check", "final", "test", "rank"):  # what teammates finished belongs to it
+    if step in ("build", "fix", "improve", "check", "final", "test", "rank"):  # what teammates finished belongs to it, and the longer we wait, the more clashes
         join_team_work(project, night.person)
     if step in ("check", "final"):
         night.number += 1

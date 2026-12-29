@@ -96,18 +96,27 @@ def fetch_team(project, team_url, timeout=120):
         )
 
 
+def read_commits(project, places):
+    """Return [(name inside `places`, commit, details)]. One Git for all of them, because a night makes many, and on Windows each Git takes time."""
+    found = []
+    for entry in git(project, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(contents:body)%01", places).split("\1"):
+        try:
+            name, commit, text = entry.strip().split("\0")
+            details = json.loads(text)
+        except ValueError:
+            continue  # not something Allnighter wrote
+        if isinstance(details, dict):
+            found.append((name.removeprefix(places + "/"), commit, details))
+    return found
+
+
 def read_messages(project, places, needed):
     """Return {(person, task): details} for every commit in one of our places."""
     found = {}
-    names = git(project, "for-each-ref", "--format=%(refname)", places).splitlines()
-    for name in names:
-        person, _, task_id = name.removeprefix(places + "/").partition("/")
-        try:
-            details = json.loads(git(project, "log", "-1", "--format=%b", name))
-            if all(key in details for key in needed):
-                found[person, int(task_id)] = details
-        except (ValueError, TypeError):
-            continue  # not something Allnighter wrote
+    for name, _, details in read_commits(project, places):
+        person, _, task_id = name.partition("/")
+        if task_id.isdecimal() and all(key in details for key in needed):
+            found[person, int(task_id)] = details
     return found
 
 

@@ -3,6 +3,7 @@
 Python pushes and not the agent, because a push can't be taken back. It looks for keys in every
 new commit, joins what teammates pushed, and never replaces anything on GitHub.
 """
+import re
 from pathlib import Path
 
 from allnighter.board import get, put
@@ -15,6 +16,7 @@ from allnighter.shared_handoff import hide_home_folder
 
 SLOW = 900  # seconds, because clips are big
 TRIES = 3  # a teammate can push at the same moment
+SOMEBODY_WAS_QUICKER = re.compile(r"\[rejected\]|cannot lock ref|incorrect old value")  # before our push, or in the same second
 
 
 class Solvable(ValueError):
@@ -35,9 +37,24 @@ def join_newer_work(project, branch, theirs):
     """What teammates pushed since then becomes part of our branch."""
     if contains(project, "HEAD", theirs):
         return
+    before = git(project, "rev-parse", "HEAD")
     if run_git(project, "merge", "--no-edit", theirs) is None:
         run_git(project, "merge", "--abort")
         raise Solvable(f"GitHub has newer work that changes the same lines, or files with changes that aren't committed here. Commit those first, then run: git merge origin/{branch}, solve it, test it and commit it. Then run: allnighter push")
+    print("Testing our work together with GitHub's newer work.", flush=True)
+    if problem := find_problem(project):
+        git(project, "reset", "--quiet", "--merge", before)  # changes that aren't committed stay
+        if find_problem(project):  # it failed without their work too, so waiting would help nobody
+            git(project, "merge", "--no-edit", theirs)
+            return
+        raise Solvable(f"GitHub has newer work. Git can join it with ours, but then this fails: {one_line(problem[-300:], 300)} Run: git merge origin/{branch}, repair it, test it and commit it. Then run: allnighter push")
+
+
+def find_problem(project):
+    """The first build or test that fails, or "". Two changes can fit together for Git and still break the program, for example when one renames a function."""
+    from allnighter.checks import find_commands, run_command
+
+    return next((problem for folder, command in find_commands(project) if (problem := run_command(folder, command))), "")
 
 
 def check_commits(project, commits):
@@ -73,7 +90,7 @@ def send(project):
             git(project, "push", "--quiet", *([] if is_there else ["--set-upstream"]), "origin", f"HEAD:refs/heads/{branch}", timeout=SLOW)
             return f"Pushed {count} {'commit' if count == 1 else 'commits'} to the branch {branch} on GitHub."
         except ValueError as error:
-            if "[rejected]" not in str(error) or not tries_left:  # that word alone means: somebody was quicker
+            if not SOMEBODY_WAS_QUICKER.search(str(error)) or not tries_left:
                 raise
 
 

@@ -71,7 +71,8 @@ def make_team_changes_note(project):
     if not members:
         return ""
     room = {"me": team["me"], "members": members}
-    return describe_changes({**room, "overlaps": find_overlaps(room, list_changed_names(project))})
+    advice = "Other lines of these files are free for you. Allnighter tells you when you change the same ones."
+    return describe_changes({**room, "overlaps": find_overlaps(room, list_changed_names(project))}, advice)
 
 
 def make_team_note(project):

@@ -48,7 +48,7 @@ def make_room_note(project):
     return "" if room is None or time.time() - room["time"] > TOO_OLD else describe_changes(room)
 
 
-def describe_changes(room):
+def describe_changes(room, advice="If this task needs one of these files, the user may want to agree with the teammate first."):
     """The same words for a room and for a team."""
     def list_files(files):
         return ", ".join(one_line(name) for name in files[:5])
@@ -64,7 +64,7 @@ def describe_changes(room):
         for overlap in room["overlaps"]
     ]
     if notes:
-        notes.append("If this task needs one of these files, the user may want to agree with the teammate first.")
+        notes.append(advice)
     return "\n".join(notes)
 
 

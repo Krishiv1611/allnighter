@@ -3,6 +3,7 @@
 The hook starts this file as a separate program and doesn't wait for it. So the
 agent stays fast, and the last edit is still sent if the agent suddenly stops.
 """
+import hashlib
 import json
 import subprocess
 import sys
@@ -11,18 +12,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from allnighter.board import has_new_values, receive_board
-from allnighter.code_version import list_changed_names
+from allnighter.board import has_new_values, my_place, receive_board
+from allnighter.code_version import list_changed_names, run_git
 from allnighter.git_tools import DETACHED
 from allnighter.github import find_repository
 from allnighter.locks import notice_locks, send_board
-from allnighter.settings import read_file, write_file
+from allnighter.settings import read_file, read_settings, write_file
 from allnighter.shared_handoff import make_shared_handoff
 from allnighter.storage import read_events
 from allnighter.tasks import ONE_DAY, find_tasks
 from allnighter.team_save import delete_save, fetch_team, save_work, send_work
 
 WAIT = 60  # seconds. GitHub advises at most 6 pushes a minute for each repository
+SOON = 5  # the same after a pause, so that teammates hear early that somebody began
 OLD_LOCK = 5 * 60
 RETRY_AFTER = [30, 60, 120, 240, 480]  # seconds
 
@@ -93,14 +95,37 @@ def remove_joined_tasks(project, team, sent):
         del sent[task_id]
 
 
+def look_at_folder(project):
+    """Changes whenever somebody changes or commits something here, also by hand."""
+    paths = [Path(project, name) for name in list_changed_names(project)]
+    seen = [run_git(project, "rev-parse", "HEAD"), *((str(path), path.stat().st_mtime if path.exists() else 0) for path in paths)]
+    return hashlib.sha256(repr(seen).encode()).hexdigest()[:16]
+
+
+def has_unsaved_changes(project):
+    """True if the team doesn't have our folder as it is now. After a problem, the app tries again every few minutes anyway."""
+    state = read_state(project)
+    return not read_settings(project)["quiet"] and not state["problem"] and look_at_folder(project) != state.get("folder")
+
+
+def describe_folder(project, me, state):
+    """What teammates see of our changes: which folder it is, and since when we change each file. Nothing of it if the person doesn't want that."""
+    if read_settings(project)["quiet"]:
+        return {"quiet": True, "files": []}
+    names, before = [name[:300] for name in list_changed_names(project)[:50]], state.get("since", {})
+    state["since"] = {name: before.get(name, time.time()) for name in names}
+    return {"place": my_place(project, me), "files": names, "since": state["since"]}
+
+
 def save_for_team(project):
     """Send every task that changed. Returns False if it failed; the reason goes into the state file."""
     team, state = read_team(project), read_state(project)
     if team is None:
         return True
-    unsent = find_unsent_tasks(project, state["sent"])
+    unsent, folder = find_unsent_tasks(project, state["sent"]), look_at_folder(project)
+    by_hand = not unsent and folder != state.get("folder") and not read_settings(project)["quiet"]
     try:
-        if not unsent and not has_new_values(project, state.get("board_sent", 0)):
+        if not unsent and not by_hand and not has_new_values(project, state.get("board_sent", 0)):
             return True
         repository = find_repository(project, team["repository"])
         if not repository or not repository["private"]:
@@ -116,10 +141,15 @@ def save_for_team(project):
             handoff["stopped"] = newest["text"] if newest["kind"] == "stopped" else ""
             handoff["continues"] = find_origin(task)
             handoff["last_active"] = task["last_active"]
-            handoff["files"] = [name[:300] for name in list_changed_names(project)[:50]]
+            handoff.update(describe_folder(project, team["me"], state))
             save_work(project, team["me"], task["id"], handoff)
             send_work(project, team["url"], team["me"], task["id"])
             state["sent"][str(task["id"])] = last_event
+        if by_hand:  # no agent did it, so there is no task. One save for each folder is enough, and nobody can take it over
+            name = f"now-{my_place(project, team['me']).partition('/')[2]}"
+            save_work(project, team["me"], name, {"goal": "", "text": "", "last_active": time.time(), **describe_folder(project, team["me"], state)})
+            send_work(project, team["url"], team["me"], name)
+        state["folder"] = folder
         remove_joined_tasks(project, team, state["sent"])
         state.update(last_saved=time.time(), problem="")
     except Exception as error:
@@ -188,7 +218,7 @@ def main():
     project, wait = Path(sys.argv[1]), float(sys.argv[2])
     if wait > 0:
         fetch_everything(project)  # the hook gives up after 4 seconds, which is too short for large work
-        time.sleep(wait)
+        time.sleep(min(wait, max(SOON, (read_state(project)["last_saved"] or 0) + wait - time.time())))  # never more often than once in `wait`
     allnighter_file(project, "team_waiting").unlink(missing_ok=True)  # later edits start a new program
     save_with_retries(project)
     if wait == 0:  # the agent has just reached its limit, so saving came first
@@ -198,18 +228,23 @@ def main():
 # ---------- Fetching ----------
 
 def fetch_everything(project):
+    from allnighter.together import save_theirs  # it needs this file
+
     team = read_team(project)
     if team:
         try:
             fetch_team(project, team["url"])
             receive_board(project, team["me"])
             notice_locks(project)
+            save_theirs(project, team["me"])
         except ValueError:
             pass  # offline: the saves we already have are still useful
 
 
 def fetch_if_old(project):
     """Look for teammates' work, at most once a minute, and never make the person wait long."""
+    from allnighter.together import save_theirs  # it needs this file
+
     team, fetched = read_team(project), allnighter_file(project, "team_fetched")
     if team is None or fetched.exists() and time.time() - fetched.stat().st_mtime < 60:
         return
@@ -217,6 +252,7 @@ def fetch_if_old(project):
     try:
         fetch_team(project, team["url"], timeout=4)
         receive_board(project, team["me"])
+        save_theirs(project, team["me"])
     except ValueError:
         pass  # offline: the saves we already have are still useful
 

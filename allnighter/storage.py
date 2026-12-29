@@ -90,6 +90,13 @@ def read_first_prompt(project, session_id):
     return row["text"] if row else ""
 
 
+def read_last_event(project, session_id):
+    """The newest thing that this session did, or None."""
+    with closing(connect(project)) as connection:
+        row = connection.execute("SELECT * FROM events WHERE session_id = ? ORDER BY id DESC LIMIT 1", (session_id,)).fetchone()
+    return dict(row) if row else None
+
+
 def read_events(project):
     """Return every saved event, oldest first."""
     if not database_path(project).exists():

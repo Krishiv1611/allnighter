@@ -39,13 +39,14 @@ from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
-from allnighter.settings import read_settings
+from allnighter.settings import read_settings, write_settings
 from allnighter.sources import has_sources
 from allnighter.sponsors import COUNTS, get_share
 from allnighter.talk import describe_talk, list_messages, say, stop_answer
 from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
+from allnighter.together import describe_together
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
 
 MAX_RIVALS = 60  # that the page lists
@@ -166,6 +167,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         follow_team(project, board)
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
     me = get_person(project)
+    people = describe_people(rows, board, me)
     step, owner = choose_free_step(board, rows, version, me)  # what is left for us while teammates are busy
     if owner and step == "done":  # all that is left is with teammates. Say what the first of them does
         step = choose_step(board, version)
@@ -182,7 +184,8 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "me": me,
         "has_team": read_team(project) is not None,
         "repository": get_own_name(project), "usual_team": read_usual_team(),
-        "people": describe_people(rows, board, me),
+        "people": people,
+        "together": describe_together(project, people),
         "old": find_old_versions(rows, board, me, BUILDS_WITH),
         "events": describe_events(rows, board, me),
         "goal": describe_goal(board),
@@ -491,6 +494,7 @@ def add_plan(app, project, worker, our_page_only):
         "recording": lambda data: save_recording(project, get_text(data, "id", 16), get_text(data, "sound", 50_000_000)),
         "model": lambda data: save_choice(get_text(data, "agent", 20), get_text(data, "kind", 20), get_text(data, "model", 100), get_text(data, "effort", 20)),
         "push": lambda data: put(project, "no_push", None if data.get("on") else True),
+        "quiet": lambda data: write_settings(project, {**read_settings(project), "quiet": not data.get("on")}),
         "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),

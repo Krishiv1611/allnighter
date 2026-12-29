@@ -29,6 +29,7 @@ from allnighter.settings import find_project, get_test_commands
 from allnighter.storage import read_events, read_first_prompt, save_event
 from allnighter.tasks import NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_turns
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
+from allnighter.together import make_edit_note
 
 HEARS = {"claude": ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"), "codex": ("UserPromptSubmit", "PostToolUse"), "antigravity": ("PreInvocation",)}  # events whose answer reaches the agent
 TAKES_A_STEP = re.compile(r"allnighter\S*\s+next\b")  # also "C:\\...\\allnighter.exe" next claude
@@ -168,8 +169,11 @@ def handle(agent, event_name, message):
         return make_refusal(agent, problem) if problem else make_answer(agent, event_name, "")
 
     note = record(project, agent, event_name, data)
-    told = hear(project, data.get("session_id") or data.get("conversationId", "")) if event_name in HEARS[agent] else ""
-    return make_answer(agent, event_name, "\n\n".join(filter(None, [note, told])))
+    notes = [note]
+    if event_name in HEARS[agent]:
+        session_id = data.get("session_id") or data.get("conversationId", "")
+        notes += [hear(project, session_id), make_edit_note(project, session_id, data.get("cwd") or project)]
+    return make_answer(agent, event_name, "\n\n".join(filter(None, notes)))
 
 
 def log_error():

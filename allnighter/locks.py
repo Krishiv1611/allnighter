@@ -17,7 +17,7 @@ from functools import wraps
 
 from allnighter.board import ME, claim, my_place, open_board, pack_board, put, read_rows, receive_board
 from allnighter.git_tools import EMPTY_FOLDER, git
-from allnighter.team_save import fetch_team, make_commit
+from allnighter.team_save import fetch_team, make_commit, read_commits
 
 WORK_LASTS = 45 * 60  # after this long without a sign of life, another agent may take over a step or a task
 RENEW_AFTER = 10 * 60
@@ -34,14 +34,7 @@ CREATE_LOCKS = "CREATE TABLE IF NOT EXISTS locks (name TEXT PRIMARY KEY, commit_
 
 def read_locks(project):
     """{name: {"commit", "holder", "place", "time"}} of the last fetch."""
-    locks, places = {}, "refs/allnighter-team-locks/"
-    for line in git(project, "for-each-ref", "--format=%(objectname) %(refname)", places).splitlines():
-        commit, _, name = line.partition(" ")
-        try:
-            locks[name.removeprefix(places)] = {**json.loads(git(project, "log", "-1", "--format=%b", commit)), "commit": commit}
-        except (ValueError, TypeError):
-            continue  # not something Allnighter wrote
-    return locks
+    return {name: {**details, "commit": commit} for name, commit, details in read_commits(project, "refs/allnighter-team-locks")}
 
 
 def open_locks(project):

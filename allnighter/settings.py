@@ -59,6 +59,7 @@ def read_settings(project):
         "test_commands": settings.get("test_commands", []), "roles": settings.get("roles", {}),
         "start_command": settings.get("start_command", ""), "agents": settings.get("agents", []),
         "apis": settings.get("apis", {}), "hackathon": settings.get("hackathon", ""), "join": settings.get("join", {}),
+        "quiet": settings.get("quiet", False),
     }
 
 

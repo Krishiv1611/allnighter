@@ -29,7 +29,7 @@ from allnighter.hack_commands import get_person, introduce, list_agents, share
 from allnighter.jobs import Worker
 from allnighter.naming import follow_repositories, settle
 from allnighter.plan_page import add_plan, try_to
-from allnighter.team_sync import fetch_everything, read_state, read_team
+from allnighter.team_sync import fetch_everything, has_unsaved_changes, read_state, read_team, start_saving
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 THIS_COMPUTER = "127.0.0.1"
@@ -191,6 +191,8 @@ def keep_in_sync(project, server):
                 if say_active(project, get_person(project), "app"):
                     share(project)
                 fetch_everything(project)
+                if read_team(project) and has_unsaved_changes(project):  # the hook hears only what agents do. This also sees what a person types
+                    start_saving(project)
                 if said := settle(project, get_person(project)):
                     print(said, flush=True)
                     share(project)
