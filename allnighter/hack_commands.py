@@ -13,7 +13,7 @@ from allnighter.board import ME, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_start,
+    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_start, is_forgettable,
     get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_next,
 )
 from allnighter.first_place import HOURS, start_goal, stop_goal
@@ -136,11 +136,13 @@ def describe_idea(project, board):
 def describe_choice(project, board):
     from allnighter.council import describe_council
 
-    votes = list_values(board, "vote")
+    votes, council = list_values(board, "vote"), board.get("council") or {}
+    is_weak = bool(council) and all(is_forgettable(council.get(idea["name"])) for idea in board["ideas"])
     return "\n".join([
         *(f"- {idea['name']}: {idea['one_line']} ({idea['hours']} hours, risk: {idea['risk']}{'. Changes: ' + idea['changes'] if idea.get('changes') else ''})" for idea in board["ideas"]),
         *([f"The team's own idea is {board['ours']['name']}. Say honestly if another one is worth the change."] if "ours" in board else []),
         "What the council says:\n" + describe_council(board["council"]) if board.get("council") else "The council didn't judge them.",
+        *(["NONE OF THESE IS LIKELY TO WIN, because the council thinks that judges forget each of them. Say so plainly, and offer to look for new ones."] if is_weak else []),
         "Votes: " + to_text(votes or "none yet"),
     ])
 
@@ -303,12 +305,25 @@ def describe_proof(project, board):
     return f"What we can prove:\n{describe_evidence(project)}"
 
 
+def describe_origin(board):
+    """Where the idea comes from. Winners often begin with it, because nobody else can tell it."""
+    about = list_values(board, "about")
+    return [f"The team says about itself: {to_text(about)}. If the idea comes from somebody's own life or work, say so in their words. Never invent such a story"] if about else []
+
+
+def describe_pitch(board):
+    return "The idea: " + to_text(pick(name_product(board), "name", "one_line", "user", "main_path", "moment", "different"))
+
+
 def describe_video(project, board):
     from allnighter.voices import describe_choice
 
     brief, idea = board["brief"], name_product(board)
     return "\n".join([
         f"At most {brief.get('video_seconds') or 180} seconds. Criteria: " + ", ".join(item["name"] for item in brief["criteria"]),
+        f"Do AI judges score it? {brief.get('ai_judges') or 'unknown'}",
+        *([f"What the rules say about the voice: {brief['video_voice']}"] if brief.get("video_voice") else []),
+        *describe_origin(board),
         "Idea: " + to_text(pick(idea, "name", "one_line", "user", "main_path", "moment", "features", "different")),
         describe_judges(board),
         "Sponsor's tools: " + to_text(brief.get("sponsor_tools", [])),
@@ -321,6 +336,8 @@ def describe_video(project, board):
 def describe_submit(project, board):
     missing = (board.get("ranking") or {}).get("missing", [])
     return "\n".join([
+        describe_pitch(board),
+        *describe_origin(board),
         "Requirements: " + to_text(board["brief"]["must"]),
         "The form's fields: " + to_text(board["brief"].get("form_fields") or "unknown, so use the usual ones: name, one line, problem, solution, how it works, built with, what's next"),
         "The live link, for the README and the form: " + (find_online(board) or "none yet. Only a person can put the project online, so leave its place out and tell them"),
@@ -355,6 +372,7 @@ def describe_jury(project, board):
         describe_criteria(board),
         "Rules: " + "; ".join(filter(None, [*board["brief"]["must"], board["brief"].get("old_code"), board["brief"].get("ai_use")])),
         describe_judges(board),
+        "For question 3 only. What the team wants people to remember: " + to_text(pick(name_product(board), "user", "moment")),
         "The repository: " + (re.sub(r"//[^/@]+@", "//", (run_git(project, "remote", "get-url", "origin") or "").strip()) or "not on GitHub yet"),  # without a password in it
         f"The live project: {find_online(board)}" if find_online(board) else "",
         "What we hand in, and how we say that we meet each rule: " + to_text(board.get("submission") or "nothing yet"),
@@ -567,7 +585,7 @@ def run_save(project, options):
         from allnighter.explore import check_needs, describe_needs
         from allnighter.hackathon import check_ideas
 
-        value = check_needs(check_ideas(value, get(project, "brief") or {"criteria": []}, bool(get(project, "rivals")), get(project, "ours")))
+        value = check_needs(check_ideas(value, get(project, "brief") or {"criteria": []}, bool(get(project, "rivals")), get(project, "ours"), list_values(read_board(project), "about")))
     print(save(project, options.kind, value, options.same))
     if options.kind == "brief":
         share_lessons(project, get_person(project))
@@ -877,6 +895,8 @@ def run_tell(project, options):
 
 def run_note(project, options):
     add_note(project, options.text)
+    if options.idea and ask_about_idea(project, options.text):
+        print("The team finds it on its list too, as a question about the idea.")
     print("Saved. Every agent will hear this with its next message.")
     share(project)
 
@@ -1132,6 +1152,7 @@ def add_commands(commands, get_project):
     add("how", run_how, "print how a step is done").add_argument("step", choices=sorted(path.stem for path in STEPS.glob("*.md")))
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
+    note.add_argument("--idea", action="store_true", help="it says that the idea itself is wrong, so a person must decide")
     done = add("done", run_done, "finish a task")
     done.add_argument("task")
     done.add_argument("result", help="what works now, and how you checked it")

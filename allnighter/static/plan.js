@@ -170,6 +170,7 @@ function describeNow() {
   if (step === "over" && plan.submitted && brief.final?.time > Date.now() / 1000) return ["Rehearse for the final", `It is on ${formatDate(brief.final.time)}. Say the pitch aloud three times with a clock, and let somebody ask you the questions below.`];
   if (step === "over" && !plan.submitted) return ["The deadline has passed", "Nobody has said that your entry was handed in. Look at the hackathon's page now, and write to the organisers at once if it isn't there."];
   if (step === "done" && plan.waiting.length) return ["Almost ready to submit", "The agents are done. Look at what still waits for one of you, then submit it yourself. An hour early is best."];
+  if (step === "choose" && plan.ideas.length && plan.ideas.every(({ name }) => (plan.council[name]?.human ?? 100) < 40)) return ["None of these ideas is strong enough", "The agents think that judges would forget each of them. Ask for better ideas on the page Idea, or choose one if you know something that the agents don't."];
   if (step === "choose" && plan.solo) return [title, "Compare the ideas, sleep on it if you can, and choose one."];
   if (step === "build") {
     const next = tasks.find((task) => task.id === plan.next_task);

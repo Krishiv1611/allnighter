@@ -26,7 +26,7 @@ What holds a judge's attention:
 - Hook, under 8 seconds: a real person's moment and what changes. No greeting, team or market size.
 - Then the product itself, within the first 25 words. More than half of the video shows it working, on the main path, with realistic data.
 - The idea's "moment" (see below) works in front of their eyes within the first 30 seconds, because that is what they tell the others later.
-- AI judges read the words, so name each feature, the sponsor's tools and each criterion plainly once.
+- Name each feature and the sponsor's tools plainly once. Name the criteria only if AI judges score it (see below). A person who hears their own score sheet read aloud stops listening.
 - Evidence with exact numbers, and what was measured. Copy numbers, never round them up.
 - Limits: one honest sentence and what comes next. Then end strongly with the name and address.
 - Short spoken sentences. The voice explains, the picture shows. They don't repeat each other.

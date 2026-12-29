@@ -54,7 +54,7 @@ function makeProofOfNeed(idea) {
   const list = makeElement("ul", "quotes");
   list.append(...(idea.need || []).map((need) => {
     const item = makeElement("li", "", `"${need.quote}" `);
-    item.append(makeLink(need.source, "Read it there"));
+    item.append(need.who ? `${describePerson(need.who)} said so` : makeLink(need.source, "Read it there"));
     if (need.seen && need.seen !== "yes") item.append(" ", makeElement("span", "status Outdated", DOUBTS[need.seen]));
     return item;
   }));

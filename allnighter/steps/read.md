@@ -12,7 +12,7 @@ STEP: Read the hackathon.
  "criteria": [{"name": "Impact", "weight": 30, "means": "in at most 20 words", "quote": "exact words"}],
  "must": ["every requirement that can disqualify us, one each: public repository, sponsor's API, video under 3 minutes, ..."],
  "sponsors": [{"tool": "the exact product, such as Gemini API", "counts": "must, criterion, prize or no", "why": "the name of the criterion or prize, or the rule", "credits": "what we get, for whom and until when, or empty", "claim": "the link where a person gets them"}],
- "tracks": ["name: prize"], "frontend": true, "video_seconds": 180, "video_seconds_min": 0,
+ "tracks": ["name: prize"], "frontend": true, "video_seconds": 180, "video_seconds_min": 0, "video_voice": "what the rules say about the voice, such as: no AI voice, or empty",
  "judging": "how judges see projects: only the video, a live pitch (how many minutes, and for questions), a jury at our table, ...",
  "judges": ["each named judge with their role, as the page writes it, or leave this empty"],
  "form_fields": ["every field of the submission form that the pages name"],

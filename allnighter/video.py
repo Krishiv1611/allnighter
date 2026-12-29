@@ -122,14 +122,14 @@ def check_story(project, story, board):
 
 
 def find_unsaid(story, board):
-    """Criteria and sponsor's tools that no scene says or shows. AI judges read the words, so each should come up once."""
+    """Sponsor's tools that no scene says or shows, and the criteria if an AI judges. A person who hears their own score sheet read aloud only gets bored."""
     if story.get("on_purpose"):
         return []
     brief, hidden = board.get("brief") or {}, ("part", "show", "covers", "steps", "file", "voice", "evidence")
     text = " ".join(str(value) for scene in story["scenes"] for name, value in scene.items() if name not in hidden)
 
     return [
-        *(f"{item['name']} (a criterion)" for item in brief.get("criteria", []) if not mentions(text, item["name"], share=0)),
+        *(f"{item['name']} (a criterion)" for item in brief.get("criteria", []) if str(brief.get("ai_judges")).lower().startswith("yes") and not mentions(text, item["name"], share=0)),
         *(f"{tool} (a sponsor's tool)" for tool in map(str, brief.get("sponsor_tools", [])) if not mentions(text, tool)),
     ]
 

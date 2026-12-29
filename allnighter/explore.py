@@ -18,7 +18,7 @@ from allnighter.agents import AGENTS
 from allnighter.adopt import describe_ours
 from allnighter.board import list_values, put, read_board, read_rows
 from allnighter.competitors import fetch_cards, mark_as_data
-from allnighter.council import describe_memory, judge_ideas
+from allnighter.council import SAME, describe_memory, describe_obvious, judge_ideas
 from allnighter.hackathon import describe_time, find_search, one_line
 from allnighter.human_judges import describe_judges
 from allnighter.locks import hold
@@ -31,6 +31,7 @@ IDEAS_EACH = 5
 BEST = 8  # of the long list, that the next step looks at
 TWINS = 0.6  # two ideas are the same if they share more of their words than this
 SLOW = 600  # seconds for one answer. These questions are long, and there are only a few of them
+WANTS_WONDER = re.compile(r"creativ|original|innovat|novel|demo|wow|fun|delight|design|cool", re.IGNORECASE)
 README_SHOWN = 1000  # characters of each rival. All of them stand in one question
 FACTS = ("name", "one_line", "user", "main_path", "moment", "different", "sponsors", "risk", "search")
 
@@ -62,7 +63,7 @@ Rules: {rules}
 {sponsors}
 The team says about itself: {team}{others}
 {ours}
-What won here before: {winners}
+{obvious}What won here before: {winners}
 
 {judges}
 So an idea must be strong twice: it earns points on each criterion, and a tired person remembers it and argues for it.
@@ -75,6 +76,9 @@ Answer with only a JSON list of {count} ideas:
 "moment": "what a judge sees working in the first 30 seconds and still tells others in the evening, at most 20 words",
 "different": "what no rival above does, at most 20 words", "sponsors": {{"<tool>": "what it does in the main path"}}, "risk": "the biggest one, at most 15 words", "search": "3 or 4 words that a similar project would use"}}]"""
 
+OBVIOUS_QUESTION = """We take part in the hackathon "{name}". Its tracks: {tracks} The judges look at: {criteria}
+Which 10 projects would you suggest to us? Answer with only a JSON list of 10 texts, each with at most 15 words: ["...", "..."]"""
+
 STARTS = {
     "ours": "the idea and the code that the team has already, see below. Suggest stronger versions of it: a narrower user, a more painful problem, a use of the tools that judges score, or the one thing that no rival has. Most of the code must stay useful.",
     "people": "the people that this team knows or can reach this week, and a task that costs them hours, money or sleep. Be concrete about who, when and where.",
@@ -82,6 +86,7 @@ STARTS = {
     "sponsors": "what only the sponsors' tools can do. Ask what becomes possible with them that was impossible or far too expensive before, and who needs exactly that.",
     "new": "what became possible only in the last year. Ask who still works as if it wasn't, and what it costs them.",
     "judges": "the people who judge, see below, and what they see too rarely. Which problem do they know from their own work, so that they feel at once that it is real? The product is still for its user, and not for them.",
+    "wonder": "one moment that people would film with their phone, although nobody asked for it: something alive, playful, beautiful or impossible until now. It needs no painful problem, but it must really work in front of a judge, and still earn points on the criteria. Name who would love it as the user.",
     "winners": "why earlier winners won. Take one such pattern to a field where nobody has used it yet.",
 }
 
@@ -178,7 +183,7 @@ def make_idea_question(board, start, field):
         others=("" if start == "people" else " Another search looks for ideas for these people, so give at most one here. Look wider: other jobs, ages, places and languages, but people whom three persons could reach this week.") + (
             " Teammates have these ideas already, so give other ones: " + "; ".join(f"{idea['name']}: {idea['one_line']}" for idea in list_found(board)) if list_found(board) else ""),
         ours=describe_ours(board) + ("\nWhat reuses this code is worth more, because time is short." if board.get("ours") else ""),
-        winners="; ".join((board.get("winners") or {}).get("lessons", []))[:1200] or "unknown", judges=describe_judges(board),
+        winners="; ".join((board.get("winners") or {}).get("lessons", []))[:1200] or "unknown", judges=describe_judges(board), obvious=describe_obvious(board) and describe_obvious(board).strip() + " So never suggest one of them, and nothing that only sounds different.\n",
     )
 
 
@@ -189,7 +194,7 @@ def list_found(board):
 
 def make_entry(idea, start):
     uses = idea.get("sponsors") if isinstance(idea.get("sponsors"), dict) else {}
-    return {**{name: one_line(idea.get(name) or "", 300) for name in FACTS if name != "sponsors"}, "sponsors": {str(tool): one_line(use) for tool, use in uses.items()}, "from": start}
+    return {**{name: one_line(idea.get(name) or "", 300) for name in FACTS if name != "sponsors"}, "sponsors": {str(tool): one_line(use) for tool, use in uses.items()}, "from": start, **({"wonder": True} if start == "wonder" else {})}
 
 
 def read_ideas(text, start):
@@ -203,7 +208,8 @@ def read_ideas(text, start):
 
 
 def drop_twins(ideas):
-    """Two agents often have the same idea. Keep the first one, and names that the council can tell apart.
+    """Two agents often have the same idea. Keep the first one, and names that the council can tell apart. "came_up" counts them,
+    because what several of our searches find, other teams find too.
 
     Only what an idea does counts. Several good ideas can be for the same person.
     """
@@ -211,12 +217,33 @@ def drop_twins(ideas):
         return {word[:6] for word in re.findall(r"[^\W\d_]{4,}", idea["one_line"].lower())}
 
     kept = []
-    for idea in ideas:
+    for idea in map(dict, ideas):
         ours = read_words(idea)
-        is_twin = any(len(ours & read_words(other)) > TWINS * min(len(ours), len(read_words(other))) for other in kept)
-        if not is_twin and idea["name"].lower() not in {other["name"].lower() for other in kept}:
+        twin = next((other for other in kept if len(ours & read_words(other)) > TWINS * min(len(ours), len(read_words(other)))), None)
+        if twin:
+            twin["came_up"] = twin.get("came_up", 1) + idea.get("came_up", 1)
+        elif idea["name"].lower() not in {other["name"].lower() for other in kept}:
             kept.append(idea)
     return kept
+
+
+def ask_for_obvious(project, board, agents):
+    """What an AI tells every team that asks it in one plain sentence. Our own idea should be none of these."""
+    from allnighter.agent_model import ask_agent
+
+    brief = board["brief"]
+    question = OBVIOUS_QUESTION.format(name=brief["name"], tracks="; ".join(map(str, brief.get("tracks") or [])), criteria=", ".join(item["name"] for item in brief["criteria"]))
+
+    def ask(agent):
+        try:
+            return [one_line(idea, 120) for idea in read_json(ask_agent(agent, question, timeout=SLOW, step="explore"), "[", "]") if isinstance(idea, str)][:10]
+        except (RuntimeError, ValueError):
+            return []  # it's only a help
+
+    print("  First: what does an AI suggest to every team that asks?", flush=True)
+    with ThreadPoolExecutor(3) as workers:
+        obvious = [idea for ideas in workers.map(ask, agents) for idea in ideas]
+    put(project, "obvious", obvious)
 
 
 def think_wide(board, field, agents):
@@ -224,6 +251,8 @@ def think_wide(board, field, agents):
     from allnighter.agent_model import ask_agent
 
     left_out = {"new" if list_focus(board["brief"]) else "sponsors", "winners" if board.get("ours") else "ours"} | (set() if (board.get("winners") or {}).get("judges") else {"judges"})
+    if not WANTS_WONDER.search(" ".join(f"{item['name']} {item.get('means', '')}" for item in board["brief"]["criteria"])):
+        left_out.add("wonder")
     starts = [start for start in STARTS if start not in left_out]
     print(f"  {', '.join(AGENTS[agent]['name'] for agent in agents)}: {len(starts)} searches for ideas, each from another starting point...", flush=True)
 
@@ -259,6 +288,9 @@ def explore(project, agents):
         with hold(project, place):
             board = read_board(project)
             field = board.get("field") or look_at_field(project, board, agents)
+            if "obvious" not in board:
+                ask_for_obvious(project, board, agents)
+                board = read_board(project)
             put(project, f"found/{place.removeprefix('explore-')}", {"ideas": think_wide(board, field, agents), "person": person})
         if team:
             start_saving(project, now=True)
@@ -279,7 +311,7 @@ def compare(project, agents):
     if not list_found(board):
         return board.get("longlist") or []  # a teammate has just compared them
     own = [make_entry(board["ours"], "team")] if board.get("ours") else []  # the council judges it like all the others, without knowing whose it is
-    earlier = [{name: idea.get(name, "") for name in (*FACTS, "from")} for idea in (board.get("longlist") or [])[:BEST] if idea["from"] != "team"]
+    earlier = [{**{name: idea.get(name, "") for name in (*FACTS, "from")}, **{name: idea[name] for name in ("wonder", "came_up") if name in idea}} for idea in choose_best(board.get("longlist") or []) if idea["from"] != "team"]
     ideas = drop_twins([*own, *list_found(board), *earlier])
     said = judge_ideas({**board, "ideas": ideas}, agents, timeout=SLOW, step="explore")
     ideas = sorted(({**idea, **said[idea["name"]]} for idea in ideas), key=lambda idea: -idea["total"])
@@ -287,6 +319,20 @@ def compare(project, agents):
     for number in list_values(board, "found"):
         put(project, f"found/{number}", None)
     return ideas
+
+
+def get_votes(idea):
+    return [said["total"] for said in idea.get("said", []) if said.get("total") is not None]
+
+
+def choose_best(ideas, count=BEST):
+    """The best by their average, and up to two more that one judge loves. First place needs somebody who argues for us."""
+    best, rest = ideas[:count], ideas[count:]
+    if not rest:
+        return best
+    limit = best[-1]["total"]
+    loved = [idea for idea in rest if get_votes(idea) and idea["total"] >= limit - SAME and max(get_votes(idea)) >= limit + SAME]
+    return best + sorted(loved, key=lambda idea: -max(get_votes(idea)))[:2]
 
 
 def describe_longlist(board, count=BEST):
@@ -298,13 +344,16 @@ def describe_longlist(board, count=BEST):
     place = next((number for number, idea in enumerate(ideas, 1) if idea["from"] == "team"), 0)
     if place:
         lines.append(f"The team's own idea, as it is today, is number {place} of {len(ideas)}. The council didn't know whose it is.")
-    for idea in ideas[:count] + (ideas[place - 1:place] if place > count else []):
-        said = idea["said"]
+    chosen = choose_best(ideas, count)
+    for idea in chosen + [idea for idea in ideas[count:] if idea["from"] == "team" and idea not in chosen]:
+        said, votes = idea["said"], get_votes(idea)
         lines.append(f"{idea['total']:.0f}/100 {idea['name']}: {idea['one_line']} For: {idea['user']}. Path: {idea['main_path']} Different: {idea['different']}")
         lines += [f"  uses {'; '.join(f'{tool}: {use}' for tool, use in idea['sponsors'].items())}"] if idea["sponsors"] else []
         lines.append(f"  loses because: {' / '.join(dict.fromkeys(item['loses'] for item in said if item['loses']))}")
         exists = " / ".join(dict.fromkeys(item["exists"] for item in said if item["exists"]))
         lines += [f"  exists already: {exists}"] if exists else []
+        lines += [f"  the judges don't agree: {', '.join(f'{vote:.0f}' for vote in votes)}. One would fight for it"] if votes and max(votes) - min(votes) > SAME else []
+        lines += [f"  {idea['came_up']} of our own searches had this idea, so other teams have it too"] if idea.get("came_up", 1) > 1 else []
         lines += [f"  {said}" for said in describe_memory(idea)]
         lines += [f'  look for the same thing with: allnighter scan "{idea["search"]}"'] if idea["search"] else []
     return "\n".join(lines)
@@ -328,6 +377,8 @@ def check_needs(ideas):
     from allnighter.sources import download, is_page, read_html, simplify
 
     def look(item):
+        if item.get("who"):
+            return {**item, "seen": "yes"}  # Python has compared it with that person's own words already
         item = {**item, "source": find_real_address(item["source"])}
         try:
             answer = download(item["source"])
@@ -339,12 +390,12 @@ def check_needs(ideas):
         return {**item, "seen": "closed" if not words else "yes" if simplify(item["quote"]) in simplify(words) else "no"}
 
     with ThreadPoolExecutor(8) as workers:
-        return [{**idea, "need": list(workers.map(look, idea["need"]))} for idea in ideas]
+        return [{**idea, "need": list(workers.map(look, idea.get("need", [])))} for idea in ideas]
 
 
 DOUBTS = {"no": "the page has no such words", "gone": "this link doesn't open, so find the right one", "closed": "the site lets no program read it"}
 
 
 def describe_needs(ideas):
-    doubtful = [f"- {idea['name']}: \"{one_line(item['quote'], 100)}\" ({item['source']}, {DOUBTS[item['seen']]})" for idea in ideas for item in idea["need"] if item["seen"] != "yes"]
+    doubtful = [f"- {idea['name']}: \"{one_line(item['quote'], 100)}\" ({item['source']}, {DOUBTS[item['seen']]})" for idea in ideas for item in idea.get("need", []) if item["seen"] != "yes"]
     return "I couldn't find these quotes on their pages. Open each link and correct it, or tell the user that nobody confirmed it:\n" + "\n".join(doubtful) if doubtful else "Every quote was found on its page."

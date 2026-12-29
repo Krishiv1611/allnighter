@@ -72,11 +72,13 @@ def test_two_projects_in_a_row_need_different_voices(project, tmp_path_factory):
 def test_criteria_and_sponsor_tools_that_nobody_mentions(project):
     prepare(project)
     board = read_board(project)
-    board["brief"] = {**board["brief"], "criteria": [{"name": "Innovation"}, {"name": "Technical implementation"}, {"name": "Impact"}], "sponsor_tools": ["Azure AI Search", "Gemini API (any model)", "Cosmos DB"]}
+    board["brief"] = {**board["brief"], "criteria": [{"name": "Innovation"}, {"name": "Technical implementation"}, {"name": "Impact"}], "ai_judges": "yes", "sponsor_tools": ["Azure AI Search", "Gemini API (any model)", "Cosmos DB"]}
     scenes = make_story()
     scenes[0]["say"] = "An innovative menu reader, implemented with Gemini."
     scenes[1].update(headline="Azure Search", covers=["Impact", "Cosmos DB"])  # nobody hears or sees "covers"
     assert video.find_unsaid({"scenes": scenes}, board) == ["Impact (a criterion)", "Cosmos DB (a sponsor's tool)"]
+    board["brief"]["ai_judges"] = "unknown"
+    assert video.find_unsaid({"scenes": scenes}, board) == ["Cosmos DB (a sponsor's tool)"], "people don't want to hear their own score sheet"
     assert video.find_unsaid({"scenes": scenes, "on_purpose": "a silent film"}, board) == []
     put(project, "video", {"time": 1, "code_version": "x", "unsaid": ["Impact (a criterion)"]})
     assert any("never mentions: Impact" in text for _, text in find_waiting(read_board(project), "x"))

@@ -74,7 +74,7 @@ def look_with_fresh_eyes(project, agent, what=""):
         criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in board["brief"]["criteria"]),
         judges=describe_judges(board), text=make_own_card(project)["readme"] if what == "app" else read_story(project),
     )
-    seen = {**read_eyes(ask_agent(agent, question, pictures, timeout=300, think=True, step="eyes")), "time": time.time(), "agent": agent, "code_version": get_code_version(project)}
+    seen = {**read_eyes(ask_agent(agent, question, pictures, timeout=300, think=True, step="eyes")), "time": time.time(), "agent": agent, "code_version": get_code_version(project), "looks": (board.get("eyes", {}).get(what) or {}).get("looks", 0) + 1}
     put(project, "eyes", {**(get(project, "eyes") or {}), what: seen})
     if what == "app" and get_phase(board["brief"]) != "over":
         add_tasks(project, [

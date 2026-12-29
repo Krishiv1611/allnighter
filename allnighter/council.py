@@ -21,7 +21,7 @@ from allnighter.sponsors import describe_sponsors
 ANSWER_TIMEOUT = 600  # seconds, because they search the web
 WORDS = ("loses", "exists", "test_first", "retell", "doubt")
 SAME = 13  # points. We asked twice for 37 ideas, and two that differ by less can change places
-SHOWN = ("one_line", "user", "main_path", "moment", "different", "sponsors", "need", "rivals", "tried", "ai_role", "evidence", "stack", "hours", "risk")
+SHOWN = ("one_line", "user", "main_path", "moment", "different", "sponsors", "need", "rivals", "tried", "ai_role", "evidence", "stack", "hours", "risk", "wonder", "came_up")
 
 QUESTION = """Judge these hackathon ideas as four people at once: a strict judge with the criteria, a tired member of the jury who saw forty entries today, the user that an idea names, and an engineer who must build it in the time left.
 Score each idea from 0 to 10 on each criterion. 5 is an average entry and 9 or more is rare. Don't be polite: a weak idea costs the team its whole weekend.
@@ -34,6 +34,8 @@ Criteria:
 {sponsors}
 {judges}
 
+"came_up" says how many of our own searches had this idea, and "wonder" means that it wants to astonish and solves no problem.
+{obvious}
 Rivals that exist already:
 {rivals}
 
@@ -41,6 +43,13 @@ Rivals that exist already:
 
 Answer with only this JSON, one entry for each idea:
 {{"1": {{"scores": {{{names}}}, "human": 0, "retell": "how that person really tells the others about it, at most 15 words", "doubt": "the first thing a judge doubts or asks, at most 15 words", "loses": "the most likely reason why it doesn't win, at most 20 words", "exists": "the closest thing that exists already, or empty", "test_first": "the riskiest part to try in the first hour, at most 15 words"}}, ...}}"""
+
+
+def describe_obvious(board):
+    """What any AI suggests for this hackathon. Other teams heard the same."""
+    if not board.get("obvious"):
+        return ""
+    return "EVERY TEAM HEARS THESE. We asked an AI for ideas in one plain sentence, as others do, so many entries will be like these: " + "; ".join(board["obvious"]) + "\n"
 
 
 def make_council_question(board):
@@ -55,7 +64,7 @@ def make_council_question(board):
         similar = find_similar(idea, every, count=5 if len(shuffled) < 6 else 2)
         rivals += [f"Sound similar to idea {number}:", *(f"- {rival['name']}: {rival['description'][:150]}" for rival in similar)] if similar else []
     return QUESTION.format(
-        time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria), sponsors=describe_sponsors(board["brief"]), judges=describe_judges(board),
+        time=describe_time(board["brief"]), criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria), sponsors=describe_sponsors(board["brief"]), judges=describe_judges(board), obvious=describe_obvious(board),
         rivals=mark_as_data("\n".join(rivals) or "none found"), ideas="\n".join(ideas),
         names=", ".join(f"{json.dumps(item['name'])}: 0" for item in criteria),
     ), numbers

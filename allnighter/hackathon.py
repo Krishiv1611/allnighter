@@ -96,11 +96,32 @@ def check_brief(brief):
     return {**brief, "deadline_time": deadline.timestamp(), "started": brief.get("started") or time.time()}
 
 
-def check_research(idea, has_rivals, is_first):
-    """An idea starts with real people who have the problem and with what exists already, not with a nice thought."""
+def check_need(idea, about):
+    """Who has the problem? Somebody outside, with a link, and also one of us: many winners solved a problem of their own.
+
+    An idea can win without a problem too, because people are astonished. Then somebody must have seen that moment work.
+    """
+    if idea.get("wonder"):
+        if not re.match(r"OK\b", str(idea.get("tried"))):
+            raise ValueError(f"{idea['name']}: an idea without a problem lives from one astonishing moment. Build that moment small, look at it, and say in \"tried\" what you saw: OK: ...")
+        return
     need_list(idea.get("need", []), dict, "need", '[{"quote": "their exact words", "source": "https://..."}]')
-    if len([item for item in idea.get("need", []) if item.get("quote") and re.match(r"https?://", str(item.get("source")))]) < 2:
-        raise ValueError(f"{idea['name']}: \"need\" must quote 2 real people or studies that show the problem, each with its link. If you find none, nobody misses this product, so replace the idea.")
+    linked = [item for item in idea.get("need", []) if item.get("quote") and re.match(r"https?://", str(item.get("source")))]
+    own = [item for item in idea.get("need", []) if item.get("quote") and item.get("who")]
+    for item in own:
+        if simplify(item["quote"]) not in simplify(str(about.get(item["who"], ""))):
+            raise ValueError(f"{idea['name']}: {item['who']} didn't say \"{one_line(item['quote'], 100)}\". Copy the words from what the team says about itself, or ask them, and let them save it: allnighter about \"...\"")
+    if len(linked) + min(len(own), 1) < 2:
+        raise ValueError(f"{idea['name']}: \"need\" must quote 2 real people or studies that show the problem, each with its link. One of them can be a teammate who has it: {{\"quote\": \"...\", \"who\": \"name\"}}. If you find none, nobody misses this product, so replace the idea.")
+
+
+def simplify(text):
+    return re.sub(r"\W+", " ", str(text)).lower().strip()
+
+
+def check_research(idea, has_rivals, is_first, about):
+    """An idea starts with real people who have the problem and with what exists already, not with a nice thought."""
+    check_need(idea, about)
     need_list(idea.get("rivals", []), dict, "rivals", '[{"name": "owner/project", "does": "what it does well", "lacks": "what it can\'t do"}]')
     if has_rivals and not any(item.get("name") and item.get("lacks") for item in idea.get("rivals", [])):
         raise ValueError(f"{idea['name']}: open the code or README of the closest rival, and say in \"rivals\" what it does and what it lacks.")
@@ -113,8 +134,8 @@ def check_research(idea, has_rivals, is_first):
         raise ValueError(f"{idea['name']}: you recommend this one, so try its riskiest part for a few minutes, and say in \"tried\" what happened. Begin with OK (it worked), FAILED (it didn't) or NOT YET (you couldn't try it, and what is missing).")
 
 
-def check_ideas(ideas, brief, has_rivals=False, ours=None):
-    """ours: the idea that the team had already. It must be one of them, so that nobody gives it up without a comparison."""
+def check_ideas(ideas, brief, has_rivals=False, ours=None, about=None):
+    """about: what each teammate said about themselves. ours: the idea that the team had already. It must be one of them, so that nobody gives it up without a comparison."""
     if not isinstance(ideas, list) or not 2 <= len(ideas) <= 5:
         raise ValueError("This must be a JSON list of 2 to 5 ideas, so that the team can choose.")
     for number, idea in enumerate(ideas):
@@ -123,7 +144,7 @@ def check_ideas(ideas, brief, has_rivals=False, ours=None):
         if missing:
             raise ValueError(f"{idea['name']}: also score {', '.join(missing)}, with the same names as in the brief.")
         check_idea_use(idea, brief)
-        check_research(idea, has_rivals, is_first=number == 0)
+        check_research(idea, has_rivals, is_first=number == 0, about=about or {})
     names = [check_idea({**idea, "approved_by": "nobody yet"})["name"] for idea in ideas]
     if len(set(names)) < len(names):
         raise ValueError("Give each idea its own name.")
@@ -373,7 +394,7 @@ def save(project, kind, value, is_same=False):
     elif kind == "idea":
         value = check_idea(value)
     elif kind == "ideas":
-        value = check_ideas(value, brief, bool(get(project, "rivals")), get(project, "ours"))
+        value = check_ideas(value, brief, bool(get(project, "rivals")), get(project, "ours"), list_values(read_board(project), "about"))
         before = {idea["name"]: idea for idea in get(project, "ideas", [])}
         unchanged = [idea["name"] for idea in value if before.get(idea["name"]) == idea]
         put(project, "council", {name: said for name, said in get(project, "council", {}).items() if name in unchanged})  # it judged the older words
@@ -426,7 +447,7 @@ def check_names(project, names):
 def leave_idea(project, old):
     """Another idea needs its own plan, proof, rank, video and submission. The code and the finished tasks stay."""
     board = read_board(project)
-    for key in ("demo", "demo_changed", "stage", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury"):
+    for key in ("demo", "demo_changed", "stage", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury", "eyes"):
         if key in board:
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
@@ -457,8 +478,32 @@ def choose_idea(project, name, person, change=False):
             council = get(project, "council", {}).get(idea["name"], {})
             if not str(idea.get("tried", "")).startswith("OK"):
                 add_first_test(project, idea)
-            return save(project, "idea", {**idea, "approved_by": person, "council": council.get("said", [])})
+            answer = save(project, "idea", {**idea, "approved_by": person, "council": council.get("said", [])})
+            if is_forgettable(council):
+                ask_about_idea(project, f"The council thinks that judges forget it ({council['human']:.0f} of 100). One of them would say: {one_line(council['said'][0].get('retell') or council['said'][0].get('loses') or '', 150)}")
+            return answer
     raise ValueError(f'No proposed idea is called "{name}".')
+
+
+def is_forgettable(council):
+    """shortcut: 40 is our guess for "nobody argues for it", so change it when we know how the council scores real winners."""
+    return bool(council) and council.get("human") is not None and council["human"] < 40
+
+
+def ask_about_idea(project, why):
+    """No agent changes the idea by itself, so a person must hear that it may be too weak, once, while there is still time for another one."""
+    board = read_board(project)
+    brief, idea = board.get("brief"), (board.get("idea") or board.get("ours") or {}).get("name")
+    if not brief or not idea or any(task.get("doubt") and task.get("idea") == idea for task in read_tasks(board).values()):
+        return False
+    middle = get_start(brief) + get_total_time(brief) / 2
+    if time.time() > middle:
+        return False
+    put(project, f"task/{secrets.token_hex(3)}", {
+        "title": f"Decide if {idea} is still the right idea. {one_line(why, 400)}", "idea": idea, "doubt": True, "status": "open", "order": time.time(), "kind": "submit", "by_hand": True, "first": True,
+        "done_when": "You kept it, gave it a sharper user or a stronger moment, or chose another one on the page Idea", "until": format_date(middle),
+    })
+    return True
 
 
 def add_first_test(project, idea):
@@ -614,11 +659,13 @@ def get_phase(brief, now=None):
     return "finish" if now >= get_freeze_time(brief) else "build"
 
 
+def get_idea_end(brief):
+    return get_start(brief) + min(max(IDEA_TIME * get_total_time(brief), HOUR), 12 * HOUR)
+
+
 def describe_idea_time(brief, now=None):
     """How long the search for the idea may take. A good idea is worth more than a few more hours of building."""
-    now = now or time.time()
-    total = get_total_time(brief)
-    left = get_start(brief) + min(max(IDEA_TIME * total, HOUR), 12 * HOUR) - now
+    left = get_idea_end(brief) - (now or time.time())
     return f"{left / HOUR:.1f} hours" if left > HOUR / 2 else "half an hour, because it's late already"
 
 
@@ -795,8 +842,11 @@ def needs_proof_plan(board):
 
 
 def needs_fresh_eyes(board):
-    """What a stranger should look at now: "app", "video" or nothing. Each only once, because every look can bring new wishes."""
+    """What a stranger should look at now: "app", "video" or nothing. The app twice at most, because every look can bring new wishes."""
     seen = board.get("eyes", {})
+    app = seen.get("app") or {}
+    if app.get("retell") and app.get("looks", 1) < 2 and app["time"] < board.get("improved", 0) < board.get("check", {}).get("time", 0) and get_phase(board["brief"]) == "build":
+        return "app"  # is our moment what people remember now?
     if board.get("check", {}).get("pictures") and "app" not in seen and get_phase(board["brief"]) == "build":
         return "app"
     return "video" if "video" in board and "video" not in seen else ""
@@ -848,6 +898,8 @@ def list_due_steps(board, version):
     if is_asked(board):  # the same
         yield "test"
     if "idea" not in board and "ours" not in board and ("handover" in board or phase == "finish"):
+        if board.get("ideas") and "handover" not in board:  # judged ideas wait for a person, so nobody has to guess one from the code
+            yield "choose"
         yield "adopt"
     if phase == "build":
         if "hunt" not in board and "winners" not in board:  # up to version 0.5, one step did both
@@ -962,6 +1014,9 @@ def find_waiting(board, version):
     if changed := board.get("rules_changed"):
         news = [*(f"“{line}”" for line in changed["new"][:2]), *(f"{name} isn't there any more as we read it" for name in changed["lost"][:3])]
         waiting.insert(0, ("rules", f"The organisers changed their page: {one_line('; '.join(news), 400)}. Read it yourself too"))
+    if board.get("ideas") and "idea" not in board and all(idea["name"] in board.get("council", {}) for idea in board["ideas"]) and phase != "over":
+        late = " It should have been chosen by now, and each hour is missing later" if get_idea_end(board["brief"]) < time.time() else ""
+        waiting.insert(0, ("idea", f"Choose the idea. Every agent waits for it.{late}"))
     if handing_in := describe_handing_in(board):
         waiting.insert(0, ("submit", handing_in))
     if board.get("names") and not board.get("title") and phase != "over":

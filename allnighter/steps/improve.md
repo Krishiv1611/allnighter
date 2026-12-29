@@ -13,7 +13,7 @@ A higher score is only a sign. What wins is a product that one user understands 
    - Sponsors: where the use of a tool counts, does the main path need it, and does it do something that only this tool can do? Do the leaders use it better?
    - README: is every claim true in the code, and is the first screen enough to understand it?
 3. Look at the two pictures in .allnighter/check, if they exist. Judges see the screen before they read anything.
-4. Decide about each finding of the team below: use it now, park it, or reject it, each with its reason. If one shows that the idea itself is wrong, change nothing by yourself. Say so with: allnighter note "..."
+4. Decide about each finding of the team below: use it now, park it, or reject it, each with its reason. If one shows that the idea itself is wrong, change nothing by yourself. Say so, and a person decides: allnighter note --idea "what shows it, and what you would do instead"
 5. Choose at most 3 changes, and at most one of them new for the user.
    - Improve the main path before adding anything new.
    - Say which criterion it helps, which gap you saw where, and at which click of the demo a judge notices it. If there is no such click, it must be a repair, proof or the README. Otherwise leave it out.
