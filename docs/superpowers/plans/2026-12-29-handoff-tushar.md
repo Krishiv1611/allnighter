@@ -57,7 +57,8 @@ cd docs/handoff/sample/work/asha/menu-guard && allnighter open --no-browser --po
 Start each subagent with: "Read docs/superpowers/plans/2026-12-29-handoff-tushar.md and follow its Global Constraints", then its prompt.
 
 ### Task 1: Finish the bug stage
-- [ ] Run the failing test alone, find the cause, fix it.
+- [ ] Read `docs/handoff/BUGS.md` (unchecked). The failing test is repaired, so run the complete suite first.
+- [ ] Fix the two medium bugs in its section 3.
 - [ ] Subagent (code reviewer, changes nothing): "Review `git diff b0c6d43..premium -- allnighter tests`. Find fixes that are wrong, incomplete or break a deliberate choice in docs/HOW_IT_WORKS.md. Give file:line and how to see it."
 - [ ] Fix what it proves. Complete suite: 0 failed. Commit.
 
