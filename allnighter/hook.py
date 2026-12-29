@@ -27,7 +27,7 @@ from allnighter.roles import can_edit
 from allnighter.secrets_filter import hide_secrets
 from allnighter.settings import find_project, get_test_commands, read_settings
 from allnighter.storage import read_events, read_first_prompt, save_event
-from allnighter.tasks import NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_turns
+from allnighter.tasks import CONTINUE_PROMPT, NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_turns
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
 from allnighter.together import make_edit_note
 
@@ -106,7 +106,10 @@ def changes_code(project, agent, data):
 
 def get_lane(project, agent, session_id):
     """An agent that answers in the chat isn't the one that does the step, although both can be Claude."""
-    return f"{agent}+chat" if read_first_prompt(project, session_id).startswith(TALK_PROMPT) else agent
+    if read_first_prompt(project, session_id).startswith(TALK_PROMPT):
+        return f"{agent}+chat"
+    # shortcut: a project that is itself a worktree looks the same, so its agent can be shown twice. Remember the folders if somebody works like that.
+    return f"{agent}+taken" if (Path(project) / ".git").is_file() else agent  # a folder for a teammate's work, see continue_work
 
 
 def handle_prompt(project, event):
@@ -119,6 +122,8 @@ def handle_prompt(project, event):
     team = read_team(project)
     is_shown = NAMES_STEP in event["text"] or not read_settings(project)["quiet"]  # a step's name is in the plan anyway
     what = one_line(event["text"].rpartition(NAMES_STEP)[2], 100) if is_shown else NOT_SHOWN
+    if event["text"].startswith(CONTINUE_PROMPT):
+        what = "Goes on with work that had stopped"
     say_active(project, team["me"] if team else "me", get_lane(project, event["agent"], event["session_id"]), what)
     if team:
         start_saving(project)
@@ -145,8 +150,9 @@ def record(project, agent, event_name, data):
     team = read_team(project)
     person = team["me"] if team else "me"
     lane = get_lane(project, agent, event["session_id"])
-    if lane == agent:
-        renew(project, f"{person}/{agent}", after=RENEW_AFTER, lasts=WORK_LASTS)  # still busy with its step
+    if lane != f"{agent}+chat":
+        for name in {agent, lane}:
+            renew(project, f"{person}/{name}", after=RENEW_AFTER, lasts=WORK_LASTS)  # still busy with its step
     if event_name in ("Stop", "StopFailure"):
         say_done(project, person, lane)
         # The person can have two windows with the same agent, and only one of them does the step.

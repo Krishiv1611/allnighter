@@ -12,13 +12,14 @@ from allnighter.agents import AGENTS
 from allnighter.board import forget_own_plan, get, is_new_in_a_plan, list_values, put, read_board, read_rows, receive_board
 from allnighter.code_version import run_git
 from allnighter.git_tools import git
-from allnighter.hackathon import put_files_away
+from allnighter.hackathon import put_files_away, read_tasks
 from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member, take_name
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
 from allnighter.setup_project import keep_out_of_git, turn_on
 from allnighter.shared_handoff import make_received_text, save_received_handoff
-from allnighter.tasks import make_team_session
+from allnighter.tasks import make_team_session, name_step
+from allnighter.team_notes import allnighter_command
 from allnighter.team_save import claim_work, delete_my_saves, fetch_team, list_saves, take_work
 from allnighter.team_sync import free_lock, get_lock, allnighter_file, read_team, start_saving, write_json
 
@@ -207,6 +208,11 @@ def prepare_new_folder(project, folder):
     shutil.copy(allnighter_file(project, "team.json"), allnighter_file(folder, "team.json"))
 
 
+def find_planned(project, save):
+    """The ID of the open task in our plan that this work belongs to, or ""."""
+    return next((task_id for task_id, task in read_tasks(read_board(project)).items() if task["status"] == "open" and name_step("", task) == save["goal"]), "")
+
+
 def make_taken_text(project, folder, save):
     """What the agent reads after it took the work."""
     text = make_received_text(
@@ -216,6 +222,8 @@ def make_taken_text(project, folder, save):
     where = f"Their unfinished code is now on the new branch {branch}, not committed yet."
     if Path(folder) != Path(project):
         where += FINISH.format(folder=folder, branch=(run_git(project, "branch", "--show-current") or "").strip() or "main", project=project)
+    if planned := find_planned(project, save):
+        where += f"\nIt is task {planned} of our plan. When it is on the team's branch, run this here, so that nobody builds it twice: {allnighter_command()} done {planned} \"what works now\""
     if save.get("left_out"):
         files = ", ".join(f"{file['name']} ({file['why']})" for file in save["left_out"])
         where += f"\nThese files were not sent: {files}. Ask {save['person']} if you need them."
@@ -235,6 +243,7 @@ def take_over(project, person, task_id, anyway=False, beside=False):
     folder = take_work(project, save["person"], save["task"], beside)
     if Path(folder) != Path(project):
         prepare_new_folder(project, folder)
+        receive_board(folder, team["me"])  # its agent needs our plan too
     keep_out_of_git(folder, [".allnighter/"])
     text = make_taken_text(project, folder, save)
     return folder, text, save_received_handoff(folder, save, text, make_team_session(save["person"], save["task"]))

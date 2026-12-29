@@ -1,12 +1,19 @@
 """Open an agent in a window of its own, from the page."""
+import json
+import time
+from contextlib import closing
+
 import pytest
 
 from allnighter import agent_window
-from allnighter.board import put, read_board
+from allnighter.board import open_board, put, read_board, read_rows
+from allnighter.hackathon import find_holder, finish_task, read_tasks
+from allnighter.hook import handle
+from allnighter.people import find_work
 from allnighter.settings import set_role
 from allnighter.storage import read_events
-from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
-from allnighter.team_sync import save_for_team
+from allnighter.tasks import CONTINUE_PROMPT, NAMES_STEP, RUN_PROMPT, find_tasks
+from allnighter.team_sync import fetch_everything, save_for_team
 from tests.helpers import record, run_git
 from tests.test_hackathon import TASK, prepare
 from tests.test_plan_page import only_claude_is_installed, open_app, press, project, worker  # noqa: F401 (fixtures)
@@ -62,9 +69,42 @@ def test_work_that_stopped_goes_on_in_a_folder_of_its_own(both_in_team, reposito
     assert "git push origin HEAD:main" in said and "Don't edit it from this session" not in said
     assert "Add email login" in said
 
+    put(krish, "task/t1", {"title": "Add email login", "done_when": "it works", "kind": "feature", "status": "open", "files": [], "order": 1})
     join(krish, repositories, "ravi")  # a third person is too late
     press(open_app(krish), "open", agent="claude", person="krish", continue_task=task, expect=400)
-    assert len(windows) == 1
+    assert len(windows) == 1 and not find_holder(read_rows(krish), "t1")  # and keeps no lock
+
+
+def make_older(project, key, seconds):
+    with closing(open_board(project)) as connection:
+        connection.execute("UPDATE board SET time = time - ? WHERE key = ?", (seconds, key))
+        connection.commit()
+
+
+def test_a_task_of_the_plan_that_somebody_goes_on_with_is_not_built_twice(both_in_team, windows):  # noqa: F811
+    krish, asha = both_in_team
+    put(krish, "task/t1", {"title": "Add email login", "done_when": "it works", "kind": "feature", "status": "open", "files": [], "order": 1})
+    number = add_login(krish)
+    save_for_team(krish)
+    fetch_everything(asha)
+    press(open_app(asha), "open", agent="claude", person="krish", continue_task=number)
+    [(_, folder)] = windows
+    assert find_holder(read_rows(asha), "t1") == "asha/claude+taken"  # so no other agent begins it
+    assert 'done t1 "what works now"' in (folder / ".allnighter" / "handoff.md").read_text(encoding="utf-8")
+    save_for_team(asha)  # the app and the hook do both in the background
+    fetch_everything(folder)
+    make_older(folder, "claim/t1", 20 * 60)  # nobody else gets it either while the agent is still busy with it
+    for name, message in (("UserPromptSubmit", {"prompt": CONTINUE_PROMPT}), ("PostToolUse", {"tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {"stdout": ""}})):
+        handle("claude", name, json.dumps({"session_id": "a1", "cwd": str(folder), **message}))
+    assert time.time() - read_rows(folder)["claim/t1"]["time"] < 60
+    [work] = find_work(read_rows(folder), read_board(folder), "asha")  # one agent, so one line
+    assert (work["agent"], work["title"]) == ("claude", "Add email login") and "handoff.md" not in work["what"]
+    run_git(folder, "add", "-A")
+    run_git(folder, "commit", "-qm", "login")
+    finish_task(folder, "t1", "people can sign in", "asha")
+    assert save_for_team(folder)
+    fetch_everything(asha)
+    assert read_tasks(read_board(asha))["t1"]["status"] == "done"
 
 
 def test_a_step_that_somebody_else_is_doing_is_not_started_twice(project, windows):  # noqa: F811

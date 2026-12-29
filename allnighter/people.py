@@ -48,7 +48,7 @@ def list_names(board, me):
 def find_work(rows, board, name):
     """What this person's agents are doing right now: [{"agent", "step", "title", "what", "since", "beside"}].
 
-    beside: something that changes no code, next to a step, such as research or an answer in the chat.
+    beside: something that changes no code in the project's folder, such as research, an answer in the chat, or a teammate's work in a folder of its own.
     """
     tasks, work = read_tasks(board), []
     claims = {key.removeprefix("claim/"): find_holder(rows, key.removeprefix("claim/")) for key in rows if key.startswith("claim/")}

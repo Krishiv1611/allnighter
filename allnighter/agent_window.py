@@ -13,13 +13,15 @@ from allnighter.agents import AGENTS
 from allnighter.board import release, say_stopped
 from allnighter.hack_commands import get_person, list_agents
 from allnighter.hackathon import take_next
+from allnighter.locks import take
+from allnighter.people import name_agent
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.storage import read_events
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, TOGETHER_PROMPT, get_task, make_continue_prompt, name_step
-from allnighter.team import take_over
+from allnighter.team import find_planned, find_save, take_over
 from allnighter.team_notes import allnighter_command
-from allnighter.team_sync import fetch_everything
+from allnighter.team_sync import fetch_everything, read_team
 from allnighter.terminal import can_show
 
 
@@ -67,7 +69,18 @@ def continue_work(project, agent, person, task_id, terminals):
 
     It gets a folder of its own. Otherwise this project would stay on that work's branch, and so would everything that the agents build next.
     """
-    folder, _, number = take_over(project, person, task_id, beside=True)
+    fetch_everything(project)
+    planned = find_planned(project, find_save(project, person, task_id))
+    holder = f"{get_person(project)}/{agent}+taken"  # not the agent's usual name, because it gives that lock back when it takes its next step here
+    owner = take(project, read_team(project), planned, holder) if planned else holder
+    if owner != holder:
+        name, _, busy = owner.partition("/")
+        raise ValueError(f"{name}'s {name_agent(busy.partition('+')[0])} is doing this task right now.")
+    try:
+        folder, _, number = take_over(project, person, task_id, beside=True)
+    except ValueError:
+        release(project, holder)
+        raise
     fetch_everything(project)  # so that the page knows at once that we have it
     show = (lambda command, agent: terminals.start(command, folder, agent)) if terminals else None
     return open_agent(folder, agent, *AGENTS[agent]["open_options"], make_continue_prompt(number, get_saved_role(folder, agent)), show=show)
