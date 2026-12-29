@@ -1,10 +1,12 @@
 """The small things on the page that people notice: its own windows, nothing jumps away while it draws itself again, long lists, readable numbers, and stickers only for what is done."""
+import base64
 import re
 import time
 from pathlib import Path
 
 from allnighter.board import get, put, read_board
-from allnighter.hackathon import read_tasks
+from allnighter.hackathon import read_tasks, save
+from tests.test_hackathon import TASK
 from tests.test_plan_page import add_teammates, answer, project, real_page, worker  # noqa: F401 (fixtures)
 
 STATIC = Path(__file__).parent.parent / "allnighter" / "static"
@@ -244,7 +246,7 @@ def test_the_team_chooses_until_when_features_are_built(project, real_page):  # 
     page.get_by_role("button", name="New features stop").click()
     window = page.get_by_role("dialog")
     assert "the video and the form come first" in window.inner_text()
-    window.get_by_label("New features stop").select_option("Never: build them up to the deadline")
+    window.get_by_label("New features stop").select_option("No stop: build until the deadline")
     window.get_by_role("button", name="Save for the team").click()
     page.get_by_role("button", name="New features until the deadline").wait_for()
     assert get(project, "brief")["finish_hours"] == 0
@@ -294,3 +296,209 @@ def test_it_says_what_we_go_on_with_and_where_we_find_it_again(real_page):  # no
     page.locator("#waiting").get_by_role("button", name="Open it again").click()
     page.wait_for_timeout(100)
     assert [(item.get("continue_task"), item.get("folder")) for item in sent] == [("7", None), (None, "C:/x/shop-ravi-7")]
+
+
+# ---------- What a tired student stumbled over ----------
+
+def test_the_link_that_judges_open_is_asked_for_when_the_project_goes_online(project, real_page, monkeypatch):  # noqa: F811
+    """The task was done, and nobody asked for the link that has to be handed in."""
+    from allnighter import final_check
+
+    trouble = "answers 404 to someone who isn't signed in"
+    monkeypatch.setattr(final_check, "open_link", lambda link: trouble)
+    save(project, "tasks", [{**TASK, "title": "Put the app online", "by_hand": True}])
+    put(project, "demo", {"url": "http://localhost:3000", "steps": [{"click": "Go"}]})
+    page = real_page
+    page.go("check")
+    page.get_by_text("So far the project works only on a laptop: http://localhost:3000").wait_for()
+    page.go("tonight")
+    page.locator("#waiting li", has_text="Put the app online").get_by_role("link").click()
+    row = page.locator("#task-list .task", has_text="Put the app online")
+    row.wait_for()
+    assert row.evaluate("row => row === document.activeElement"), "the link leads to the task, and not only to its page"
+
+    def finish(link):
+        row.get_by_role("button", name="Done").click()
+        page.get_by_label("The link").fill(link)
+        page.get_by_role("button", name="Finish the task").click()
+        page.get_by_label("The link").wait_for(state="hidden")
+
+    finish("http://localhost:3000")
+    page.get_by_text("Only this laptop can open this address.").wait_for()
+    answer(page, "Close")
+    finish("menu.example.app")
+    assert "answers 404" in answer(page, "Close") and get(project, "online") == "https://menu.example.app"
+    status = lambda: [task["status"] for task in read_tasks(read_board(project)).values() if task["title"] == "Put the app online"]
+    assert status() == ["open"]
+    trouble = ""
+    row.get_by_role("button", name="Done").click()  # the link is known now, so nobody is asked again
+    page.wait_for_function("plan.tasks.find((task) => task.title === 'Put the app online').status === 'done'")
+    page.go("check")
+    page.locator("#online-text").get_by_role("link", name="https://menu.example.app").wait_for()
+
+
+def test_nobody_confirms_what_they_cannot_see(project, real_page):  # noqa: F811
+    """"docs/parents.jpg" was plain text, and one click made it "Verified"."""
+    (project / "docs").mkdir()
+    picture = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    (project / "docs" / "parents.png").write_bytes(picture)
+    (project / "docs" / "words.html").write_text("<script>parent.hacked = 1</script>")
+    for number, proof in enumerate(["docs/parents.png", "docs/words.html", "docs/only-asha-has-it.jpg", "../secret.txt"]):
+        put(project, f"evidence/e{number}", {"claim": f"Claim {number}", "proof": proof, "verified": False, "attached": True, "how": "the file exists", "time": time.time() + number})
+    (project.parent / "secret.txt").write_text("secret")
+    page = real_page
+    page.go("proof")
+    rows = page.locator("#evidence > li")
+    rows.nth(3).wait_for()
+    row = {number: rows.filter(has_text=f"Claim {number}") for number in range(4)}
+    page.wait_for_function("document.querySelector('.proof-picture img')?.naturalWidth === 1")
+    assert row[0].get_by_role("button", name="I looked at it, and it shows this").count() == 1
+    assert row[1].get_by_role("link", name="Open it").count() == 1
+    for number in (2, 3):
+        assert row[number].get_by_role("button").count() == 0 and "isn't on this laptop yet" in row[number].inner_text()
+    ask = lambda name: page.request.get(page.url.split("#")[0] + f"api/proof/{name}")
+    assert ask("e1").headers["content-security-policy"] == "sandbox", "a teammate's file must not press our buttons"
+    assert [ask(name).status for name in ("e2", "e3", "nothing")] == [404, 404, 404]
+
+
+def test_our_agent_can_fit_our_change_in(real_page):  # noqa: F811
+    """"ravi and you changed the same lines" had no button, and without an agent at work nobody heard it."""
+    page, sent = real_page, []
+    page.route("**/api/plan/talk", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={"saved": True, "said": ""}))
+    add_teammates(page, "ravi and you changed the same lines of app.py: line 1.", "ravi and we changed the same lines of app.py. Change ours.")
+    page.go("check")
+    page.get_by_role("button", name="Let my agent fit it in").click()
+    page.locator("#talk").wait_for(state="visible")
+    assert sent == [{"text": "ravi and we changed the same lines of app.py. Change ours.", "page": "check", "agent": "claude"}]
+
+
+def test_buttons_that_can_only_fail_are_off(project, real_page):  # noqa: F811
+    page = real_page
+    put(project, "rivals", [{"name": "a/b", "stars": 1, "pushed": "x", "sure": "listed"}])
+    page.go("video")
+    page.locator("#video-text", has_text="First an agent writes the story").wait_for()
+    assert page.locator("#start-video").is_disabled() and page.locator("#start-preview").is_disabled()
+    page.go("rank")
+    page.locator("#rank-text", has_text="your project has none yet").wait_for()
+    assert page.locator("#start-rank").is_disabled()
+    (project / "README.md").write_text("# Menu Guard")
+    folder = project / ".allnighter" / "video"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "story.json").write_text('{"scenes": [{"say": "Hello"}]}')
+    page.evaluate("refresh()")
+    page.locator("#rank-text", has_text="Start it here").wait_for()
+    assert page.locator("#start-rank").is_enabled()
+    page.go("video")
+    page.wait_for_function("!document.querySelector('#start-video').disabled")
+
+
+def test_the_next_task_has_a_name_and_says_what_a_teammate_left(project, real_page):  # noqa: F811
+    page = real_page
+    page.go("build")
+    page.locator("#now-title", has_text="Build next: Main path").wait_for()
+
+    def leave(plan):
+        plan["together"]["teammates"] = [{
+            "name": "meera", "state": "stopped", "text": "Claude Code stopped", "files": [], "more": 0, "by_hand": False, "task": "7", "agent": "claude", "goal": "Main path", "last": "",
+            "saved": time.time() - 3000, "seen": time.time(), "shares": True, "planned": plan["next_task"]}]
+
+    change_plan(page, leave)
+    page.evaluate("refresh()")
+    row = page.locator(".task", has_text="meera began this and stopped 50 min ago. Whoever takes it starts from that work.")
+    row.get_by_role("button", name="Go on with it").click()
+    assert "Go on with meera's work: Main path?" in answer(page, "Cancel")
+
+
+def test_the_keyboard_reaches_the_content_and_stays_there(worker, real_page):  # noqa: F811
+    """"Skip to the content" led to the page Tonight, and after a click on "Let Claude Code do it" the keyboard was nowhere."""
+    page = real_page
+    page.go("build")
+    page.locator("#now-title", has_text="Build next").wait_for()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.id") == "main" and page.url.endswith("#/build")
+    worker.log.write_text("Round 1", encoding="utf-8")
+    page.route("**/api/plan/start", lambda route: (setattr(worker, "job", {"name": "step", "step": "build", "started": time.time(), "ended": None, "result": ""}), route.fulfill(json={"saved": True, "said": ""})))
+    page.locator("#start-step").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.activeElement.id === 'job'")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.id") == "job-stop"
+
+
+def test_a_closed_message_does_not_come_back(worker, real_page):  # noqa: F811
+    page = real_page
+    worker.log.write_text("Saved the brief.", encoding="utf-8")
+    worker.job = {"name": "read", "step": "read", "started": time.time() - 20, "ended": time.time(), "result": "finished"}
+    page.go("tonight")
+    page.locator("#job-title", has_text="Reading the hackathon: finished after 20 s").wait_for()
+    page.locator("#job-close").click()
+    page.reload()
+    page.locator("#now-title").wait_for()
+    assert not page.locator("#job").is_visible()
+    worker.job = {**worker.job, "started": time.time() - 1}
+    page.evaluate("refresh()")
+    page.locator("#job").wait_for(state="visible")
+
+
+def test_whoever_wants_a_team_reads_what_comes_next(real_page):  # noqa: F811
+    """The question "a team, or alone?" just stood there again, so the button seemed to do nothing."""
+    page = real_page
+    change_plan(page, lambda plan: plan.update(repository="", has_team=False))
+    page.go("tonight")
+    page.get_by_role("button", name="Play with a team").click()
+    page.get_by_role("heading", name="Now put this project on GitHub").wait_for()
+    assert page.url.endswith("#/team") and page.evaluate("document.activeElement.id") == "repository"
+    assert not page.locator("#start-team").is_visible()
+
+
+def test_on_a_phone_the_next_step_comes_before_the_teams_news(real_page):  # noqa: F811
+    page = real_page
+    add_teammates(page, "asha and you changed the same lines of menu.py: line 5.")
+    page.set_viewport_size({"width": 390, "height": 800})
+    top = lambda name: page.locator(name).bounding_box()["y"]
+    page.go("tonight")
+    page.locator("#mates li").first.wait_for()
+    assert top("#now") < top("#together") and top("#start-step") < 800
+    page.go("build")
+    page.wait_for_function("document.querySelector('#together').previousElementSibling.id === 'connection'")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.go("tonight")
+    page.locator("#now-title").wait_for()
+    assert top("#together") < top("#now")
+
+
+def test_an_idea_can_be_corrected(project, real_page):  # noqa: F811
+    page = real_page
+    put(project, "idea", None)
+    put(project, "handover", {"text": "An app that reads menus", "files": 0})
+    page.go("idea")
+    page.get_by_role("button", name="Change your idea").click()
+    field = page.get_by_label("Your idea, in your own words")
+    assert field.input_value() == "An app that reads menus" and field.evaluate("field => field === document.activeElement")
+    field.fill("An app that reads menus aloud")
+    page.get_by_role("button", name="Start from this").click()
+    page.get_by_text('You said: "An app that reads menus aloud"').wait_for()
+    assert not field.is_visible()
+    page.go("tonight")
+    page.locator("#now-list", has_text="An app that reads menus aloud").wait_for()
+
+
+def test_the_judges_are_one_click_from_the_rules_and_named_beside_the_idea(project, real_page):  # noqa: F811
+    page = real_page
+    people = [{"who": "Dr. Nair", "work": "pediatrician", "cares": "whether a parent can use it alone at night.", "source": "https://example.com"}]
+    put(project, "winners", {**(get(project, "winners") or {}), "judges": {"how": "They watch the video first.", "people": people, "notice": ["A clear first screen"]}})
+    page.go("rules")
+    page.get_by_role("link", name="Who judges, and what they care about").click()
+    page.wait_for_function("document.activeElement.id === 'judges'")
+    page.go("idea")
+    page.locator("#chosen-facts", has_text="Dr. Nair cares about whether a parent can use it alone at night").wait_for()
+
+
+def test_somebody_silent_is_not_counted_as_working(real_page):  # noqa: F811
+    page = real_page
+    add_teammates(page)
+    page.go("tonight")
+    page.locator("#side-team", has_text="1 working: asha").wait_for()
+    page.evaluate("() => { const next = structuredClone(plan); next.together.teammates[0].state = 'no news'; showEverything(next); }")
+    assert page.locator("#side-team").inner_text() == ""

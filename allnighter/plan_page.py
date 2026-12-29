@@ -21,29 +21,30 @@ from allnighter.code_version import get_code_version
 from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
-from allnighter.final_check import find_links
+from allnighter.final_check import find_links, save_online
 from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
     SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
-    is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, skip_step,
+    is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, skip_step,
 )
 from allnighter.jobs import Worker
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
+from allnighter.own_app import find_online
 from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member, say_doing
 from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.settings import read_settings, write_settings
-from allnighter.sources import has_sources
+from allnighter.sources import complete_link, has_sources
 from allnighter.sponsors import COUNTS, get_share
 from allnighter.talk import describe_talk, list_messages, say, stop_answer
-from allnighter.team import describe_agreement, list_unjoined, look_at_team
+from allnighter.team import describe_agreement, find_planned, list_unjoined, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
 from allnighter.terminal import Terminal, Terminals, add_terminals
@@ -55,6 +56,7 @@ DECIDED = {"use": "put this into the plan", "park": "kept this for later", "reje
 MAX_WORDS = 8000  # characters of a text that a person writes. They still fit into one command on Windows
 MOST_TALKS = 3  # messages that agents answer at the same moment, and as many questions that they look into
 PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit"}  # small steps inside a big one
+IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
     "sample": "video/sample/voice.mp3",
@@ -149,12 +151,15 @@ def describe_events(rows, board, me):
             text, page = f"ran the check, and it found: {value['problems'][0]}", "check"
         elif key == "goal":
             text, page = "started the way to first place", "tonight"
+        elif kind == "did":
+            step = name.rpartition("/")[2]
+            text, page = f"finished: The hackathon's step '{step}'", PART_OF.get(step, step)  # the page replaces it with the step's title
         elif kind == "note":
             text, page = f"decided: {value['text']}", "team"
         else:
             continue
         said = [value.get(key) for key in ("person", "by", "approved_by")] if isinstance(value, dict) else []
-        who = next((name for name in said if name and isinstance(name, str)), "")  # in a check, "person" is a list of what people must do
+        who = name.partition("/")[0] if kind == "did" else next((name for name in said if name and isinstance(name, str)), "")  # in a check, "person" is a list of what people must do
         events.append({"person": who or name_writer(row, me), "text": one_line(text, 160), "page": page, "time": row["time"]})
     return sorted(events, key=lambda event: event["time"], reverse=True)[:5]
 
@@ -182,7 +187,9 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
             owner = ""
     if worker.job and worker.job["ended"] and "can_ask" not in worker.job:
         worker.job["can_ask"] = bool(find_last_step(project, worker.job))
-    check, pictures = board.get("check"), find_pictures(project)
+    check, pictures, together = board.get("check"), find_pictures(project), describe_together(project, people)
+    for mate in together["teammates"]:
+        mate["planned"] = mate["task"] and find_planned(project, mate["goal"])  # the task of our plan that they left unfinished
     if "video" not in board or rows["video"]["person"] != ME:
         pictures.pop("video", None)  # an old file, from another idea or before a teammate made a newer one
     return {
@@ -191,7 +198,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "has_team": read_team(project) is not None,
         "repository": get_own_name(project), "usual_team": read_usual_team(),
         "people": people,
-        "together": describe_together(project, people),
+        "together": together,
         "old": find_old_versions(rows, board, me, BUILDS_WITH),
         "events": describe_events(rows, board, me),
         "goal": describe_goal(board),
@@ -233,6 +240,10 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "votes": list_values(board, "vote"),
         "idea": board.get("idea"),
         "tasks": describe_tasks(rows, board),
+        "next_task": next((task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True) if not find_holder(rows, task["id"])), ""),
+        "online": find_online(board),
+        "demo": (board.get("demo") or {}).get("url", ""),
+        "has_readme": any(path.name.lower() in ("readme.md", "readme.rst", "readme.txt", "readme") for path in Path(project).iterdir()),
         "notes": sorted(
             ({**note, "person": rows[f"note/{note_id}"]["person"]} for note_id, note in list_values(board, "note").items()),
             key=lambda note: note["time"], reverse=True,
@@ -245,7 +256,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "closed_lists": [place for place, problem in board.get("scanned", {}).get("problems", {}).items() if problem == CLOSED],
         "ranking": ranking and {**ranking, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
         "history": board.get("history", []),
-        "evidence": [{**item, "id": item_id, "running": evidence.is_running(item)} for item_id, item in list_values(board, "evidence").items()],
+        "evidence": [{**item, "id": item_id, "running": evidence.is_running(item), "shown": describe_file(project, item["proof"])} for item_id, item in list_values(board, "evidence").items()],
         "proof_plan": board.get("proof_plan"),
         "proof_kinds": compare_proof(board),
         "check": check and {**check, "is_old": check["code_version"] != version},
@@ -260,6 +271,14 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
     }
+
+
+def describe_file(project, proof):
+    """How the page can show this proof to a person: "link", "picture", "file", or "" if it isn't on this laptop."""
+    if re.match(r"https?://", proof):
+        return "link"
+    path = evidence.find_file(project, proof)
+    return "" if path is None else "picture" if path.suffix.lower() in IMAGES else "file"
 
 
 def describe_test(test):
@@ -343,9 +362,7 @@ def get_list(project, data):
     """A list of entries that the person knows: its link, or what they copied from a gallery that is closed to programs."""
     link, pasted = get_text(data, "link"), get_text(data, "pasted", 2_000_000)
     if not pasted:
-        if not re.match(r"https?://", link):
-            raise ValueError("A link starts with https://")
-        return link
+        return complete_link(link)
     path = Path(project) / ".allnighter" / "pasted-list.html"
     path.write_text(pasted, encoding="utf-8")
     return str(path)
@@ -354,9 +371,7 @@ def get_list(project, data):
 def start_reading(project, worker, data):
     """Read links, or text that the person pasted because the page refuses programs. Then an agent writes the brief."""
     agent = get_agent(project, data)
-    places = get_text(data, "links").split()
-    if any(not re.match(r"https?://", place) for place in places):
-        raise ValueError("A link starts with https://")
+    places = [complete_link(place) for place in get_text(data, "links").split()]
     pasted = get_text(data, "pasted", 200_000)
     if pasted:
         path = Path(project) / ".allnighter" / "pasted.txt"
@@ -499,6 +514,7 @@ def add_plan(app, project, worker, our_page_only):
         "note": lambda data: add_note(project, get_text(data, "text")),
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
+        "online": lambda data: save_online(project, get_text(data, "link", 500)),
         "evidence/stop": lambda data: evidence.stop_run(project, get_text(data, "id", 40)),
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
         "features-until": lambda data: set_features_until(project, data.get("hours")),
@@ -553,6 +569,15 @@ def add_plan(app, project, worker, our_page_only):
         if not path.is_file():
             raise HTTPException(404, "This file isn't on this laptop.")
         return FileResponse(path)
+
+    @app.get("/api/proof/{evidence_id}")
+    def show_proof(evidence_id: str):
+        item = get(project, f"evidence/{evidence_id}")
+        path = item and evidence.find_file(project, item["proof"])
+        if not path:
+            raise HTTPException(404, "This file isn't on this laptop.")
+        # It can be a page with a script, written by anybody. In a sandbox it can't press our buttons.
+        return FileResponse(path, headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"})
 
     @app.post("/api/plan/{action:path}", dependencies=our_page_only)
     def do_action(action: str, data: dict = Body()):

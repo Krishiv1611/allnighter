@@ -2,9 +2,12 @@
 
 // ---------- What the team had before ----------
 
+let changesOurs = false; // the person corrects what they said about their idea
+
 function showOurs() {
   const { idea, ours, handover, brief } = plan;
-  find("ours-ask").hidden = Boolean(idea || ours || handover?.text);
+  find("ours-ask").hidden = Boolean(idea || ours || handover?.text) && !changesOurs;
+  find("ours-change").hidden = !handover?.text || Boolean(idea || ours) || changesOurs;
   find("ours-found").hidden = !handover || Boolean(idea || ours);
   find("ours-found").textContent = `${handover?.text ? `You said: "${handover.text}"` : `This folder has code already (${handover?.files} files).`} ${brief ? "An agent finds out what works, and the search for ideas starts from there." : "First read the hackathon. Then an agent takes it over."}`;
   find("ours-block").hidden = !ours || Boolean(idea);
@@ -134,7 +137,10 @@ function showIdeas() {
   find("not-judged").hidden = Boolean(plan.council[idea.name] || idea.council?.length) || plan.brief?.phase !== "build";
   find("start-council").disabled = isJobRunning();
   const council = describeCouncil(idea.name);
-  redraw("chosen-facts", [idea, council], () => makeFacts([
+  const judges = (plan.winners?.judges?.people || []).map((person) => `${person.who} cares about ${person.cares.replace(/\.$/, "")}`).join("; ");
+  const estimate = council.total !== undefined && `${Math.round(council.total)} of 100${council.human === undefined ? "" : `. Criteria ${Math.round(council.rules)}, remembered by people ${Math.round(council.human)}`}`;
+  redraw("chosen-facts", [idea, council, judges], () => makeFacts([
+    ["The council's estimate", estimate], ["Who judges it", judges],
     ["For", idea.user], ["The main path", idea.main_path], ["What judges see first", idea.moment], ["A judge would tell the others", council.retell], ["Features", idea.features.join("; ")], ["What rivals can't do", idea.different], ["Sponsors' tools", describeUses(idea.sponsors)], ["Closest rivals", describeClosest(idea)],
     ["What the AI does", idea.ai_role], ["Built with", Array.isArray(idea.stack) ? idea.stack.join(", ") : idea.stack], ["Proof we can get", idea.evidence.join("; ")],
     ["Biggest risk", idea.risk], ["Why it could lose", council.loses], ["What a judge would doubt", council.doubt], ["Exists already", council.exists], ["Test this first", council.test_first],
@@ -142,3 +148,10 @@ function showIdeas() {
 }
 
 connectForm("ours-form", "plan/adopt", (fields) => ({ text: fields.text.value }));
+find("ours-form").addEventListener("reset", () => { changesOurs = false; }); // only when it's saved
+find("ours-change").addEventListener("click", () => {
+  changesOurs = true;
+  showOurs();
+  find("ours-text").value = plan.handover.text;
+  find("ours-text").focus();
+});

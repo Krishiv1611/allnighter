@@ -19,13 +19,13 @@ from allnighter.code_version import get_code_version, list_changed_names, list_p
 from allnighter.competitors import get_own_name
 from allnighter.own_app import is_local
 from allnighter.settings import find_manager, find_parts
-from allnighter.sources import NO_ANSWER
+from allnighter.sources import NO_ANSWER, complete_link
 
 LINK = re.compile(r"https?://[^\s<>\"')\]]+")
 README_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)|(?:href|src)=[\"']([^\"']+)")  # what a reader can click or sees, and no address in an example
 VIDEO = re.compile(r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch|shorts|live)|youtu\.be/)")
 VIDEO_ANSWER = "youtube.com/oembed"
-REPAIRABLE = ("A stranger can't install", "In a fresh copy", "The README")  # an agent can do these alone
+REPAIRABLE = ("A stranger can't install", "In a fresh copy", "The README", "Judges can't find")  # an agent can do these alone
 MAX_LINKS = 25
 PACKAGES = ("package.json", "requirements.txt", "pyproject.toml")
 
@@ -41,6 +41,16 @@ def open_link(address):
     if VIDEO_ANSWER in address and status in (400, 404):
         return "isn't a video on YouTube"
     return "" if status < 400 else f"answers {status} to someone who isn't signed in"
+
+
+def save_online(project, link):
+    """The address that judges open. The demo keeps its own on the laptop, because there the checks try the newest code. Returns what to tell the person."""
+    link = complete_link(link)
+    if is_local(link):
+        raise ValueError("Only this laptop can open this address. Put the project online first, and paste the link that you get there.")
+    put(project, "online", link)
+    trouble = open_link(link)
+    return f"Saved, but {link} {trouble}. Open it in a private browser window, as a judge would." if trouble else "Saved. A stranger can open it."
 
 
 def check_github(project):
@@ -128,8 +138,11 @@ def find_links(text):
 def check_links(project):
     """Returns (problems, the links that opened)."""
     problems, readme_links = check_readme(project)
-    submission, demo = get(project, "submission") or {}, get(project, "demo") or {}
-    text = " ".join([submission.get("text", ""), *map(str, submission.get("must", {}).values()), demo.get("url", "")])
+    submission, online = get(project, "submission") or {}, get(project, "online")
+    answers = " ".join([submission.get("text", ""), *map(str, submission.get("must", {}).values())])
+    if online and submission and not (online.rstrip("/") in answers and any(online.rstrip("/") in link for link in readme_links)):
+        problems.append(f"Judges can't find the live project: its link {online} must be in the README and in the answers for the form")
+    text = f"{answers} {online or (get(project, 'demo') or {}).get('url', '')}"
     links = list(dict.fromkeys(find_links(text) + readme_links))[:MAX_LINKS]
     print(f"  opening {len(links)} links...", flush=True)
     problems += [f"{link} only works on this laptop. Put it online" for link in links if is_local(link)]

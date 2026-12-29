@@ -40,6 +40,8 @@ function showCheck() {
     ...check.passed.map((text) => makeChecked("Proven", "Passed", text)),
     ...check.skipped.map((text) => makeChecked("Unknown", "Skipped", text)),
   ], check.problems.length + 6) : []));
+  find("online-block").hidden = !plan.demo && !plan.online;
+  redraw("online-text", [plan.online, plan.demo], () => (plan.online ? ["Judges get ", makeLink(plan.online, plan.online), ". The agents put it into the README and the answers."] : [`So far the project works only on a laptop: ${plan.demo}. Put it online, then paste its link here.`]));
   find("shots-text").textContent = pictures.desktop || pictures.phone ? "Python clicked through the demo and took these at its end." : "After a check, pictures of the demo on a computer and on a phone appear here.";
   redraw("shots", [pictures.desktop, pictures.phone], () => [
     ...(pictures.desktop ? [makePicture("desktop", "Our project on a computer")] : []),
@@ -118,6 +120,14 @@ function showProofPlan() {
   redraw("proof-task", open.map((task) => [task.id, task.title]), () => [makeOption("", "None, it's something else"), ...open.map((task) => makeOption(task.id, task.title))]);
 }
 
+// Nobody can confirm what they can't see.
+function makeSight({ id, shown, proof, claim }) {
+  const address = shown === "link" ? proof : `/api/proof/${id}`;
+  const link = Object.assign(makeElement("a", shown === "picture" ? "proof-picture" : "proof-link", shown === "picture" ? "" : "Open it"), { href: address, target: "_blank", rel: "noopener noreferrer" });
+  if (shown === "picture") link.append(Object.assign(makeElement("img"), { src: address, alt: `${proof}, for: ${claim}`, loading: "lazy" }));
+  return link;
+}
+
 function showEvidence() {
   showProofPlan();
   const { evidence } = plan;
@@ -125,7 +135,11 @@ function showEvidence() {
     ? shorten("evidence", evidence.map((item) => {
       const [status, text] = item.verified ? ["Proven", item.measured ? "Measured" : "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
       const row = makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
-      if (item.attached && !item.verified) row.append(makeButton("I read it, and it shows this", () => act("evidence/confirm", { id: item.id })));
+      if (item.shown) row.append(makeSight(item));
+      if (item.attached && !item.verified) {
+        row.append(item.shown ? makeButton(item.shown === "picture" ? "I looked at it, and it shows this" : "I read it, and it shows this", () => act("evidence/confirm", { id: item.id }))
+          : makeElement("p", "detail", "This file isn't on this laptop yet, so somebody who has it must confirm it."));
+      }
       if (item.running) row.append(makeButton("Stop this run", () => act("evidence/stop", { id: item.id })));
       return row;
     }), 5)
@@ -206,11 +220,11 @@ function makeCells(cells) {
 function showRank() {
   const { ranking, rivals, brief } = plan;
   find("rank-block").hidden = !ranking;
-  find("start-rank").disabled = isJobRunning() || !rivals;
+  find("start-rank").disabled = isJobRunning() || !rivals || !brief || !plan.has_readme;
   find("start-rank").textContent = ranking ? "Compare us again" : "Compare us now";
   if (!ranking) {
     find("rank-title").textContent = "Not compared yet";
-    find("rank-text").textContent = !brief ? "First read the hackathon's rules." : rivals ? `${rivals} rivals are waiting. Comparing needs a README of your project, because judges read that first.` : "First look for rivals on the Research page.";
+    find("rank-text").textContent = !brief ? "First read the hackathon's rules." : rivals ? `${rivals} rivals are waiting. ${plan.has_readme ? "Start it here, or let the agents do it as their step." : "Judges read the README first, and your project has none yet. The agents write it with the first tasks."}` : "First look for rivals on the Research page.";
     return;
   }
   find("rank-title").textContent = `Place ${ranking.rank} of ${ranking.of}`;
@@ -240,13 +254,13 @@ function showVideo() {
   const { video, pictures } = plan;
   showEyes("video");
   showVoice();
-  find("start-preview").disabled = find("start-video").disabled = isJobRunning();
+  find("start-preview").disabled = find("start-video").disabled = isJobRunning() || !plan.scenes.length;
   find("video").hidden = !pictures.video;
   const address = pictures.video ? `/api/file/video?${pictures.video}` : "";
   if (address && find("video").getAttribute("src") !== address) find("video").src = address;
   find("video-title").textContent = video ? "The finished video" : "No video yet";
   find("video-text").textContent = pictures.video ? [`${video?.seconds} seconds.`, video?.voice && `Voice: ${video.voice}.`, video?.music && `Music: ${video.music}.`].filter(Boolean).join(" ")
-    : video ? describeVideoPlace(video) : "An agent writes the story first, as its step. After that, these buttons build the video again without AI.";
+    : video ? describeVideoPlace(video) : "First an agent writes the story, when the project is ready. Then you can press these.";
   find("scenes-block").hidden = !pictures.overview;
   if (pictures.overview) find("overview").src = `/api/file/overview?${pictures.overview}`;
 }
@@ -295,7 +309,7 @@ function showRoles() {
 
 // ---------- What runs right now ----------
 
-let closedJob = 0; // the person closed the message about this job
+let closedJob = Number(localStorage.getItem("closed-job")); // the person closed the message about this job, also before they loaded the page again
 
 function isJobRunning() {
   return Boolean(plan.job && !plan.job.ended);
@@ -303,7 +317,7 @@ function isJobRunning() {
 
 // What a person can do after a failure. The reasons are words of the agents' programs.
 function adviseAfter(reason, hasConversation) {
-  if (/limit|usage|quota|credit|429/i.test(reason)) return "Choose another agent, or try again when the limit is over.";
+  if (/limit|usage|quota|credit|429/i.test(reason)) return plan.agents.filter((agent) => agent.here).length > 1 ? "Choose another agent, or try again when the limit is over." : "Try again when the limit is over, or let a teammate's agent do it.";
   if (/sign(ed)? ?in|log(ged)? ?in|\bauth|not logged|401/i.test(reason)) return "Open this agent on the page Agents, and sign in there.";
   if (/network|internet|connect|resolve|timed? ?out/i.test(reason)) return "Check the internet, then start it again.";
   return hasConversation ? "Start it again, or press \"Open its conversation\" and ask what went wrong." : "Start it again, or look at everything it printed.";
@@ -317,7 +331,7 @@ function showJob() {
   const ends = { finished: "Finished", stopped: "Stopped", failed: foundProblems ? "Finished, and found problems" : "It didn't work" };
   const time = describeDuration((job.ended || Date.now() / 1000) - job.started);
   find("job").className = `job ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
-  const what = STEPS[job.step]?.[0] || JOB_NAMES[job.name];
+  const what = job.step === "read" ? JOB_NAMES.read : STEPS[job.step]?.[0] || JOB_NAMES[job.name]; // its title is a question
   find("job-title").textContent = job.ended ? `${what}: ${ends[job.result].toLowerCase()} after ${time}` : `${what}, ${time}`;
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
@@ -337,6 +351,7 @@ function showJob() {
 // ---------- Forms and buttons ----------
 
 connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value, task: fields.task.value }), "Checked and saved. See the result next to it.");
+connectForm("online-form", "plan/online", (fields) => ({ link: fields.link.value }));
 connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Now give it to an agent above.");
 connectStart("start-evidence", "evidence-result", () => ({ what: "evidence" }));
 connectStart("start-rank", "rank-result", () => ({ what: "rank" }));
@@ -349,6 +364,7 @@ find("job-stop").addEventListener("click", () => act("stop", {}));
 find("job-open").addEventListener("click", () => openAgent({ last_step: true }));
 find("job-close").addEventListener("click", () => {
   closedJob = plan.job.started;
+  localStorage.setItem("closed-job", closedJob);
   showJob();
 });
 find("copy-submission").addEventListener("click", () => copyText(find("submission"), find("copy-result")));

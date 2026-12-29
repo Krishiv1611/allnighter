@@ -33,6 +33,7 @@ SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template"}
 BLOCK_TAGS = {"p", "div", "li", "br", "tr", "h1", "h2", "h3", "h4", "h5", "section", "table", "ul", "ol", "dt", "dd"}
 
 
+PLACE = re.compile(r"[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?")  # an address as people type it: kiro.dev/hack
 NO_ANSWER = (httpx.HTTPError, httpx.InvalidURL, UnicodeError)  # also "http://localhost:PORT", which is no address at all
 
 
@@ -62,6 +63,16 @@ class PageReader(HTMLParser):
     def handle_data(self, data):
         if not self.skipping:
             self.text.append(data)
+
+
+def complete_link(text):
+    """What a person typed, as a link. Many leave out its beginning."""
+    text = text.strip()
+    if re.match(r"https?://\S+$", text):
+        return text
+    if PLACE.fullmatch(text):
+        return f"https://{text}"
+    raise ValueError("A link starts with https://")
 
 
 def read_html(html):

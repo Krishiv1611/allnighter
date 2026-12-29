@@ -21,6 +21,24 @@ function showPage() {
   find("pages").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // on a phone the list is one row
 }
 
+// A link that leads to one part of a page. getPart runs when that page is there.
+let getPart = null;
+function goTo(page, get) {
+  getPart = get;
+  if (getPage() === page) showPart();
+  else location.hash = `#/${page}`;
+}
+
+function showPart() {
+  const part = getPart?.();
+  getPart = null;
+  if (!part) return;
+  if (part.hidden) part.parentElement.querySelector(":scope > .more button")?.click(); // further down in a long list
+  part.scrollIntoView({ block: "center" });
+  if (!part.matches("input, button")) part.tabIndex = -1;
+  part.focus({ preventScroll: true });
+}
+
 // The question "a team, or alone?" stands on top of Tonight and Team until it's answered.
 function placeChoice() {
   const { has_team: hasTeam, solo, repository } = plan;
@@ -29,7 +47,10 @@ function placeChoice() {
   if (choice.hidden) return;
   const slot = document.querySelector(`#page-${page} .team-slot`);
   if (choice.parentElement !== slot) slot.append(choice);
-  find("choose-text").textContent = repository ? "Only this laptop sees this plan so far. Join, and the whole team sees the same one. Each of you does this once, in your own copy, and the project's owner goes first."
+  const isNext = wantsTeam && !repository && page === "team"; // they pressed "Play with a team" already
+  find("choose-title").textContent = isNext ? "Now put this project on GitHub" : "Do you play with a team, or alone?";
+  find("start-team").hidden = isNext;
+  find("choose-text").textContent = isNext ? 'Press "Create it on GitHub" below. After that, your friends can join.' : repository ? "Only this laptop sees this plan so far. Join, and the whole team sees the same one. Each of you does this once, in your own copy, and the project's owner goes first."
     : "Your friends need this project on GitHub before they can join. The plan depends on your answer.";
   find("team-hint").hidden = !repository;
   find("start-team").textContent = repository ? "Join the team" : "Play with a team";
@@ -47,13 +68,21 @@ function placeNow() {
   find("start").hidden = [...find("start").querySelectorAll("button, a")].every((element) => element.closest("[hidden]:not(#start)")); // nothing to press
 }
 
+// On a phone the next step comes before the news of the team. Otherwise its button stood below the first screen.
+const phone = matchMedia("(max-width: 860px)");
+function placeTogether() {
+  const strip = find("together"), before = phone.matches && getPage() === "tonight" ? document.querySelector("#page-tonight .now-slot") : find("connection");
+  if (strip.previousElementSibling !== before) before.after(strip);
+}
+phone.addEventListener("change", placeTogether);
+
 function showEverything(newPlan) {
   plan = newPlan;
   document.body.classList.remove("loading");
   document.title = `${PAGES.find(({ page }) => page === getPage()).name} - ${plan.name}`;
   find("project-name").textContent = plan.name;
   for (const show of [
-    showJob, showTime, showNow, placeNow, placeChoice, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
+    showJob, showTime, showNow, placeNow, placeTogether, placeChoice, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
     showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showTogether, showNotes, showRoles, showModels, showTalk, showTerminals,
   ]) show();
 }
@@ -95,11 +124,18 @@ window.addEventListener("hashchange", () => {
   if (plan) showEverything(plan); // at once, and then with the newest data
   refresh();
   window.scrollTo(0, 0);
+  showPart();
+});
+// Its address would be the name of a page.
+document.querySelector(".skip").addEventListener("click", (event) => {
+  event.preventDefault();
+  find("main").focus();
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 // The Windows app has a first page with all projects. It tells us where that is.
 const startPort = Number(new URLSearchParams(location.search).get("start"));
+find("links").value = new URLSearchParams(location.search).get("link") || ""; // they had it already when they named the hackathon
 let isLeaving = false;
 if (startPort) {
   find("all-projects").hidden = false;

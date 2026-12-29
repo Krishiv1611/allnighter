@@ -216,7 +216,7 @@ def pick_tester(project, agents, resting):
     return min(sort_judges(project, ready), key=did.count, default=None)
 
 
-NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/")
+NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/")
 
 
 def look(project):
@@ -590,6 +590,8 @@ def let_agent_work(project, night, step, agent, started, name):
                 night.idle[step] = 0
     night.idle[step] = night.idle.get(step, 0) + 1 if look_at_result() == before else 0
     if not night.idle[step]:
+        if step != "build":  # a finished task says it itself
+            put(project, f"did/{night.person}/{step}", {"agent": agent, "said": one_line(result["answer"], 160)})
         return ""
     if any(night.resting.get(other, 0) <= time.time() for other in night.builders if other != agent):
         night.resting[agent] = max(night.resting.get(agent, 0), time.time() + SHORT_REST)  # another agent may know how

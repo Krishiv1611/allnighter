@@ -228,3 +228,18 @@ def test_an_answer_that_was_stopped_does_not_look_like_work_later(project):
     talk.answer(project, answered)
     talk.stop_answer(project, answered)
     assert talk.describe_talk(project, {})[1]["state"] == "answered", "an answer that came first stays"
+
+
+def test_an_agent_that_crashed_in_the_chat_is_not_shown_as_working(project, agents):
+    """"1 working: You" stood there for minutes after the answer."""
+    from allnighter.board import read_rows, say_active
+    from allnighter.people import find_work
+
+    def crash(agent, prompt):
+        say_active(project, "me", f"{agent}+chat", "Answers")
+        return {"tokens": 7, "answer": "", "failed": True, "out_of_usage": False}
+
+    prepare(project, TASK)
+    agents["does"] = crash
+    talk.answer(project, talk.say(project, "What is left?"))
+    assert find_work(read_rows(project), read_board(project), "me") == []

@@ -221,9 +221,12 @@ def describe_teammate(person, theirs):
 
 
 def describe_clash(clash):
-    who, other = ("You", clash["person"]) if clash["we_began"] else (clash["person"], "you")
-    fits = f"{other}'s change should fit in" if clash["we_began"] else "your change should fit in. If your agent is at work, it hears this by itself"
-    return {**clash, "text": f"{clash['person']} and you changed the same lines of {clash['file']}: {describe_lines(clash)}. {who} began first, so {fits}."}
+    place = f"{clash['person']} and you changed the same lines of {clash['file']}: {describe_lines(clash)}."
+    if clash["we_began"]:
+        return {**clash, "text": f"{place} You were first, so {clash['person']} fits in."}
+    return {**clash, "text": f"{place} {clash['person']} was first, so change yours until both fit. An agent of yours that is at work hears this by itself.", "wish": (
+        f"{clash['person']} and we changed the same lines of {clash['file']}: {describe_lines(clash)} in our copy. {clash['person']} was first. Change ours so that both fit together and nothing of ours is lost, "
+        f"then run the tests. See their unfinished version with: git show {clash['commit'][:10]}:./{clash['file']}")}
 
 
 def describe_together(project, people):

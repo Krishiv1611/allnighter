@@ -31,6 +31,12 @@ def is_local(address):
     return parts.scheme == "file" or parts.hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1")
 
 
+def find_online(board):
+    """The link that judges open, or ""."""
+    demo = (board.get("demo") or {}).get("url", "")
+    return board.get("online") or (demo if demo and not is_local(demo) else "")
+
+
 def answers(address):
     try:
         httpx.get(address, timeout=10)

@@ -55,12 +55,13 @@ function showBusy() {
     if (!person.work.length) item.append(makeElement("span", "detail", "Here, but no agent is working."));
     return item;
   }));
-  const working = plan.people.filter((person) => person.work.length);
+  const isSilent = ({ name }) => plan.together.teammates.some((mate) => mate.name === name && mate.state === "no news");
+  const working = plan.people.filter((person) => person.work.length && !isSilent(person));
   find("side-team").textContent = working.length ? `${working.length} working: ${working.map((person) => describePerson(person.name)).join(", ")}` : "";
   find("events-title").hidden = !plan.events.length;
   redraw("events", [plan.events, Math.floor(Date.now() / 60000)], () => shorten("events", plan.events.map((event) => {
     const item = makeElement("li");
-    const link = makeElement("a", "", `${describePerson(event.person)} ${event.text}`);
+    const link = makeElement("a", "", `${describePerson(event.person)} ${nameSteps(event.text)}`);
     link.href = `#/${event.page}`;
     item.append(link, makeElement("span", "detail", describeAgo(event.time)));
     return item;

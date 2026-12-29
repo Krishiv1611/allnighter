@@ -46,7 +46,7 @@
     <button id="all-stages" class="quiet" type="button" hidden>Show the nine stages</button>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <p id="connection" class="connection" role="status">Loading your hackathon...</p>
 
     <!-- ==================== What the others do, on top of every page ==================== -->
@@ -86,7 +86,7 @@
       <div class="columns even">
         <section aria-labelledby="waiting-title">
           <h2 id="waiting-title">Waiting for one of you</h2>
-          <p class="hint">No agent can do these. They go on with the rest meanwhile.</p>
+          <p class="hint">These need a person. The agents go on with the rest meanwhile.</p>
           <ul id="waiting" class="list todo"></ul>
         </section>
         <section aria-labelledby="busy-title">
@@ -135,6 +135,7 @@
             <h2 id="criteria-title">How judges decide</h2>
             <p class="hint">The longer the bar, the more points it brings. Every score in this app uses these weights.</p>
             <ul id="criteria" class="criteria"></ul>
+            <p id="rules-judges" hidden><a href="#/research">Who judges, and what they care about</a></p>
           </section>
           <section aria-labelledby="must-title">
             <h2 id="must-title">What we must hand in</h2>
@@ -262,6 +263,7 @@
     <div id="page-idea" class="page" hidden>
       <p id="ideas-empty" class="empty">No ideas yet. Read the rules first, because the ideas must fit them.</p>
       <p id="ours-found" class="info" hidden></p>
+      <button id="ours-change" type="button" hidden>Change your idea</button>
       <section id="ours-block" aria-labelledby="ours-name" hidden>
         <p class="hint">What you had when the agents took over:</p>
         <h2 id="ours-name" class="name"></h2>
@@ -370,6 +372,17 @@
           <h2 id="shots-title">What judges will see</h2>
           <p id="shots-text" class="hint"></p>
           <div id="shots" class="shots"></div>
+          <div id="online-block" hidden>
+            <h3>The link that judges open</h3>
+            <p id="online-text"></p>
+            <form id="online-form">
+              <label for="online">Its address</label>
+              <div class="field-row">
+                <input id="online" name="link" maxlength="500" placeholder="https://menu-guard.vercel.app" autocomplete="off" required>
+                <button>Save the link</button>
+              </div>
+            </form>
+          </div>
         </section>
       </div>
       <section aria-labelledby="test-title">
@@ -517,7 +530,7 @@
         <div>
           <section aria-labelledby="met-title">
             <h2 id="met-title">Did we meet every rule?</h2>
-            <p class="hint">An agent wrote these answers, so read them yourself. A tick means only that Python opened the link without your login.</p>
+            <p class="hint">An agent wrote these answers, so read them yourself. A tick means that the link opens for strangers.</p>
             <ul id="met" class="list ticks"></ul>
           </section>
           <section aria-labelledby="final-title">
@@ -743,7 +756,7 @@
         <p id="start-result" class="result bad" role="status"></p>
         <div id="left-out" class="buttons"></div>
         <details id="alone">
-          <summary>Let only this laptop's agents go on alone</summary>
+          <summary>Keep going without me (only this laptop)</summary>
           <form id="loop-form" class="inline">
             <label>Hours <input name="hours" type="number" min="0.5" max="48" step="0.5" value="3" required></label>
             <label>New tokens at most <input name="tokens" type="text" inputmode="numeric" data-least="10000" data-most="20000000" value="3,000,000" required></label>
@@ -755,7 +768,7 @@
     </section>
 
     <!-- ==================== What runs right now, at the bottom of every page ==================== -->
-    <section id="job" class="job" aria-label="Running now" hidden>
+    <section id="job" class="job" aria-label="Running now" tabindex="-1" hidden>
       <div class="job-line">
         <b id="job-title"></b>
         <span id="job-last" class="job-last"></span>
@@ -780,7 +793,7 @@
       <button id="terminal-end" class="quiet" type="button">End it</button>
     </header>
     <div id="terminal-screen" class="terminal-screen"></div>
-    <p class="detail">It goes on while it's hidden. With the keyboard, F6 leaves the terminal.</p>
+    <p id="terminal-hint" class="detail">It goes on while it's hidden. With the keyboard, F6 leaves the terminal.</p>
   </aside>
 
   <!-- ==================== Talk to an agent, on every page ==================== -->

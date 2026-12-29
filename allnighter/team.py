@@ -12,7 +12,7 @@ from allnighter.agents import AGENTS
 from allnighter.board import forget_own_plan, get, is_new_in_a_plan, list_values, put, read_board, read_rows, receive_board
 from allnighter.code_version import run_git
 from allnighter.git_tools import git
-from allnighter.hackathon import put_files_away, read_tasks
+from allnighter.hackathon import one_line, put_files_away, read_tasks
 from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member, take_name
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
@@ -226,7 +226,7 @@ def prepare_new_folder(project, folder):
 
 def find_planned(project, goal):
     """The ID of the open task in our plan that this work belongs to, or ""."""
-    return next((task_id for task_id, task in read_tasks(read_board(project)).items() if task["status"] == "open" and name_step("", task) == goal), "")
+    return next((task_id for task_id, task in read_tasks(read_board(project)).items() if task["status"] == "open" and one_line(name_step("", task), 100) == one_line(goal, 100)), "")  # a teammate's goal arrives cut
 
 
 def make_taken_text(project, folder, save):

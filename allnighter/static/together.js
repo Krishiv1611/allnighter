@@ -41,6 +41,12 @@ async function goOnWith(mate, button) {
   await waitWith(button, "Getting it...", () => openAgent({ agent, person: mate.name, continue_task: mate.task }));
 }
 
+async function fitIn(clash) {
+  const agent = getChosenAgent();
+  if (!agent) return tellPerson("Install an agent on this laptop first. The page Agents says what to do.");
+  if (await act("talk", { text: clash.wish, page: getPage(), agent })) openTalk(true); // there the person sees what it does
+}
+
 function goBackTo(folder, button) {
   const agent = getChosenAgent();
   if (!agent) return tellPerson("Install an agent on this laptop first. The page Agents says what to do.");
@@ -79,9 +85,11 @@ function showTogether() {
   find("together").hidden = Boolean(plan.solo) || !teammates.length;
   find("shares-row").hidden = !plan.has_team;
   find("shares").checked = shares;
-  redraw("clashes", clashes, () => clashes.map((clash) => {
+  const isAskedFor = (clash) => plan.talk.some((message) => message.text === clash.wish && message.state === "working");
+  redraw("clashes", [clashes, clashes.map(isAskedFor)], () => clashes.map((clash) => {
     const item = makeElement("li", "", `${clash.text} `);
     item.append(makeAge(clash.saved));
+    if (clash.wish) item.append(isAskedFor(clash) ? makeElement("p", "", "Your agent is on it.") : makeButton("Let my agent fit it in", (button) => waitWith(button, "Asking...", () => fitIn(clash))));
     return item;
   }));
   redraw("mates", [teammates, plan.people.map((person) => person.work)], () => teammates.map(makeMate));

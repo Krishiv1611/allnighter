@@ -99,7 +99,7 @@ def rank(project, judges, count=CARDS):
     """Score what is new, and save the ranking. Returns it."""
     board = read_board(project)
     if "brief" not in board or "rivals" not in board:
-        raise ValueError("This needs the brief and the rivals first. Run: allnighter next <agent>")
+        raise ValueError("This needs the hackathon's rules and the rivals first. Let an agent do the next step.")
     criteria = board["brief"]["criteria"]
     ours = make_own_card(project)
     if not ours["readme"]:
@@ -111,7 +111,7 @@ def rank(project, judges, count=CARDS):
     chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count, always)
     cards = {card["name"]: card for card in chosen}
     if not cards:
-        raise ValueError('No rival has a README yet. Search for similar projects with: allnighter scan "what your idea does". Then keep the closest ones with --keep')
+        raise ValueError("None of the rivals has a README that can be read. Look for more of them first: on the page Research, or with: allnighter scan")
 
     marks = {name: fingerprint(card, criteria) for name, card in cards.items()}
     known = {

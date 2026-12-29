@@ -86,6 +86,7 @@ function describeTerminal() {
   if (!entry) return;
   find("terminal-state").textContent = entry.isOver ? "It has ended." : entry.socket.readyState > WebSocket.OPEN ? "Not connected. I try again." : "";
   find("terminal-end").textContent = entry.isOver ? "Close" : "End it";
+  find("terminal-hint").hidden = entry.isOver;
 }
 
 function nameTerminal(terminal) {

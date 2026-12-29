@@ -20,6 +20,7 @@ from allnighter.human_judges import describe_judges
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.notes import take_told
 from allnighter.models import KINDS, STEPS as MODEL_STEPS
+from allnighter.own_app import find_online
 from allnighter.people import describe_team_now, play_solo, play_together
 from allnighter.push import push_work, take_stuck_push
 from allnighter.research import VERDICTS, add_finding, ask_for_plan, decide, describe_finding, describe_findings, research, scout
@@ -319,6 +320,7 @@ def describe_submit(project, board):
     return "\n".join([
         "Requirements: " + to_text(board["brief"]["must"]),
         "The form's fields: " + to_text(board["brief"].get("form_fields") or "unknown, so use the usual ones: name, one line, problem, solution, how it works, built with, what's next"),
+        "The live link, for the README and the form: " + (find_online(board) or "none yet. Only a person can put the project online, so leave its place out and tell them"),
         "Rules about our code: " + to_text(pick(board["brief"], "old_code", "ai_use") or "none known. If AI helped, say so if the form asks"),
         describe_judges(board),
         describe_criteria(board),
@@ -350,6 +352,7 @@ def describe_jury(project, board):
         "Rules: " + "; ".join(filter(None, [*board["brief"]["must"], board["brief"].get("old_code"), board["brief"].get("ai_use")])),
         describe_judges(board),
         "The repository: " + (re.sub(r"//[^/@]+@", "//", (run_git(project, "remote", "get-url", "origin") or "").strip()) or "not on GitHub yet"),  # without a password in it
+        f"The live project: {find_online(board)}" if find_online(board) else "",
         "What we hand in, and how we say that we meet each rule: " + to_text(board.get("submission") or "nothing yet"),
         "The team knows this already, so don't report it: " + "; ".join(problems) if problems else "",
         describe_proof(project, board),
@@ -758,6 +761,13 @@ def run_features_until(project, options):
     share(project)
 
 
+def run_online(project, options):
+    from allnighter.final_check import save_online
+
+    print(save_online(project, options.link))
+    share(project)
+
+
 def run_show(project, options):
     board = read_board(project)
     parts = {key: value for key, value in board.items() if key == options.part or key.startswith(options.part + "/")}
@@ -860,7 +870,7 @@ def run_video(project, options):
         return
     path = Path(options.story) if options.story else project / ".allnighter" / "video" / "story.json"
     if not path.is_file():
-        raise ValueError(f"There is no story at {path}. Run: allnighter next <agent>")
+        raise ValueError(f"There is no story at {path} yet. An agent writes it as the step 'video': let one do the next step.")
     try:
         story = json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as error:
@@ -1030,6 +1040,7 @@ def add_commands(commands, get_project):
     changing.add_argument("--next", action="store_true", help="before the other tasks")
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
     add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")
+    add("online", run_online, "save the link that judges open").add_argument("link")
     add("show", run_show, "print a part of the plan, such as idea or brief").add_argument("part")
     add("how", run_how, "print how a step is done").add_argument("step", choices=sorted(path.stem for path in STEPS.glob("*.md")))
     note = add("note", run_note, "tell every teammate's agents about a decision")

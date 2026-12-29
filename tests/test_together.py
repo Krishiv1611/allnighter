@@ -491,7 +491,7 @@ def test_the_page_says_who_changes_what_and_who_should_look(menu):
     [person] = seen["teammates"]
     assert (person["name"], person["files"], person["more"], person["by_hand"]) == ("krish", ["menu.py"], 0, False)
     assert time.time() - person["saved"] < 60
-    assert seen["clashes"][0]["text"] == "krish and you changed the same lines of menu.py: line 5. krish began first, so your change should fit in. If your agent is at work, it hears this by itself."
+    assert seen["clashes"][0]["text"] == "krish and you changed the same lines of menu.py: line 5. krish was first, so change yours until both fit. An agent of yours that is at work hears this by itself."
     assert seen["shares"] is True
 
 

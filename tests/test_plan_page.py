@@ -714,7 +714,7 @@ def real_page(project, worker):
         server.should_exit = True
 
 
-def add_teammates(page, clash=""):
+def add_teammates(page, clash="", wish=""):
     """The server's answer, as if two teammates were here."""
     now = time.time()
     more = {"files": [], "more": 0, "by_hand": False, "task": "", "agent": "claude", "goal": "Save two allergies", "last": "", "saved": now - 125, "seen": now, "shares": True}
@@ -728,7 +728,7 @@ def add_teammates(page, clash=""):
     def answer(route):
         plan = route.fetch().json()
         plan["people"] += [{**person, "name": "asha", "work": work, "status": "working"}, {**person, "name": "ravi"}]
-        plan["together"] = {"teammates": mates, "clashes": [{"text": clash, "saved": now - 125}] if clash else [], "news": now - 900, "shares": True}
+        plan["together"] = {"teammates": mates, "clashes": [{"text": clash, "wish": wish, "saved": now - 125}] if clash else [], "news": now - 900, "shares": True}
         plan["tasks"][0]["holder"] = "asha/claude"
         plan["has_team"] = True
         route.fulfill(json=plan)
@@ -1005,3 +1005,27 @@ def test_a_conversation_is_offered_only_if_an_agent_began_one(project, worker):
     record(project, "prompt", RUN_PROMPT + " it")
     del worker.job["can_ask"]  # it is looked up once for each job
     assert see(app)["job"]["can_ask"] is True
+
+
+@pytest.mark.parametrize("typed, link", [("kiro.dev/hack", "https://kiro.dev/hack"), ("www.kiro.dev", "https://www.kiro.dev"), (" http://kiro.dev ", "http://kiro.dev")])
+def test_a_link_may_lack_its_beginning(project, worker, typed, link):
+    press(open_app(project, worker), "read", agent="claude", links=typed)
+    assert worker.started[0] == ["read", link]
+
+
+def test_the_news_say_which_step_was_finished(both_in_team):  # noqa: F811
+    """A repair ended and was pushed, and "Just happened" didn't know it."""
+    krish, asha = both_in_team
+    put(asha, "did/asha/fix", {"agent": "claude", "said": "The login works again"})
+    save_for_team(asha)
+    fetch_everything(krish)
+    assert ("asha", "finished: The hackathon's step 'fix'", "check") in [(event["person"], event["text"], event["page"]) for event in see(open_app(krish))["events"]]
+
+
+def test_the_page_knows_which_task_a_teammate_left(project, worker, monkeypatch):
+    prepare(project, {**TASK, "title": "Read a photo & " + "a very long menu " * 8})
+    task = next(iter(see(open_app(project, worker))["tasks"]))
+    mate = {"name": "meera", "task": "7", "goal": plan_page.one_line(task["title"].replace("&", " "), 100), "state": "stopped"}
+    monkeypatch.setattr(plan_page, "describe_together", lambda *_: {"teammates": [mate, {**mate, "task": "", "name": "ravi"}], "clashes": [], "news": None, "shares": True})
+    plan = see(open_app(project, worker))
+    assert [mate["planned"] for mate in plan["together"]["teammates"]] == [task["id"], ""] and plan["next_task"] == task["id"]

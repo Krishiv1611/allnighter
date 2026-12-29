@@ -103,7 +103,7 @@ async function refresh() {
 }
 
 // A new, a chosen or a copied project: each of them ends in the open project, or says why not.
-async function begin(action, data) {
+async function begin(action, data, link = "") {
   if (document.body.classList.contains("opening")) return; // one after another
   sayProblem("");
   document.body.classList.add("opening");
@@ -111,7 +111,7 @@ async function begin(action, data) {
     const { address, folder } = await sendToAllnighter(`start/${action}`, data);
     if (folder) return openProject(folder);
     if (address) {
-      location.href = address;
+      location.href = address + (link && `&link=${encodeURIComponent(link)}`); // the next page reads it
       return;
     }
   } catch (error) {
@@ -120,12 +120,38 @@ async function begin(action, data) {
   document.body.classList.remove("opening");
 }
 
+const GENERIC = /^(www|events?|hackathons?|hacks?|competitions?|challenges?|compete|overview|rules|details|home|register|index.*)$/i;
+
+// "https://kiro-hack.devpost.com/rules" is probably about "Kiro Hack". The person sees this name, and can correct it.
+function guessName(link) {
+  const { hostname, pathname } = new URL(link);
+  const host = hostname.split(".").filter((part) => !GENERIC.test(part));
+  const path = pathname.split("/").filter((part) => /[a-z]{3}/i.test(part) && !GENERIC.test(part));
+  return (host.length > 2 ? host[0] : path.at(-1) || host[0]).replace(/[-_]+/g, " ").replace(/(^| )[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+let hackathonLink = "";
+function takeLink() {
+  const field = find("new-name"), text = field.value.trim();
+  if (!/^(https?:\/\/|www\.)\S+$|^\S+\.[a-z]{2,}\/\S*$/i.test(text)) return;
+  const link = /^https?:/i.test(text) ? text : `https://${text}`;
+  try {
+    field.value = guessName(link);
+  } catch {
+    return; // no address at all, and Python says what is wrong
+  }
+  hackathonLink = link;
+  find("new-name-hint").textContent = `Is this its name? Correct it if it isn't. The next page already has the link: ${link}`;
+}
+
 find("pick").addEventListener("click", () => begin("pick", {}));
 find("new-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const { name, repository, on_github: onGitHub, friends } = event.target.elements;
-  begin("new", { name: name.value, repository: repository.value, on_github: onGitHub.checked, friends: friends.value });
+  begin("new", { name: name.value, repository: repository.value, on_github: onGitHub.checked, friends: friends.value }, hackathonLink);
 });
+find("new-name").addEventListener("change", takeLink); // also right before the form is sent
+find("new-name").addEventListener("input", (event) => { if (event.inputType === "insertFromPaste") takeLink(); });
 find("new-form").elements.on_github.addEventListener("change", (event) => {
   find("new-friends").disabled = !event.target.checked;
 });

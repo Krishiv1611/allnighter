@@ -16,8 +16,8 @@ from allnighter.code_version import get_code_version, list_project_files, run_gi
 from allnighter.competitors import make_own_card
 from allnighter.credits import saver
 from allnighter.git_tools import stop
-from allnighter.hackathon import has_frontend, name_problem
-from allnighter.own_app import NoAnswer, is_local, running
+from allnighter.hackathon import ONLY_HERE, has_frontend, name_problem
+from allnighter.own_app import NoAnswer, find_online, is_local, running
 from allnighter.safe_files import MAX_SIZE, find_secret, has_secret_name
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
 from allnighter.sponsors import find_unused
@@ -213,7 +213,7 @@ def check_demo(project, board):
     if not demo:
         return [], ["the demo, because nobody saved its steps. Use: allnighter save demo <file>"], []
     print(f"  the demo at {demo['url']}...", flush=True)
-    person = [f"The demo only works on a laptop: {demo['url']}. Put the project online, then save its new address: allnighter save demo <file>"] if is_local(demo["url"]) else []
+    person = [f"{ONLY_HERE}: {demo['url']}. Put the project online, then paste its link on the page Check, or save it with: allnighter online <link>"] if not find_online(board) else []
     try:
         with running(project, demo["url"]):
             return *try_demo(project, demo), person

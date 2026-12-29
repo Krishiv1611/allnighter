@@ -368,7 +368,7 @@ def check_names(project, names):
 def leave_idea(project, old):
     """Another idea needs its own plan, proof, rank, video and submission. The code and the finished tasks stay."""
     board = read_board(project)
-    for key in ("demo", "test", "proof_plan", "ranking", "history", "video", "submission", "final", "jury"):
+    for key in ("demo", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "final", "jury"):
         if key in board:
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
@@ -837,6 +837,9 @@ def choose_step(board, version, skip=()):
     return next(step for step in list_due_steps(board, version) if step not in skip)
 
 
+ONLY_HERE = "The demo only works on a laptop"
+
+
 def find_waiting(board, version):
     """What only a person can do, as (the app's page for it, text). It never holds up the agents, so it has to be easy to see."""
     if "brief" not in board:
@@ -857,7 +860,7 @@ def find_waiting(board, version):
     if final.get("code_version") == version:
         waiting += [("submit", problem) for problem in final["problems"]]
     else:
-        waiting += [("check", item) for item in check.get("person", [])]
+        waiting += [("check", item) for item in check.get("person", []) if not (item.startswith(ONLY_HERE) and board.get("online"))]
     waiting += [("build", f"The newest commits{'' if person == 'me' else ' of ' + person} aren't on GitHub. {stuck['problem']}") for person, stuck in list_values(board, "push").items() if stuck]
     waiting += [
         ("proof", f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app")

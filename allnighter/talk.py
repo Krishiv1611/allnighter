@@ -10,7 +10,7 @@ from pathlib import Path
 
 from allnighter.agents import AGENTS
 from allnighter.autopilot import STEP_TIMEOUT, add_usage, only_one, run_prompt, stop_file
-from allnighter.board import get, list_values, put, read_board, read_rows
+from allnighter.board import get, list_values, put, read_board, read_rows, say_done
 from allnighter.code_version import get_code_version
 from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_text
 from allnighter.hackathon import choose_step, describe_freeze, describe_time, one_line, read_tasks
@@ -85,6 +85,7 @@ def answer(project, message_id, is_busy=False):
         for agent in sorted(list_agents(project), key=lambda agent: agent != message["agent"]):  # the chosen one first
             result = run_prompt(project, agent, prompt, "talk", stop_file(project).exists if is_alone else lambda: False)
             add_usage(project, get_person(project), agent, result["tokens"])
+            say_done(project, get_person(project), f"{agent}+chat")  # one that crashed can't say it itself
             if not result["failed"]:
                 break
         pushed = push_work(project, get_person(project)) if is_alone else ""

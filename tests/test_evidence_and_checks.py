@@ -13,7 +13,7 @@ from allnighter import autopilot, checks, evidence, final_check, fresh_eyes, vid
 from allnighter.board import claim, get, list_values, put, read_board, read_rows
 from allnighter.browser import make_address
 from allnighter.cli import main
-from allnighter.hack_commands import make_step_text
+from allnighter.hack_commands import describe_submit, make_step_text
 from allnighter.hackathon import add_note, choose_idea, choose_step, finish_task, list_waiting, read_tasks, save, skip_step, take_next
 from allnighter.look import look_folder, pick_directions, start_look
 from allnighter.music import play, read_chord
@@ -699,6 +699,18 @@ def test_one_step_that_saved_nothing_is_not_called_finished(project, loop):
         loop["run"](rounds=1)
 
 
+def test_the_team_reads_which_step_was_finished(project, loop, monkeypatch):
+    monkeypatch.setattr(autopilot, "choose_free_step", lambda *_: ("fix", ""))
+    monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("fix", None, ""))
+    loop["agent"] = lambda name: {"tokens": 1, "answer": "Nothing to do", "failed": False, "out_of_usage": False}
+    with pytest.raises(ValueError):
+        loop["run"](rounds=1)
+    assert get(project, "did/me/fix") is None, "it changed nothing"
+    loop["agent"] = lambda name: put(project, "demo", 1) or {"tokens": 1, "answer": "The login works again", "failed": False, "out_of_usage": False}
+    loop["run"](rounds=1)
+    assert get(project, "did/me/fix") == {"agent": loop["names"][-1], "said": "The login works again"}
+
+
 def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
     monkeypatch.setattr(autopilot, "choose_free_step", lambda *_: ("eyes", ""))
     monkeypatch.setattr(autopilot, "take_next", lambda *_, **__: ("eyes", None, ""))
@@ -1029,3 +1041,28 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
 ])
 def test_a_used_up_limit_is_recognised(words, expected):
     assert bool(autopilot.OUT_OF_USAGE.search(words)) is expected
+
+
+# ---------- The link that judges open ----------
+
+def test_the_live_link_belongs_into_the_readme_and_the_answers(project, monkeypatch):
+    """The demo keeps its address on the laptop, because the checks must try the newest code and not what is online."""
+    monkeypatch.setattr(final_check, "open_link", lambda link: "")
+    prepare(project)
+    put(project, "demo", {"url": "http://localhost:3000", "steps": []})
+    put(project, "check", {"code_version": "v", "problems": [], "person": [f"{checks.ONLY_HERE}: http://localhost:3000. Put the project online"]})
+    assert any("only works on a laptop" in text for text in list_waiting(read_board(project), "v"))
+    with pytest.raises(ValueError, match="Only this laptop"):
+        final_check.save_online(project, "http://127.0.0.1:3000")
+    assert final_check.save_online(project, "menu.example.app") == "Saved. A stranger can open it."
+    board = read_board(project)
+    assert not any("only works on a laptop" in text for text in list_waiting(board, "v")) and board["demo"]["url"] == "http://localhost:3000"
+    assert "The live link, for the README and the form: https://menu.example.app" in describe_submit(project, board)
+
+    (project / "README.md").write_text("# Menu\n[Try it](https://menu.example.app/)")
+    assert final_check.check_links(project)[0] == [], "nothing is written for the form yet"
+    put(project, "submission", {"text": "Our answers", "must": {}})
+    assert [problem for problem in final_check.check_links(project)[0] if problem.startswith(final_check.REPAIRABLE)] == [
+        "Judges can't find the live project: its link https://menu.example.app must be in the README and in the answers for the form"]
+    put(project, "submission", {"text": "Our answers", "must": {"live demo": "https://menu.example.app"}})
+    assert final_check.check_links(project) == ([], ["https://menu.example.app", "https://menu.example.app/"])

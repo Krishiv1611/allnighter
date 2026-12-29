@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -96,6 +97,16 @@ def check_proof(project, proof):
     if not path.is_relative_to(root) or ".allnighter" in path.relative_to(root).parts:
         raise ValueError("Judges can't open this file. Put it into the project, for example into an evidence folder.")
     return None, f"the file exists (sha256 {hashlib.sha256(path.read_bytes()).hexdigest()[:12]})"
+
+
+def find_file(project, proof):
+    """The file of the project that this proof names, or None. A teammate can have written the name, so it must never lead out of the project."""
+    root = Path(project).resolve()
+    with suppress(OSError, ValueError):  # words that can't be a file's name
+        path = (root / proof).resolve()
+        if path.is_file() and path.is_relative_to(root) and not {".allnighter", ".git"} & {*path.relative_to(root).parts}:
+            return path
+    return None
 
 
 def find_task(project, task_id):

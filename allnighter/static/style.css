@@ -245,6 +245,9 @@ main { display: flex; flex-direction: column; min-width: 0; }
 .together > ul:empty { display: none; }
 .mates-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 210px); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 0.875rem; }
 .mates-row :focus-visible { outline-offset: 0; }
+.page > .together { padding-inline: 0; } /* on a phone it stands below the next step */
+.clashes button { margin: 8px 0 2px; }
+#main:focus { outline: 0; }
 .mates li, #doing-box { box-shadow: -1px -1px 0 var(--line); } /* a line between them, wherever a new row begins */
 .mates-row:has(#doing-box[open]) { grid-template-columns: minmax(0, 1fr); }
 .mates { display: flex; flex-wrap: wrap; gap: 1px; }
@@ -397,6 +400,9 @@ main { display: flex; flex-direction: column; min-width: 0; }
 
 .shots { display: flex; align-items: start; gap: 16px; margin-top: 14px; }
 .shots img { min-width: 0; max-height: 380px; border: 1px solid var(--line); border-radius: 10px; }
+.proof-picture img { display: block; max-width: min(100%, 420px); max-height: 280px; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; }
+.proof-link { display: block; width: fit-content; margin-top: 4px; }
+#online-block { margin-top: 24px; }
 .command-line, .command, .answers, #handoff { padding: 12px 14px; border-radius: 10px; background: var(--side); }
 .command-line { margin-top: 10px; }
 video, #overview { display: block; width: 100%; max-width: 960px; max-height: 70vh; margin: 14px 0; border-radius: 12px; }
