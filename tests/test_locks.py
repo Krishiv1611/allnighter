@@ -15,6 +15,12 @@ from tests.helpers import run_hook
 from tests.test_team import api, both_in_team, no_background  # noqa: F401 (fixtures)
 
 
+@pytest.fixture(autouse=True)
+def no_program_in_the_background(monkeypatch):
+    """It would ask the real GitHub about these made-up projects."""
+    monkeypatch.setattr("allnighter.team_sync.start_saving", lambda project, now=False: None)
+
+
 def sync(*laptops):
     for project in laptops:
         assert save_for_team(project)

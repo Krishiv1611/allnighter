@@ -989,7 +989,7 @@ def test_a_task_that_nobody_can_finish_is_left_to_a_person(project, loop):
 
 
 @pytest.mark.parametrize("hours_left", [3, 40])
-def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission(project, loop, monkeypatch, hours_left):
+def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission(project, loop, monkeypatch, hours_left, clock):
     """The check never passes, no judge has usage left, and nobody is there to help."""
     put(project, "brief", {**get(project, "brief"), "started": time.time() - 30 * 3600, "deadline_time": time.time() + hours_left * 3600})
     versions = iter(range(1000))
@@ -1000,7 +1000,7 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
     def run_checks(project):
         problems = ["npm test failed: always"]
         put(project, "check", {"code_version": now["version"], "problems": problems, "tries": checks.count_tries(read_rows(project), problems)})
-        return {"passed": [], "problems": problems, "skipped": []}
+        return {"passed": [], "problems": problems, "skipped": [], "pictures": []}
 
     def agent(name):
         step, task, _ = take_next(project, "me", name, skip=loop["skip"])
@@ -1017,7 +1017,7 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
     put(project, "proof_plan", None)  # and the agents never save proof, bugs or a judgement
     monkeypatch.setattr(autopilot, "run_final_check", lambda project: put(project, "final", {"code_version": now["version"], "problems": []}) or {"problems": []})
     said = loop["run"](rounds=30)
-    assert "it isn't ready" in said and "rank" in said, "nobody submits it because we said that everything is ready"
+    assert "it isn't ready" in said and "jury" in said, "nobody submits it because we said that everything is ready"
     board = read_board(project)
     assert "video" in board and "submission" in board
     assert any("npm test failed" in item for item in list_waiting({**board, "final": {}}, now["version"]))  # nobody hides what is broken
