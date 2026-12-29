@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from allnighter import board as shared
-from allnighter import hackathon
+from allnighter import evidence_plan, explore, hackathon
 from allnighter.board import read_rows
 from allnighter.code_version import run_git
 from allnighter.git_tools import EMPTY_FOLDER
@@ -361,6 +361,15 @@ def test_a_task_that_somebody_dropped_does_not_come_back_as_done(project):
     with pytest.raises(ValueError, match="dropped meanwhile: A person didn't want it"):
         finish_task(project, task_id, "it works")
     assert read_tasks(shared.read_board(project))[task_id]["status"] == "dropped"
+
+
+def test_no_step_plans_to_spend_money(project):
+    """A plan once asked a team of students to pay the people who help them."""
+    prepare(project, TASK)
+    assert "the team spends none, unless a person of the team says otherwise" in make_step_text(project, "claude")
+    board = shared.read_board(project)
+    assert "Nothing that costs the team money" in evidence_plan.make_plan_question(project, board)
+    assert "would have to pay for" in explore.IDEA_QUESTION
 
 
 def test_the_same_credits_are_asked_for_once(project):

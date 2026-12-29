@@ -344,6 +344,10 @@ A look is one web page that draws everything: layout, type, motion, captions, an
 
 Allnighter also tells you which criteria and sponsor's tools the video never mentions.
 
+### No money
+
+Agents plan everything without costs: the sponsors' credits, free plans that need no credit card, and people who help unpaid. If you want to spend something, say so in **Decisions** on the page Team, and every agent hears it.
+
 ### Quality first, then tokens
 
 An agent works on every step that needs judgement, with high effort where something is decided or tested, and all of your agents score the rank. Tokens are saved only where the result stays the same:

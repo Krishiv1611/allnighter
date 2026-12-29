@@ -53,7 +53,7 @@ IDEA_QUESTION = """You look for the idea that wins this hackathon. Suggest {coun
 START HERE: {start}
 
 What wins: one specific user with one painful problem, one main path that really works by the deadline, an AI with a limited role that code can check, a result that a judge repeats in one sentence, and proof from real use.
-What loses: a chat window around a model, a platform with many parts, a problem that nobody has, a demo that needs an explanation.
+What loses: a chat window around a model, a platform with many parts, a problem that nobody has, a demo that needs an explanation, and anything that the team would have to pay for beyond the sponsors' credits.
 
 Hackathon: {name}. Time left: {time}
 Criteria: {criteria}

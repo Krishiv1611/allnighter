@@ -36,6 +36,10 @@ MOST_ROUNDS = 6  # rankings without a better score on the way to first place. Af
 SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury")
 FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
+NO_MONEY = (
+    "MONEY: the team spends none, unless a person of the team says otherwise. Use the sponsors' credits, and free plans that need no credit card. Never start a trial that "
+    "becomes a paid plan, and never plan paid people, services, domains or ads. If only money would solve something, say so, and plan the best free way instead."
+)
 ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",

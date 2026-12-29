@@ -12,7 +12,7 @@ from allnighter.board import ME, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_phase, get_start,
+    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_phase, get_start,
     get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
 )
 from allnighter.first_place import HOURS, start_goal, stop_goal
@@ -416,7 +416,7 @@ def make_step_text(project, agent, take=False, skip=()):
     parts = []
     if "brief" in board:
         frozen = " Feature freeze: no new features." if get_phase(board["brief"]) == "finish" else ""
-        parts.append(f"{board['brief']['name']}: {describe_time(board['brief'])}.{frozen}")
+        parts += [f"{board['brief']['name']}: {describe_time(board['brief'])}.{frozen}", NO_MONEY]
     if step in ("build", "check", "test", "video", "submit"):
         parts.append(describe_missing_work(project, board, person))
     parts.append((STEPS / f"{step}.md").read_text(encoding="utf-8").strip())

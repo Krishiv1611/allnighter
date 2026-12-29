@@ -31,6 +31,7 @@ A strict judge asks: who checked this, compared with what, and can I repeat it?
 - Name the sample size and the simple alternative that you compare with.
 - A coding agent with a terminal and a browser does all it can: it collects public examples, writes the benchmark and runs it for hours. "minutes" counts only what a person of the team must do. At least three proofs need 0 minutes.
 - Nothing against the hackathon's rules, no private data, no spam and no invented users.
+- Nothing that costs the team money. Who helps does it unpaid, so ask for little of their time.
 
 Criteria: {criteria}
 Rules: {rules}
