@@ -278,7 +278,9 @@ main { display: flex; flex-direction: column; min-width: 0; }
 .marks { display: flex; flex-wrap: wrap; gap: 2px 24px; margin-top: 10px; color: var(--quiet); font-size: 0.8125rem; }
 #mark-start { margin-right: auto; }
 .marks b { color: var(--text); }
-#mark-freeze { min-height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+#mark-freeze { margin-block: calc((22px - var(--high)) / 2); padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+#judges h3 { margin-top: 0; }
+#judges .hint { margin-top: 12px; }
 #mark-freeze:hover:enabled { color: var(--text); }
 #mark-freeze:disabled { opacity: 1; text-decoration: none; }
 
@@ -453,7 +455,7 @@ td { overflow-wrap: anywhere; }
 .job.finished b::before { background: var(--good); }
 .job.stopped b::before { background: var(--warn); }
 .job-last { flex: 1; min-width: 12ch; overflow: hidden; color: var(--quiet); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
-.job.finished .job-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* what the agent did */
+.job.finished .job-last { flex-basis: 100%; order: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* what the agent did */
 .job.failed .job-last { flex-basis: 100%; order: 1; max-height: 6em; overflow-y: auto; white-space: normal; overflow-wrap: anywhere; } /* the reason matters most now */
 .job details { margin: 0; }
 .job details[open] { flex-basis: 100%; }
