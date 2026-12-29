@@ -77,17 +77,20 @@ save(p, "brief", {
     "must": ["public repository", "video under 3 minutes", "live demo link"], "frontend": True, "video_seconds": 180, "judging": "video first, then a 3 minute pitch",
     "sponsors": [{"tool": "Gemini API", "counts": "prize", "why": "Best use of Gemini", "credits": "300 dollars for each team", "claim": "https://example.com/credits"}], "tracks": ["Health: 50,000 rupees"],
 })
-save(p, "winners", {"projects": [{"name": "PillPal", "event": "Monsoon Hacks 2025", "prize": "1st", "what": "reads prescriptions aloud"}], "lessons": ["Winners named one user"], "crowded": ["recipe chat bots"], "open": ["menus on paper"]})
+save(p, "winners", {"projects": [{"name": "PillPal", "event": "Monsoon Hacks 2025", "prize": "1st", "what": "reads prescriptions aloud"}], "lessons": ["Winners named one user"], "crowded": ["recipe chat bots"], "open": ["menus on paper"],
+    "judges": {"how": "Three judges watch every video, then the best ten teams pitch live for 3 minutes. That nobody opens the code is our guess.", "notice": ["Tired of chat bots: most entries last year were one", "They ask who used it, so a real parent counts"], "people": [
+        {"who": "Dr. Leela Nair", "work": "head of a children's hospital", "cares": "whether a parent can use it alone at night", "source": "https://example.com/leela"},
+        {"who": "An engineer of the sponsor", "work": "developer relations, a guess from last year", "cares": "a use of the tool that nothing else could do", "source": ""}]}})
 rivals = [{"name": f"team{n}/{word}", "title": word, "description": text, "sure": sure, "page": "", "stars": 0, "shows": 0, "pushed": "2026-12-28T10:00:00Z", "homepage": "", "license": ""} for n, (word, text, sure) in enumerate([
     ("allergy-lens", "Scans food labels for allergens", "named"), ("safe-plate", "Restaurant finder for allergies", "named"), ("chef-bot", "Recipe chat bot", "likely"), ("dose-buddy", "Reminds parents of medicine", "named"), ("leaf-doctor", "Finds plant diseases", "similar")])]
 put(p, "rivals", rivals)
 put(p, "scanned", {"time": time.time() - 5 * 3600, "words": [], "problems": {}, "sources": {}})
-idea = lambda name, line: {"name": name, "one_line": line, "user": "Parents of a child with a food allergy, in a restaurant", "main_path": "paste a menu, choose the allergy, see dangerous dishes", "features": ["Menu check", "Warning"], "different": "knows hidden ingredients",
+idea = lambda name, line: {"name": name, "one_line": line, "user": "Parents of a child with a food allergy, in a restaurant", "main_path": "paste a menu, choose the allergy, see dangerous dishes", "moment": "a real menu turns red where the nuts are", "features": ["Menu check", "Warning"], "different": "knows hidden ingredients",
     "evidence": ["5 parents try it"], "hours": 8, "risk": "menus are messy", "tried": "OK: typed 3 real menus", "scores": {"Impact": 8, "Technical depth": 6, "Demo": 8}, "sponsors": {"Gemini API": "reads the photo of a menu"},
     "need": [{"quote": "I carry a card in four languages", "source": "https://example.com/a", "seen": "yes"}, {"quote": "The waiter guessed", "source": "https://example.com/b", "seen": "no"}],
     "rivals": [{"name": "team0/allergy-lens", "does": "labels", "lacks": "menus"}]}
 save(p, "ideas", [idea("MenuGuard", "Shows parents which dishes on a menu are dangerous for their child."), idea("Ward Whisper", "Turns a nurse's spoken notes into a handover.")])
-put(p, "council", {name: {"total": total, "said": [{"agent": "claude", "loses": "menus are messy photos", "exists": "Fig app", "test_first": "read one real photo"}]} for name, total in (("MenuGuard", 68.3), ("Ward Whisper", 61.7))})
+put(p, "council", {name: {"total": total, "rules": total + 3, "human": total - 7, "said": [{"agent": "claude", "retell": "the one where the menu turns red", "doubt": "what if it misses a nut?", "loses": "menus are messy photos", "exists": "Fig app", "test_first": "read one real photo"}]} for name, total in (("MenuGuard", 68.3), ("Ward Whisper", 61.7))})
 put(p, "vote/asha", "MenuGuard")
 choose_idea(p, "MenuGuard", "asha")
 save(p, "tasks", [
