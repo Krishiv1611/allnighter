@@ -477,7 +477,7 @@ def test_a_good_story_passes(project):
 
 
 STYLE = [
-    (lambda scenes: scenes.pop(1), "Show the real product"),
+    (lambda scenes: scenes.insert(1, scene("feature", "word " * 26)), "Show the real product"),
     (lambda scenes: scenes.pop(2), "exactly one limits scene"),
     (lambda scenes: scenes[1].update(covers=[]), "No scene covers: Menu check"),
     (lambda scenes: scenes[0].update(say="word " * 30), "hook of at most 22 words"),
@@ -500,6 +500,7 @@ def test_weak_storytelling_needs_a_reason(project, change, words):
     (lambda scenes: scenes.insert(2, scene("evidence", "It ran.")), "shows a result"),
     (lambda scenes: scenes.insert(2, scene("feature", "See.", "image", file="missing.png")), "there is no file missing.png"),
     (lambda scenes: scenes[1].pop("steps"), 'needs "steps"'),
+    (lambda scenes: scenes.pop(1), "No scene shows the real product"),
 ])
 def test_no_reason_excuses_a_false_claim(project, change, words):
     prepare(project)

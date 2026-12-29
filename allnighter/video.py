@@ -120,9 +120,11 @@ def check_story(project, story, board):
     if not story.get("scenes"):
         return ["The story has no scenes."]
     errors = find_errors(project, story, board)
-    if not errors and not any(scene["show"] in REAL for scene in story["scenes"]):  # no reason makes up for this
-        errors.append(f'No scene shows the real product. Record it with a "demo", or ask the user to film it, and use the "clip". Look in the folder {CLIPS} first.')
-    return errors or ([] if story.get("on_purpose") else find_weak_points(project, story, board))
+    if errors:
+        return errors
+    is_real = any(scene["show"] in REAL for scene in story["scenes"])  # no reason makes up for a video without the product
+    missing = [] if is_real else [f'No scene shows the real product. Record it with a "demo", or ask the user to film it, and use the "clip". Look in the folder {CLIPS} first.']
+    return missing + ([] if story.get("on_purpose") else find_weak_points(project, story, board))
 
 
 def find_unsaid(story, board):
