@@ -113,6 +113,51 @@ def test_what_we_did_before_the_team_stays_ours(krish, api, no_background):
     assert not [key for key in saved if "/me" in key]
 
 
+def join_for_real(folder, repositories, monkeypatch, me):
+    """Like the button on the page Team, but the team's repository is a folder of this test."""
+    monkeypatch.setattr(team, "start_saving", lambda project, now=False: None)
+    monkeypatch.setattr(team, "fetch_team", lambda project, url: fetch_team(project, repositories["team"]))
+    team.start_team(folder, me, ["krish", "asha"], "krish/shop-allnighter", False)
+    join(folder, repositories, me)
+
+
+def test_whoever_joins_later_does_not_replace_the_teams_plan(krish, asha, repositories, api, monkeypatch, capsys):
+    """The newest value counts. So a plan that somebody made alone, to try Allnighter, replaced the team's on every laptop."""
+    api.team = {"private": True, "permissions": {"admin": True}}
+    board.put(krish, "brief", {"name": "Hack 1"})
+    board.put(krish, "idea", {"name": "MenuGuard"})
+    board.put(krish, "member/ravi", {"in": False})
+    join_for_real(krish, repositories, monkeypatch, "krish")
+    sync(krish, repositories)
+    assert board.read_board(krish)["idea"]["name"] == "MenuGuard"  # nobody was there before, so ours is the team's
+
+    board.put(asha, "brief", {"name": "Tryout"})
+    board.put(asha, "idea", {"name": "Test idea"})
+    board.put(asha, "task/9", {"title": "Only a test"})
+    board.put(asha, "finding/1", {"person": "me", "summary": "Parsers fail on photos"})
+    board.put(asha, "about/me", "I know React")
+    join_for_real(asha, repositories, monkeypatch, "asha")
+    for folder in (asha, krish, asha):
+        sync(folder, repositories)
+    for folder in (krish, asha):
+        saved = board.read_board(folder)
+        assert (saved["brief"]["name"], saved["idea"]["name"], saved["about/asha"]) == ("Hack 1", "MenuGuard", "I know React")
+        assert "task/9" not in saved and saved["finding/1"]["person"] == "asha" and saved["member/ravi"] == {"in": False}
+    old = next((asha / ".allnighter" / "old").glob("before-joining-*.json"))
+    assert json.loads(old.read_text(encoding="utf-8"))["idea"]["name"] == "Test idea" and "before-joining" in capsys.readouterr().out
+
+
+def test_a_plan_stays_if_the_team_has_none_yet(krish, asha, repositories, api, monkeypatch):
+    api.team = {"private": True, "permissions": {"admin": True}}
+    join_for_real(krish, repositories, monkeypatch, "krish")
+    sync(krish, repositories)
+    board.put(asha, "idea", {"name": "MenuGuard"})
+    join_for_real(asha, repositories, monkeypatch, "asha")
+    for folder in (asha, krish):
+        sync(folder, repositories)
+    assert board.read_board(krish)["idea"]["name"] == "MenuGuard"
+
+
 def test_the_owner_creates_the_team_after_agreeing(krish, api, no_background, monkeypatch, capsys):
     monkeypatch.chdir(krish)
     monkeypatch.setattr("builtins.input", lambda question: "y")

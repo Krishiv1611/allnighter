@@ -8,7 +8,7 @@ from pathlib import Path
 
 from allnighter import github
 from allnighter.agents import AGENTS
-from allnighter.board import get, list_values, put, read_board, read_rows
+from allnighter.board import get, list_values, put, put_own_plan_away, read_board, read_rows, receive_board
 from allnighter.git_tools import git
 from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member, take_name
 from allnighter.room_client import settings_path as room_settings_path
@@ -110,6 +110,10 @@ def start_team(project, me, people, team_name, is_new):
     })
     take_name(project, me)
     fetch_team(project, f"https://github.com/{team_name}.git")
+    ours = put_own_plan_away(project, me)
+    if ours:
+        print(f"Your team has a plan already, and it counts from now on. The one that you made here is saved in .allnighter/old/{ours.name}")
+    receive_board(project, me)  # now, so that nobody whom the team removed comes back
     known = {person.lower() for person in list_values(read_board(project), "member")}
     for person in people:
         if person.lower() not in known:

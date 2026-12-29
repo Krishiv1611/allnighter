@@ -36,6 +36,7 @@ INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
 SET value = excluded.value, person = excluded.person, time = MAX(excluded.time, board.time + 0.001)
 """
 # Each value of a teammate counts once. Otherwise one from a clock that runs ahead would win again with every fetch.
+KEEP_WHEN_JOINING = ("about/", "finding/", "note/", "talk/", "usage/", "used/", "active/", "person/")  # what we know and did, and no plan
 CREATE_RECEIVED = "CREATE TABLE IF NOT EXISTS received (place TEXT, key TEXT, time REAL, PRIMARY KEY (place, key))"
 
 
@@ -204,6 +205,31 @@ def pack_board(project, team_url, me, sent):
     newest = max((row["time"] for row in mine), default=0)
     commit = make_commit(project, me, EMPTY_FOLDER, f"Allnighter board\n\n{json.dumps(mine)}") if newest > sent else ""
     return commit, f"refs/allnighter-board/{my_place(project, me)}", max(newest, sent)
+
+
+def holds_plan(text):
+    """Is there a plan among what a teammate wrote?"""
+    try:
+        return any(row["key"] in ("brief", "idea", "ours") and row["value"] for row in json.loads(text))
+    except (ValueError, TypeError, KeyError):
+        return False  # not something Allnighter wrote
+
+
+def put_own_plan_away(project, me):
+    """We join a team that has a plan. The newest value counts, so ours would replace theirs on every laptop. Returns the file that keeps ours, or None."""
+    if has_own_values(project, me):
+        return None  # we were in this team before
+    names = git(project, "for-each-ref", "--format=%(refname)", "refs/allnighter-team-board").splitlines()
+    ours = {key: value for key, value in read_board(project).items() if not key.startswith(KEEP_WHEN_JOINING)}
+    if not ours or not any(holds_plan(git(project, "log", "-1", "--format=%b", name)) for name in names):
+        return None
+    path = Path(project) / ".allnighter" / "old" / f"before-joining-{time.strftime('%Y-%m-%d-%H%M%S')}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(ours, indent=1, ensure_ascii=False), encoding="utf-8")
+    with closing(open_board(project)) as connection:
+        connection.executemany("DELETE FROM board WHERE key = ?", [(key,) for key in read_rows(project) if not key.startswith(KEEP_WHEN_JOINING)])
+        connection.commit()
+    return path
 
 
 def receive_board(project, me):
