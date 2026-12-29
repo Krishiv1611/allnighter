@@ -282,7 +282,7 @@ If you had no idea yet, the first name is only a working name. As soon as there 
 
 ### Finished work goes to GitHub
 
-When an agent has finished a task, and after each step that Allnighter starts, your commits go to the project's own repository on GitHub. They go to the branch that is open on your laptop, so if that is `main`, they go straight to `main`. Nobody has to approve it first, and you need nothing but `gh auth login`.
+When an agent has finished a task, and after each step that Allnighter starts, your commits go to the project's own repository on GitHub. They always end up in `main`. If another branch is open on your laptop, they go to that branch and, joined with the newest `main` and tested, into `main` in the same push. Nobody has to approve it first, and you need nothing but `gh auth login`.
 
 - **Keys:** Allnighter first looks into every new commit. If one holds a key, an `.env` file or your private plan, nothing is pushed. It can't recognise every key, so keep them in `.env`.
 - **Teammates:** what they pushed in the meantime is joined first. If the same lines changed, nothing is pushed, and solving it becomes the next agent's step.

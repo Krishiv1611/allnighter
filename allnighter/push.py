@@ -22,6 +22,13 @@ TRIES = 3  # a teammate can push at the same moment
 SOMEBODY_WAS_QUICKER = re.compile(r"\[rejected\]|cannot lock ref|incorrect old value")  # before our push, or in the same second
 
 
+IS_PROTECTED = re.compile(r"protected branch|GH006|GH013|hook declined", re.IGNORECASE)
+
+
+class OnlyOnBranch(ValueError):
+    """The work is on GitHub, but only a person can bring it into main."""
+
+
 class Solvable(ValueError):
     """The next agent can solve this, unlike a missing sign-in."""
 
@@ -30,6 +37,18 @@ def is_in_the_middle(project):
     """Somebody started to merge or rebase. Then the last commit isn't what they want to publish."""
     folder = Path(project, (run_git(project, "rev-parse", "--git-dir") or "").strip())
     return any((folder / name).exists() for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply"))
+
+
+def find_main(project):
+    """The branch that judges and teammates see, as GitHub names it, or ""."""
+    named = (run_git(project, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") or "").strip().removeprefix("origin/")
+    return next((name for name in (named, "main", "master") if name and run_git(project, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}") is not None), "")
+
+
+def list_targets(project, branch):
+    """Where finished work goes: the open branch, and always main too. The branch of GitHub Pages holds only a built page."""
+    main = find_main(project)
+    return [branch, main] if main and main != branch and branch != "gh-pages" else [branch]
 
 
 def contains(project, newer, older):
@@ -92,12 +111,12 @@ def check_commits(project, commits):
 
 
 def send(project):
-    """Push this branch. Returns what happened, or "" if there is nothing to push."""
+    """Push this branch, and join it into main. Returns what happened, or "" if there is nothing to push."""
     branch = (run_git(project, "branch", "--show-current") or "").strip()  # empty if no branch is open
     if not branch or run_git(project, "remote", "get-url", "origin") is None or run_git(project, "rev-parse", "HEAD") is None:
         return ""
     theirs, new = f"refs/remotes/origin/{branch}", ["HEAD", "--not", "--remotes=origin"]
-    if contains(project, theirs, "HEAD"):
+    if all(contains(project, f"refs/remotes/origin/{target}", "HEAD") for target in list_targets(project, branch)):
         return ""
     if is_in_the_middle(project):
         raise ValueError("A merge or a rebase was started here and isn't finished. Finish it or undo it, then run: allnighter push")
@@ -107,15 +126,21 @@ def send(project):
         if not is_there and not git(project, "rev-list", *new):
             return ""  # a new branch without any work
         check_commits(project, new)
-        if is_there:
-            if not contains(project, "HEAD", theirs):
+        targets = list_targets(project, branch)
+        known = targets if is_there else targets[1:]
+        for target in known:
+            if not contains(project, "HEAD", f"refs/remotes/origin/{target}"):
                 install_new(project)  # so that we see what their work adds
-            join_newer_work(project, branch, theirs)
-        count = len(git(project, "rev-list", "--no-merges", *(["HEAD", "--not", theirs] if is_there else new)).splitlines())
+            join_newer_work(project, target, f"refs/remotes/origin/{target}")
+        count = len(git(project, "rev-list", "--no-merges", *(["HEAD", "--not", f"refs/remotes/origin/{known[-1]}"] if known else new)).splitlines())
+        push = ["push", "--quiet", *([] if is_there else ["--set-upstream"]), "origin", f"HEAD:refs/heads/{branch}"]
         try:
-            git(project, "push", "--quiet", *([] if is_there else ["--set-upstream"]), "origin", f"HEAD:refs/heads/{branch}", timeout=SLOW)
-            return f"Pushed {count} {'commit' if count == 1 else 'commits'} to the branch {branch} on GitHub."
+            git(project, *push, *([f"HEAD:refs/heads/{targets[1]}", "--atomic"] if targets[1:] else []), timeout=SLOW)  # both or none
+            return f"Pushed {count} {'commit' if count == 1 else 'commits'} to the branch {branch}{f' and into {targets[1]}' if targets[1:] else ''} on GitHub."
         except ValueError as error:
+            if targets[1:] and IS_PROTECTED.search(str(error)):
+                git(project, *push, timeout=SLOW)
+                raise OnlyOnBranch(f"Our work is on GitHub in the branch {branch}, but not in {targets[1]}, because the rules of this repository let nobody push there. Merge it with a pull request, or take that rule away in the repository's settings.")
             if not SOMEBODY_WAS_QUICKER.search(str(error)) or not tries_left:
                 raise
 
@@ -129,7 +154,8 @@ def get_newer_work(project):
         git(project, "fetch", "--quiet", "origin")
     except ValueError:  # no internet, or no sign-in. The push says it
         return
-    run_git(project, "merge", "--ff-only", "--quiet", f"refs/remotes/origin/{branch}")  # changes nothing if we have commits of our own
+    for target in list_targets(project, branch):
+        run_git(project, "merge", "--ff-only", "--quiet", f"refs/remotes/origin/{target}")  # changes nothing if we have commits of our own
 
 
 def get_head(project):
@@ -143,9 +169,11 @@ def count_late(project):
 
 
 def count_waiting(project):
-    if not (run_git(project, "branch", "--show-current") or "").strip() or run_git(project, "remote", "get-url", "origin") is None:
+    branch = (run_git(project, "branch", "--show-current") or "").strip()
+    if not branch or run_git(project, "remote", "get-url", "origin") is None:
         return 0
-    return len((run_git(project, "rev-list", "HEAD", "--not", "--remotes=origin") or "").splitlines())
+    there = [f"refs/remotes/origin/{target}" for target in list_targets(project, branch)[1:]] or ["--remotes=origin"]  # on GitHub, but not in main yet, waits too
+    return len((run_git(project, "rev-list", "HEAD", "--not", *there) or "").splitlines())
 
 
 def push_work(project, person, is_late_wanted=False):
@@ -161,9 +189,9 @@ def push_work(project, person, is_late_wanted=False):
         said, now = send(project), {}
     except ValueError as error:
         branch = (run_git(project, "branch", "--show-current") or "").strip()
-        theirs = (run_git(project, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}") or "").strip()  # when a teammate pushed again, an agent gets another try
+        theirs = " ".join(filter(None, ((run_git(project, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{target}") or "").strip() for target in list_targets(project, branch))))  # when a teammate pushed again, an agent gets another try
         problem = one_line(hide_home_folder(hide_secrets(str(error))), 600)
-        said, now = f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "theirs": theirs, "head": get_head(project), "tried": before.get("tried", False) and before.get("theirs") == theirs and before.get("head") == get_head(project)}
+        said, now = problem if isinstance(error, OnlyOnBranch) else f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "on_branch": isinstance(error, OnlyOnBranch), "theirs": theirs, "head": get_head(project), "tried": before.get("tried", False) and before.get("theirs") == theirs and before.get("head") == get_head(project)}
     if now != before:
         put(project, f"push/{person}", now)
     return said

@@ -1,4 +1,6 @@
 """Finished work goes to GitHub by itself. A bare repository stands in for GitHub."""
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -174,7 +176,7 @@ def test_done_pushes_and_what_stops_it_becomes_the_next_step(krish, repositories
 
     commit(krish, "app.py", f"key = '{KEY}'\n")
     push_work(krish, "me")
-    assert "The newest commits aren't on GitHub. app.py" in describe_waiting(krish)
+    assert "The newest commits aren't on GitHub yet. app.py" in describe_waiting(krish)
     text = make_step_text(krish, "claude")
     assert text.startswith("STEP: Get our newest commits onto GitHub") and "app.py in a new commit holds a key" in text and "second" not in text
     assert "Get our newest commits" not in make_step_text(krish, "claude")
@@ -216,3 +218,48 @@ def test_a_step_begins_with_the_newest_work_of_teammates(krish, asha):
     before = git(krish, "rev-parse", "HEAD")
     get_newer_work(krish)  # it would overwrite the half-done file
     assert git(krish, "rev-parse", "HEAD") == before and (krish / "app.py").read_text() == "half done\n"
+
+
+def test_work_on_another_branch_is_joined_into_main(krish, asha, repositories):
+    run_git(krish, "switch", "-qc", "menu")
+    commit(krish, "menu.py", "menu = 1\n")
+    commit(asha, "login.py", "login = 1\n")
+    push_work(asha, "asha")
+    assert push_work(krish, "krish") == "Pushed 1 commit to the branch menu and into main on GitHub."
+    assert on_github(repositories) == on_github(repositories, "menu") == git(krish, "rev-parse", "HEAD")
+    assert {"menu.py", "login.py"} <= set(git(repositories["project"], "ls-tree", "--name-only", "main").splitlines())
+    assert push_work(krish, "krish") == "" and git(krish, "branch", "--show-current").strip() == "menu"
+
+
+def test_a_clash_with_main_pushes_nothing_and_names_main(krish, asha, repositories):
+    commit(asha, "app.py", "asha = 1\n")
+    push_work(asha, "asha")
+    run_git(krish, "switch", "-qc", "menu")
+    commit(krish, "app.py", "krish = 1\n")
+    before = on_github(repositories)
+    assert "git merge origin/main" in push_work(krish, "krish")
+    assert on_github(repositories) == before and "origin/main" in take_stuck_push(krish, "krish")
+
+
+def test_a_protected_main_still_gets_the_branch_and_a_person_hears_why(krish, repositories):
+    hook = Path(repositories["project"], "hooks", "update")
+    hook.write_text('#!/bin/sh\n[ "$1" != refs/heads/main ]\n', newline="\n")
+    hook.chmod(0o755)
+    prepare(krish)
+    run_git(krish, "switch", "-qc", "menu")
+    commit(krish, "menu.py", "menu = 1\n")
+    before = on_github(repositories)
+    said = push_work(krish, "krish")
+    assert "pull request" in said and not said.startswith("Not pushed")
+    assert on_github(repositories, "menu") == git(krish, "rev-parse", "HEAD") and on_github(repositories) == before
+    assert "aren't in main yet" in describe_waiting(krish)
+
+
+def test_after_the_deadline_a_pushed_branch_does_not_slip_into_main(krish, repositories):
+    run_git(krish, "switch", "-qc", "menu")
+    commit(krish, "menu.py", "menu = 1\n")
+    run_git(krish, "push", "-q", "origin", "menu")
+    prepare(krish)
+    put(krish, "brief", {**get(krish, "brief"), "deadline_time": time.time() - 60})
+    before = on_github(repositories)
+    assert "deadline has passed" in push_work(krish, "krish") and on_github(repositories) == before

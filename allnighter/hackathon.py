@@ -1061,7 +1061,7 @@ def find_waiting(board, version):
         waiting += [("submit", problem) for problem in final["problems"]]
     else:
         waiting += [("check", item) for item in check.get("person", []) if not (item.startswith(ONLY_HERE) and board.get("online"))]
-    waiting += [("build", f"The newest commits{'' if person == 'me' else ' of ' + person} aren't on GitHub. {stuck['problem']}") for person, stuck in list_values(board, "push").items() if stuck]
+    waiting += [("build", f"The newest commits{'' if person == 'me' else ' of ' + person} aren't {'in main' if stuck.get('on_branch') else 'on GitHub'} yet. {stuck['problem']}") for person, stuck in list_values(board, "push").items() if stuck]
     waiting += [
         ("proof", f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app")
         for item in list_values(board, "evidence").values() if item.get("attached") and not item["verified"]
