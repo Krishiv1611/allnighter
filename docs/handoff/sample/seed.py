@@ -83,7 +83,7 @@ rivals = [{"name": f"team{n}/{word}", "title": word, "description": text, "sure"
 put(p, "rivals", rivals)
 put(p, "scanned", {"time": time.time() - 5 * 3600, "words": [], "problems": {}, "sources": {}})
 idea = lambda name, line: {"name": name, "one_line": line, "user": "Parents of a child with a food allergy, in a restaurant", "main_path": "paste a menu, choose the allergy, see dangerous dishes", "features": ["Menu check", "Warning"], "different": "knows hidden ingredients",
-    "evidence": ["5 parents try it"], "hours": 8, "risk": "menus are messy", "tried": "typed 3 real menus", "scores": {"Impact": 8, "Technical depth": 6, "Demo": 8}, "sponsors": {"Gemini API": "reads the photo of a menu"},
+    "evidence": ["5 parents try it"], "hours": 8, "risk": "menus are messy", "tried": "OK: typed 3 real menus", "scores": {"Impact": 8, "Technical depth": 6, "Demo": 8}, "sponsors": {"Gemini API": "reads the photo of a menu"},
     "need": [{"quote": "I carry a card in four languages", "source": "https://example.com/a", "seen": "yes"}, {"quote": "The waiter guessed", "source": "https://example.com/b", "seen": "no"}],
     "rivals": [{"name": "team0/allergy-lens", "does": "labels", "lacks": "menus"}]}
 save(p, "ideas", [idea("MenuGuard", "Shows parents which dishes on a menu are dangerous for their child."), idea("Ward Whisper", "Turns a nurse's spoken notes into a handover.")])
