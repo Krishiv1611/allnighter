@@ -292,7 +292,7 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 - `base.js`: small helpers for all parts, such as the page's own windows (`askPerson`, `tellPerson`), long lists (`shorten`) and readable numbers.
 - `plan.js` (rules, research, tasks and team), `idea.js` (the ideas), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
 - `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
-- `stickers.svg`: one drawing for each page. `style.css` has the few colours at its top, for light and dark, and the main colour of each sticker.
+- `stickers.svg`: one drawing for each page. `style.css` has the few colours at its top, and the main colour of each sticker.
 - `start.html` and `start.js` are the first page of the Windows app.
 
 - **How does the Windows app work?** The setup contains a Python of its own and every package. The Start menu runs `desktop.py`, which serves the first page and shows it in an Edge window without tabs, with a profile of its own. So no second browser has to be shipped, and the program ends when its window closes.

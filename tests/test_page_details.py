@@ -545,3 +545,10 @@ def test_before_the_start_a_person_can_say_that_code_is_allowed(project, real_pa
     page.get_by_role("button", name="Yes, start building").click()
     page.locator("#allow-early").wait_for(state="hidden")
     assert get(project, "early_allowed") is True and "Slides <b>for round 1</b>" in page.locator("body").inner_html().replace("&lt;", "<").replace("&gt;", ">")
+
+
+def test_the_app_is_dark_whatever_windows_is_set_to(project, real_page):
+    real_page.go("tonight")
+    for scheme in ("light", "dark"):
+        real_page.emulate_media(color_scheme=scheme)
+        assert real_page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--page') + getComputedStyle(document.documentElement).colorScheme") == "#16141ddark", scheme
