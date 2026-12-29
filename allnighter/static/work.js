@@ -23,7 +23,6 @@ let chosenTask = null; // the page keeps showing this task until you choose anot
 let shownTask = null;
 let shownGoal = "";
 let codeIsUnpushed = false;
-const openOutputs = new Set(); // remembers which outputs the person opened
 
 function showGoal(requests) {
   const goal = requests[0] || "No request recorded";
@@ -63,12 +62,8 @@ function showProof(tests, knowsTests) {
 
 function makeOutput(event) {
   const details = makeElement("details");
-  details.open = openOutputs.has(event.id);
+  details.id = `output-${event.id}`; // so that it stays open
   details.append(makeElement("summary", "", "Output"), makeElement("pre", "", event.output));
-  details.addEventListener("toggle", () => {
-    if (details.open) openOutputs.add(event.id);
-    else openOutputs.delete(event.id);
-  });
   return details;
 }
 
@@ -106,6 +101,7 @@ function describeAgent(agent) {
     const day = time.toDateString() === new Date().toDateString() ? "" : `${time.toLocaleDateString()} `;
     return `Connected, last heard ${day}${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   }
+  if (!agent.here) return "Not on this laptop. Allnighter's first page can install it, or you do it from its own website.";
   if (agent.id === "codex") return "Nothing received yet. Open it, trust the folder, type /hooks and approve Allnighter.";
   return "Nothing received yet. Open it and send a message.";
 }
@@ -120,21 +116,19 @@ function makeRoleMenu(agent, roles) {
     menu.append(makeOption(role.name, ROLE_TEXTS[role.name] || (role.can_edit ? name : `${name}: can't edit`), agent.role === role.name));
   }
   menu.addEventListener("change", async () => {
-    menu.blur();
     try {
       await sendToAllnighter("role", { agent: agent.id, role: menu.value });
     } catch (error) {
       menu.value = agent.role; // what still counts
-      alert(error.message);
+      tellPerson(error.message);
     }
-    refresh();
+    refreshHere();
   });
   return menu;
 }
 
 function showAgents(agents, roles) {
-  if (isInUse(find("agents"))) return;
-  find("agents").replaceChildren(...agents.map((agent) => {
+  redraw("agents", [agents, roles], () => agents.map((agent) => {
     const row = makeElement("li");
     row.append(
       makeElement("b", "", agent.name),
@@ -152,7 +146,7 @@ function showTeam(team) {
   const time = team.last_saved ? new Date(team.last_saved * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
   const saved = time ? `last saved ${time}` : "nothing saved yet";
   find("team").textContent = team.problem ? `Team: not up to date. ${team.problem}` : `Team ${team.repository}: ${saved}`;
-  find("team").className = team.problem ? "notice" : "hint";
+  find("team").className = team.problem ? "careful" : "hint";
 }
 
 function showTasks(tasks, currentId) {
@@ -233,7 +227,7 @@ function showRoom(room) {
     const canRemove = room.is_host && !isMe;
     return makeRow(isMe ? `${member.name} (you)` : member.name, describeMember(member),
       canRemove ? "Remove" : "", async () => {
-        if (confirm(`Remove ${member.name} from the room?`)) await sendToAllnighter("room/remove", { name: member.name });
+        if (await askPerson(`Remove ${member.name} from the room?`, `Remove ${member.name}`)) await sendToAllnighter("room/remove", { name: member.name });
       });
   }));
 
@@ -246,8 +240,8 @@ function showRoom(room) {
 }
 
 async function shareHandoff() {
-  const missing = codeIsUnpushed ? "Some of your code isn't on GitHub yet, so friends may be missing it.\n\n" : "";
-  if (!confirm(`${missing}Everyone in the room will see this task:\n\n"${shownGoal.slice(0, 200)}"\n\nShare it?`)) return;
+  const missing = codeIsUnpushed ? "\n\nSome of your code isn't on GitHub yet, so friends may be missing it." : "";
+  if (!await askPerson("Share this task with the room?", "Share the task", `Everyone in the room will see it:\n\n"${shownGoal.slice(0, 200)}"${missing}`)) return;
   try {
     const answer = await sendToAllnighter("room/share", { task: shownTask });
     find("share-result").textContent = `Shared as handoff #${answer.id}.`;
@@ -271,7 +265,7 @@ function showProject(project) {
   showTasks(project.tasks, task.id);
   showGoal(task.requests);
   showProof(task.tests, project.knows_tests);
-  find("timeline").replaceChildren(...task.timeline.map(makeTimelineItem));
+  redraw("timeline", task.timeline, () => shorten("timeline", task.timeline.map(makeTimelineItem), 8));
   find("handoff").textContent = task.handoff;
   const last = task.timeline.find((event) => event.kind !== "received"); // the newest comes first
   find("open-conversation").hidden = !last;

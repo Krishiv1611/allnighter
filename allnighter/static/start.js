@@ -1,9 +1,13 @@
 // The first page of the Windows app: choose a project, and see what is missing on this laptop.
 
-const COLOURS = ["rules", "idea", "build", "proof", "video", "submit"]; // each project keeps the colour of its place in the list
+// The person may have scrolled down to the button that didn't work.
+function sayProblem(text) {
+  find("open-result").textContent = text;
+  if (text) find("open-result").scrollIntoView({ block: "center" });
+}
 
 async function openProject(folder, startGit = false) {
-  find("open-result").textContent = "";
+  sayProblem("");
   document.body.classList.add("opening");
   try {
     const answer = await sendToAllnighter("start/open", { folder, start_git: startGit });
@@ -11,34 +15,41 @@ async function openProject(folder, startGit = false) {
       location.href = answer.address;
       return;
     }
-    if (confirm(`"${answer.needs_git}" isn't a Git project yet. Start one in it? Allnighter needs that to save your work step by step. Your files stay as they are.`)) {
+    if (await askPerson(`"${answer.needs_git}" isn't a Git project yet. Start one in it?`, "Start a Git project", "Allnighter needs that to save your work step by step. Your files stay as they are.")) {
       await openProject(folder, true);
       return;
     }
   } catch (error) {
-    find("open-result").textContent = error.message;
-    window.scrollTo(0, 0);
+    sayProblem(error.message);
   }
   document.body.classList.remove("opening");
   refresh();
 }
 
+// The end of a long path says which folder it is: "...\\hackathons\\kiro\\menu-guard".
+function shortenPath(folder) {
+  const parts = folder.split(/(?=[\\/])/);
+  return parts.length > 4 ? `...${parts.slice(-3).join("")}` : folder;
+}
+
 function makeProject(project, index) {
-  const item = makeElement("li", "project-card");
-  item.dataset.stage = COLOURS[index % COLOURS.length];
-  const facts = [project.idea, project.hackathon, project.deadline && `Submit by ${formatTime(project.deadline, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`].filter(Boolean);
-  item.append(makeElement("h3", "vinyl", project.name), ...facts.map((text) => makeElement("p", "", text)), makeElement("p", "detail", project.exists ? project.folder : `${project.folder} doesn't exist any more.`));
-  const buttons = makeElement("div", "inline");
-  if (project.exists) buttons.append(makeButton(project.is_open ? "Go back to it" : "Open", () => openProject(project.folder), "main"));
+  const item = makeElement("li");
+  const words = makeElement("div"), folder = makeElement("p", "detail", project.exists ? shortenPath(project.folder) : `${project.folder} doesn't exist any more.`);
+  folder.title = project.folder;
+  words.append(makeElement("h3", "", project.name), folder);
+  const facts = makeElement("div");
+  facts.append(makeElement("p", "", [project.idea, project.hackathon].filter(Boolean).join(", ")), makeElement("p", "detail", project.deadline && `Submit by ${formatDate(project.deadline)}`));
+  const buttons = makeElement("div", "buttons");
+  if (project.exists) buttons.append(makeButton(project.is_open ? "Go back to it" : "Open", () => openProject(project.folder), index ? "" : "main")); // the newest one is most likely the next one
   buttons.append(makeButton("Take off this list", async () => {
     try {
       await sendToAllnighter("start/forget", { folder: project.folder });
     } catch (error) {
-      find("open-result").textContent = error.message;
+      sayProblem(error.message);
     }
     refresh();
   }, "quiet"));
-  item.append(buttons);
+  item.append(words, facts, buttons);
   return item;
 }
 
@@ -69,7 +80,8 @@ function makeTool(tool) {
 
 function showStart({ projects, tools, version, friends }) {
   find("new-friends").defaultValue = friends.join(", "); // the browser keeps what the person has typed
-  redraw("projects", projects, () => (projects.length ? projects.map(makeProject) : [makeElement("li", "nobody", "No project yet. The ones that you open appear here.")]));
+  redraw("projects", projects, () => (projects.length ? shorten("projects", projects.map(makeProject), 4) : [makeElement("li", "nobody", "No project yet. Start a hackathon below, and it appears here.")]));
+  find("new-button").className = projects.length ? "" : "main";
   const agents = tools.filter((tool) => ["claude", "codex", "antigravity"].includes(tool.id) && tool.state === "ready");
   const missing = tools.filter((tool) => tool.state !== "ready" && !["claude", "codex", "antigravity"].includes(tool.id));
   find("tools-text").textContent = !agents.length ? "Install at least one agent. It does the work."
@@ -93,7 +105,7 @@ async function refresh() {
 // A new, a chosen or a copied project: each of them ends in the open project, or says why not.
 async function begin(action, data) {
   if (document.body.classList.contains("opening")) return; // one after another
-  find("open-result").textContent = "";
+  sayProblem("");
   document.body.classList.add("opening");
   try {
     const { address, folder } = await sendToAllnighter(`start/${action}`, data);
@@ -103,7 +115,7 @@ async function begin(action, data) {
       return;
     }
   } catch (error) {
-    find("open-result").textContent = error.message;
+    sayProblem(error.message);
   }
   document.body.classList.remove("opening");
 }

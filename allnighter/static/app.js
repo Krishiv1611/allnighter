@@ -21,24 +21,39 @@ function showPage() {
   find("pages").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // on a phone the list is one row
 }
 
+// The question "a team, or alone?" stands on top of Tonight and Team until it's answered.
+function placeChoice() {
+  const { has_team: hasTeam, solo, repository } = plan;
+  const page = getPage(), choice = find("no-team");
+  choice.hidden = hasTeam || Boolean(solo) || !["tonight", "team"].includes(page);
+  if (choice.hidden) return;
+  const slot = document.querySelector(`#page-${page} .team-slot`);
+  if (choice.parentElement !== slot) slot.append(choice);
+  find("choose-text").textContent = repository ? "Only this laptop sees this plan so far. Join, and the whole team sees the same one. Each of you does this once, in your own copy, and the project's owner goes first."
+    : "Your friends need this project on GitHub before they can join. The plan depends on your answer.";
+  find("team-hint").hidden = !repository;
+  find("start-team").textContent = repository ? "Join the team" : "Play with a team";
+  find("start-team").className = repository ? "main" : "";
+  find("start-solo").disabled = !getChosenAgent();
+}
+
 // The next step stands on the home page, and on the page of its own stage.
 function placeNow() {
   const stage = getStage(plan.part);
   const isHome = getPage() !== stage?.page;
   const slot = document.querySelector(`#page-${isHome ? "tonight" : stage.page} .now-slot`);
   if (find("now").parentElement !== slot) slot.append(find("now"));
-  find("open-step").hidden = !isHome;
+  find("open-step").hidden = !isHome || plan.step === "read"; // its form is here already
   find("start").hidden = [...find("start").querySelectorAll("button, a")].every((element) => element.closest("[hidden]:not(#start)")); // nothing to press
 }
 
 function showEverything(newPlan) {
   plan = newPlan;
-  const stage = getStage(plan.part);
-  find("page-tonight").dataset.stage = stage ? stage.page : "submit"; // the home page has the colour of the current stage
+  document.body.classList.remove("loading");
   document.title = `${PAGES.find(({ page }) => page === getPage()).name} - ${plan.name}`;
   find("project-name").textContent = plan.name;
   for (const show of [
-    showJob, showTime, showNow, placeNow, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
+    showJob, showTime, showNow, placeNow, placeChoice, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
     showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showTogether, showNotes, showRoles, showModels, showTalk, showTerminals,
   ]) show();
 }

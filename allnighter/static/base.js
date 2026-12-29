@@ -52,19 +52,114 @@ async function copyText(source, result) {
   }
 }
 
-// Don't replace a menu or a text field while someone is using it.
+// Don't replace a menu or a text field while someone is using it, or text that someone has selected.
 function isInUse(element) {
-  const active = document.activeElement;
+  const active = document.activeElement, selection = getSelection();
+  if (!selection.isCollapsed && selection.containsNode(element, true)) return true;
   return ["SELECT", "INPUT", "TEXTAREA"].includes(active.tagName) && element.contains(active);
 }
 
-// Draw a part again only if its data changed. Otherwise the focus and the selected text would get lost.
+// The words that a person finds a part by: those of its row, and its own. A part that is drawn again has the same ones.
+function getWords(part) {
+  if (part.id) return part.id;
+  const row = part.closest("li, article, section");
+  const own = part.tagName === "DETAILS" ? [...(row || document).querySelectorAll("details")].indexOf(part) : part.getAttribute("aria-label") || part.textContent || part.value;
+  return [row?.querySelector("b, h3, h4")?.textContent, part.tagName, own].join("|");
+}
+
+function focusPart(element, words) {
+  const parts = [...element.querySelectorAll("a, button, select, input, textarea, summary")];
+  parts.find((part) => getWords(part) === words)?.focus({ preventScroll: true });
+}
+
+// Draw a part again only if its data changed. What the person opened stays open, and the keyboard stays where it was.
 const drawn = {};
 function redraw(id, data, makeChildren, element = find(id)) {
   const text = JSON.stringify(data);
   if (drawn[id] === text || isInUse(element)) return;
   drawn[id] = text;
+  const opened = new Set([...element.querySelectorAll("details[open]")].map(getWords));
+  const active = document.activeElement !== element && element.contains(document.activeElement) && getWords(document.activeElement);
   element.replaceChildren(...makeChildren());
+  for (const details of element.querySelectorAll("details")) if (opened.has(getWords(details))) details.open = true;
+  if (active) focusPart(element, active);
+}
+
+// Only the first rows of a long list, and a button for the rest. A list that the person opened stays open.
+const openLists = new Set();
+function shorten(id, rows, count) {
+  const rest = rows.slice(count);
+  if (rest.length < 2) return rows; // the button needs as much room as one row
+  const button = makeButton("", () => {
+    openLists[openLists.has(id) ? "delete" : "add"](id);
+    show();
+    if (!openLists.has(id)) button.scrollIntoView({ block: "nearest" });
+  }, "quiet");
+  const show = () => {
+    for (const row of rest) row.hidden = !openLists.has(id);
+    button.textContent = openLists.has(id) ? "Show fewer" : `Show ${formatNumber(rest.length)} more`;
+  };
+  show();
+  const last = makeElement(rows[0].tagName, "more");
+  if (rows[0].cells) last.insertCell().colSpan = rows[0].cells.length; // a row of a table
+  (last.firstChild || last).append(button);
+  return [...rows, last];
+}
+
+// ---------- Our own small windows, because the browser's can't say what their buttons do ----------
+
+// Resolves to true only if the person pressed the button `action`. Its name says what happens: "Drop the task".
+function openDialog(title, text, action, field) {
+  const dialog = makeElement("dialog");
+  const form = makeElement("form");
+  form.method = "dialog";
+  const leave = makeButton(action ? "Cancel" : "Close", () => dialog.close());
+  const buttons = makeElement("div", "dialog-buttons");
+  buttons.append(leave, ...(action ? [Object.assign(makeElement("button", "main", action), { value: "yes" })] : []));
+  form.append(makeElement("h2", "", title), ...(text ? [makeElement("p", "", text)] : []), ...(field ? [field] : []), buttons);
+  dialog.setAttribute("aria-label", title);
+  dialog.append(form);
+  document.body.append(dialog);
+  dialog.showModal();
+  (field || leave).focus(); // Enter alone changes nothing
+  return new Promise((done) => dialog.addEventListener("close", () => {
+    dialog.remove();
+    done(dialog.returnValue === "yes");
+  }));
+}
+
+function tellPerson(text) {
+  return openDialog(text);
+}
+
+function askPerson(question, action, more = "") {
+  return openDialog(question, more, action);
+}
+
+async function askForText(question, action) {
+  const field = makeElement("input");
+  field.required = true;
+  field.setAttribute("aria-label", question);
+  return (await openDialog(question, "", action, field)) ? field.value.trim() : "";
+}
+
+// ---------- Forms, numbers and times ----------
+
+function formatNumber(number) {
+  return number.toLocaleString("en"); // 3,000,000
+}
+
+function readNumber(field) {
+  return Number(field.value.replace(/\D/g, ""));
+}
+
+// A browser shows no commas in its own field for numbers, and nobody can read 3000000. So these are text.
+for (const field of document.querySelectorAll("[data-most]")) {
+  field.addEventListener("change", () => {
+    const { least, most } = field.dataset, number = readNumber(field);
+    if (number) field.value = formatNumber(number);
+    field.setCustomValidity(number >= least && number <= most ? "" : `Write a number between ${formatNumber(Number(least))} and ${formatNumber(Number(most))}.`);
+  });
 }
 
 function makeOption(value, text, selected) {
@@ -85,6 +180,18 @@ function formatTime(seconds, options = { hour: "2-digit", minute: "2-digit" }) {
   return new Date(seconds * 1000).toLocaleString([], options);
 }
 
+// "Wed, Dec 30, 05:06 AM", and with the year if it isn't this one.
+function formatDate(seconds) {
+  const year = new Date(seconds * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+  return formatTime(seconds, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", ...year });
+}
+
+// "Wed 03:45 AM". A weekday alone says nothing about a day that is further away.
+function formatDay(seconds) {
+  const isNear = Math.abs(seconds - Date.now() / 1000) < 6 * 24 * 3600;
+  return isNear ? formatTime(seconds, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : formatDate(seconds);
+}
+
 // Send a form, say what happened, and empty it if it worked.
 function connectForm(id, path, makeData, doneText) {
   const form = find(id);
@@ -96,16 +203,19 @@ function connectForm(id, path, makeData, doneText) {
     event.preventDefault();
     if (isSending) return; // two quick presses of Enter are one message
     const button = event.submitter || form.querySelector("button");
-    const data = makeData(form.elements);
-    if (!data) return; // the person changed their mind
-    isSending = button.disabled = true;
+    isSending = true; // also while the page asks something
+    const data = await makeData(form.elements);
+    if (!data) { // the person changed their mind
+      isSending = false;
+      return;
+    }
+    button.disabled = true;
     try {
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
       result.textContent = doneText || answer.said;
       if (path !== "plan/read") form.reset(); // reading can still fail, and then the person needs what they pasted
       if ("goesOn" in form.dataset) form.querySelector("textarea").focus(); // a chat
-      else document.activeElement.blur();
     } catch (error) {
       result.className = "result bad";
       result.textContent = error.message;

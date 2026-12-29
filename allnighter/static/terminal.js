@@ -97,7 +97,7 @@ async function showTerminal(id) {
   try {
     await loadLibrary();
   } catch (error) {
-    alert(error.message);
+    tellPerson(error.message);
     return;
   }
   if (!find("talk").hidden) find("talk-close").click(); // both have the same place
@@ -122,7 +122,7 @@ function hideTerminal() {
 async function endTerminal() {
   const id = shownTerminal;
   if (!screens[id].isOver) {
-    if (!confirm("End this terminal? What the agent is doing right now stops. The conversation is saved, and you can open it again on the page Agents.")) return;
+    if (!await askPerson("End this terminal?", "End it", "What the agent is doing right now stops. The conversation is saved, and you can open it again on the page Agents.")) return;
     await act("terminal/end", { id });
   }
   screens[id].socket.close();
@@ -144,7 +144,7 @@ function showTerminals() {
     else sessionStorage.removeItem("terminal");
   }
   const isHidden = find("terminal").hidden, current = terminals.find(({ id }) => id === shownTerminal);
-  find("terminal-show").hidden = !isHidden || !terminals.length || !find("talk").hidden;
+  find("terminal-show").hidden = !isHidden || !terminals.length;
   if (terminals.length) find("terminal-show").textContent = `Show ${nameTerminal(current || terminals[0])}`;
   if (current) find("terminal-title").textContent = nameTerminal(current);
   redraw("terminal-tabs", [terminals, shownTerminal], () => terminals.length < 2 ? [] : terminals.map((terminal) => {

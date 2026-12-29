@@ -1,0 +1,173 @@
+"""The small things on the page that people notice: its own windows, nothing jumps away while it draws itself again, long lists, readable numbers, and stickers only for what is done."""
+import re
+from pathlib import Path
+
+from allnighter.board import get, read_board
+from allnighter.hackathon import read_tasks
+from tests.test_plan_page import add_teammates, answer, project, real_page, worker  # noqa: F401 (fixtures)
+
+STATIC = Path(__file__).parent.parent / "allnighter" / "static"
+
+
+def test_no_window_of_the_browser_is_left():
+    """They say "127.0.0.1 says", and their button "OK" doesn't say what it does."""
+    for file in STATIC.glob("*.js"):
+        assert not re.search(r"(?<![\w.])(alert|confirm|prompt)\(", file.read_text(encoding="utf-8")), file.name
+
+
+def test_the_files_of_the_page_do_not_take_each_others_names():
+    """They share one room: a second function with the same name replaces the first one, and nobody says so."""
+    files = [STATIC / name for name in re.findall(r'src="/static/(\w+\.js)"', (STATIC / "index.html").read_text(encoding="utf-8"))]
+    names = [name for file in files for name in set(re.findall(r"^(?:async )?(?:function|const|let) (\w+)", file.read_text(encoding="utf-8"), re.M))]
+    assert len(files) > 10 and {name for name in names if names.count(name) > 1} == set()
+
+
+def test_what_a_person_uses_stays_when_the_page_draws_itself_again(real_page):  # noqa: F811
+    page = real_page
+    add_teammates(page)
+    page.go("build")
+    page.locator("#mates summary").first.click()
+    row = page.locator(".task").first
+    row.get_by_role("button", name="Drop").focus()
+    page.evaluate("""() => {
+        const next = structuredClone(plan);
+        next.together.teammates[0].last = "ran the tests";
+        next.tasks.push({ ...next.tasks[0], id: "new", title: "Another task" });
+        showEverything(next);
+    }""")
+    assert "ran the tests" in page.locator("#mates").inner_text(), "it was drawn again"
+    assert page.locator("#mates details").evaluate_all("rows => rows.map((row) => row.open)") == [True, False]
+    assert row.get_by_role("button", name="Drop").evaluate("button => button === document.activeElement")
+
+    page.evaluate("() => { getSelection().selectAllChildren(document.querySelector('#mates .words')); }")
+    chosen = page.evaluate("getSelection().toString()")
+    page.evaluate("() => { const next = structuredClone(plan); next.together.teammates[0].last = 'pushed'; showEverything(next); }")
+    assert chosen and page.evaluate("getSelection().toString()") == chosen, "nobody can copy a text that is drawn again"
+
+
+def change_plan(page, change):
+    """The server's answer, with what `change` does to it. Call page.evaluate("refresh()") to see something new at once."""
+    def answer_changed(route):
+        plan = route.fetch().json()
+        change(plan)
+        route.fulfill(json=plan)
+
+    page.route("**/api/plan", answer_changed)
+
+
+def test_only_the_button_with_the_name_does_it(project, real_page):  # noqa: F811
+    page = real_page
+    page.go("build")
+    drop = page.locator(".task", has_text="Main path").get_by_role("button", name="Drop")
+    drop.click()
+    assert page.evaluate("document.activeElement.textContent") == "Cancel", "Enter alone changes nothing"
+    page.keyboard.press("Escape")
+    page.get_by_role("dialog").wait_for(state="hidden")
+    assert drop.evaluate("button => button === document.activeElement"), "people who use the keyboard stay at their place"
+    drop.click()
+    assert 'Drop the task "Main path"?' in answer(page, "Cancel")
+    page.evaluate("refresh()")
+    assert drop.count() == 1
+    drop.click()
+    answer(page, "Drop the task")
+    page.get_by_text("Every free task is taken.").wait_for()
+    assert [task["status"] for task in read_tasks(read_board(project)).values() if task["title"] == "Main path"] == ["dropped"]
+
+
+def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811
+    page, count = real_page, 20
+
+    def add_many(plan):
+        plan["tasks"] = [{**plan["tasks"][0], "id": str(number), "title": f"Task {number}", "by_hand": False, "holder": ""} for number in range(count)]
+
+    change_plan(page, add_many)
+    page.go("build")
+    page.get_by_role("button", name="Show 17 more").click()
+    shown = page.locator(".task:visible")
+    assert shown.count() == 20
+    count = 21
+    page.evaluate("refresh()")
+    page.get_by_role("heading", name="Free to take (21)").wait_for()
+    assert shown.count() == 21, "it stays open when a task is added"
+    page.get_by_role("button", name="Show fewer").click()
+    assert shown.count() == 3
+
+
+def test_big_numbers_and_far_days_are_readable(worker, real_page):  # noqa: F811
+    page = real_page
+    page.go("tonight")
+    field, start = page.locator("#first-form [name=tokens]"), page.get_by_role("button", name="Go for first place: work until we lead")
+    field.wait_for()
+    assert field.input_value() == "3,000,000"
+    field.fill("5")
+    start.click()
+    assert field.evaluate("field => field.validationMessage") == "Write a number between 10,000 and 20,000,000." and worker.started is None
+    field.fill("2500000")
+    page.keyboard.press("Tab")
+    assert field.input_value() == "2,500,000"
+    start.click()
+    page.get_by_text("Your agents have started.").wait_for()
+    assert worker.started[0][-2:] == ["--max-tokens", "2500000"]
+
+    left = lambda days: page.evaluate("days => describeLeft(Date.now() / 1000 + days * 86400 + 30)", days)
+    assert (left(0.5), left(5)) == ("12 h 0 min left", "5 days left")
+    assert re.fullmatch(r"Until .*20\d\d.*", left(400)), "nobody can picture 400 days"
+
+
+def test_a_sticker_means_that_the_stage_is_done(real_page):  # noqa: F811
+    """Submit had one without a video and with a broken check, and Proof with 1 of 2 claims verified."""
+    page = real_page
+    page.go("submit")
+    page.locator("#submission").wait_for()
+
+    def look(name, step="done", part="done", **changes):
+        return page.evaluate("""([name, changes]) => {
+            showEverything({ ...structuredClone(plan), ...changes });
+            return [describeStage(name)[0], document.querySelector(`#pages [data-stage=${name}]`).classList.contains("earned")];
+        }""", [name, {"step": step, "part": part, **changes}])
+
+    video, passed, good = {"seconds": 171, "person": "me"}, {"problems": [], "passed": ["the tests"], "skipped": [], "tested": True, "is_old": False}, {"problems": [], "is_old": False}
+    assert look("submit", video=None, check=passed, final=good) == ["No video yet", False]
+    assert look("submit", video=video, check={**passed, "problems": ["The tests fail"]}, final=good) == ["The check has 1 problem", False]
+    assert look("submit", video=video, check=passed, final=None) == ["Answers are ready", False], "no stranger has looked at it yet"
+    assert look("submit", video=video, check=passed, final=good) == ["Answers are ready", True]
+    claims = lambda *states: [{"id": str(number), "claim": "x", "how": "y", "proof": "z", "time": 1, "task": "", "verified": state} for number, state in enumerate(states)]
+    assert look("proof", evidence=claims(True, False), tasks=[]) == ["1 of 2 verified", False]
+    assert look("proof", evidence=claims(True, True), tasks=[]) == ["2 of 2 verified", True]
+    assert look("proof", "evidence", "evidence", evidence=claims(True, True), tasks=[])[1] is False, "the next step belongs to it, so something is missing"
+
+
+def test_a_new_project_asks_for_a_team_first_and_hides_the_stages(project, real_page):  # noqa: F811
+    """Whoever was invited landed in an empty project, and the button to join was the last one on Team."""
+    page = real_page
+    change_plan(page, lambda plan: plan.update(brief=None, idea=None, step="read", part="read", repository="asha/menu-guard"))
+    choice = page.locator("#no-team")
+    for name in ("tonight", "team"):
+        page.go(name)
+        page.get_by_role("button", name="Join the team").wait_for()
+        assert choice.bounding_box()["y"] < 400
+    names = page.locator("#pages a:visible b")
+    assert names.all_inner_texts() == ["Tonight", "Team", "Agents"]
+    page.get_by_role("button", name="Show the nine stages").click()
+    assert names.count() == 12 and page.evaluate("document.activeElement.dataset.stage") == "rules"
+    page.go("rules")
+    page.locator("#rules-empty").wait_for()
+    assert not choice.is_visible()
+    page.go("tonight")
+    page.get_by_role("button", name="I play alone").click()
+    assert "only this agent works" in answer(page, "Play alone")
+    choice.wait_for(state="hidden")
+    assert get(project, "solo") == "claude"
+
+
+def test_the_chat_stands_beside_the_page_and_not_on_it(real_page):  # noqa: F811
+    page = real_page
+    for width in (1100, 1280, 1600):
+        page.set_viewport_size({"width": width, "height": 700})
+        page.go("build")
+        if not page.locator("#talk").is_visible():
+            page.locator("#talk-open").click()
+        chat = page.locator("#talk").bounding_box()
+        for button in page.locator("main button:visible").all():
+            box = button.bounding_box()
+            assert box["x"] + box["width"] <= chat["x"], f"{button.inner_text()} at {width}"

@@ -3,7 +3,6 @@
 
 const OLD_NEWS = 3 * 60; // seconds. Every minute is normal
 const STATES = { working: "working", here: "here", away: "away", stopped: "stopped", invited: "invited", "no news": "no news" };
-const openMates = new Set(); // remembers whose details the person opened
 
 // The text gets older by itself, without drawing the list again.
 function makeAge(time) {
@@ -30,8 +29,8 @@ function addLast(element, holder) {
 
 async function goOnWith(mate, button) {
   const agent = getChosenAgent();
-  if (!agent) return alert("Install an agent on this laptop first, on the page Agents.");
-  if (!confirm(`Go on with what ${mate.name} left unfinished? It opens in a folder of its own, and the others see that you have it.`)) return;
+  if (!agent) return tellPerson("Install an agent on this laptop first. The page Agents says what to do.");
+  if (!await askPerson(`Go on with what ${mate.name} left unfinished?`, "Go on with it", "It opens in a folder of its own, and the others see that you have it.")) return;
   button.disabled = true;
   button.textContent = "Getting it...";
   await openAgent({ agent, person: mate.name, continue_task: mate.task });
@@ -43,18 +42,15 @@ function makeMate(mate) {
   const item = makeElement("li", mate.state);
   const details = makeElement("details");
   const summary = makeElement("summary");
-  summary.append(makeElement("b", "", mate.name), makeElement("span", `status ${mate.state}`, STATES[mate.state]), makeElement("span", "words", describeMate(mate)));
-  if (mate.files.length) summary.append(makeElement("span", "files", mate.files.join(", ") + (mate.more ? ` and ${mate.more} more` : "")));
-  const time = mate.saved || mate.seen;
-  if (time) summary.append(makeAge(time));
+  // The first line says who and when, the second line what. A long text is cut there, and whole after a click.
+  const files = mate.files.join(", ") + (mate.more ? ` and ${mate.more} more` : ""), time = mate.saved || mate.seen;
+  summary.append(makeElement("b", "", mate.name), makeElement("span", `status ${mate.state}`, STATES[mate.state]), makeElement("span", "files", files), ...(time ? [makeAge(time)] : []), makeElement("span", "words", describeMate(mate)));
   const facts = [
     mate.last && `Their agent ${mate.last}.`,
     mate.files.length ? "These files have changes that you don't have yet." : mate.shares ? "No changes that you don't have." : "They don't show what they change.",
     mate.state === "invited" && "They have to accept GitHub's invitation first.",
   ];
   details.append(summary, makeElement("p", "detail", facts.filter(Boolean).join(" ")));
-  details.open = openMates.has(mate.name);
-  details.addEventListener("toggle", () => openMates[details.open ? "add" : "delete"](mate.name));
   item.append(details);
   if (mate.task) item.append(makeButton("Go on with it", (button) => goOnWith(mate, button)));
   return item;

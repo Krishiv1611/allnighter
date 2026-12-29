@@ -19,7 +19,7 @@ function showEyes(what) {
   find(`eyes-${what}-block`).hidden = !seen?.what;
   redraw(`eyes-${what}`, seen || null, () => {
     if (!seen?.what) return [];
-    const list = makeElement("ul", "checks");
+    const list = makeElement("ul", "list");
     list.append(...seen.weaknesses.map((item) => makeChecked("Outdated", "Unclear", item.problem, `Better: ${item.fix}`)));
     return [makeElement("p", "", `${seen.what} For: ${seen.who}`), makeElement("p", "detail", `What confused them: ${seen.confused || "nothing"}`), list];
   });
@@ -34,12 +34,12 @@ function showCheck() {
   find("start-check").disabled = isJobRunning();
   find("check-text").textContent = !check ? "Not checked yet. This part needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
     : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : `${describePassed(check)}, on the newest code.`;
-  redraw("check-list", check, () => (check ? [
+  redraw("check-list", check, () => (check ? shorten("check-list", [
     ...check.problems.map((text) => makeChecked("Failed", "Problem", text)),
     ...(check.person || []).map((text) => makeChecked("Outdated", "For you", text)),
     ...check.passed.map((text) => makeChecked("Proven", "Passed", text)),
     ...check.skipped.map((text) => makeChecked("Unknown", "Skipped", text)),
-  ] : []));
+  ], check.problems.length + 6) : []));
   find("shots-text").textContent = pictures.desktop || pictures.phone ? "Python clicked through the demo and took these at its end." : "After a check, pictures of the demo on a computer and on a phone appear here.";
   redraw("shots", [pictures.desktop, pictures.phone], () => [
     ...(pictures.desktop ? [makePicture("desktop", "Our project on a computer")] : []),
@@ -94,14 +94,14 @@ function showProofPlan() {
     : !chosen ? "Nothing is chosen yet. This happens by itself after the work is split into tasks."
     : proofs.length ? "Chosen by the criteria, the time left, how hard it is to doubt, and what strong rivals show. If they show something new, more is added."
     : "No suggested proof fits the time that is left.";
-  redraw("proof-plan", [proofs, tasks, evidence], () => proofs.map(makeProof));
+  redraw("proof-plan", [proofs, tasks, evidence], () => shorten("proof-plan", proofs.map(makeProof), 3));
   find("not-chosen-block").hidden = !chosen?.others.length;
   redraw("not-chosen", chosen?.others || [], () => makeItems((chosen?.others || []).map((proof) => `${proof.claim} Not chosen, because ${proof.why_not}.`)));
   find("start-evidence").hidden = !idea;
   find("start-evidence").textContent = chosen ? "Choose again" : "Choose the proof now";
   find("start-evidence").disabled = isJobRunning();
   const known = kinds.filter((row) => row.of);
-  redraw("proof-kinds", known, () => (known.length ? known : [null]).map((row) => {
+  redraw("proof-kinds", known, () => shorten("proof-kinds", (known.length ? known : [null]).map((row) => {
     if (!row) return makeElement("li", "nobody", "No rival's README has been read yet. That happens before the proof is chosen, and with each comparison.");
     const item = makeElement("li");
     const bar = makeElement("div", "bar");
@@ -113,7 +113,7 @@ function showProofPlan() {
     );
     if (row.examples.length) item.append(makeElement("span", "detail", `${row.examples[0].name}: ${row.examples[0].text}`));
     return item;
-  }));
+  }), 4));
   const open = tasks.filter((task) => task.kind === "evidence" && task.status === "open");
   redraw("proof-task", open.map((task) => [task.id, task.title]), () => [makeOption("", "None, it's something else"), ...open.map((task) => makeOption(task.id, task.title))]);
 }
@@ -122,13 +122,13 @@ function showEvidence() {
   showProofPlan();
   const { evidence } = plan;
   redraw("evidence", evidence, () => (evidence.length
-    ? evidence.map((item) => {
+    ? shorten("evidence", evidence.map((item) => {
       const [status, text] = item.verified ? ["Proven", item.measured ? "Measured" : "Verified"] : item.running ? ["Outdated", "Running"] : item.attached ? ["Outdated", "Attached"] : ["Failed", "Not verified"];
       const row = makeChecked(status, text, item.claim, `${item.how}. ${item.proof}`);
       if (item.attached && !item.verified) row.append(makeButton("I read it, and it shows this", () => act("evidence/confirm", { id: item.id })));
       if (item.running) row.append(makeButton("Stop this run", () => act("evidence/stop", { id: item.id })));
       return row;
-    })
+    }), 5)
     : [makeElement("li", "nobody", "Nothing yet. One strong proof beats ten claims.")]));
 }
 
@@ -145,12 +145,12 @@ function makeChart(history, width) {
     svg.append(makeShape("line", { class: "grid", x1: left, x2: width - right, y1: y(total), y2: y(total) }), makeShape("text", { class: "tick", x: left - 8, y: y(total) + 4, "text-anchor": "end" }, String(total)));
   }
   svg.append(
-    makeShape("text", { class: "tick", x: x(0), y: height - 6, "text-anchor": history.length === 1 ? "middle" : "start" }, formatTime(history[0].time, DAY_AND_TIME)),
+    makeShape("text", { class: "tick", x: x(0), y: height - 6, "text-anchor": history.length === 1 ? "middle" : "start" }, formatDay(history[0].time)),
     makeShape("polyline", { class: "line", points: history.map((entry, index) => `${x(index)},${y(entry.total)}`).join(" ") }),
     makeShape("circle", { class: "dot", cx: x(history.length - 1), cy: y(last.total), r: 5 }),
     makeShape("text", { class: "value", x: x(history.length - 1) + 12, y: y(last.total) + 5 }, String(last.total)),
   );
-  if (history.length > 1) svg.append(makeShape("text", { class: "tick", x: x(history.length - 1), y: height - 6, "text-anchor": "end" }, formatTime(last.time, DAY_AND_TIME)));
+  if (history.length > 1) svg.append(makeShape("text", { class: "tick", x: x(history.length - 1), y: height - 6, "text-anchor": "end" }, formatDay(last.time)));
 
   const cross = makeShape("line", { class: "cross", y1: top, y2: height - bottom });
   const tip = makeElement("p", "tip");
@@ -162,7 +162,7 @@ function makeChart(history, width) {
     cross.setAttribute("x1", x(chosen));
     cross.setAttribute("x2", x(chosen));
     svg.append(cross);
-    tip.replaceChildren(makeElement("b", "", `${entry.total} points`), ` Place ${entry.rank}, ${formatTime(entry.time, DAY_AND_TIME)}`);
+    tip.replaceChildren(makeElement("b", "", `${entry.total} points`), ` Place ${entry.rank}, ${formatDay(entry.time)}`);
   };
   const hide = () => { cross.remove(); tip.textContent = ""; };
   svg.addEventListener("pointermove", (event) => {
@@ -222,16 +222,16 @@ function showRank() {
   find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${between}${old}${next}`;
   const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
   if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
-  redraw("gaps", ranking.gaps, () => ranking.gaps.map(makeGap));
+  redraw("gaps", ranking.gaps, () => shorten("gaps", ranking.gaps.map(makeGap), 5));
   const weak = [...new Set(ranking.judges_said.filter(Boolean)), ...ranking.missing.map((name) => `Strong rivals have this and we don't: ${name}`)];
-  redraw("weak", weak, () => (weak.length ? weak.map((text) => makeElement("li", "", text)) : [makeElement("li", "nobody", "The judge found nothing specific.")]));
-  redraw("rivals", ranking.table, () => ranking.table.map((entry, index) => {
+  redraw("weak", weak, () => (weak.length ? shorten("weak", makeItems(weak), 5) : [makeElement("li", "nobody", "The judge found nothing specific.")]));
+  redraw("rivals", ranking.table, () => shorten("rivals", ranking.table.map((entry, index) => {
     const isUs = entry.name === "us";
     const row = makeCells([[index + 1, "number"], [""], [entry.total, "number"], [entry.best || ""]]);
     if (isUs) row.className = "us";
     row.children[1].append(isUs ? makeElement("b", "", "Our project") : makeProjectLink(entry.name));
     return row;
-  }));
+  }), Math.max(8, 1 + ranking.table.findIndex((row) => row.name === "us")))); // our own row is always there
 }
 
 // ---------- Video ----------
@@ -285,7 +285,9 @@ function showRoles() {
     const row = makeElement("li");
     row.append(
       makeElement("b", "", role.name), makeElement("span", "detail", role.can_edit ? role.text : `${role.text} It can't edit files.`),
-      makeButton("Remove", () => { if (confirm(`Remove the role "${role.name}" for the whole team?`)) act("role/remove", { name: role.name }); }),
+      makeButton("Remove", async () => {
+        if (await askPerson(`Remove the role "${role.name}" for the whole team?`, "Remove the role")) act("role/remove", { name: role.name });
+      }, "quiet"),
     );
     return row;
   }));
@@ -314,7 +316,7 @@ function showJob() {
   const foundProblems = job.result === "failed" && plan[job.name]?.problems?.length && plan[job.name].time >= job.started; // a check that finds something has worked
   const ends = { finished: "Finished", stopped: "Stopped", failed: foundProblems ? "Finished, and found problems" : "It didn't work" };
   const time = describeDuration((job.ended || Date.now() / 1000) - job.started);
-  find("job").className = `job dark ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
+  find("job").className = `job ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
   const what = STEPS[job.step]?.[0] || JOB_NAMES[job.name];
   find("job-title").textContent = job.ended ? `${what}: ${ends[job.result].toLowerCase()} after ${time}` : `${what}, ${time}`;
   find("job-stop").hidden = Boolean(job.ended);
@@ -348,5 +350,5 @@ find("job-close").addEventListener("click", () => {
   showJob();
 });
 find("copy-submission").addEventListener("click", () => copyText(find("submission"), find("copy-result")));
-// The button "Talk to an agent" stays above this bar. Otherwise it lies on its button "Stop".
+// The chat and the terminal end above this bar. Otherwise they lie on its button "Stop".
 new ResizeObserver(() => document.body.style.setProperty("--job-height", `${find("job").offsetHeight}px`)).observe(find("job"));

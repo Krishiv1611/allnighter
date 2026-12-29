@@ -58,7 +58,7 @@ function makeChoice(agent, kind, said = "", isBad = false) {
   };
 
   async function choose(name, value) {
-    if (value === OTHER) value = prompt(`The model's name, as ${agent.name} knows it`, "")?.trim() || chosen[name] || "";
+    if (value === OTHER) value = await askForText(`The model's name, as ${agent.name} knows it`, "Try this model") || chosen[name] || "";
     const next = { ...chosen, [name]: value };
     for (const menu of row.querySelectorAll("select")) menu.disabled = true;
     result.className = "result";

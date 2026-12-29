@@ -55,7 +55,7 @@ function showTalk() {
 function openTalk(isOpen) {
   if (isOpen && !find("terminal").hidden) hideTerminal(); // both have the same place
   find("talk").hidden = !isOpen;
-  find("talk-open").hidden = isOpen;
+  find("talk-open").setAttribute("aria-expanded", isOpen);
   if (plan) showTalk();
   if (isOpen) {
     find("talk-list").scrollTop = find("talk-list").scrollHeight;
@@ -66,7 +66,7 @@ function openTalk(isOpen) {
 }
 
 connectForm("talk-form", "plan/talk", (fields) => fields.text.value.trim() && { text: fields.text.value, agent: fields.agent.value, page: getPage() });
-find("talk-open").addEventListener("click", () => openTalk(true));
+find("talk-open").addEventListener("click", () => openTalk(find("talk").hidden));
 find("talk-close").addEventListener("click", () => openTalk(false));
 find("talk").addEventListener("keydown", (event) => {
   if (event.key === "Escape") openTalk(false);

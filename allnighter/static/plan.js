@@ -42,8 +42,17 @@ let plan = null;
 function describeDuration(seconds) {
   if (seconds < 60) return `${Math.max(0, Math.floor(seconds))} s`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes >= 72 * 60) return `${Math.floor(minutes / 60 / 24)} days`;
+  if (minutes >= 72 * 60) return `${formatNumber(Math.floor(minutes / 60 / 24))} days`;
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+}
+
+const FAR_AWAY = 30 * 24 * 3600; // seconds
+
+// "8 h 59 min left". Nobody can picture 200 days, so a deadline that is far away gets its date.
+function describeLeft(deadline) {
+  const left = deadline - Date.now() / 1000;
+  if (left <= 0) return "Time is up";
+  return left > FAR_AWAY ? `Until ${formatTime(deadline, { day: "numeric", month: "long", year: "numeric" })}` : `${describeDuration(left)} left`;
 }
 
 function describeAgo(seconds) {
@@ -74,9 +83,6 @@ function makeFacts(facts) {
   });
 }
 
-const DAY_AND_TIME = { weekday: "short", hour: "2-digit", minute: "2-digit" };
-const DATE_AND_TIME = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
-
 // ---------- Tonight: the time ----------
 
 function getPlace(time) {
@@ -101,17 +107,14 @@ function showTime() {
     return;
   }
   const now = Date.now() / 1000;
-  const isOver = now >= brief.deadline_time;
-  const left = describeDuration(brief.deadline_time - now);
-  find("time-left").textContent = isOver ? "Time is up" : `${left} left`;
-  find("side-left").textContent = isOver ? "Time is up" : `${left} left`;
+  find("time-left").textContent = find("side-left").textContent = describeLeft(brief.deadline_time);
   find("side-bar").style.width = `${getPlace(now) * 100}%`;
   find("line").style.setProperty("--now", getPlace(now));
   find("line").style.setProperty("--freeze", getPlace(brief.freeze_time));
   find("line").classList.toggle("working", isAnyoneWorking());
-  find("mark-start").textContent = `Started ${formatTime(brief.started, DAY_AND_TIME)}`;
-  find("mark-freeze").textContent = brief.phase === "build" ? `New features stop ${formatTime(brief.freeze_time, DAY_AND_TIME)}` : "New features have stopped";
-  find("mark-end").textContent = `Submit by ${formatTime(brief.deadline_time, DATE_AND_TIME)}`;
+  find("mark-start").textContent = `Started ${formatDay(brief.started)}`;
+  find("mark-freeze").textContent = brief.phase === "build" ? `New features stop ${formatDay(brief.freeze_time)}` : "New features have stopped";
+  find("mark-end").textContent = `Submit by ${formatDate(brief.deadline_time)}`;
 
   const done = plan.tasks.filter((task) => task.status === "done");
   const proven = plan.evidence.filter((item) => item.verified);
@@ -141,7 +144,7 @@ function showAgentChoice() {
       Object.assign(input, { type: "radio", name: "agent", value: agent.id, checked: agent.id === getChosenAgent(), disabled: !agent.here });
       input.addEventListener("change", () => {
         localStorage.setItem("agent", agent.id);
-        input.blur();
+        showNow(); // the button names the agent
       });
       label.append(input, makeElement("span", "", agent.here ? agent.name : `${agent.name} (not on this laptop)`));
       return label;
@@ -152,7 +155,9 @@ function showAgentChoice() {
 function describeNow() {
   const { step, tasks, brief } = plan;
   const [title, text] = STEPS[step];
-  if (plan.holder && !isJobRunning()) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
+  if (isJobRunning()) return [title, `${text} Something runs on this laptop already. You see it at the bottom of this page, and you can stop it there.`];
+  if (!getChosenAgent()) return [title, `${text} No agent is installed on this laptop yet. The page Agents says what to do.`];
+  if (plan.holder) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
   if (step === "read" && plan.has_sources) return [title, "The page is saved. Now an agent has to write down what it asks for."];
   if (step === "done" && plan.waiting.length) return ["Almost ready to submit", "The agents are done. Look at what still waits for one of you, then submit it yourself. An hour early is best."];
   if (step === "choose" && plan.solo) return [title, "Compare the ideas, sleep on it if you can, and choose one."];
@@ -173,19 +178,21 @@ function showNow() {
   const known = Object.entries(plan.about).map(([person, text]) => `${describePerson(person)}: ${text}`);
   const looksForIdeas = ["adopt", "explore", "idea"].includes(step);
   const shown = looksForIdeas ? known : list;
-  redraw("now-list", shown, () => makeItems(shown));
+  redraw("now-list", shown, () => shorten("now-list", makeItems(shown), 3));
 
   const canStart = !["choose", "done", "over"].includes(step) && !(step === "read" && !plan.has_sources);
   const isBusy = isJobRunning() || Boolean(plan.holder);
   find("read-form").hidden = step !== "read";
   find("read-button").disabled = isBusy || !getChosenAgent();
-  find("solo-hint").hidden = step !== "read" || Boolean(plan.solo) || plan.has_team || plan.people.length > 1;
+  find("solo-hint").hidden = step !== "read" || Boolean(plan.solo) || plan.has_team || plan.people.length > 1 || getPage() === "tonight"; // Tonight asks it itself
   find("about-form").hidden = !looksForIdeas;
   find("start-step").hidden = !canStart;
   find("free-step").hidden = !plan.holder || isJobRunning();
   find("skip-step").hidden = !plan.can_skip || isBusy;
   find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
-  find("start-step").textContent = WITHOUT_AGENT[step] || "Do this step";
+  const agent = getChosenAgent() ? getAgentName(getChosenAgent()) : "an agent";
+  find("start-step").textContent = WITHOUT_AGENT[step] || `Let ${agent} do it`;
+  find("start-together").textContent = `Open ${agent} and do it together`;
   find("start-step").disabled = find("start-together").disabled = isBusy || !getChosenAgent();
   find("start-together").hidden = find("together-hint").hidden = !canStart || step in WITHOUT_AGENT;
   find("alone").hidden = !canStart || step === "read";
@@ -195,13 +202,14 @@ function showNow() {
   const stage = getStage(plan.part) || STAGES.at(-1);
   find("open-step").textContent = `Open ${stage.name}`;
   find("open-step").href = `#/${stage.page}`;
-  redraw("waiting", plan.waiting, () => (plan.waiting.length ? plan.waiting.map((item) => {
+  find("open-step").className = ["choose", "done"].includes(step) ? "button main" : "button quiet"; // then it's all there is to do here
+  redraw("waiting", plan.waiting, () => (plan.waiting.length ? shorten("waiting", plan.waiting.map((item) => {
     const row = makeElement("li", "", `${item.text} `);
     const link = makeElement("a", "", `Open ${PAGES.find(({ page }) => page === item.page).name}`);
     link.href = `#/${item.page}`;
     row.append(link);
     return row;
-  }) : [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")]));
+  }), 3) : [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")]));
 }
 
 // ---------- Rules ----------
@@ -232,7 +240,7 @@ function showRules() {
     ["Code from before the start", brief.old_code], ["AI judges", brief.ai_judges], ["Video", brief.video_seconds && `At most ${brief.video_seconds} seconds`],
     ["Will judges see a user interface?", brief.frontend ? "Yes, so design counts" : "No"], ["Read from", list(brief.sources)],
   ]));
-  find("deadline-text").textContent = formatTime(brief.deadline_time, DATE_AND_TIME);
+  find("deadline-text").textContent = formatDate(brief.deadline_time);
   const others = plan.credits.filter((use) => !plan.sponsors.some((item) => item.tool === use.tool)).map(({ tool }) => ({ tool, counts: "no" }));
   const sponsors = [...plan.sponsors, ...others];
   find("sponsors-block").hidden = sponsors.length === 0;
@@ -258,7 +266,7 @@ function makeSponsor(item) {
     const bar = makeElement("div", "bar");
     bar.append(makeElement("i"));
     bar.firstChild.style.width = `${Math.min(100, (use.paid / use.limit) * 100)}%`;
-    row.append(bar, makeElement("span", "detail", `${use.paid} of ${use.limit} paid calls used. ${use.saved} more were answered for free from saved copies. Now at most ${use.allowed}, and the rest is kept for the end.`));
+    row.append(bar, makeElement("span", "detail", `${formatNumber(use.paid)} of ${formatNumber(use.limit)} paid calls used. ${formatNumber(use.saved)} more were answered for free from saved copies. Now at most ${formatNumber(use.allowed)}, and the rest is kept for the end.`));
   }
   return row;
 }
@@ -267,7 +275,7 @@ function makeSponsor(item) {
 
 function showResearch() {
   const { winners, rival_list: rivals, brief } = plan;
-  const fill = (id, items, empty) => redraw(id, items || [], () => (items?.length ? makeItems(items) : [makeElement("li", "nobody", empty)]));
+  const fill = (id, items, empty) => redraw(id, items || [], () => (items?.length ? shorten(id, makeItems(items), 4) : [makeElement("li", "nobody", empty)]));
   fill("lessons", winners?.lessons, "An agent hasn't studied past winners yet.");
   const { kinds = [], gaps = [], strongest = [], of } = plan.field || {};
   fill("open", [...gaps.map((item) => item.gap), ...(winners?.open || [])], "Nothing saved yet.");
@@ -279,27 +287,29 @@ function showResearch() {
     return row;
   }));
   const projects = (winners?.projects || []).filter((project) => project.name);
-  redraw("winners", projects, () => (projects.length ? [makeElement("h3", "", "They won before"), ...projects.map((project) => {
+  redraw("winners", projects, () => (projects.length ? [makeElement("h3", "", "They won before"), ...shorten("winners", projects.map((project) => {
     const item = makeElement("p", "winner");
     item.append(makeElement("b", "", project.name), ` ${project.what || ""}`, makeElement("span", "detail", [project.prize, project.event].filter(Boolean).join(", ")));
     return item;
-  })] : []));
+  }), 3)] : []));
   find("start-scan").disabled = isJobRunning() || !brief;
   find("start-hunt").disabled = isJobRunning() || !brief || !plan.agents.length;
   find("scan-first").hidden = Boolean(brief);
-  find("found-title").textContent = plan.rivals ? `${plan.rivals} rivals in this hackathon` : "No rivals found yet";
+  find("found-title").textContent = plan.rivals ? `${formatNumber(plan.rivals)} ${plan.rivals === 1 ? "rival" : "rivals"} in this hackathon` : "No rivals found yet";
   if (plan.coverage) find("coverage").textContent = plan.coverage;
   redraw("closed-lists", plan.closed_lists, () => {
     find("list-paste").open = plan.closed_lists.length > 0;
     return [makeElement("b", "", "This list doesn't let programs read it. Open it and copy it for us: "), ...plan.closed_lists.map((place) => makeLink(place, place))];
   });
   find("closed-lists").hidden = !plan.closed_lists.length;
-  const shown = allRivals.length >= plan.projects ? allRivals : rivals;
-  find("all-rivals").hidden = shown.length >= plan.projects;
-  find("all-rivals").textContent = `Show all ${plan.projects} projects`;
+  const shown = !showsAllRivals ? rivals.slice(0, FIRST_RIVALS) : allRivals.length >= plan.projects ? allRivals : rivals;
+  find("all-rivals").hidden = plan.projects <= FIRST_RIVALS;
+  find("all-rivals").textContent = showsAllRivals ? "Show fewer" : `Show all ${formatNumber(plan.projects)} projects`;
   redraw("found", shown, () => shown.map(makeRival));
 }
 
+const FIRST_RIVALS = 6;
+let showsAllRivals = false;
 let allRivals = []; // the page asks for them only when a person wants to see everybody
 let copiedLinks = "";
 const HOW_SURE = { listed: ["working", "On the list"], named: ["working", "Names it"], likely: ["Outdated", "Maybe"], similar: ["invited", "Similar idea"] };
@@ -353,15 +363,23 @@ function makeLink(address, text) {
 
 // ---------- Build ----------
 
+// The newest data at once, and the keyboard stays at its place.
+async function refreshHere() {
+  const active = document.activeElement, words = active === document.body ? "" : getWords(active);
+  active.blur(); // a menu that has the focus is never drawn again
+  await refresh();
+  if (document.activeElement === document.body) focusPart(document, words);
+}
+
 async function act(path, data) {
-  let answer;
+  let answer, problem;
   try {
     answer = await sendToAllnighter(`plan/${path}`, data);
   } catch (error) {
-    alert(error.message);
+    problem = error.message;
   }
-  document.activeElement.blur();
-  await refresh();
+  await refreshHere();
+  if (problem) tellPerson(problem);
   return answer;
 }
 
@@ -373,20 +391,40 @@ function makeMenu(label, options, value, onChange) {
   return menu;
 }
 
+// The words of a task on the left, and what you can do with it on the right.
 function makeTask(task) {
   const item = makeElement("li", `task ${task.kind}`);
-  item.append(makeElement("b", "", task.title));
+  const words = makeElement("div"), buttons = makeElement("div", "task-buttons");
+  words.append(makeElement("b", "", task.title));
+  item.append(words, buttons);
   if (task.status === "done") {
-    item.append(makeElement("span", "detail", task.result || "Done"), makeButton("Open again", () => act("task/change", { id: task.id, status: "open" }), "quiet"));
+    words.append(makeElement("span", "detail", task.result || "Done"));
+    buttons.append(makeButton("Open again", () => act("task/change", { id: task.id, status: "open" }), "quiet"));
     return item;
   }
-  item.append(makeElement("span", "detail", `Done when: ${task.done_when}`));
   if (task.holder) {
-    const holder = makeElement("span", "holder", `${describeHolder(task.holder)} is on it`);
+    const holder = makeElement("span", "detail");
+    holder.append(makeElement("b", "holder", `${describeHolder(task.holder)} is on it`));
     addLast(holder, task.holder);
-    item.append(holder);
+    words.append(holder);
   }
-  if (task.by_hand && task.notes) item.append(makeElement("span", "detail", task.notes));
+  words.append(makeElement("span", "detail", `Done when: ${task.done_when}`));
+  if (task.by_hand && task.notes) words.append(makeElement("span", "detail", task.notes));
+  if (!plan.solo) buttons.append(makeOwners(task));
+  buttons.append(
+    makeButton("Done", () => act("task/change", { id: task.id, status: "done", result: `Marked as done by ${plan.me === "me" ? "you" : plan.me}` })),
+    ...(task.by_hand && task.kind !== "submit" ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }), "quiet")] : []),
+    ...(task.holder ? [makeButton("Free it", async () => {
+      if (await askPerson("Has this agent stopped?", "Free the task", "Then others may take it.")) act("free", { name: task.id });
+    }, "quiet")] : []),
+    makeButton("Drop", async () => {
+      if (await askPerson(`Drop the task "${task.title}"?`, "Drop the task", "Nobody works on it any more. The rest of the plan stays.")) act("task/change", { id: task.id, status: "dropped" });
+    }, "quiet"),
+  );
+  return item;
+}
+
+function makeOwners(task) {
   const change = (name) => (value) => act("task/change", { id: task.id, [name]: value });
   const people = [...new Set([...plan.people.map((person) => person.name), task.person].filter(Boolean))];
   const owners = makeElement("div", "owners");
@@ -394,16 +432,7 @@ function makeTask(task) {
     makeMenu(`Who does "${task.title}"`, [["", "Anyone"], ...people.map((name) => [name, describePerson(name)])], task.person, change("person")),
     makeMenu(`Which agent does "${task.title}"`, [["", "Any agent"], ...plan.agents.filter((agent) => agent.here || !agent.left_out || agent.id === task.agent).map((agent) => [agent.id, agent.name])], task.agent, change("agent")),
   );
-  const buttons = makeElement("div", "inline");
-  buttons.append(
-    makeButton("Done", () => act("task/change", { id: task.id, status: "done", result: `Marked as done by ${plan.me === "me" ? "you" : plan.me}` })),
-    ...(task.by_hand && task.kind !== "submit" ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }), "quiet")] : []),
-    ...(task.holder ? [makeButton("Free it", () => { if (confirm("Has this agent stopped? Then others may take the task.")) act("free", { name: task.id }); }, "quiet")] : []),
-    makeButton("Drop", () => { if (confirm(`Drop the task "${task.title}"?`)) act("task/change", { id: task.id, status: "dropped" }); }, "quiet"),
-  );
-  if (!plan.solo) item.append(owners);
-  item.append(buttons);
-  return item;
+  return owners;
 }
 
 function showPlanTasks() {
@@ -416,7 +445,7 @@ function showPlanTasks() {
   find("progress-text").textContent = tasks.length ? `${done.length} of ${tasks.length} tasks done` : "No tasks yet";
   find("progress-bar").style.width = `${tasks.length ? (done.length / tasks.length) * 100 : 0}%`;
   // While a plan for proof or a name is still missing, building can go on already.
-  find("build-now").hidden = !open.some((task) => !task.holder && !task.by_hand) || !["evidence", "name", "build"].includes(plan.step);
+  find("build-now").hidden = !open.some((task) => !task.holder && !task.by_hand) || !["evidence", "name"].includes(plan.step);
   find("start-build").disabled = isJobRunning() || !getChosenAgent();
   const groups = [
     ["Free to take", open.filter((task) => !task.holder && !task.by_hand), "Every free task is taken."],
@@ -426,8 +455,8 @@ function showPlanTasks() {
   ];
   redraw("task-list", [groups, plan.people.map((person) => person.name), plan.solo, plan.together.teammates.map((mate) => mate.last)], () => groups.map(([title, group, empty]) => {
     const column = makeElement("section");
-    const list = makeElement("ul");
-    list.append(...(group.length ? group.map(makeTask) : [makeElement("li", "nobody", empty)]));
+    const list = makeElement("ul", "list");
+    list.append(...(group.length ? shorten(title, group.map(makeTask), group === done ? 1 : 3) : [makeElement("li", "nobody", empty)]));
     column.append(makeElement("h3", "", `${title} (${group.length})`), list);
     return column;
   }));
@@ -453,11 +482,11 @@ function showPeople() {
       ...(plan.old.includes(person.name) ? [makeElement("span", "notice", "Has an old Allnighter, which doesn't see who does what. They should install the new one now.")] : []),
     );
     if (person.status === "invited") words.append(makeElement("span", "detail", hasTeam ? "They have to accept GitHub's invitation, and run: allnighter team on" : "On your list. They can't see this plan yet."));
-    else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${used.toLocaleString()} new tokens used`].filter(Boolean).join(", ")));
+    else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${formatNumber(used)} new tokens used`].filter(Boolean).join(", ")));
     item.append(face, words);
     if (!isUs) item.append(makeButton("Remove", async () => {
       const lose = hasTeam ? " They lose the team's private repository on GitHub." : "";
-      if (!confirm(`Remove ${person.name} from the team?${lose} Their open tasks become free.`)) return;
+      if (!await askPerson(`Remove ${person.name} from the team?`, `Remove ${person.name}`, `Their open tasks become free.${lose}`)) return;
       find("people-result").textContent = (await act("member/remove", { name: person.name }))?.said || "";
     }, "quiet"));
     return item;
@@ -469,7 +498,6 @@ function showPeople() {
   find("repository-label").textContent = plan.repository ? "New name" : "Name of the private repository";
   find("repository-button").textContent = plan.repository ? "Rename it" : "Create it on GitHub";
   find("repository").placeholder = plan.repository.split("/")[1] || plan.name;
-  find("no-team").hidden = hasTeam || Boolean(solo) || !plan.repository; // first the repository, then the team
   find("member-form").hidden = Boolean(solo);
 
   find("solo-text").textContent = solo ? `You're playing solo with ${getAgentName(solo)}. The plan fits one person, nobody has to vote, and your other agents get no work here.`
@@ -477,15 +505,15 @@ function showPeople() {
     : "One person and one agent. The plan gets smaller, nobody has to vote, and only the agent that you choose works.";
   redraw("solo-buttons", [solo, hasTeam, plan.installed], () => (hasTeam ? [] : solo ? [makeButton("Stop playing solo", () => act("solo", { on: false }))]
     : plan.installed.map((agent) => makeButton(`Play solo with ${getAgentName(agent)}`, () => act("solo", { on: true, agent })))));
-  redraw("learned", plan.lessons, () => (plan.lessons.length ? makeItems(plan.lessons) : [makeElement("li", "nobody", "Nothing yet. After this hackathon, write down what you would do differently.")]));
+  redraw("learned", plan.lessons, () => (plan.lessons.length ? shorten("learned", makeItems(plan.lessons), 3) : [makeElement("li", "nobody", "Nothing yet. After this hackathon, write down what you would do differently.")]));
 }
 
 function showNotes() {
-  redraw("notes", plan.notes, () => plan.notes.map((note) => {
+  redraw("notes", plan.notes, () => shorten("notes", plan.notes.map((note) => {
     const item = makeElement("li", "", note.text);
-    item.append(makeElement("span", "detail", `${note.person === "me" ? "You" : note.person}, ${formatTime(note.time, { weekday: "short", hour: "2-digit", minute: "2-digit" })}`));
+    item.append(makeElement("span", "detail", `${note.person === "me" ? "You" : note.person}, ${formatDay(note.time)}`));
     return item;
-  }));
+  }), 5));
 }
 
 // ---------- Forms and buttons ----------
@@ -505,32 +533,41 @@ function connectStart(buttonId, resultId, makeData) {
 
 connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }));
 connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Now let an agent suggest ideas.");
-connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: fields.tokens.value }));
+connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: readNumber(fields.tokens) }));
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
 connectForm("deadline-form", "plan/deadline", (fields) => ({ deadline: new Date(fields.deadline.value).toISOString() }), "Saved. Every agent works towards the new deadline.");
 connectForm("note-form", "plan/note", (fields) => ({ text: fields.text.value }), "Saved.");
 connectForm("learn-form", "plan/learn", (fields) => ({ text: fields.text.value }), "Saved. Your next hackathon starts with it.");
-connectForm("member-form", "plan/member/add", (fields) => {
+connectForm("member-form", "plan/member/add", async (fields) => {
   const name = fields.name.value.trim();
-  const isSure = !plan.has_team || confirm(`Invite ${name} on GitHub? They may then change this project's repository, and read the team's private one.`);
+  const isSure = !plan.has_team || await askPerson(`Invite ${name} on GitHub?`, `Invite ${name}`, "They may then change this project's repository, and read the team's private one.");
   return isSure && { name };
 });
-connectForm("repository-form", "plan/repository", (fields) => {
-  const isSure = !plan.repository || confirm(`Rename ${plan.repository} on GitHub to ${fields.name.value.trim()}?`);
+connectForm("repository-form", "plan/repository", async (fields) => {
+  const isSure = !plan.repository || await askPerson(`Rename ${plan.repository} on GitHub to ${fields.name.value.trim()}?`, "Rename it");
   return isSure && { name: fields.name.value };
 });
 find("start-team").addEventListener("click", async () => {
+  if (!plan.repository) { // first the repository, then the team
+    location.hash = "#/team";
+    setTimeout(() => find("repository").focus()); // after the page has changed
+    return;
+  }
   find("start-team").disabled = true;
   find("team-result").textContent = "Asking GitHub who is in your team.";
   try {
     const { said } = await sendToAllnighter("plan/team/look", {});
     find("team-result").textContent = "";
-    if (confirm(`${said}\n\nDo you agree?`)) await sendToAllnighter("plan/start", { what: "team" });
+    if (await askPerson("Share this project with your team?", "Share it and join", said)) await sendToAllnighter("plan/start", { what: "team" });
   } catch (error) {
     find("team-result").textContent = error.message;
   }
   find("start-team").disabled = false;
   refresh();
+});
+find("start-solo").addEventListener("click", async () => {
+  const agent = getChosenAgent();
+  if (await askPerson(`Play alone with ${getAgentName(agent)}?`, "Play alone", "The plan gets smaller, nobody has to vote, and only this agent works. You can change it on the page Team.")) act("solo", { on: true, agent });
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
 connectStart("start-council", "council-result", () => ({ what: "council" }));
@@ -538,7 +575,7 @@ connectStart("start-build", "build-result", () => ({ what: "build", agent: getCh
 find("start-together").addEventListener("click", () => openAgent({ agent: getChosenAgent(), together: true }));
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
 find("start-fresh").addEventListener("click", async () => {
-  if (!confirm(`Put the plan of ${plan.brief.name} away for the whole team? The code stays. Rules, rivals, ideas, tasks, proof and the video move into .allnighter/old.`)) return;
+  if (!await askPerson(`Clear the plan of ${plan.brief.name} for the whole team?`, "Clear the plan", "The code stays. Rules, rivals, ideas, tasks, proof and the video move into .allnighter/old.")) return;
   find("fresh-result").textContent = (await act("fresh", {}))?.said || "";
 });
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
@@ -554,15 +591,17 @@ find("list-form").addEventListener("reset", () => { copiedLinks = ""; }); // onl
 connectForm("list-form", "plan/start", (fields) => ({ what: "scan", link: fields.link.value, pasted: fields.pasted.value && (copiedLinks || fields.pasted.value) }), "Reading the list now.");
 find("all-rivals").addEventListener("click", async () => {
   try {
-    allRivals = JSON.parse(await ask("/api/rivals"));
+    if (!showsAllRivals) allRivals = JSON.parse(await ask("/api/rivals"));
+    showsAllRivals = !showsAllRivals;
   } catch (error) {
-    alert(error.message);
+    tellPerson(error.message);
   }
-  refresh();
+  await refresh();
+  find("all-rivals").scrollIntoView({ block: "nearest" });
 });
-find("free-step").addEventListener("click", () => {
-  if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { name: plan.step, holder: plan.holder });
+find("free-step").addEventListener("click", async () => {
+  if (await askPerson(`Has ${describeHolder(plan.holder).replace("Your", "your")} stopped?`, "Take this step over", "Then the step is free again, and you can start it here.")) act("free", { name: plan.step, holder: plan.holder });
 });
-find("skip-step").addEventListener("click", () => {
-  if (confirm(`Go on without this step: "${STEPS[plan.step][0]}"? The whole team goes on without it.`)) act("skip", { step: plan.step });
+find("skip-step").addEventListener("click", async () => {
+  if (await askPerson(`Skip the step "${STEPS[plan.step][0]}"?`, "Skip this step", "The whole team goes on without it. You can still do it later.")) act("skip", { step: plan.step });
 });

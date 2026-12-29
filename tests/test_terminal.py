@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from allnighter import agent_window, terminal
 from allnighter.board import claim, get, read_board
 from tests.test_hackathon import TASK, prepare
-from tests.test_plan_page import open_app, press, project, real_page, see, wait_for, worker  # noqa: F401 (fixtures)
+from tests.test_plan_page import answer, open_app, press, project, real_page, see, wait_for, worker  # noqa: F401 (fixtures)
 
 pytest.importorskip("winpty")
 OURS = {"origin": "http://127.0.0.1", "host": "127.0.0.1"}
@@ -186,6 +186,6 @@ def test_the_terminal_in_a_real_browser(project, agent, real_page):  # noqa: F81
     page.get_by_role("button", name="Show Claude Code").click()
     page.locator(".xterm-rows", has_text="heard again").wait_for()
     page.get_by_role("button", name="End it").click()
+    assert "End this terminal?" in answer(page, "End it")
     page.locator("#terminal").wait_for(state="hidden")
-    assert "End this terminal?" in page.says[-1]
     page.locator("#terminal-show").wait_for(state="hidden")

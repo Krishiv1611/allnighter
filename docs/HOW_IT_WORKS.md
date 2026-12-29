@@ -272,9 +272,10 @@ build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> ju
 The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a build step:
 
 - `pages.js`: the list of all pages, their texts, and when a stage has earned its sticker. Start here to change a page.
+- `base.js`: small helpers for all parts, such as the page's own windows (`askPerson`, `tellPerson`), long lists (`shorten`) and readable numbers.
 - `plan.js` (rules, research, tasks and team), `idea.js` (the ideas), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
 - `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
-- `stickers.svg`: one drawing for each page. `style.css` gives each stage its colours, from dusk to sunrise.
+- `stickers.svg`: one drawing for each page. `style.css` has the few colours at its top, for light and dark, and the main colour of each sticker.
 - `start.html` and `start.js` are the first page of the Windows app.
 
 - **How does the Windows app work?** The setup contains a Python of its own and every package. The Start menu runs `desktop.py`, which serves the first page and shows it in an Edge window without tabs, with a profile of its own. So no second browser has to be shipped, and the program ends when its window closes.
@@ -292,7 +293,7 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 - **How does the page know what a working agent does?** Claude Code and Codex print one line of JSON for each action. `run_agent` reads these lines while the agent works, and `describe_line` in `agents.py` turns each one into words.
 - **When does a step count as failed?** When its agent ends with an error or without an answer, for example at a usage limit. `allnighter run --rounds 1` then ends with an error too, so the page says "It didn't work" and the reason.
 - **What happens to a running job?** It is a separate program with its own log. "Stop" ends it and everything it started. Closing the app does the same.
-- **Why does the page not jump while I type?** Each part is drawn again only if its own data changed and nobody is using a field in it.
+- **Why does the page not jump while I type?** Each part is drawn again only if its own data changed, and nobody is using a field or has selected a text in it. What you opened stays open, and the keyboard stays at its button (`redraw` in `base.js`).
 
 ## How the video is made
 

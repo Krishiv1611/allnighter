@@ -1,5 +1,5 @@
 // Every page with its words: what the agents do there, what you do, and what you get.
-// The list on the left, the top of each page and the stickers on the laptop are made from it.
+// The list on the left, the top of each page and the stickers on Tonight are made from it.
 
 const STAGES = [
   {
@@ -75,10 +75,25 @@ function describePassed(check) {
   return !check.tested ? "Nothing was tested yet" : untested ? `Nothing failed, ${untested} not tested` : "Everything passed";
 }
 
-// Returns [a few words about it, whether its sticker is earned].
+// Returns [a few words about it, whether its sticker is earned]. A sticker means that this stage is done.
 function describeStage(page) {
-  const { brief, winners, rivals, idea, ideas, votes, tasks, check, evidence, ranking, video, submission, final } = plan;
-  const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
+  const [fact, isDone] = describeFacts(page);
+  return [fact, Boolean(isDone) && getStage(plan.part)?.page !== page]; // the next step belongs to it, so something is missing
+}
+
+function describeAnswers() {
+  const { submission, video, brief, check, final } = plan;
+  if (!submission) return null;
+  const count = (list) => `${list.length} ${list.length === 1 ? "problem" : "problems"}`;
+  if (!video && brief?.video_seconds !== 0 && !plan.skipped.includes("video")) return ["No video yet", false];
+  if (check?.problems.length) return [`The check has ${count(check.problems)}`, false];
+  if (final?.problems.length && !final.is_old) return [`${count(final.problems)} left`, false];
+  return ["Answers are ready", Boolean(final) && !final.is_old];
+}
+
+function describeFacts(page) {
+  const { brief, winners, rivals, idea, ideas, votes, tasks, check, evidence, ranking, video } = plan;
+  const count = (number, one, many) => `${formatNumber(number)} ${number === 1 ? one : many}`;
   const done = tasks.filter((task) => task.status === "done").length;
   const proven = evidence.filter((item) => item.verified).length;
   const isLeftOut = STAGES.find((stage) => stage.page === page)?.parts.some((part) => plan.skipped.includes(part));
@@ -88,10 +103,10 @@ function describeStage(page) {
     idea: () => (idea ? [idea.name, true] : ideas.length && [`${count(ideas.length, "idea", "ideas")}${plan.solo ? "" : `, ${count(Object.keys(votes).length, "vote", "votes")}`}`, false]),
     build: () => tasks.length && [`${done} of ${tasks.length} done`, done === tasks.length],
     check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : [describePassed(check), check.tested]),
-    proof: () => (evidence.length ? [`${proven} of ${evidence.length} verified`, proven > 0] : plan.proof_plan && [`${plan.proof_plan.chosen.length} chosen`, false]),
+    proof: () => (evidence.length ? [`${proven} of ${evidence.length} verified`, proven === evidence.length && !tasks.some((task) => task.kind === "evidence" && task.status === "open")] : plan.proof_plan && [`${plan.proof_plan.chosen.length} chosen`, false]),
     rank: () => ranking && [`Place ${ranking.rank} of ${ranking.of}`, true],
     video: () => video && [`${Math.round(video.seconds)} seconds`, true],
-    submit: () => submission && (final && !final.is_old && final.problems.length ? [count(final.problems.length, "problem left", "problems left"), false] : ["Answers are ready", true]),
+    submit: describeAnswers,
     team: () => [plan.solo ? "Playing solo" : plan.people.length === 1 ? "Only you" : `${plan.people.filter((person) => ["working", "online"].includes(person.status)).length} of ${plan.people.length} here now`, false],
     agents: () => [`${plan.agents.filter((agent) => agent.here).length} on this laptop`, false],
     tonight: () => [plan.waiting.length ? `${count(plan.waiting.length, "thing waits", "things wait")} for you` : "What's next", false],
@@ -102,7 +117,7 @@ function describeStage(page) {
 // ---------- The list on the left ----------
 
 function makePageLink({ page, name }) {
-  const link = makeElement("a", "page-link");
+  const link = makeElement("a", STAGES.some((stage) => stage.page === page) ? "page-link stage" : "page-link");
   link.href = `#/${page}`;
   link.dataset.stage = page;
   const words = makeElement("span", "words");
@@ -111,8 +126,12 @@ function makePageLink({ page, name }) {
   return link;
 }
 
+let showsAllStages = false; // the person wants to see them before a hackathon is loaded
+
 function showPageLinks() {
   const current = getStage(plan.part);
+  find("all-stages").hidden = Boolean(plan.brief) || showsAllStages;
+  find("pages").classList.toggle("early", !find("all-stages").hidden);
   for (const link of find("pages").children) {
     const [fact, isEarned] = describeStage(link.dataset.stage);
     const isCurrent = link.dataset.stage === current?.page;
@@ -126,18 +145,24 @@ function showPageLinks() {
 // ---------- The top of each page ----------
 
 function makeHeader({ page, name, lead, agents, you, get }) {
-  const header = makeElement("header", "flood");
-  const words = makeElement("div", "flood-text");
-  words.append(makeElement("h1", "", name), makeElement("p", "lead", lead), makeElement("p", "state"), makeElement("div", "now-slot"));
-  header.append(words, makeSticker(page));
-  if (!agents) return [header];
-  const how = makeElement("dl", "how");
-  for (const [title, text] of [["The agents", agents], ["You", you], ["You get", get]]) {
+  const header = makeElement("header", "page-head");
+  const more = makeElement("div", "page-more");
+  more.append(makeElement("p", "state"), ...(agents ? [makeHow([["The agents", agents], ["You", you], ["You get", get]])] : []));
+  header.append(makeElement("h1", "", name), makeElement("p", "lead", lead), makeSticker(page), more);
+  return [header, makeElement("div", "now-slot")];
+}
+
+// People read this once, so it's folded.
+function makeHow(parts) {
+  const how = makeElement("details", "how");
+  const list = makeElement("dl");
+  for (const [title, text] of parts) {
     const part = makeElement("div");
     part.append(makeElement("dt", "", title), makeElement("dd", "", text));
-    how.append(part);
+    list.append(part);
   }
-  return [header, how];
+  how.append(makeElement("summary", "", "What happens here?"), list);
+  return how;
 }
 
 // A page that isn't the current step says so, and leads there.
@@ -145,19 +170,21 @@ function showStates() {
   const current = getStage(plan.part);
   for (const { page } of STAGES) {
     const [, isEarned] = describeStage(page);
+    find(`page-${page}`).classList.toggle("earned", isEarned);
     const state = document.querySelector(`#page-${page} .state`);
     state.hidden = page === current?.page;
     if (state.hidden) continue;
     const link = makeElement("a", "", current ? `Next: ${STEPS[plan.step][0].replace(/^./, (letter) => letter.toLowerCase())}` : plan.waiting.length ? "See what waits for you" : "Everything is ready");
     link.href = current ? `#/${current.page}` : "#/tonight";
-    redraw(`state-${page}`, [isEarned, link.textContent], () => [isEarned ? "This stage has its sticker. " : "This stage isn't finished yet. ", link], state);
+    redraw(`state-${page}`, [isEarned, link.textContent], () => [isEarned ? "Done, so this stage has its sticker. " : "Not finished yet. ", link], state);
   }
 }
 
-// ---------- The laptop with the stickers ----------
+// ---------- The shelf with the stickers ----------
 
 function showLid() {
   const earned = STAGES.filter(({ page }) => describeStage(page)[1]).map(({ page }) => page);
+  find("shelf").hidden = !plan.brief;
   redraw("lid", earned, () => STAGES.map(({ page, name }) => {
     const isEarned = earned.includes(page);
     const link = makeElement("a", isEarned ? "earned" : "");
@@ -170,10 +197,15 @@ function showLid() {
     return item;
   }));
   find("lid-text").textContent = earned.length === STAGES.length ? "All nine stickers. Ship it, and get some sleep."
-    : `${earned.length} of ${STAGES.length} stickers. Every finished stage earns one.`;
+    : `${earned.length} of ${STAGES.length} stickers. A stage gets its sticker when it's done.`;
 }
 
 find("pages").append(...PAGES.map(makePageLink));
+find("all-stages").addEventListener("click", () => {
+  showsAllStages = true;
+  showPageLinks();
+  find("pages").querySelector(".stage").focus();
+});
 for (const page of [...STAGES, ...OTHERS]) {
   find(`page-${page.page}`).dataset.stage = page.page;
   find(`page-${page.page}`).prepend(...makeHeader(page));

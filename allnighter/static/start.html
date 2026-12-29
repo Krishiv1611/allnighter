@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Allnighter</title>
   <link rel="icon" href="/static/icon.svg">
-  <link rel="preload" href="/static/fonts/vinyl.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="first">
@@ -18,55 +17,67 @@
     </filter>
   </svg>
   <main>
-    <div class="page" data-stage="tonight">
-      <header class="flood">
-        <div class="flood-text">
-          <h1>Allnighter</h1>
-          <p class="lead">What are you building tonight?</p>
-          <section class="now dark" aria-labelledby="open-title">
-            <h2 id="open-title">A new hackathon</h2>
-            <p>It gets a folder of its own, so its rules, rivals and ideas never mix with those of another one.</p>
-            <form id="new-form">
-              <label for="new-name">What is it called?</label>
-              <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required>
-              <label for="new-repository">What should its repository be called?</label>
-              <input id="new-repository" name="repository" maxlength="80" placeholder="night-owls" autocomplete="off" aria-describedby="new-repository-hint">
-              <p id="new-repository-hint" class="hint">No idea yet? Any name works. You can change it on the page Team when you know what you build. Left empty, it gets the hackathon's name.</p>
-              <label class="check"><input name="on_github" type="checkbox" checked> Create it on GitHub too. It's private, and your teammates need it to join.</label>
-              <label for="new-friends">Who is in your team? Their GitHub names</label>
-              <input id="new-friends" name="friends" maxlength="400" placeholder="asha, ravi" autocomplete="off" aria-describedby="new-friends-hint">
-              <p id="new-friends-hint" class="hint">GitHub invites them to this repository and to every later one, until you change this. They can read your unfinished code, requests and plans, and so can the AI companies behind their agents. Left empty, you start alone.</p>
-              <button class="main">Start it</button>
-            </form>
-            <h3>You have begun already?</h3>
-            <p>Open your project's folder, or copy it from GitHub. The agents find out what works and go on from there. They change only this project, and push finished work to its own repository. You can turn that off.</p>
-            <div class="inline start"><button id="pick" type="button">Open a folder</button></div>
-            <form id="copy-form">
-              <label for="link">Or its address on GitHub</label>
-              <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" required>
-              <button>Copy it and open it</button>
-            </form>
-            <p id="open-result" class="result bad" role="status"></p>
-          </section>
-        </div>
+    <div class="page earned" data-stage="tonight">
+      <header class="page-head">
+        <h1>Allnighter</h1>
+        <p class="lead">What are you building tonight?</p>
         <svg class="sticker" viewBox="0 0 100 100" aria-hidden="true"><use href="/static/stickers.svg#tonight"/></svg>
       </header>
+      <p id="open-result" class="result bad" role="alert"></p>
 
-      <div class="columns">
       <section aria-labelledby="projects-title">
         <h2 id="projects-title">Your projects</h2>
-        <ul id="projects" class="projects"></ul>
+        <ul id="projects" class="list projects"></ul>
       </section>
 
-      <section aria-labelledby="tools-title">
-        <h2 id="tools-title">This laptop</h2>
-        <p id="tools-text" class="hint"></p>
-        <ul id="tools" class="tools"></ul>
-        <p id="tools-result" class="result" role="status"></p>
-      </section>
+      <div class="columns even">
+        <div>
+          <section aria-labelledby="copy-title">
+            <h2 id="copy-title">A friend invited you?</h2>
+            <p>First accept the invitation in GitHub's mail. Then paste the project's address here. When it's open, press "Join the team".</p>
+            <form id="copy-form">
+              <label for="link">The project's address on GitHub</label>
+              <div class="field-row">
+                <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" required>
+                <button>Copy it and open it</button>
+              </div>
+            </form>
+          </section>
+
+          <section aria-labelledby="begun-title">
+            <h2 id="begun-title">You have begun already?</h2>
+            <p>Open your project's folder here, or copy it from GitHub with the field above. The agents find out what works and go on from there. They change only this project, and push finished work to its own repository. You can turn that off.</p>
+            <div class="buttons"><button id="pick" type="button">Open a folder</button></div>
+          </section>
+
+          <section aria-labelledby="tools-title">
+            <h2 id="tools-title">This laptop</h2>
+            <p id="tools-text" class="hint"></p>
+            <ul id="tools" class="list tools"></ul>
+            <p id="tools-result" class="result" role="status"></p>
+          </section>
+        </div>
+
+        <section aria-labelledby="open-title">
+          <h2 id="open-title">A new hackathon</h2>
+          <p>It gets a folder of its own, so its rules, rivals and ideas never mix with those of another one.</p>
+          <form id="new-form">
+            <label for="new-name">What is it called?</label>
+            <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required>
+            <label for="new-repository">What should its repository be called?</label>
+            <input id="new-repository" name="repository" maxlength="80" placeholder="night-owls" autocomplete="off" aria-describedby="new-repository-hint">
+            <p id="new-repository-hint" class="hint">No idea yet? Any name works. You can change it on the page Team when you know what you build. Left empty, it gets the hackathon's name.</p>
+            <label class="check"><input name="on_github" type="checkbox" checked> Create it on GitHub too. It's private, and your teammates need it to join.</label>
+            <label for="new-friends">Who is in your team? Their GitHub names</label>
+            <input id="new-friends" name="friends" maxlength="400" placeholder="asha, ravi" autocomplete="off" aria-describedby="new-friends-hint">
+            <p id="new-friends-hint" class="hint">GitHub invites them to this repository and to every later one, until you change this. They can read your unfinished code, requests and plans, and so can the AI companies behind their agents. Left empty, you start alone.</p>
+            <button id="new-button" class="main">Start this hackathon</button>
+          </form>
+        </section>
       </div>
       <p id="version" class="hint"></p>
     </div>
+    <p class="opening-text" role="status">One moment. Allnighter prepares the project...</p>
   </main>
   <script src="/static/base.js"></script>
   <script src="/static/start.js"></script>

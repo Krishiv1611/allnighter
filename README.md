@@ -15,9 +15,9 @@ You connect your agents once. After that, they pass context to each other by the
 1. Download `Allnighter-Setup-<version>.exe` from the [newest release](https://github.com/Krishiv1611/allnighter/releases/latest) and open it. It installs for your account only, so it needs no admin rights.
 2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**.
 3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
-4. Type the hackathon's name and press **Start it**. It gets a folder of its own, and a private repository on GitHub. You need no idea for that: give the repository any name, and change it later. If you have begun already, open your project's folder instead, or paste its address on GitHub.
+4. Type the hackathon's name and press **Start this hackathon**. It gets a folder of its own, and a private repository on GitHub. You need no idea for that: give the repository any name, and change it later. If you have begun already, open your project's folder instead, or paste its address on GitHub.
 5. Type your teammates' GitHub names there too. GitHub invites them to this repository and to every later one, until you change the names. The page says what they can read before you press the button.
-6. A teammate pastes the repository's address on their own first page, and then presses **Share it with my team** on the page **Team**.
+6. A teammate pastes the repository's address on their own first page, under "A friend invited you?", and then presses **Join the team** on top of the page **Tonight** or **Team**.
 
 The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open the newest setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
 
@@ -48,13 +48,13 @@ Open it from the Start menu, or in a project's folder with:
 allnighter open
 ```
 
-![The home page of a sample hackathon: the time left, the next step, and a laptop with a sticker for each finished stage](docs/app.png)
+![The home page of a sample hackathon: what each teammate does, the time left, the next step, and a sticker for each finished stage](docs/app.png)
 
-This is where your team steers a hackathon. Every stage has its own page, and every finished stage earns a sticker for the laptop. At the top of each page you see what the agents do there, what you do, and what you get.
+This is where your team steers a hackathon. Every stage has its own page, and every finished stage earns a sticker. **What happens here?** at the top of each page says what the agents do there, what you do, and what you get.
 
 | Page | What it is for |
 | --- | --- |
-| **Tonight** | The time left, the next step, what waits for one of you, what everybody in the team does right now, and what just happened. **Do this step** lets an agent do the next step, and shows live what it does. **Do it with me** opens the agent beside the page for it. [Go for first place](#go-for-first-place) lets the whole team's agents go on until you lead. |
+| **Tonight** | The time left, the next step, what waits for one of you, what everybody in the team does right now, and what just happened. **Let Claude Code do it** (or the agent that you choose) starts the next step, and shows live what the agent does. **Open Claude Code and do it together** opens the agent beside the page for it. [Go for first place](#go-for-first-place) lets the whole team's agents go on until you lead. |
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, the deadline, and which sponsors' tools bring points. |
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. Later, agree on the product's name here. |
@@ -82,7 +82,7 @@ You can send up to three messages at once. In a terminal: `allnighter talk "Add 
 Allnighter doesn't replace Claude Code, Codex or Antigravity. It stands beside them, and you can go to the real agent at any time:
 
 - **Open**, on the page Agents: ask or change anything, such as "make the header smaller".
-- **Do it with me**, on the page Tonight: the agent opens with the next step, says what it would do, and waits for your answer.
+- **Open Claude Code and do it together**, on the page Tonight: the agent opens with the next step, says what it would do, and waits for your answer.
 - **Open its conversation**, after a step has ended or you stopped it: ask why it did something, or say what was wrong.
 
 **The real terminal opens inside the page**, at the right side: with the agent's colours, its questions, and every key that it knows. It goes on while you hide it, change the page or load it again. Up to six can be open at once. **End it** also ends everything that the agent started. If you like windows better, choose that on the page Agents. Only this page can connect to a terminal, and a terminal runs only what one of its buttons started.
@@ -94,7 +94,7 @@ What you do there is recorded too, so your other agents and teammates hear about
 The app runs on each person's own laptop, because only there it can start that person's agents. You still see one shared plan:
 
 1. Everyone installs Allnighter and has their own copy of the project from GitHub.
-2. Everyone presses **Share it with my team** on the page **Team**, or runs `allnighter team on`. The project's owner goes first.
+2. Everyone presses **Join the team** on top of the page **Tonight** or **Team**, or runs `allnighter team on`. The project's owner goes first.
 3. Everyone opens the project in the app.
 
 Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
@@ -120,13 +120,13 @@ The page **Tonight** also shows for how long each one works, and research, talks
 | Finding rivals, comparing us with them, the video | **One member at a time.** The others see who does it, and go on with whatever doesn't need the result |
 | Planning, proof, the submission | One member at a time, because there is one plan |
 
-A lock on GitHub decides who gets a step, so two laptops that press the same button in the same second can't both start. The result and the end of the lock arrive together, so nobody starts again from old data. If a laptop is closed in the middle, its step is free again after 45 minutes, or at once with **This agent has stopped**. Without internet, nobody can start what only one may do, but tasks go on.
+A lock on GitHub decides who gets a step, so two laptops that press the same button in the same second can't both start. The result and the end of the lock arrive together, so nobody starts again from old data. If a laptop is closed in the middle, its step is free again after 45 minutes, or at once with **Take this step over**. Without internet, nobody can start what only one may do, but tasks go on.
 
 Everybody needs version 0.7 or newer for this. The page tells you who has an older one.
 
 ### What one of you finds out, all of you can use
 
-On the page **Research**, write a question and press **Look into it**. An agent searches the web beside everything else that runs, and brings an answer with links. Python opens each link and marks the facts that it couldn't find there. You can also write down what you know yourself. Your teammates and their agents see both at once.
+On the page **Research**, write a question and press **Research this**. An agent searches the web beside everything else that runs, and brings an answer with links. Python opens each link and marks the facts that it couldn't find there. You can also write down what you know yourself. Your teammates and their agents see both at once.
 
 **Make a better plan with these** lets an agent plan with everything that is new. It must say for each point whether it is used, kept for later or left out, and why, so whoever found it sees what became of it. Before the idea is chosen, it improves the ideas instead. In a terminal:
 
@@ -597,4 +597,4 @@ uv run python installer/build.py    # makes installer/dist/Allnighter-Setup-<ver
 
 ## License
 
-[MIT](LICENSE). The app's typefaces are Atkinson Hyperlegible ([license](allnighter/static/fonts/LICENSE)) and Tilt Warp ([license](allnighter/static/fonts/LICENSE-vinyl)), both under the SIL Open Font License.
+[MIT](LICENSE).

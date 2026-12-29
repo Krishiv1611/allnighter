@@ -62,6 +62,15 @@ def press(app, action, expect=200, **data):
     return answer.json()
 
 
+def answer(page, button):
+    """Press this button in the page's own small window, and return what the window said."""
+    window = page.get_by_role("dialog")
+    said = window.inner_text()
+    window.get_by_role("button", name=button, exact=True).click()
+    window.wait_for(state="hidden")
+    return said
+
+
 def see(app):
     """What the page gets, without what the rules ask of people from the first hour."""
     plan = app.get("/api/plan").json()
@@ -625,7 +634,6 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
         with open_browser() as browser:
             page, errors = browser.new_page(), []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            page.on("dialog", lambda dialog: dialog.accept())
             page.goto(f"http://127.0.0.1:{port}")
             go_to = lambda name: page.locator(f'#pages a[href="#/{name}"]').click()
             page.get_by_role("link", name="Open Idea").click()  # the home page leads to the current step
@@ -634,8 +642,10 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             idea.get_by_role("button", name="Vote").click()
             idea.get_by_text("Votes: you").wait_for()
             idea.get_by_role("button", name="Build this one").click()
+            answer(page, "Build this one")
             page.get_by_text("Build another idea instead").click()
             page.get_by_role("button", name="Build this one instead").first.click()
+            answer(page, "Build SafePlate")
             page.locator("#chosen-name", has_text="SafePlate").wait_for()
             page.locator("#page-idea .state a", has_text="Next: ").click()
             page.get_by_role("heading", name="Split the work").wait_for()
@@ -655,6 +665,7 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.get_by_role("button", name="Add to the team").click()
             page.locator("#people li", has_text="asha").get_by_text("Invited").wait_for()
             page.locator("#people li", has_text="asha").get_by_role("button", name="Remove").click()
+            answer(page, "Remove asha")
             page.locator("#people-result", has_text="asha isn't in the team any more").wait_for()
             page.get_by_role("button", name="Play solo with Claude Code").click()
             page.get_by_role("button", name="Stop playing solo").click()
@@ -693,8 +704,6 @@ def real_page(project, worker):
     try:
         with open_browser() as browser:
             page = browser.new_page()
-            page.says = []
-            page.on("dialog", lambda dialog: page.says.append(dialog.message) or dialog.accept())
             page.go = lambda name: page.goto(f"http://127.0.0.1:{port}/#/{name}")
             yield page
     finally:
@@ -744,8 +753,9 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
     ravi = page.locator("#mates li").nth(1)
     assert "Save \"two\" allergies & more" in ravi.inner_text() and asha.get_by_role("button").count() == 0
     ravi.get_by_role("button", name="Go on with it").click()
+    assert "Go on with what ravi left unfinished?" in answer(page, "Go on with it")
     wait_for(lambda: sent)
-    assert sent == [{"agent": "claude", "person": "ravi", "continue_task": "7", "here": True}] and "ravi" in page.says[0]
+    assert sent == [{"agent": "claude", "person": "ravi", "continue_task": "7", "here": True}]
 
 
 def test_a_person_tells_the_team_what_they_do_by_hand_and_can_stop_sharing(project, real_page):
@@ -777,8 +787,7 @@ def test_the_page_says_when_a_button_did_not_work(real_page):
     page.go("agents")
     menu = page.get_by_label("Role of Claude Code")
     menu.select_option("reviewer")
-    wait_for(lambda: page.wait_for_timeout(50) or page.says)
-    assert "went wrong inside Allnighter" in page.says[0] and menu.input_value() == "builder"
+    assert "went wrong inside Allnighter" in answer(page, "Close") and menu.input_value() == "builder"
     page.go("team")
     page.get_by_label("Every agent of the team hears this").fill("Use blue")
     page.get_by_role("button", name="Save decision").click()

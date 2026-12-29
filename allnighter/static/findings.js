@@ -12,6 +12,7 @@ function makeFinding(finding) {
   const who = `${finding.person === plan.me ? "You" : finding.person}${finding.agent ? `, with ${getAgentName(finding.agent)}` : ""}, ${describeAgo(finding.time)}`;
   item.append(top, makeElement("span", "detail", who), makeElement("p", "", finding.summary));
   if (finding.verdict) item.append(makeElement("p", "detail", `${text}, because: ${finding.verdict.why}`));
+  const last = makeElement("div", "finding-more");
   if (finding.facts.length || finding.so.length) {
     const more = makeElement("details");
     const facts = makeElement("ul", "quotes");
@@ -23,9 +24,10 @@ function makeFinding(finding) {
     }), ...finding.so.map((entry) => makeElement("li", "", `So: ${entry}`)));
     more.append(makeElement("summary", "", "Facts and where they stand"), facts);
     if (finding.unsure) more.append(makeElement("p", "detail", `Not sure: ${finding.unsure}`));
-    item.append(more);
+    last.append(more);
   }
-  if (!finding.verdict) item.append(makeButton("Leave it out", () => act("finding/decide", { id: finding.id, verdict: "reject", why: "A person looked at it and left it out." }), "quiet"));
+  item.append(last);
+  if (!finding.verdict) last.prepend(makeButton("Leave it out", () => act("finding/decide", { id: finding.id, verdict: "reject", why: "A person looked at it and left it out." }), "quiet"));
   return item;
 }
 
@@ -42,7 +44,7 @@ function showFindings() {
   const { findings, searches, brief } = plan;
   const open = findings.filter((finding) => !finding.verdict);
   find("research-button").disabled = !getChosenAgent();
-  redraw("findings", [findings, searches, Math.floor(Date.now() / 60000)], () => (findings.length + searches.length ? [...searches.map(makeSearch), ...findings.map(makeFinding)]
+  redraw("findings", [findings, searches, Math.floor(Date.now() / 60000)], () => (findings.length + searches.length ? shorten("findings", [...searches.map(makeSearch), ...findings.map(makeFinding)], searches.length + 3)
     : [makeElement("li", "nobody", "Nothing yet. Ask something, and all of you can read the answer here.")]));
   find("replan").hidden = !open.length || !brief || brief.phase !== "build";
   find("replan").disabled = !getChosenAgent();
@@ -71,7 +73,7 @@ function showName() {
     const voters = Object.entries(named).filter(([, choice]) => choice === name).map(([person]) => person);
     const isMine = voters.includes(plan.me);
     const words = makeElement("div");
-    words.append(makeElement("b", "vinyl", name), makeElement("span", "detail", why), ...(others && voters.length ? [makeElement("span", "voters", `Yes from ${voters.map(describePerson).join(", ").replace("You", "you")}`)] : []));
+    words.append(makeElement("b", "", name), makeElement("span", "detail", why), ...(others && voters.length ? [makeElement("span", "voters", `Yes from ${voters.map(describePerson).join(", ").replace("You", "you")}`)] : []));
     const button = makeButton(isMine ? "Your choice" : others ? "Say yes" : "Choose it", async () => {
       find("name-result").textContent = (await act("name", { name }))?.said || "";
     });

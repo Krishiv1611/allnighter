@@ -5,7 +5,7 @@ description = "An end-to-end hackathon harness for Claude Code, Codex and Antigr
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-license-files = ["LICENSE", "allnighter/static/fonts/LICENSE*", "allnighter/static/xterm/LICENSE"]
+license-files = ["LICENSE", "allnighter/static/xterm/LICENSE"]
 dependencies = [
     "langgraph>=1.0",
     "langchain-core>=1.0",
@@ -30,7 +30,7 @@ build-backend = "setuptools.build_meta"
 packages = ["allnighter"]
 
 [tool.setuptools.package-data]
-allnighter = ["static/*", "static/fonts/*", "static/xterm/*", "steps/*", "looks/*"]
+allnighter = ["static/*", "static/xterm/*", "steps/*", "looks/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

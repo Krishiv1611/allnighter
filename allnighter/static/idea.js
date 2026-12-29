@@ -28,13 +28,13 @@ function showLongList() {
   find("longlist-block").hidden = !longlist.length;
   find("longlist-block").open = longlist.length > 0 && !plan.ideas.length && !idea; // until the best ones are ready
   find("longlist-title").textContent = `All ${longlist.length} ideas that the agents thought of`;
-  redraw("longlist", longlist, () => longlist.map((entry) => {
+  redraw("longlist", longlist, () => shorten("longlist", longlist.map((entry) => {
     const item = makeElement("li");
     const words = makeElement("div");
     words.append(makeElement("b", "", entry.name), ...(WHOSE[entry.from] ? [" ", makeElement("span", "status working", WHOSE[entry.from])] : []), makeElement("span", "detail", `${entry.one_line} For: ${entry.user}`));
     item.append(makeElement("span", "points", String(Math.round(entry.total))), words);
     return item;
-  }));
+  }), 8));
 }
 
 // ---------- The ideas to choose from ----------
@@ -66,6 +66,12 @@ function describeClosest(idea) {
   return (idea.rivals || []).map((rival) => `${rival.name}: ${[rival.does, rival.lacks && `lacks ${rival.lacks}`].filter(Boolean).join(", ")}`).join("; ");
 }
 
+// Only the idea with the most votes gets the main button. Before that, all of them are equal.
+function isFavourite(idea) {
+  const count = ({ name }) => Object.values(plan.votes).filter((vote) => vote === name).length;
+  return plan.ideas.every((other) => other.name === idea.name || count(other) < count(idea));
+}
+
 function makeIdea(idea) {
   const item = makeElement("article", "idea");
   const voters = Object.entries(plan.votes).filter(([, name]) => name === idea.name).map(([person]) => person);
@@ -80,17 +86,17 @@ function makeIdea(idea) {
   ]));
   more.append(makeElement("summary", "", "Rivals, risk and proof"), moreFacts);
   if (idea.need?.length) more.append(makeElement("h4", "", "Who has this problem"), makeProofOfNeed(idea));
-  const buttons = makeElement("div", "inline");
+  const buttons = makeElement("div", "buttons");
   buttons.append(
-    makeButton("Build this one", () => {
-      if (confirm(`Build "${idea.name}"? The agents will plan the work for it next.`)) act("choose", { name: idea.name });
-    }, "main"),
+    makeButton("Build this one", async () => {
+      if (await askPerson(`Build "${idea.name}"?`, "Build this one", "The agents will plan the work for it next.")) act("choose", { name: idea.name });
+    }, isFavourite(idea) ? "main" : ""),
   );
   if (!plan.solo) {
     buttons.append(makeButton(voters.includes(plan.me) ? "Your vote" : "Vote", () => act("vote", { name: idea.name })));
     buttons.lastChild.setAttribute("aria-pressed", voters.includes(plan.me));
   }
-  item.append(makeElement("h3", "vinyl", idea.name), makeElement("p", "", `${plan.ours?.name === idea.name ? "Your own idea. " : ""}${idea.one_line}`));
+  item.append(makeElement("h3", "name", idea.name), makeElement("p", "", `${plan.ours?.name === idea.name ? "Your own idea. " : ""}${idea.one_line}`));
   const score = makeElement("div", "score"); // empty without a council, so that all cards keep the same rows
   if (council.total !== undefined) {
     const bar = makeElement("div", "bar");
@@ -117,8 +123,8 @@ function showIdeas() {
   find("change-idea").hidden = others.length === 0;
   redraw("other-ideas", [others, idea.name], () => others.map((other) => {
     const item = makeElement("li", "", `${other.name}: ${other.one_line} `);
-    item.append(makeButton("Build this one instead", () => {
-      if (confirm(`Stop building "${idea.name}" and build "${other.name}"? Open tasks are dropped, and the plan, proof, rank and video start again. The code stays.`)) act("choose", { name: other.name, change: true });
+    item.append(makeButton("Build this one instead", async () => {
+      if (await askPerson(`Stop building "${idea.name}" and build "${other.name}"?`, `Build ${other.name}`, "Open tasks are dropped, and the plan, proof, rank and video start again. The code stays.")) act("choose", { name: other.name, change: true });
     }, "quiet"));
     return item;
   }));

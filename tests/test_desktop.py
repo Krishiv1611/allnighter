@@ -254,6 +254,13 @@ def test_a_click_opens_a_project_and_leads_back(start, tmp_path):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{start.app.state.port}")
             page.get_by_text("Test Hack").wait_for()
+            assert page.locator("h2").all_inner_texts()[:2] == ["Your projects", "A friend invited you?"]
+            page.set_viewport_size({"width": 1280, "height": 400})
+            page.route("**/api/start/new", lambda route: route.fulfill(status=400, json={"detail": "This name is taken."}))
+            page.get_by_label("What is it called?").fill("Kiro")
+            page.get_by_role("button", name="Start this hackathon").click()
+            page.get_by_text("This name is taken.").wait_for()
+            assert 0 <= page.locator("#open-result").bounding_box()["y"] < 400, "nobody saw it, because it stood outside of the window"
             page.get_by_role("button", name="Open", exact=True).click()
             page.locator("#hack-name", has_text="Test Hack").wait_for()
             page.get_by_role("link", name="All projects").click()
