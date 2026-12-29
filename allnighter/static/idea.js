@@ -42,7 +42,8 @@ function showLongList() {
 function describeCouncil(name) {
   const council = plan.council[name];
   const join = (word) => [...new Set((council?.said || []).map((said) => said[word]?.replace(/\.$/, "")).filter(Boolean))].join("; ");
-  return { total: council?.total, loses: join("loses"), exists: join("exists"), test_first: join("test_first") };
+  const each = (council?.said || []).filter((said) => said.total !== undefined).map((said) => `${getAgentName(said.agent)} ${Math.round(said.total)}`);
+  return { total: council?.total, each: each.join(", "), loses: join("loses"), exists: join("exists"), test_first: join("test_first") };
 }
 
 // Real people's words with their links. Python looked for each one on its page.
@@ -95,7 +96,7 @@ function makeIdea(idea) {
     const bar = makeElement("div", "bar");
     bar.append(makeElement("i"));
     bar.firstChild.style.width = `${council.total}%`;
-    score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", "of 100, the council's estimate"), bar);
+    score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", `of 100, the council's estimate${council.each ? `: ${council.each}` : ""}`), bar);
   }
   item.append(score, facts, more, makeElement("p", "voters", plan.solo ? "" : voters.length ? `Votes: ${voters.map((name) => (name === plan.me ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
   return item;
@@ -107,7 +108,8 @@ function showIdeas() {
   showLongList();
   find("ideas-empty").hidden = Boolean(idea || plan.ours || plan.brief) || ideas.length > 0;
   find("ideas-block").hidden = Boolean(idea) || ideas.length === 0;
-  find("ideas-hint").textContent = plan.solo ? "Take your time here. No other choice matters as much." : "Everyone can vote on their own laptop. Then one of you decides.";
+  const isClose = ideas.some(({ name }) => plan.council[name]) ? " Ideas that are less than 13 points apart are equally good, so then read the reasons." : "";
+  find("ideas-hint").textContent = (plan.solo ? "Take your time here. No other choice matters as much." : "Everyone can vote on their own laptop. Then one of you decides.") + isClose;
   redraw("ideas", [ideas, plan.votes, plan.council, plan.solo, plan.ours?.name], () => ideas.map(makeIdea));
   find("chosen").hidden = !idea;
   if (!idea) return;
@@ -123,6 +125,8 @@ function showIdeas() {
   find("chosen-by").textContent = `Chosen by ${idea.approved_by === plan.me ? "you" : idea.approved_by}. Every agent builds this:`;
   find("chosen-name").textContent = idea.name;
   find("chosen-line").textContent = idea.one_line;
+  find("not-judged").hidden = Boolean(plan.council[idea.name] || idea.council?.length) || plan.brief?.phase !== "build";
+  find("start-council").disabled = isJobRunning();
   const council = describeCouncil(idea.name);
   redraw("chosen-facts", [idea, council], () => makeFacts([
     ["For", idea.user], ["The main path", idea.main_path], ["Features", idea.features.join("; ")], ["What rivals can't do", idea.different], ["Sponsors' tools", describeUses(idea.sponsors)], ["Closest rivals", describeClosest(idea)],

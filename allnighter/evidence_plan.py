@@ -37,6 +37,7 @@ Rules: {rules}
 Project: {idea}
 What winners did: {lessons}
 What we can show already: {ours}
+Planned already, so suggest something else: {planned}
 What the rivals' own pages claim (nobody checked it):
 {rivals}
 
@@ -100,6 +101,7 @@ def make_plan_question(project, board, answer="Answer with only"):
         criteria="; ".join(f"{item['name']} {100 * item['weight'] / total:.0f}% ({item.get('means', '')})" for item in brief["criteria"]),
         rules="; ".join(filter(None, [*brief["must"], brief.get("old_code"), brief.get("ai_use"), brief.get("judging")]))[:1500],
         idea=json.dumps({name: idea[name] for name in ("name", "one_line", "user", "main_path", "ai_role", "different", "evidence") if idea.get(name)}, ensure_ascii=False),
+        planned="; ".join(f"{task['title']} ({one_line(task['done_when'], 120)})" for task in read_tasks(board).values() if task["kind"] == "evidence" and task["status"] == "open") or "nothing",
         lessons="; ".join((board.get("winners") or {}).get("lessons", []))[:1000] or "unknown", ours=describe_evidence(project)[:1500],
         rivals=mark_as_data("\n".join(claims) or "nothing yet"),
     )

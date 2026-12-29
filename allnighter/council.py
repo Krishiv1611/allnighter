@@ -9,7 +9,7 @@ import random
 from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.agents import AGENTS
-from allnighter.board import put, read_board
+from allnighter.board import get, put, read_board
 from allnighter.competitors import find_similar, mark_as_data
 from allnighter.hackathon import describe_time
 from allnighter.judge import get_total, read_answer
@@ -18,6 +18,7 @@ from allnighter.sponsors import describe_sponsors
 
 ANSWER_TIMEOUT = 600  # seconds, because they search the web
 WORDS = ("loses", "exists", "test_first")
+SAME = 13  # points. We asked twice for 37 ideas, and two that differ by less can change places
 SHOWN = ("one_line", "user", "main_path", "different", "sponsors", "need", "rivals", "tried", "ai_role", "evidence", "stack", "hours", "risk")
 
 QUESTION = """Judge these hackathon ideas as three people at once: a strict judge of this hackathon, the user that an idea names, and an engineer who must build it in the time left.
@@ -58,10 +59,15 @@ def make_council_question(board):
 @only_one_member("council")
 def ask_council(project, agents):
     board = read_board(project)
-    if not board.get("ideas"):
+    ideas, chosen = board.get("ideas") or [], board.get("idea")
+    if chosen and chosen["name"] not in [idea["name"] for idea in ideas]:
+        ideas = [*ideas, chosen]  # somebody typed it in, so no agent has judged it yet
+    if not ideas:
         raise ValueError("There are no ideas yet. Run: allnighter next <agent>")
-    council = judge_ideas(board, agents)
+    council = judge_ideas({**board, "ideas": ideas}, agents)
     put(project, "council", council)
+    if chosen:
+        put(project, "idea", {**get(project, "idea"), "council": council[chosen["name"]]["said"]})
     return council
 
 
@@ -90,18 +96,18 @@ def judge_ideas(board, agents, timeout=ANSWER_TIMEOUT, step="council"):
     return {
         name: {
             "total": round(sum(get_total(answer[name]["scores"], criteria) for _, answer in answers) / len(answers), 1),
-            "said": [{"agent": agent, **{word: answer[name][word] for word in WORDS}} for agent, answer in answers],
+            "said": [{"agent": agent, "total": get_total(answer[name]["scores"], criteria), **{word: answer[name][word] for word in WORDS}} for agent, answer in answers],
         }
         for name in (idea["name"] for idea in board["ideas"])
     }
 
 
 def describe_council(council):
-    lines = []
+    lines = [f"Ideas that are less than {SAME} points apart are equally good. Then the reasons count, and not the points."]
     for name, result in sorted(council.items(), key=lambda item: item[1]["total"], reverse=True):
         lines.append(f"{result['total']:5}/100  {name}")
         for said in result["said"]:
-            lines.append(f"  {AGENTS[said['agent']]['name']}: loses because {said['loses']}")
+            lines.append(f"  {AGENTS[said['agent']]['name']}{', ' + format(said['total'], '.0f') + ' points' if 'total' in said else ''}: loses because {said['loses']}")
             lines += [f"    exists already: {said['exists']}"] if said["exists"] else []
             lines.append(f"    test first: {said['test_first']}")
     return "\n".join(lines)

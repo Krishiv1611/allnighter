@@ -124,13 +124,14 @@ def fetch_cards(project, rivals, count=LOOKED_AT):
     return [card for card in cards if card and card["readme"] and card["files"] > 2]
 
 
-def choose_cards(cards, rivals, scored, count=CARDS):
-    """The rivals that a judge should see: entries of this hackathon first, then those that show the most.
+def choose_cards(cards, rivals, scored, count=CARDS, always=()):
+    """The rivals that a judge should see: those in `always`, which come closest to us, then entries of this hackathon, then those that show the most.
 
     Stars say nothing at a hackathon. Whoever was scored before stays, so that two ranks can be compared.
     """
     takes_part = {rival["name"] for rival in rivals if rival.get("sure") in ("listed", "named")}
-    best = sorted(cards, key=lambda card: (card["name"] in takes_part, sum(card["signals"].values())), reverse=True)[:count]
+    closest = {name.lower() for name in always}
+    best = sorted(cards, key=lambda card: (card["name"].lower() in closest, card["name"] in takes_part, sum(card["signals"].values())), reverse=True)[:count]
     return best + [card for card in cards if card["name"] in scored and card not in best]
 
 

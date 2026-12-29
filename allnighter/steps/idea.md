@@ -29,6 +29,6 @@ What loses: a chat window around a model, a problem that nobody on the team has 
  "need": [{"quote": "exact words of somebody who has the problem, or of a study", "source": "https://..."}, {"quote": "...", "source": "https://..."}],
  "rivals": [{"name": "owner/project or product", "does": "what it does well", "lacks": "what it can't do, seen in its code or README"}],
  "different": "what the closest rival can't do", "sponsors": {"<tool>": "what it does in the main path that nothing else could"},
- "tried": "what you tried of the riskiest part, and what happened. Needed for your recommendation",
+ "tried": "OK, FAILED or NOT YET, then what you tried of the riskiest part and what happened, such as NOT YET: no API key. Needed for your recommendation",
  "ai_role": "what the AI decides, and what code checks", "evidence": ["the 2 or 3 strongest proofs we can really get, with hours or people needed"],
  "frontend": true, "stack": "...", "hours": 10, "risk": "the biggest one, in one sentence", "tracks": ["which prizes it enters"], "scores": {"<criterion>": 7}}

@@ -14,7 +14,7 @@ STEP: Split the work so that every teammate's agents have something to do.
 - After that, tasks must not touch the same files, so agents can work at the same time.
 - While one agent builds the main path, the others wait, unless a task has "files" of its own that the main path doesn't touch. So give the main path its "files" too, and plan at least two such tasks: realistic sample data, labelled examples for a benchmark, or a page of its own.
 - Spread tasks over the people and agents below, so that no single account reaches its limit.
-- Kinds: feature, design, fix, evidence. Start evidence that needs hours or other people early.
+- Kinds: feature, design, fix, evidence. Start evidence that needs hours or other people early. An evidence task also gets "proof_kind": users (real people used it), expert, merged, run (hours without help), benchmark or tests. It counts as done when its result is recorded, and nobody plans the same proof again.
 - One task writes the README (screenshot, measured results, how it works, install steps), and saves the demo steps (see below). AI judges compare the README with the code.
 - Leave the last 15% of the time free. Allnighter freezes features then.
 - If the team found something out (see below), decide about each finding, and build the plan on what is worth it.

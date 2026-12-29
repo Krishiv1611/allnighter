@@ -378,7 +378,7 @@ function makeTask(task) {
   const buttons = makeElement("div", "inline");
   buttons.append(
     makeButton("Done", () => act("task/change", { id: task.id, status: "done", result: `Marked as done by ${plan.me === "me" ? "you" : plan.me}` })),
-    ...(task.by_hand ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }), "quiet")] : []),
+    ...(task.by_hand && task.kind !== "submit" ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }), "quiet")] : []),
     ...(task.holder ? [makeButton("Free it", () => { if (confirm("Has this agent stopped? Then others may take the task.")) act("free", { name: task.id }); }, "quiet")] : []),
     makeButton("Drop", () => { if (confirm(`Drop the task "${task.title}"?`)) act("task/change", { id: task.id, status: "dropped" }); }, "quiet"),
   );
@@ -514,6 +514,7 @@ find("start-team").addEventListener("click", async () => {
   refresh();
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
+connectStart("start-council", "council-result", () => ({ what: "council" }));
 connectStart("start-build", "build-result", () => ({ what: "build", agent: getChosenAgent() }));
 find("start-together").addEventListener("click", () => act("open", { agent: getChosenAgent(), together: true }));
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));

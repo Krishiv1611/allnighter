@@ -107,7 +107,9 @@ def rank(project, judges, count=CARDS):
         raise ValueError("Write a README first. Judges, and many AI judges, start there.")
     scan_if_old(project)
     board["rivals"] = get(project, "rivals")
-    chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count)
+    # Judges see whoever does nearly the same as we do right next to us.
+    always = [str(rival.get("name")) for rival in [*(board.get("idea") or {}).get("rivals", []), *(board.get("field") or {}).get("strongest", [])]]
+    chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count, always)
     cards = {card["name"]: card for card in chosen}
     if not cards:
         raise ValueError('No rival has a README yet. Search for similar projects with: allnighter scan "what your idea does". Then keep the closest ones with --keep')

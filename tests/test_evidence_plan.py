@@ -134,6 +134,16 @@ def test_an_answer_without_usable_proof_is_an_error_and_not_a_guess(project, ask
 
 # ---------- Recording it ----------
 
+def test_proof_that_is_planned_already_is_not_suggested_again(project, ask):
+    from allnighter.hackathon import add_tasks
+
+    add_tasks(project, [{**TASK, "title": "Let 5 signers try it", "kind": "evidence", "proof_kind": "users"}])
+    evidence_plan.plan_proof(project, "claude")
+    assert "suggest something else: Let 5 signers try it (it works)" in ask["questions"][0]
+    with pytest.raises(ValueError, match="one of: users, expert"):
+        add_tasks(project, [{**TASK, "kind": "evidence", "proof_kind": "votes"}])
+
+
 def test_the_next_agent_is_asked_if_the_first_one_reached_its_limit(project, ask, monkeypatch):
     asked = []
 

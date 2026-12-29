@@ -13,6 +13,7 @@ from pathlib import Path
 from allnighter.board import get, list_values, put, read_board, read_rows, release
 from allnighter.code_version import get_code_version, list_changed_names, run_git
 from allnighter.locks import WORK_LASTS, find_holder, take
+from allnighter.proof_kinds import KINDS
 from allnighter.settings import read_settings, write_settings
 from allnighter.sponsors import check_first_task, check_idea_use, check_sponsors, describe_sponsor, list_focus
 from allnighter.team_notes import allnighter_command
@@ -23,11 +24,13 @@ HOUR = 60 * 60
 TASK_KINDS = ("feature", "design", "fix", "evidence")
 DEFAULT_TARGET = 3  # the rank we want
 PLATEAU = 3  # rankings without a better score, before we stop improving
+NOISE = 5  # points. The same project got scores that differ this much, so a smaller step says nothing
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
+FILM_FROM = 0.6  # the share of the time after which a first video is made, also if tasks are still open
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "name", "video")  # one agent is enough for these, and the others go on with what comes next
-BESIDE = {"hunt": ("research",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
+BESIDE = {"hunt": ("research",), "submit": ("build", "check", "fix")}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
 SEARCHES = 3  # members who can look for ideas at the same moment
 MOST_ROUNDS = 6  # rankings without a better score on the way to first place. After that a person must look at it
 SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury")
@@ -39,6 +42,7 @@ ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
     "proof.json", "steps.json", "test.json", "jury.json", "idea.json", "talk", "told",
 )
+LIMIT = re.compile(r"(?:max\w*|at most|up to|limit\w*|under|within)\D{0,15}?(\d[\d,. ]*)\s*(char\w*|words?)", re.IGNORECASE)  # in the name of a form's field
 NO_ANSWER = re.compile(r"\W*(no|none|to ?do|tbd|later|pending|soon|n/?a|not yet|unknown|x+)?\W*", re.IGNORECASE)
 NOBODY = re.compile(r"\W*(every(one|body)|any(one|body)|all|people|users)\W*", re.IGNORECASE)
 
@@ -95,8 +99,8 @@ def check_research(idea, has_rivals, is_first):
     need_list(idea.get("rivals", []), dict, "rivals", '[{"name": "owner/project", "does": "what it does well", "lacks": "what it can\'t do"}]')
     if has_rivals and not any(item.get("name") and item.get("lacks") for item in idea.get("rivals", [])):
         raise ValueError(f"{idea['name']}: open the code or README of the closest rival, and say in \"rivals\" what it does and what it lacks.")
-    if is_first and not idea.get("tried"):
-        raise ValueError(f"{idea['name']}: you recommend this one, so try its riskiest part for a few minutes, and say in \"tried\" what happened.")
+    if is_first and not re.match(r"(OK|FAILED|NOT YET)\b", str(idea.get("tried"))):
+        raise ValueError(f"{idea['name']}: you recommend this one, so try its riskiest part for a few minutes, and say in \"tried\" what happened. Begin with OK (it worked), FAILED (it didn't) or NOT YET (you couldn't try it, and what is missing).")
 
 
 def check_ideas(ideas, brief, has_rivals=False, ours=None):
@@ -144,6 +148,20 @@ def check_winners(winners):
     return winners
 
 
+def check_form(answers, fields):
+    """Otherwise the form refuses an answer minutes before the deadline."""
+    if not isinstance(answers, dict):
+        raise ValueError('Write "fields" as {"the name of the field": "our answer"}')
+    empty = [field for field in fields if not str(answers.get(field) or "").strip()]
+    if empty:
+        raise ValueError('Answer each field of the form in "fields", with its name copied word for word. If only a person can fill it, say what they write or upload there. Missing: ' + "; ".join(map(str, empty)))
+    for field, answer in answers.items():
+        for number, unit in LIMIT.findall(str(field)):
+            limit, length = int(re.sub(r"\D", "", number)), len(str(answer).split()) if unit.lower().startswith("w") else len(str(answer))
+            if 0 < limit < length:
+                raise ValueError(f'The form takes at most {limit} {unit} for "{field}", and the answer has {length}. Shorten it.')
+
+
 def check_submission(project, submission, brief):
     """Every requirement needs a real answer, because a missing one can disqualify the project."""
     need(submission, "must")
@@ -155,6 +173,7 @@ def check_submission(project, submission, brief):
     lost = [answer for answer in answers.values() if re.fullmatch(r"[\w./\\-]+\.\w{1,5}", answer) and not (Path(project) / answer).is_file()]
     if lost:
         raise ValueError(f"There is no file {', '.join(lost)}. A link starts with https://")
+    check_form(submission.get("fields") or {}, brief.get("form_fields") or [])
     form = Path(project) / ".allnighter" / "submission.md"
     if not form.is_file():
         raise ValueError("Write the answers for the form into .allnighter/submission.md first.")
@@ -177,6 +196,8 @@ def add_tasks(project, tasks):
         need(task, "title", "done_when", "kind")
         if task["kind"] not in TASK_KINDS:
             raise ValueError(f"The kind of a task is one of: {', '.join(TASK_KINDS)}")
+        if task.get("proof_kind", "") not in ("", *KINDS):
+            raise ValueError(f"The proof_kind of a task is one of: {', '.join(KINDS)}")
     names = [secrets.token_hex(3) for _ in tasks]  # random, because two laptops can add tasks at the same moment
     idea = (get(project, "idea") or {}).get("name", "")
     for number, (name, task) in enumerate(zip(names, tasks)):
@@ -196,7 +217,9 @@ def add_people_tasks(project, brief):
         {"title": f"Get the credits for {item['tool']}: {item['credits']}", "done_when": "The credits are in the account, and its key is in the project's .env. Some sponsors need days to approve them" + (f". Get them here: {item['claim']}" if item.get("claim") else "")}
         for item in brief.get("sponsors", []) if item.get("credits")
     ]
-    for number, item in enumerate([draft, *credits, *brief.get("people", [])]):
+    tools = [item["tool"].lower() for item in brief.get("sponsors", []) if item.get("credits")]
+    people = [item for item in brief.get("people", []) if not ("credit" in str(item.get("title")).lower() and any(tool in item["title"].lower() for tool in tools))]
+    for number, item in enumerate([draft, *credits, *people]):
         need(item, "title")
         if item["title"] not in known:
             task = {"title": item["title"], "done_when": item.get("done_when") or "You did it", "until": item.get("until", "")}
@@ -343,7 +366,7 @@ def leave_idea(project, old):
         if key.startswith(("look/", "ranked/")):  # the parts of test and history
             put(project, key, None)
     for task_id, task in read_tasks(board).items():
-        if task["status"] == "open" and task["kind"] != "submit":
+        if task["status"] == "open" and (task["kind"] != "submit" or task.get("idea")):
             put(project, f"result/{task_id}", {"status": "dropped", "result": f"It belonged to the idea {old}"})
     for evidence_id, item in list_values(board, "evidence").items():
         how = f"from the earlier idea {old}: {item['how']}"
@@ -364,8 +387,20 @@ def choose_idea(project, name, person, change=False):
             if now:
                 leave_idea(project, now)
             council = get(project, "council", {}).get(idea["name"], {})
+            if not str(idea.get("tried", "")).startswith("OK"):
+                add_first_test(project, idea)
             return save(project, "idea", {**idea, "approved_by": person, "council": council.get("said", [])})
     raise ValueError(f'No proposed idea is called "{name}".')
+
+
+def add_first_test(project, idea):
+    """Nobody knows yet if the heart of this idea works. A person hears it first, while there is still time for another idea."""
+    brief = get(project, "brief")
+    until = min(get_start(brief) + get_total_time(brief) / 4, get_freeze_time(brief))
+    put(project, f"task/{secrets.token_hex(3)}", {
+        "title": f"Find out first if this works: {one_line(idea.get('risk') or idea['main_path'], 150)}", "idea": idea["name"], "status": "open", "order": time.time(), "kind": "submit", "by_hand": True, "first": True,
+        "done_when": f"You saw it work once, for real. So far: {one_line(idea.get('tried') or 'nobody tried it', 200)}. If it doesn't work, choose another idea now", "until": time.strftime("%a %d %b, %H:%M", time.localtime(max(until, time.time() + HOUR))),
+    })
 
 
 def change_deadline(project, deadline):
@@ -503,14 +538,19 @@ def is_target_reached(board):
 def is_stuck(board):
     """True if the last few rankings didn't beat the best score before them."""
     totals = [entry["total"] for entry in board.get("history", [])]
-    return len(totals) > PLATEAU and max(totals[-PLATEAU:]) <= max(totals[:-PLATEAU]) + 1
+    return len(totals) > PLATEAU and max(totals[-PLATEAU:]) <= max(totals[:-PLATEAU]) + NOISE
 
 
 def count_idle_rounds(board):
-    """Rankings since the best score, or since somebody pressed "Go for first place"."""
-    entries = [entry for entry in board.get("history", []) if entry["time"] > (board.get("goal") or {"time": 0})["time"]]
-    totals = [entry["total"] for entry in entries]
-    return len(totals) - 1 - totals.index(max(totals)) if totals else 0
+    """Rankings since the score got clearly better, or since somebody pressed "Go for first place"."""
+    best, idle = None, -1
+    for entry in board.get("history", []):
+        if entry["time"] <= (board.get("goal") or {"time": 0})["time"]:
+            continue
+        idle += 1
+        if best is None or entry["total"] >= best + NOISE:
+            best, idle = entry["total"], 0
+    return max(0, idle)
 
 
 def needs_rank(board, version):
@@ -530,10 +570,10 @@ def can_climb(board):
 
 
 def is_from_before_freeze(board, key, version):
-    """On the way to first place, the video and the form are made early, to be safe. At the freeze they need what was built since."""
+    """The video and the form are made early, to be safe. At the freeze they need what was built since."""
     made = board.get(key) or {}
     return bool(
-        board.get("goal") and get_phase(board["brief"]) == "finish" and made.get("time", 0) < get_freeze_time(board["brief"])
+        get_phase(board["brief"]) == "finish" and made.get("time", 0) < get_freeze_time(board["brief"])
         and any(task["status"] == "done" and task.get("time", 0) > made.get("time", 0) for task in read_tasks(board).values())
     )
 
@@ -654,9 +694,16 @@ def needs_proof_plan(board):
 def needs_fresh_eyes(board):
     """What a stranger should look at now: "app", "video" or nothing. Each only once, because every look can bring new wishes."""
     seen = board.get("eyes", {})
-    if "video" in board:
-        return "" if "video" in seen else "video"
-    return "app" if board.get("check", {}).get("pictures") and "app" not in seen and get_phase(board["brief"]) == "build" else ""
+    if board.get("check", {}).get("pictures") and "app" not in seen and get_phase(board["brief"]) == "build":
+        return "app"
+    return "video" if "video" in board and "video" not in seen else ""
+
+
+def is_time_to_film(board):
+    """A first video and a filled form while tasks are still open. If the building takes until the end, we can hand in anyway."""
+    brief, check = board["brief"], board.get("check")
+    is_late = time.time() - get_start(brief) > FILM_FROM * get_total_time(brief)
+    return is_late and get_phase(brief) == "build" and bool(check) and not list_fixable(check, "build")
 
 
 def is_early_check_due(board, version):
@@ -711,6 +758,11 @@ def list_due_steps(board, version):
                 yield "check"
             if check and check["code_version"] == version and list_fixable(check, phase):
                 yield "fix"
+            if is_time_to_film(board):
+                if "video" not in board:
+                    yield "video"
+                if "submission" not in board:
+                    yield "submit"
         yield "build"
     if check is None or check["code_version"] != version:
         yield "check"
@@ -745,7 +797,7 @@ def list_due_steps(board, version):
 
 def choose_step(board, version, skip=()):
     """Return the name of the step this project needs now."""
-    skip = {*skip, *list_skipped(board)} & {*SKIPPABLE}  # the other steps need what comes before them
+    skip = {*skip, *list_skipped(board)} & {*SKIPPABLE, "submit"}  # the other steps need what comes before them
     return next(step for step in list_due_steps(board, version) if step not in skip)
 
 

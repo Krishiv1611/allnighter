@@ -215,8 +215,11 @@ function showRank() {
   }
   find("rank-title").textContent = `Place ${ranking.rank} of ${ranking.of}`;
   const old = ranking.is_old ? " The code changed since then." : "";
-  const next = ranking.reached ? " We reached our target." : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
-  find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${old}${next}`;
+  // The place that our worst and our best single score would give. One average can be luck.
+  const [worst, best] = [ranking.lowest, ranking.highest].map((points) => 1 + ranking.table.filter((row) => row.name !== "us" && row.total > points).length);
+  const between = worst > best ? ` The single scores put us between place ${best} and ${worst}.` : "";
+  const next = ranking.reached ? (worst > ranking.rank ? " That is our target, but not every score agrees." : " We reached our target.") : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
+  find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${between}${old}${next}`;
   const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
   if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
   redraw("gaps", ranking.gaps, () => ranking.gaps.map(makeGap));

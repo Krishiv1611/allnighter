@@ -72,6 +72,8 @@ def test_the_judge_sees_the_strongest_entries_and_those_it_knows():
     cards = [card("famous/old", True), card("weak/entry", False), card("strong/entry", True), card("known/entry", False)]
     rivals = [{"name": name["name"], "sure": "listed" if "entry" in name["name"] else "similar"} for name in cards]
     assert [item["name"] for item in competitors.choose_cards(cards, rivals, {"known/entry": {}}, 1)] == ["strong/entry", "known/entry"]
+    closest = competitors.choose_cards(cards, rivals, {}, 2, ["Weak/Entry", "A product"])
+    assert [item["name"] for item in closest] == ["weak/entry", "strong/entry"], "whoever does the same as we do is always compared"
 
 
 def test_rivals_that_sound_like_an_idea_are_found():

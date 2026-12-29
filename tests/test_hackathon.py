@@ -6,11 +6,13 @@ from datetime import datetime, timezone
 import pytest
 
 from allnighter import board as shared
+from allnighter import hackathon
+from allnighter.board import read_rows
 from allnighter.code_version import run_git
 from allnighter.git_tools import EMPTY_FOLDER
 from allnighter.hack_commands import describe_missing_work, make_step_text
 from allnighter.hackathon import (
-    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_idea, choose_step, describe_status, finish_task, get_phase, hunt_again, is_old,
+    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_free_step, choose_idea, choose_step, describe_status, finish_task, get_phase, hunt_again, is_old,
     find_waiting, is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
 )
 from allnighter.team_save import make_commit
@@ -28,7 +30,7 @@ IDEA = {
 PROPOSED = {
     **IDEA, "hours": 10, "risk": "menus as photos", "scores": {"Impact": 8, "Quality": 6},
     "need": [{"quote": "I read every label twice", "source": "https://forum.example/1"}, {"quote": "The menu never says it", "source": "https://forum.example/2"}],
-    "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "read one menu, 9 of 10 dishes right",
+    "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "OK: read one menu, 9 of 10 dishes right",
 }
 TASK = {"title": "Main path", "done_when": "it works", "kind": "feature"}
 TESTED = {"round": 1, "looks": {look: {} for look in LOOKS}, "time": 0, "code_version": "v1", "serious": 0, "begun": 0}  # and nothing was found
@@ -297,6 +299,66 @@ def test_what_only_a_person_can_do_never_blocks_the_agents(project):
     assert "ONLY THE USER CAN DO THIS" in make_step_text(project, "claude") and "Put it online" in make_step_text(project, "claude")
 
 
+def begin(share_of_time, **changes):
+    """A brief of a hackathon with 100 hours, of which this share is over."""
+    now = time.time()
+    return {**BRIEF, "deadline": to_iso(now + (1 - share_of_time) * 100 * 3600), "started": now - share_of_time * 100 * 3600, **changes}
+
+
+def test_a_first_video_and_the_form_come_before_the_last_tasks(project):
+    """If the building took until the end, the video was made in the last hours, or never."""
+    prepare(project, TASK)
+    done = {"task/0": {**TASK, "status": "done", "order": 0, "time": time.time()}, "check": {"code_version": "v1", "problems": [], "time": time.time()}}
+    for key, value in done.items():
+        shared.put(project, key, value)
+
+    def see(share_of_time, **more):
+        shared.put(project, "brief", check_brief(begin(share_of_time)))
+        return choose_step({**shared.read_board(project), **more}, "v1")
+
+    video = {"time": time.time(), "code_version": "v1"}
+    assert (see(0.55), see(0.62), see(0.62, video=video)) == ("build", "video", "submit")
+    assert see(0.62, video=video, submission=video) == "build"
+    assert see(0.62, check={**done["check"], "problems": ["npm test failed"]}) != "video", "first it has to work"
+
+    shared.put(project, "brief", check_brief(begin(0.62)))
+    shared.put(project, "video", video)
+    shared.put(project, "claim/submit", "asha/claude")
+    assert choose_free_step(shared.read_board(project), read_rows(project), "v1", "me") == ("build", ""), "the others go on meanwhile"
+
+
+def test_the_form_gets_answers_that_fit(project):
+    brief = {**BRIEF, "form_fields": ["Tagline (max 20 characters)", "Built with"]}
+    (project / ".allnighter").mkdir(exist_ok=True)
+    (project / ".allnighter" / "submission.md").write_text("answers")
+    met = {"must": {"public repository": "https://github.com/a/b"}}
+    for fields, problem in (({"Built with": "Python"}, "Missing: Tagline"), ({"Tagline (max 20 characters)": "x" * 21, "Built with": "Python"}, "at most 20 characters"), (["Python"], "Write \"fields\" as")):
+        with pytest.raises(ValueError, match=problem):
+            hackathon.check_submission(project, {**met, "fields": fields}, brief)
+    assert hackathon.check_submission(project, {**met, "fields": {"Tagline (max 20 characters)": "Short", "Built with": "Python", "Story (up to 1,000 words)": "word " * 900}}, brief)
+    with pytest.raises(ValueError, match="at most 1000 words"):
+        hackathon.check_submission(project, {**met, "fields": {"Tagline (max 20 characters)": "Short", "Built with": "Python", "Story (up to 1,000 words)": "word " * 1001}}, brief)
+
+
+def test_an_idea_that_nobody_tried_begins_with_trying_it(project):
+    prepare(project)
+    with pytest.raises(ValueError, match="Begin with OK"):
+        save(project, "ideas", [{**PROPOSED, "tried": "No API key yet"}, {**PROPOSED, "name": "B"}])
+    save(project, "ideas", [{**PROPOSED, "name": "A", "tried": "NOT YET: no API key"}, {**PROPOSED, "name": "B"}])
+    shared.put(project, "idea", None)
+    choose_idea(project, "A", "me")
+    first = find_waiting(shared.read_board(project), "v1")[0][1]
+    assert first.startswith("Find out first if this works: menus as photos") and "NOT YET: no API key" in first and "Until: " in first
+    assert choose_step(shared.read_board(project), "v1") == "plan", "and it's no plan"
+    choose_idea(project, "B", "me", change=True)
+    assert not any("Find out first" in text for _, text in find_waiting(shared.read_board(project), "v1"))
+
+
+def test_the_same_credits_are_asked_for_once(project):
+    save(project, "brief", {**BRIEF, "sponsors": [{"tool": "Gemini API", "counts": "no", "credits": "$100"}], "people": [{"title": "Ask for the $100 Gemini API credit"}, {"title": "Register"}]})
+    assert sorted(task["title"] for task in read_tasks(shared.read_board(project)).values()) == ["Get the credits for Gemini API: $100", "Open the form for our entry now, and copy its fields", "Register"]
+
+
 def test_the_most_urgent_thing_for_a_person_comes_first(project):
     """It was the 9th of 11, and each link led to a page where nobody could mark it as done."""
     save(project, "brief", {**BRIEF, "must": ["The entry is final once submitted"], "people": [{"title": "Sign the consent form", "until": "Fri"}, {"title": "Print the poster"}]})
@@ -332,8 +394,8 @@ def test_new_code_must_be_checked_again(project):
 
 def test_improving_stops_when_the_score_no_longer_rises():
     assert not is_stuck({"history": [{"total": 50}, {"total": 60}, {"total": 60}]})
-    assert is_stuck({"history": [{"total": 60}, {"total": 60.5}, {"total": 59}, {"total": 61}]})
-    assert not is_stuck({"history": [{"total": 60}, {"total": 60}, {"total": 59}, {"total": 65}]})
+    assert is_stuck({"history": [{"total": 60}, {"total": 60.5}, {"total": 59}, {"total": 64}]}), "the same project gets scores that differ this much"
+    assert not is_stuck({"history": [{"total": 60}, {"total": 60}, {"total": 59}, {"total": 67}]})
 
 
 def test_the_main_path_comes_before_everything_else(project):

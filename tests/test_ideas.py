@@ -282,6 +282,24 @@ def test_an_idea_names_its_closest_rival(project):
         save(project, "ideas", [{**PROPOSED, "rivals": []}, {**PROPOSED, "name": "Other"}])
 
 
+def test_the_council_also_judges_an_idea_that_was_chosen_without_it(project, monkeypatch):
+    """The team typed its own idea in and built it, and no agent had looked for what exists already."""
+    from allnighter import council
+
+    def ask_agent(agent, question, **_):
+        points = 9 if agent == "claude" else 5
+        return json.dumps({number: {"scores": {"Impact": points, "Quality": points}, "loses": "too late", "exists": "", "test_first": "the camera"} for number in ("1", "2")})
+
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", ask_agent)
+    save(project, "brief", BRIEF)
+    put(project, "ideas", [PROPOSED])
+    put(project, "idea", {**IDEA, "name": "Typed in"})
+    result = council.ask_council(project, ["claude", "antigravity"])
+    assert {*result} == {"SafePlate", "Typed in"} and result["Typed in"]["total"] == 70
+    assert [said["total"] for said in get(project, "idea")["council"]] == [90, 50], "a person sees how far the judges are apart"
+    assert "less than 13 points apart" in council.describe_council(result) and "Antigravity, 50 points" in council.describe_council(result)
+
+
 def test_the_council_judges_a_changed_idea_again(project):
     save(project, "brief", BRIEF)
     finish_research(project)
