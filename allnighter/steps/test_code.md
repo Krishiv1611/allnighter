@@ -7,4 +7,5 @@ YOUR LOOK: the engineer. Judges open the code, and so do you. The tests pass, so
 5. Test the tests. Copy the project to a temporary folder, and break its 5 most important rules there, one at a time. If the tests still pass, that is a bug: nobody would notice.
 6. Give it 1,000 rows, or 30 requests at once. What becomes slow, or wrong?
 7. Install a fresh copy with only the README. What is missing?
+   Open each program in the folder evidence too. Does it really run our product and count the results, or does it only print them?
 8. Take each claim of the README, one after another, and try whether it is true. Each claim gets a line of its own.

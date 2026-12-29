@@ -28,6 +28,7 @@ from allnighter.competitors import get_own_name
 from allnighter.credits import saver
 from allnighter.git_tools import DETACHED, keep_awake, stop
 from allnighter.github import ask
+from allnighter.proof_kinds import get_kind
 from allnighter.hackathon import add_tasks, finish_task, read_begin, read_tasks
 from allnighter.secrets_filter import hide_secrets
 from allnighter.sources import NO_ANSWER
@@ -58,6 +59,7 @@ def find_unproven_numbers(project, *texts):
     for path in (Path(project) / "evidence").glob("*"):
         if path.suffix in (".md", ".txt", ".csv", ".log", ".json"):
             known += "\n" + path.read_text(encoding="utf-8", errors="replace")
+    known = re.sub(r"(?m)^- (?:Code|Finished|Command):.*$|\d{4}-\d\d-\d\d\S*|\b\d\d?:\d\d(?::\d\d)?\b", "", known)  # a date is no result
     numbers = {number.strip(".,") for number in re.findall(r"\d[\d,.]*", known)}
     found = [match[0] for text in texts for match in RESULT.finditer(text) if re.match(r"[\d,.]+", match[0])[0].strip(".,") not in numbers]
     return list(dict.fromkeys(" ".join(words.split()) for words in found))[:10]
@@ -204,6 +206,10 @@ def list_numbers(text):
 
 def measure(project, claim, command, task_id=""):
     """Run a benchmark once. The claim may only use numbers that the program printed."""
+    if get_kind({"claim": claim, "proof": ""}) in ("users", "expert"):
+        raise ValueError("No program can measure that people used it or checked it. Save what shows it, such as a form's answers or a photo, and a person confirms it: allnighter evidence add \"<claim>\" <file or link>")
+    if len(command) > 1 and command[1] in ("-c", "-e", "--eval") or command[0] in ("echo", "printf"):
+        raise ValueError("Judges open this report, so the measurement must be a program in the project that really runs the product, and no line typed here.")
     project, belongs = Path(project), find_task(project, task_id)
     with saver(project, fresh=True):  # a saved answer would measure nothing
         return measure_now(project, claim, command, belongs)

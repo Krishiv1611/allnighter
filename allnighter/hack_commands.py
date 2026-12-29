@@ -1,5 +1,6 @@
 """The commands of the hackathon: read, scan, save, next, done, rank, check, evidence, video, run and more."""
 import json
+import os
 import re
 import sys
 import time
@@ -22,7 +23,7 @@ from allnighter.notes import take_told
 from allnighter.models import KINDS, STEPS as MODEL_STEPS
 from allnighter.own_app import find_online
 from allnighter.people import describe_team_now, play_solo, play_together
-from allnighter.push import push_work, take_stuck_push
+from allnighter.push import describe_problem, find_problem, push_work, take_stuck_push
 from allnighter.research import VERDICTS, add_finding, ask_for_plan, decide, describe_finding, describe_findings, research, scout
 from allnighter.settings import read_settings
 from allnighter.sponsors import describe_sponsors
@@ -33,6 +34,7 @@ from allnighter.testing import LOOKS, ask_for_round, find_looks, list_found
 
 STEPS = Path(__file__).parent / "steps"
 STEP_OF = {"brief": "read", "ours": "adopt", "hunt": "hunt", "winners": "research", "ideas": "idea", "tasks": "plan", "names": "name", "submission": "submit", "jury": "jury"}  # what a save finishes
+DONE_TESTS = 90  # seconds for the tests when an agent finishes a task. Its terminal often gives up after two minutes
 MAX_FILES = 40  # names that a build step shows
 CAN_SPEND = ("adopt", "plan", "build", "fix", "improve", "check", "test", "evidence", "video", "jury")  # steps in which an agent may call a paid API
 
@@ -340,6 +342,7 @@ def describe_test(project, board):
         (STEPS / f"test_{look}.md").read_text(encoding="utf-8").strip() + "\n",
         describe_build(project, board),
         "Its demo: " + to_text(board["demo"]) if board.get("demo") else "",
+        "The demo failed, and then somebody changed its steps instead of the product, perhaps. Try the old ones too, and write a BUG if they don't work: " + to_text(board["demo_changed"]["old"]) if board.get("demo_changed") else "",
         "Python couldn't check: " + "; ".join(skipped) if skipped else "",
         f"Testers found this before. Try what was repaired once more, and look around it, because a repair often breaks something else. Don't report the rest again:\n{found}" if found else "",
     ]))
@@ -741,8 +744,15 @@ def run_done(project, options):
     if run_git(project, "status", "--porcelain") and get(project, "asked_to_commit") != options.task:  # only once, because the changes can be somebody else's
         put(project, "asked_to_commit", options.task)
         raise ValueError("The task isn't done yet, because some changes aren't committed. Commit those that belong to it, then run the same command again. If none of them does, just run it again.")
+    task = read_tasks(read_board(project)).get(options.task) or {}
+    problem = find_problem(project, DONE_TESTS) if task.get("status") == "open" and task["kind"] in ("feature", "design", "fix") else ""
+    if problem and get(project, "asked_to_repair") != options.task:  # only once, because what fails can be older than this task
+        put(project, "asked_to_repair", options.task)
+        raise ValueError(f"The task isn't done yet, because this fails: {describe_problem(problem)} Teammates get your commit, so repair it first. Then run the same command again. If it failed before your work already, just run it again.")
     finish_task(project, options.task, options.result, get_person(project))
-    print(f"Task {options.task} is done.")
+    if problem:
+        put(project, "repairing", time.time())  # the next step is a check, and not the next feature
+    print(f"Task {options.task} is done." + (" But the tests still fail, so the next step repairs that." if problem else ""))
     if run_git(project, "status", "--porcelain"):
         print("Some changes aren't committed yet. Commit them, so that your teammates can get this work." + ("" if get(project, "no_push") else " Then run: allnighter push"))
     if said := push_work(project, get_person(project)):
@@ -858,6 +868,8 @@ def run_evidence(project, options):
     elif options.action == "stop":
         evidence.stop_run(project, options.id)
         print("It ends within a few seconds, and what happened so far is saved.")
+    elif options.action == "confirm" and (os.environ.get("ALLNIGHTER_AGENT") or os.environ.get("CLAUDECODE")):
+        raise ValueError("Only a person confirms a proof, after they have read it, and never an agent. Tell the user: they do it on the page Proof.")
     elif options.action == "confirm":
         evidence.confirm(project, options.id, get_person(project))
         print("Confirmed.")

@@ -13,11 +13,11 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from allnighter.board import get, put, read_rows
+from allnighter.board import get, put, read_board, read_rows
 from allnighter.checks import count_tries, find_commands, find_leaks, find_python, run_command
 from allnighter.code_version import get_code_version, list_changed_names, list_project_files, run_git
 from allnighter.competitors import get_own_name
-from allnighter.own_app import is_local
+from allnighter.own_app import find_online, is_local
 from allnighter.settings import find_manager, find_parts
 from allnighter.sources import NO_ANSWER, complete_link
 
@@ -165,11 +165,36 @@ def check_links(project):
     return problems, [link for link, trouble in results if not trouble]
 
 
+def try_online(project):
+    """Do the saved demo at the address that judges open. A page can open there and still answer every question with "no key"."""
+    from allnighter.checks import try_demo
+
+    board = read_board(project)
+    online, demo = find_online(board), board.get("demo")
+    if not online or not demo:
+        return []
+    print(f"  the demo at {online}...", flush=True)
+    try:
+        problems, _ = try_demo(project, {**demo, "url": online}, "online")
+    except ValueError:  # there is no browser on this laptop
+        return []
+    return [f"The live project at {online} doesn't do what it does on the laptop, so judges see it broken. Often a key is missing there, or an old version runs. {problem}" for problem in problems if "didn't work" in problem or "error in the browser" in problem][:1]
+
+
+def find_claims(project):
+    """Results that we tell the judges, and nobody has proven."""
+    from allnighter.evidence import find_unproven_numbers
+
+    readme = next((path for path in Path(project).iterdir() if path.name.lower() == "readme.md"), None)
+    numbers = find_unproven_numbers(project, readme.read_text(encoding="utf-8", errors="replace") if readme else "", (get(project, "submission") or {}).get("text", ""))
+    return [f"The README or the form claims results without a recorded proof: {'; '.join(numbers)}. Judges check that. Take them out, or record their proof with: allnighter evidence"] if numbers else []
+
+
 def run_final_check(project):
     print("Looking at the project as a judge would:")
     before = [*find_leaks(project), *check_github(project)]
     broken, opened = check_links(project)
-    problems = [*before, *broken, *try_fresh_copy(project)]
+    problems = [*before, *broken, *find_claims(project), *try_online(project), *try_fresh_copy(project)]
     repairable = [problem for problem in problems if problem.startswith(REPAIRABLE)]
     result = {
         "time": time.time(), "code_version": get_code_version(project), "problems": problems, "repairable": repairable, "opened": opened,

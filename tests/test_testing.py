@@ -14,7 +14,7 @@ from allnighter.testing import LOOKS, count_rounds, find_looks, is_asked
 from tests.test_hackathon import BRIEF, TASK, list_work, prepare, project  # noqa: F401 (a fixture)
 
 BUG = {"title": "An empty menu ends in a crash", "severity": "serious", "steps": "Press Check without a text", "expected": "It asks for a menu", "happened": "KeyError: 'text'", "where": "app.py:12"}
-FOUND = {"summary": "Good, but it crashes.", "tried": [f"{number}. OK: it worked" for number in range(1, 9)]}
+FOUND = {"summary": "Good, but it crashes.", "tried": [f"{number}. OK: tried it twice, it worked" for number in range(1, 9)]}
 
 
 @pytest.fixture
@@ -105,8 +105,8 @@ def test_a_person_can_ask_for_testing_at_any_time(project, built, monkeypatch):
 
 
 @pytest.mark.parametrize("change, words", [
-    ({"tried": ["one"]}, "Try at least 8"), ({"tried": ["1. OK: it worked"] * 9 + ["- 2) SKIP: no input"]}, "says nothing about these points(.|\n)*3. Be clumsy"),
-    ({"tried": [*FOUND["tried"], "9. It worked"]}, "This one doesn't: 9. It worked"), ({"tried": [*FOUND["tried"], "9. BUG: it crashed"]}, "1 lines of .tried. say BUG, but .bugs. has only 0"), ({"summary": ""}, "Missing: summary"), ({"bugs": [{**BUG, "severity": "bad"}]}, "The severity"),
+    ({"tried": ["one"]}, "Try at least 8"), ({"tried": ["1. OK: it worked twice"] * 9 + ["- 2) SKIP: it has no input"]}, "says nothing about these points(.|\n)*3. Be clumsy"),
+    ({"tried": [*FOUND["tried"], "9. It worked"]}, "This one doesn't: 9. It worked"), ({"tried": [*FOUND["tried"], "9. BUG: it crashed at once"]}, "1 lines of .tried. say BUG, but .bugs. has only 0"), ({"summary": ""}, "Missing: summary"), ({"bugs": [{**BUG, "severity": "bad"}]}, "The severity"),
     ({"bugs": [{**BUG, "steps": ""}]}, "Missing: steps"), ({"bugs": "none"}, "must be a list"),
 ])
 def test_a_finding_that_nobody_can_repeat_is_refused(project, built, change, words):

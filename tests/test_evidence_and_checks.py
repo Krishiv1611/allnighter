@@ -191,7 +191,7 @@ def test_nothing_passes_silently(project):
 
 def test_a_stopped_app_is_a_plain_problem(project):
     prepare(project)
-    save(project, "demo", {"url": "http://localhost:3999", "steps": [{"wait": 0}]})
+    save(project, "demo", {"url": "http://localhost:3999", "steps": [{"click": "Go"}, {"see": "Done"}]})
     result = checks.run_checks(project)
     assert any("Demo: nothing answers at http://localhost:3999" in text for text in result["problems"])
     assert "only works on a laptop" in result["person"][0]
@@ -203,7 +203,7 @@ def test_the_check_starts_the_app_and_stops_it_again(project):
     port = find_free_port(8980)
     write_settings(project, {"start_command": f'"{sys.executable}" -c "import http.server, os; http.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ[\'PORT\']))"'})
     (project / "index.html").write_text("<h1>Hello</h1>")
-    save(project, "demo", {"url": f"http://localhost:{port}", "steps": [{"see": "Hello"}]})
+    save(project, "demo", {"url": f"http://localhost:{port}", "starts_alone": True, "steps": [{"see": "Hello"}]})
     result = checks.run_checks(project)
     assert "the demo, on a computer and on a phone" in result["passed"], result
     assert not answers(f"http://localhost:{port}")
@@ -217,7 +217,7 @@ def test_a_product_that_needs_a_camera_can_be_checked(project):
     (project / "index.html").write_text("""<meta name="viewport" content="width=device-width"><h1>Sign</h1><video id="v" width="200" autoplay muted></video><p id="said"></p><script>
         navigator.mediaDevices.getUserMedia({video: true, audio: true}).then((stream) => { v.srcObject = stream; v.onplaying = () => { said.textContent = "Camera on"; }; }, (error) => { said.textContent = error.name; });
     </script>""")
-    save(project, "demo", {"url": f"http://localhost:{port}", "steps": [{"see": "Camera on"}]})
+    save(project, "demo", {"url": f"http://localhost:{port}", "starts_alone": True, "steps": [{"see": "Camera on"}]})
     result = checks.run_checks(project)
     assert "the demo, on a computer and on a phone" in result["passed"], result
 
@@ -347,7 +347,7 @@ def test_a_click_finds_the_button_and_a_text_that_was_there_proves_nothing(proje
     demo = {"url": (project / "index.html").as_uri(), "steps": [{"click": "Try it"}, {"see": "It is safe"}]}
     assert checks.try_demo(project, demo) == ([], [])
     problems, weak = checks.try_demo(project, {**demo, "steps": [{"click": "Try it"}, {"see": "Results"}]})
-    assert problems == [] and len(weak) == 1 and "Results" in weak[0]
+    assert len(problems) == 1 and "Results" in problems[0] and "proves nothing" in problems[0] and weak == []
 
 
 def test_buttons_outside_of_the_demo_are_clicked_too(project):
@@ -539,7 +539,7 @@ def filmed(project):
     page = project / "index.html"
     page.write_text('<style>body{background:#f3f8f4;color:#222}button{background:#12663b;color:#fff;border-radius:7px;padding:20px 60px}</style>'
                     '<label>Menu <input></label><button onclick="document.body.append(\'Avoid it\')">Check</button>')
-    save(project, "demo", {"url": page.as_uri(), "steps": [{"wait": 0}]})
+    save(project, "demo", {"url": page.as_uri(), "steps": [{"click": "Check"}, {"see": "Avoid it"}]})
     scenes = make_story()
     scenes[1].update(say="Paste the menu, and see at once what to avoid tonight.", steps=[{"type": "Pad thai", "into": "Menu"}, {"click": "Check"}, {"see": "Avoid it"}])
     scenes[2]["say"] = "More next."
@@ -1019,7 +1019,7 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
         if task:
             finish_task(project, task["id"], "works")
         elif step in ("video", "submit"):
-            put(project, {"video": "video", "submit": "submission"}[step], {"must": {}, "code_version": now["version"]})
+            put(project, {"video": "video", "submit": "submission"}[step], {"must": dict.fromkeys(get(project, "brief")["must"], "yes, see the README"), "code_version": now["version"]})
         now["version"] = f"v{next(versions)}"
         return {"tokens": 1, "answer": "ok", "out_of_usage": False}
 

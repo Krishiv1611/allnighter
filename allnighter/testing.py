@@ -13,6 +13,8 @@ from allnighter.board import ME
 LOOKS = {"user": "Used it like a real user", "attacker": "Attacked it", "code": "Read its code and its tests"}
 SEVERITIES = ("serious", "small", "better")
 FEWEST = 8  # things that an agent must have tried, before it may say what it found
+FEWEST_DONE = 4  # of them really done, and not skipped
+FEWEST_WORDS = 3  # that say what was done and what happened
 TRIED = re.compile(r"\W*(\d+)\W+(OK|BUG|SKIP)\b")  # how each line begins that says what was tried
 MOST_BETTER = 2  # wishes in one look, because each one is new code
 JURY_ROUNDS = 2
@@ -105,6 +107,10 @@ def check_findings(value, points):
     lines = [TRIED.match(item) for item in value["tried"]]
     if None in lines:
         raise ValueError(f'Begin each line of "tried" with the number of its point and OK, BUG or SKIP, such as "3. BUG: two clicks saved it twice". This one doesn\'t: {one_line(value["tried"][lines.index(None)], 150)}')
+    if bare := next((item for item, line in zip(value["tried"], lines) if len(re.findall(r"\w+", item[line.end():])) < FEWEST_WORDS), ""):
+        raise ValueError(f'"{one_line(bare, 80)}" says nothing. Write what you did and what happened, or why this point doesn\'t fit this project.')
+    if sum(line[2] != "SKIP" for line in lines) < FEWEST_DONE:
+        raise ValueError(f"Almost everything was skipped, so nothing was tested. Do at least {FEWEST_DONE} points. If the product doesn't start or can't be used, that is a serious BUG and no reason to skip.")
     said = {line[1] for line in lines}
     if missing := [f"{number}. {one_line(text, 100)}" for number, text in points.items() if number not in said]:
         raise ValueError('"tried" says nothing about these points. Do them now. If one doesn\'t fit this project, write SKIP and why:\n' + "\n".join(missing))
@@ -121,13 +127,13 @@ def check_findings(value, points):
     return {**value, "bugs": sorted([bug for bug in bugs if bug["severity"] != "better"], key=lambda bug: bug["severity"] != "serious") + wishes}
 
 
-def make_task(bug, found_by):
+def make_task(bug, found_by, commit=""):
     from allnighter.hackathon import one_line
 
     is_wish = bug["severity"] == "better"
     where = f" Where: {one_line(bug['where'])}." if bug.get("where") else ""
     return {
-        "title": one_line(bug["title"], 150), "kind": "feature" if is_wish else "fix", "found_by": found_by, "severity": bug["severity"],
+        "title": one_line(bug["title"], 150), "kind": "feature" if is_wish else "fix", "found_by": found_by, "severity": bug["severity"], "found_at": commit,
         "done_when": f"This is true now: {one_line(bug['expected'], 300)}" + ("" if is_wish else " A test that fails without the repair passes with it."),
         "notes": f"Steps: {one_line(bug['steps'], 800)} Happened: {one_line(bug['happened'], 400)}{where}",
     }
@@ -147,7 +153,7 @@ def find_own_look(board, rows, version, said):
 def save_findings(project, step, value):
     """Remember what was tried, and turn what was found into tasks. Returns what to tell the agent."""
     from allnighter.board import put, read_board, read_rows
-    from allnighter.code_version import get_code_version
+    from allnighter.code_version import get_code_version, run_git
     from allnighter.hackathon import add_tasks, find_holder, one_line
 
     board, rows, version = read_board(project), read_rows(project), get_code_version(project)
@@ -165,7 +171,10 @@ def save_findings(project, step, value):
         put(project, f"look/{look}", {**found, "code_version": version, "round": number, "begun": begun})
         if rows.get(f"claim/test-{look}", {}).get("person") == ME:
             put(project, f"claim/test-{look}", "")
-    add_tasks(project, [make_task(bug, step) for bug in value["bugs"]])
+    if look == "user" and board.get("demo_changed"):
+        put(project, "demo_changed", None)  # this tester was told the old steps
+    commit = (run_git(project, "rev-parse", "HEAD") or "").strip()
+    add_tasks(project, [make_task(bug, step, commit) for bug in value["bugs"]])
     return f"Saved. {len(value['bugs'])} findings are tasks now, {serious} of them serious. Another agent repairs them, so don't do it yourself."
 
 

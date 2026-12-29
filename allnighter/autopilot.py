@@ -146,7 +146,7 @@ def run_prompt(project, agent, prompt, step, should_stop):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, open(Path(folder, "output"), "wb") as file, open(Path(folder, "output"), "rb") as reader:
         process = subprocess.Popen(
             command, cwd=project, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
-            env={**os.environ, **AGENTS[agent].get("run_settings", {})},
+            env={**os.environ, "ALLNIGHTER_AGENT": agent, **AGENTS[agent].get("run_settings", {})},
         )
         try:
             process.stdin.write(text.encode("utf-8"))

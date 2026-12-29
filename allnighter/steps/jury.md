@@ -4,6 +4,7 @@ You know nothing about it, and you have seen 50 projects today. Your judgement h
 
 1. Get what a judge gets: clone the public repository into a temporary folder, or this folder's last commit if it isn't public yet. Follow the README word by word, and note each place where you had to guess.
 2. Do the main path there yourself, and online too if there is an address. In a browser: allnighter browse steps.json --url <address>
+   Below stands what was found before. Try each serious bug that is called repaired once more, with its steps.
 3. Watch the video: look at .allnighter/video/overview.png, and read its words in .allnighter/video/story.json. After 20 seconds, does a stranger know what it is and for whom?
 4. Take every claim in the README, the video and the form. Open the proof or the line of code that shows it. A claim that nobody can check is a bug.
 5. Go through every rule below. Does the submission really keep it, word by word? A missed rule can cost everything, so it is serious.

@@ -4,6 +4,7 @@ Python pushes and not the agent, because a push can't be taken back. It looks fo
 new commit, joins what teammates pushed, and never replaces anything on GitHub.
 """
 import re
+import time
 from pathlib import Path
 
 from allnighter.board import get, put
@@ -64,11 +65,17 @@ def describe_problem(problem):
     return one_line(" ".join(line for line in problem.splitlines() if not re.match(r"\s*([=!_^~-])\1\1", line))[-300:], 300)
 
 
-def find_problem(project):
+def find_problem(project, seconds=0):
     """The first build or test that fails, or "". Two changes can fit together for Git and still break the program, for example when one renames a function."""
     from allnighter.checks import find_commands, run_command
 
-    return next((problem for folder, command in find_commands(project) if (problem := run_command(folder, command))), "")
+    if not seconds:
+        return next((problem for folder, command in find_commands(project) if (problem := run_command(folder, command))), "")
+    late = time.time() + seconds
+    for folder, command in find_commands(project):  # what takes longer says nothing here. The next check runs everything
+        if (left := late - time.time()) > 1 and (problem := run_command(folder, command, left)) and time.time() < late and "no tests ran" not in problem:
+            return problem
+    return ""
 
 
 def check_commits(project, commits):

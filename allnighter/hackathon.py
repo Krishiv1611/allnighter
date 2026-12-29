@@ -101,6 +101,11 @@ def check_research(idea, has_rivals, is_first):
     need_list(idea.get("rivals", []), dict, "rivals", '[{"name": "owner/project", "does": "what it does well", "lacks": "what it can\'t do"}]')
     if has_rivals and not any(item.get("name") and item.get("lacks") for item in idea.get("rivals", [])):
         raise ValueError(f"{idea['name']}: open the code or README of the closest rival, and say in \"rivals\" what it does and what it lacks.")
+    short = [item["quote"] for item in idea.get("need", []) if item.get("quote") and len(str(item["quote"]).split()) < 4]
+    if short:
+        raise ValueError(f"{idea['name']}: \"{short[0]}\" is too short to show a need, because such words stand on every page. Quote a whole sentence of somebody who has the problem.")
+    if is_first and re.match(r"OK\b", str(idea.get("tried"))) and len(str(idea["tried"]).split()) < 6:
+        raise ValueError(f"{idea['name']}: say in \"tried\" what you did and what came out, such as OK: read one real menu, 9 of 10 dishes were right.")
     if is_first and not re.match(r"(OK|FAILED|NOT YET)\b", str(idea.get("tried"))):
         raise ValueError(f"{idea['name']}: you recommend this one, so try its riskiest part for a few minutes, and say in \"tried\" what happened. Begin with OK (it worked), FAILED (it didn't) or NOT YET (you couldn't try it, and what is missing).")
 
@@ -194,7 +199,23 @@ def check_submission(project, submission, brief):
 def check_demo(demo):
     need(demo, "url", "steps")
     need_list(demo["steps"], dict, "steps", '[{"click": "Try it"}, {"see": "Result"}]')
+    acts = [number for number, step in enumerate(demo["steps"]) if {"click", "type", "press"} & {*step}]
+    if not acts and not demo.get("starts_alone"):
+        raise ValueError('This demo does nothing, so it would pass with a broken product too. Do what a judge does: click, type or press, and then "see" the result. If the product really starts without a click, for example with a camera, add "starts_alone": true')
+    if not any("see" in step for step in demo["steps"][acts[-1] if acts else 0:]):
+        raise ValueError('After the last click, "see" must name a part of the result. Otherwise an error message on the page would pass as well.')
     return demo
+
+
+def list_seen(demo):
+    return [str(step["see"]) for step in (demo or {}).get("steps", []) if step.get("see")]
+
+
+def watch_demo(project, new):
+    """An agent that can't repair the product could make its demo easier instead. Then a person and the next tester hear about it."""
+    old, problems = get(project, "demo"), (get(project, "check") or {}).get("problems", [])
+    if old and any(problem.startswith("Demo") for problem in problems) and not {*list_seen(old)} <= {*list_seen(new)}:
+        put(project, "demo_changed", {"old": old["steps"], "new": new["steps"], "time": time.time()})
 
 
 def add_tasks(project, tasks):
@@ -338,6 +359,7 @@ def save(project, kind, value, is_same=False):
         value = check_submission(project, value, brief)
     elif kind == "demo":
         value = check_demo(value)
+        watch_demo(project, value)
     elif kind == "names":
         value = check_names(project, value)
     put(project, kind, value)
@@ -370,7 +392,7 @@ def check_names(project, names):
 def leave_idea(project, old):
     """Another idea needs its own plan, proof, rank, video and submission. The code and the finished tasks stay."""
     board = read_board(project)
-    for key in ("demo", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury"):
+    for key in ("demo", "demo_changed", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury"):
         if key in board:
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
@@ -849,6 +871,12 @@ def choose_step(board, version, skip=()):
 ONLY_HERE = "The demo only works on a laptop"
 
 
+def is_only_said(board, task):
+    """True if an agent closed a serious bug without a commit, and no tester has used the product since then."""
+    looked = ((board.get("test") or {}).get("looks", {}).get("user") or {}).get("time", 0)
+    return task["status"] == "done" and task.get("severity") == "serious" and task.get("commit") and task.get("found_at") == task["commit"] and task.get("time", 0) > looked
+
+
 def describe_handing_in(board):
     """No agent presses Submit, and no program can see if somebody did. So we ask until a person says it, or "" when all is well."""
     submitted, phase, made = board.get("submitted"), get_phase(board["brief"]), (board.get("submission") or {}).get("time", 0)
@@ -881,6 +909,12 @@ def find_waiting(board, version):
         waiting.insert(0, ("submit", handing_in))
     if board.get("names") and not board.get("title") and phase != "over":
         waiting.append(("idea", f"Agree on a name for the product: {', '.join(item['name'] for item in board['names'])}. It counts when everybody says yes to the same one"))
+    if changed := board.get("demo_changed"):
+        waiting.append(("check", f"The demo failed, and then an agent changed its steps. Try the old ones yourself: {one_line(json.dumps(changed['old'], ensure_ascii=False), 300)}"))
+    waiting += [
+        ("check", f"A tester found a serious bug, and it was closed without any new code: {task['title']}. The reason: {one_line(task.get('result', ''), 200)}. Try it yourself. {one_line(task.get('notes', ''), 300)}")
+        for task_id, task in read_tasks(board).items() if is_only_said(board, task)
+    ]
     fixable = list_fixable(check, phase)
     waiting += [("check", f"Still broken after several tries: {one_line(problem)}") for problem in check.get("problems", []) if problem not in fixable]
     if final.get("code_version") == version:
