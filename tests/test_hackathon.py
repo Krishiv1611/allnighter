@@ -305,26 +305,37 @@ def begin(share_of_time, **changes):
     return {**BRIEF, "deadline": to_iso(now + (1 - share_of_time) * 100 * 3600), "started": now - share_of_time * 100 * 3600, **changes}
 
 
-def test_a_first_video_and_the_form_come_before_the_last_tasks(project):
-    """If the building took until the end, the video was made in the last hours, or never."""
-    prepare(project, TASK)
-    done = {"task/0": {**TASK, "status": "done", "order": 0, "time": time.time()}, "check": {"code_version": "v1", "problems": [], "time": time.time()}}
-    for key, value in done.items():
+def test_the_video_comes_at_the_very_end(project):
+    """Made earlier, it shows a product that changes afterwards. 100 hours: new features stop after 85, and the last call is after 92.5."""
+    prepare(project, {**TASK, "kind": "fix"})
+    now = {"code_version": "v1", "time": time.time()}
+    for key, value in {"task/0": {**TASK, "status": "done", "order": 0, "time": now["time"]}, "check": {**now, "problems": []}}.items():
         shared.put(project, key, value)
 
     def see(share_of_time, **more):
         shared.put(project, "brief", check_brief(begin(share_of_time)))
         return choose_step({**shared.read_board(project), **more}, "v1")
 
-    video = {"time": time.time(), "code_version": "v1"}
-    assert (see(0.55), see(0.62), see(0.62, video=video)) == ("build", "video", "submit")
-    assert see(0.62, video=video, submission=video) == "build"
-    assert see(0.62, check={**done["check"], "problems": ["npm test failed"]}) != "video", "first it has to work"
+    assert [see(share) for share in (0.3, 0.62, 0.84, 0.9)] == ["build"] * 4, "something is still open"
+    assert see(0.95) == "video", "a repair that takes until the deadline must not cost us the video"
+    assert see(0.95, video=now) == "submit" and see(0.95, video=now, submission=now) == "build"
+    assert see(0.95, check={**now, "problems": ["npm test failed"]}) == "fix", "first it has to work"
+    first = {key: {**task, "first": True} for key, task in shared.read_board(project).items() if key.startswith("task/")}
+    assert see(0.95, **first) == "build", "without a main path there is nothing to show"
 
-    shared.put(project, "brief", check_brief(begin(0.62)))
-    shared.put(project, "video", video)
-    shared.put(project, "claim/submit", "asha/claude")
-    assert choose_free_step(shared.read_board(project), read_rows(project), "v1", "me") == ("build", ""), "the others go on meanwhile"
+
+def test_nobody_makes_the_video_while_a_teammate_still_adds_proof(project):
+    prepare(project)
+    for key, value in {"task/0": {**TASK, "status": "done", "order": 0}, "check": {"code_version": "v1", "problems": []}, "rival_proof": {"strong": ["users"]}}.items():
+        shared.put(project, key, value)
+    for step in ("test", "rank", "eyes"):
+        hackathon.skip_step(project, step)
+    shared.put(project, "claim/evidence", "asha/claude")
+    see = lambda: choose_free_step(shared.read_board(project), read_rows(project), "v1", "me")  # noqa: E731
+    assert see() == ("video", "asha/claude")
+    shared.put(project, "claim/evidence", "")
+    shared.put(project, "proof_plan", {"seen": ["users"], "chosen": []})
+    assert see() == ("video", "")
 
 
 def test_the_form_gets_answers_that_fit(project):

@@ -165,11 +165,11 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | Test | Three agents try to break it: one as a real user, one as an attacker, and one reads the code and tests its tests. The agents that built the least of it do this. What they find is repaired, and then they look again. |
 | Fresh eyes | An agent that knows nothing about the project sees only its pictures, and says what it doesn't understand. |
 | Rank and improve | Our project is scored against its rivals, and the weakest points are fixed. This repeats until we reach the target rank, or until the score stops rising. |
-| Video and submission | The demo video, the answers for the form and a pitch with likely questions are made from what was proven. |
+| Video and submission | At the very end, when nothing is left to build, repair or improve. The demo video, the answers for the form and a pitch with likely questions are made from what was proven. |
 | A stranger's look | Python opens your public repository and every link without your login, and installs and tests a fresh copy, as a judge would. |
 | Our own jury | An agent follows the README, uses the project, watches the video and checks every claim, with the hackathon's own criteria. What it finds is repaired. |
 
-In the last part of the time, new features stop and only fixing, the video and the submission are left. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
+In the last part of the time, new features stop and only fixing, the video and the submission are left. If repairs take longer than half of it, the video and the form go first. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
 
 ### You have begun already
 
@@ -254,7 +254,7 @@ Your agents build, test, compare us with the rivals and choose the next improvem
 
 It goes on until **every single score** puts us before the strongest rival, and then it watches the rivals without using tokens. If one overtakes us, it goes on. It also ends:
 
-- when new features stop. Then come the repairs, a new video and the submission,
+- when new features stop. Then come the repairs, and at the very end the video and the submission,
 - at your limits: 6 hours and 3 million new tokens on this laptop, if you don't change them,
 - after six comparisons in a row without a better score. Then more of the same doesn't help, and a person should think about the user and the main path,
 - when somebody presses **Stop it for the whole team**.

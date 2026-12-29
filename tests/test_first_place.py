@@ -60,6 +60,22 @@ def test_it_improves_until_every_score_says_that_we_lead(project, loop, monkeypa
     assert first_place.describe_goal(read_board(project)) is None
 
 
+def test_the_video_waits_until_nothing_is_left_to_improve(project):
+    """It was made after three flat rankings, and then the building went on for three more."""
+    get_ready(project)
+    first_place.start_goal(project, "me")
+
+    def see():
+        return choose_step({key: value for key, value in read_board(project).items() if key not in ("video", "submission")}, "v1")
+
+    for _ in range(5):
+        rank(project, 4, 70)
+        assert see() == "improve"
+    for _ in range(2):
+        rank(project, 4, 70)
+    assert see() == "video", "six flat rankings end it"
+
+
 def test_a_rival_that_overtakes_us_wakes_it_up(project, loop, monkeypatch):
     get_ready(project)
     goal = first_place.start_goal(project, "me")

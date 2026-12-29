@@ -27,7 +27,6 @@ PLATEAU = 3  # rankings without a better score, before we stop improving
 NOISE = 5  # points. The same project got scores that differ this much, so a smaller step says nothing
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
-FILM_FROM = 0.6  # the share of the time after which a first video is made, also if tasks are still open
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "name", "video")  # one agent is enough for these, and the others go on with what comes next
 BESIDE = {"hunt": ("research",), "submit": ("build", "check", "fix")}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
@@ -569,14 +568,14 @@ def needs_rank(board, version):
 
 
 def can_climb(board):
-    """On the way to first place, the work goes on after the video and the submission exist. It needs something new to go by, and an end."""
+    """On the way to first place, the work goes on when others would make the video. It needs something new to go by, and an end."""
     if not board.get("goal") or get_phase(board["brief"]) != "build" or is_target_reached(board) or count_idle_rounds(board) >= MOST_ROUNDS:
         return False
     return bool(list_open_findings(board)) or (board.get("ranking") or {"time": 0})["time"] > board.get("improved", 0)
 
 
 def is_from_before_freeze(board, key, version):
-    """The video and the form are made early, to be safe. At the freeze they need what was built since."""
+    """The team can be ready long before the freeze, and then go on after all. So at the end the video and the form need what was built since."""
     made = board.get(key) or {}
     return bool(
         get_phase(board["brief"]) == "finish" and made.get("time", 0) < get_freeze_time(board["brief"])
@@ -705,11 +704,10 @@ def needs_fresh_eyes(board):
     return "video" if "video" in board and "video" not in seen else ""
 
 
-def is_time_to_film(board):
-    """A first video and a filled form while tasks are still open. If the building takes until the end, we can hand in anyway."""
-    brief, check = board["brief"], board.get("check")
-    is_late = time.time() - get_start(brief) > FILM_FROM * get_total_time(brief)
-    return is_late and get_phase(brief) == "build" and bool(check) and not list_fixable(check, "build")
+def is_last_call(board):
+    """The video comes at the very end, but half of the time after the freeze belongs to it and the form. Late repairs must not cost us both."""
+    brief = board["brief"]
+    return time.time() > (get_freeze_time(brief) + brief["deadline_time"]) / 2
 
 
 def is_early_check_due(board, version):
@@ -764,7 +762,7 @@ def list_due_steps(board, version):
                 yield "check"
             if check and check["code_version"] == version and list_fixable(check, phase):
                 yield "fix"
-            if is_time_to_film(board):
+            if is_last_call(board):
                 if "video" not in board:
                     yield "video"
                 if "submission" not in board:
@@ -781,7 +779,7 @@ def list_due_steps(board, version):
             yield "eyes"
         if needs_rank(board, version):
             yield "rank"
-        if ranking and not is_target_reached(board) and not is_stuck(board) and ranking.get("time", 0) >= board.get("improved", 0):
+        if ranking and not is_target_reached(board) and not is_stuck(board) and ranking.get("time", 0) >= board.get("improved", 0) or can_climb(board):
             yield "improve"
     if "video" not in board or is_from_before_freeze(board, "video", version):
         yield "video"
@@ -796,8 +794,6 @@ def list_due_steps(board, version):
         yield "fix"
     if has_time(board, "jury") and needs_jury(board, version):
         yield "jury"
-    if can_climb(board):
-        yield "improve"
     yield "done"
 
 
@@ -895,7 +891,7 @@ def choose_free_step(board, rows, version, person, skip=(), holder=""):
         step = choose_step(board, version, skip)
         owner = find_busy(board, rows, step, person, version, holder)
         if not owner:
-            return step, waits_for if step == "done" else ""
+            return step, waits_for if step in ("done", "video") else ""  # what the teammate does now may still change what the video shows
         waits_for = waits_for or owner
         if step not in NOT_BLOCKING and choose_step(board, version, {*skip, step}) not in BESIDE.get(step, ()):
             return step, owner
