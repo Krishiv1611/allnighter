@@ -54,7 +54,7 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 
 | Page | What it is for |
 | --- | --- |
-| **Tonight** | The time left, the next step, what waits for one of you, what everybody in the team does right now, and what just happened. **Do this step** lets an agent do the next step, and shows live what it does. **Do it with me** opens the agent's own window for it. [Go for first place](#go-for-first-place) lets the whole team's agents go on until you lead. |
+| **Tonight** | The time left, the next step, what waits for one of you, what everybody in the team does right now, and what just happened. **Do this step** lets an agent do the next step, and shows live what it does. **Do it with me** opens the agent beside the page for it. [Go for first place](#go-for-first-place) lets the whole team's agents go on until you lead. |
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, the deadline, and which sponsors' tools bring points. |
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. Later, agree on the product's name here. |
@@ -85,7 +85,9 @@ Allnighter doesn't replace Claude Code, Codex or Antigravity. It stands beside t
 - **Do it with me**, on the page Tonight: the agent opens with the next step, says what it would do, and waits for your answer.
 - **Open its conversation**, after a step has ended or you stopped it: ask why it did something, or say what was wrong.
 
-What you do there is recorded too, so your other agents and teammates hear about it. On macOS and Linux, the app shows the command to type instead. While Antigravity works on a step, the app can't show what it does yet.
+**The real terminal opens inside the page**, at the right side: with the agent's colours, its questions, and every key that it knows. It goes on while you hide it, change the page or load it again. Up to six can be open at once. **End it** also ends everything that the agent started. If you like windows better, choose that on the page Agents. Only this page can connect to a terminal, and a terminal runs only what one of its buttons started.
+
+What you do there is recorded too, so your other agents and teammates hear about it. The terminal inside the page works on Windows only. On macOS and Linux, the app shows the command to type instead. While Antigravity works on a step, the app can't show what it does yet.
 
 ### With a team
 
@@ -97,7 +99,14 @@ The app runs on each person's own laptop, because only there it can start that p
 
 Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
 
-**You always see who does what.** The page **Tonight** shows for each person which agent works on what and for how long, also research, a talk with an agent, and work in an agent's own window. Below it stands what just happened: a finished task, a finding, a new rank, a broken check. Your agents know it too, so they don't start the same thing. The page **Team** also shows who is online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
+**You always see who does what.** On top of every page stands each teammate: which agent works on what, in which files, and how old this news is. It takes about a minute to travel.
+
+- **Both of you change the same lines?** Then the page says so before anybody commits, and names who began first. The agent of the other one hears it right after its edit, and puts its change elsewhere if it can. Different lines of one file are no reason for a warning.
+- **Somebody's agent reached its limit, or their laptop is closed?** Press **Go on with it**. Their unfinished work comes into a folder of its own, and your agent goes on there. Everybody sees that you have it.
+- **You do something without an agent?** Write it down there, so that nobody and no agent does the same. It ends by itself after 4 hours.
+- **You don't want to show your files?** Switch it off on the page **Team**.
+
+The page **Tonight** also shows for how long each one works, and research, talks with an agent and work in an agent's own terminal too. Below it stands what just happened: a finished task, a finding, a new rank, a broken check. Your agents know it too, so they don't start the same thing. The page **Team** also shows who is online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
 
 ### At the same time, without doing things twice
 
@@ -427,7 +436,7 @@ Then, while your agents work:
 
 The agent asks its user once before it takes the work, because that runs a command.
 
-The hackathon plan travels the same way: the brief, idea, tasks, scores, evidence and notes. So all teammates' agents work on one plan and use everyone's usage limits. If you and a teammate change the same file, your agents hear about it.
+The hackathon plan travels the same way: the brief, idea, tasks, scores, evidence and notes. So all teammates' agents work on one plan and use everyone's usage limits. If you and a teammate change the same lines, your agents hear about it.
 
 **What never leaves your laptop:** files that Git ignores, `.env` and key files, usual secret files such as `credentials.json` and `.npmrc`, files over 5 MB, and files or unpushed commits that contain a key Allnighter recognises. It can't recognise every secret, so keep secrets in `.env`.
 

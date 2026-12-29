@@ -110,7 +110,9 @@ These files run a hackathon:
 | `desktop.py` | The Windows app: its window, and the first page with all projects and tools |
 | `../installer/` | Makes the Windows setup |
 | `jobs.py` | Runs the work that a button starts, one job at a time |
-| `agent_window.py` | Opens an agent in a window of its own: for any question, for the next step, or with an old conversation |
+| `agent_window.py` | Opens an agent for a person: for any question, for the next step, with an old conversation, or with a teammate's unfinished work |
+| `terminal.py`, `static/terminal.js` | The agent's real terminal inside the page |
+| `together.py`, `static/together.js` | What each teammate changes right now, and which lines both of us changed |
 | `starter.py` | `allnighter new`: a web app to start from |
 | `look.py`, `looks/` | `allnighter look`: starts the design of a video |
 | `video.py` | `allnighter video`: records, speaks, draws and joins the scenes |
@@ -199,6 +201,14 @@ Her agent hears: krish: "Add a login". Stopped by its usage limit. Get it with: 
 - **How can only one person take a task?** A claim is a push that says "only if this place is still empty". GitHub accepts the first and refuses the second.
 - **Why is a separate private repository needed?** Many hackathon projects are public, or become public later. Allnighter checks that it is still private before every save.
 
+### How does it notice that two of us change the same lines?
+
+Every save already holds the complete folder of a teammate. So Git can compare: which lines did their save change since the last commit that we both have, and which ones did our folder change since then? If two of these places touch, `git merge` couldn't join them by itself. That is the only reason for a warning.
+
+- **Who is told?** Only the one who began later, because otherwise both would step aside. Each save says since when a file is being changed.
+- **When?** The page asks every few seconds. An agent hears it from its hook, right after its edit, and only once. Git starts only if a teammate changed the very file that was edited, so most edits cost nothing extra.
+- **How old is the news?** An edit reaches the others after about a minute, because it is saved at most once a minute and fetched every 20 seconds. That is why the page always says how old it is.
+
 ## How a hackathon runs
 
 ```text
@@ -277,6 +287,7 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 - **What happens when I say something in the app?** `talk.py` starts a short session for each message. It gets the plan, the last messages and yours. Only one agent at a time may change the project, so it takes the same lock as `allnighter run`. If the lock is free, the agent does what you want at once. If not, it may only change the plan, and the hook refuses its edits to the code.
 - **How does a working agent hear me?** `allnighter tell` puts the words into a file. After each action of the working agent, its hook looks for such a file and hands the words over, once. If the step ends before that, the next step's agent hears them. Your own conversations with an agent never get them.
 - **Why isn't this a copy of the agents' own chats?** Claude Code, Codex and Antigravity each have a good one, with approvals and changes to look at. A copy would be worse, and would need the inside of three products. So `agent_window.py` opens the real one, in the project's folder. A task's title becomes part of that command line, so `name_step` takes out every sign that could start another program.
+- **How can a real terminal run inside a page?** Windows can give a program a terminal without a window (`pywinpty` asks for one). `terminal.py` reads what the program draws and sends it to the page through a WebSocket, which is a connection that stays open in both directions. `xterm.js` draws it there, and sends back every key. The server keeps the last 200,000 characters, so a page that was loaded again shows the same conversation. If no page looks at a terminal, and its agent prints nothing for ten minutes, it ends.
 - **How does the page know what a working agent does?** Claude Code and Codex print one line of JSON for each action. `run_agent` reads these lines while the agent works, and `describe_line` in `agents.py` turns each one into words.
 - **When does a step count as failed?** When its agent ends with an error or without an answer, for example at a usage limit. `allnighter run --rounds 1` then ends with an error too, so the page says "It didn't work" and the reason.
 - **What happens to a running job?** It is a separate program with its own log. "Stop" ends it and everything it started. Closing the app does the same.
@@ -324,6 +335,7 @@ Host approves that number  ->  the same key now opens the room
 - It listens on `127.0.0.1`, so other computers can't reach it. It also refuses requests that arrive through another website's address.
 - It uses `textContent`, never `innerHTML`, so recorded text can't run as code.
 - Its buttons send a special header that other websites can't add.
+- A terminal can run commands, so it has a check of its own. A WebSocket can't carry that header, but a browser always says which page opens it. Only our own page is accepted, and only for a terminal that one of its buttons started.
 
 ## How pull requests stay safe
 
@@ -404,10 +416,13 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - The scan misses teams with private code, and teams that hand in at the last minute. It repeats itself when you rank, if the last one is old.
 - A hackathon with an ordinary name and no public list stays mostly hidden. In tests, the search alone found 16% to 34%.
 - Some hackathon sites refuse programs. Allnighter doesn't work around that. Save the page as a file and give it that instead.
-- The board trusts each laptop's clock for what is newest. Who gets a step is decided on GitHub, without clocks.
+- The board trusts each laptop's clock for what is newest. If one clock runs ahead, its older value can win against a newer one until that time is reached. So let Windows set the time by itself. Who gets a step is decided on GitHub, without clocks.
 - A teammate with version 0.6 or older doesn't know the locks. Both can then do the same step, so everybody should update.
 - While GitHub doesn't answer, a task can still be taken, so two members could get the same one.
 - Two windows of the same agent on one laptop count as one, so they can get the same task.
+- The terminal inside the page works on Windows only.
+- The warning about the same lines compares places in files. Two changes that don't touch can still break each other, and the tests before each push are there for that.
+- A teammate without an open app and without a working agent sends nothing, so changes made by hand are seen only while the app is open.
 - A rival's proof is found with patterns in its README. Unusual words are missed, and a claim can be untrue.
 - The check for buttons that do nothing looks only at the first page, and only at real buttons.
 - Removing a teammate takes away the team's private repository. What is on their laptop already stays there.
