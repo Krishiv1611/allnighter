@@ -381,7 +381,11 @@ function makeTask(task) {
     return item;
   }
   item.append(makeElement("span", "detail", `Done when: ${task.done_when}`));
-  if (task.holder) item.append(makeElement("span", "holder", `${describeHolder(task.holder)} is on it`));
+  if (task.holder) {
+    const holder = makeElement("span", "holder", `${describeHolder(task.holder)} is on it`);
+    addLast(holder, task.holder);
+    item.append(holder);
+  }
   if (task.by_hand && task.notes) item.append(makeElement("span", "detail", task.notes));
   const change = (name) => (value) => act("task/change", { id: task.id, [name]: value });
   const people = [...new Set([...plan.people.map((person) => person.name), task.person].filter(Boolean))];
@@ -420,7 +424,7 @@ function showPlanTasks() {
     ["For a person", open.filter((task) => !task.holder && task.by_hand), "Nothing needs a person."],
     ["Done", done, "The first one is the hardest."],
   ];
-  redraw("task-list", [groups, plan.people.map((person) => person.name), plan.solo], () => groups.map(([title, group, empty]) => {
+  redraw("task-list", [groups, plan.people.map((person) => person.name), plan.solo, plan.together.teammates.map((mate) => mate.last)], () => groups.map(([title, group, empty]) => {
     const column = makeElement("section");
     const list = makeElement("ul");
     list.append(...(group.length ? group.map(makeTask) : [makeElement("li", "nobody", empty)]));

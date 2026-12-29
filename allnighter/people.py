@@ -4,6 +4,7 @@ A person is on the board under three names:
   person/<name>          their agents. Written by their own laptop, so they have joined
   member/<name>          {"in": True} if somebody added them, {"in": False} if somebody removed them
   active/<name>/<what>   True while their app or one of their agents is at work (see say_active in board.py)
+  doing/<name>           what they wrote about themselves: "I'm working on..."
 """
 import json
 import re
@@ -15,12 +16,15 @@ from allnighter import github
 from allnighter.agents import AGENTS
 from allnighter.board import ACTIVE_LASTS, ME, get, list_values, open_board, put, read_board, read_rows
 from allnighter.git_tools import check_name
-from allnighter.hackathon import find_holder, read_tasks
+from allnighter.hackathon import find_holder, one_line, read_tasks
 from allnighter.locks import set_free
 from allnighter.settings import read_settings, write_settings
 from allnighter.team_sync import read_team, write_json
 
 # ---------- Who is here ----------
+
+
+DOING_LASTS = 4 * 60 * 60  # what somebody wrote about themselves is old news after this
 
 
 def is_active(row):
@@ -65,6 +69,17 @@ def find_work(rows, board, name):
     return work
 
 
+def read_doing(rows, name):
+    """What this person says they do by hand, or ""."""
+    row = rows.get(f"doing/{name}")
+    return row["value"] if row and row["value"] and time.time() - row["time"] < DOING_LASTS else ""
+
+
+def say_doing(project, me, text):
+    """"I'm working on..." for the team. An empty text ends it."""
+    put(project, f"doing/{me}", one_line(text, 120))
+
+
 def name_agent(agent):
     return AGENTS[agent]["name"] if agent in AGENTS else "Allnighter"  # it ranks, scans and makes videos by itself
 
@@ -76,6 +91,8 @@ def describe_team_now(rows, board, me):
         for work in find_work(rows, board, name)[:3]:
             what = work["title"] or work["what"] or (f"the step '{work['step']}'" if work["step"] else "something that has no name yet")
             lines.append(f"- {name}, {name_agent(work['agent'])}: {what}")
+        if doing := read_doing(rows, name):
+            lines.append(f"- {name}, by hand: {doing}")
     return "TEAMMATES RIGHT NOW, so don't do the same:\n" + "\n".join(lines[:6]) if lines else ""
 
 
@@ -86,7 +103,7 @@ def describe_people(rows, board, me):
         theirs = [row["time"] for key, row in rows.items() if key == f"person/{name}" or key.startswith(f"active/{name}/") or row["person"] == name]
         is_here = name == me or is_active(rows.get(f"active/{name}/app"))
         people.append({
-            "name": name, "agents": board.get(f"person/{name}", {}).get("agents", []), "version": board.get(f"person/{name}", {}).get("version", ""), "work": work, "seen": max(theirs, default=None),
+            "name": name, "agents": board.get(f"person/{name}", {}).get("agents", []), "version": board.get(f"person/{name}", {}).get("version", ""), "work": work, "doing": read_doing(rows, name), "seen": max(theirs, default=None),
             "status": "working" if work else "online" if is_here else "away" if theirs else "invited",
             "tokens": {key.partition("/")[2]: tokens for key, tokens in list_values(board, "usage").items() if key.partition("/")[0] == name},
         })

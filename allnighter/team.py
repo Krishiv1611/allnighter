@@ -10,6 +10,7 @@ from pathlib import Path
 from allnighter import github
 from allnighter.agents import AGENTS
 from allnighter.board import forget_own_plan, get, is_new_in_a_plan, list_values, put, read_board, read_rows, receive_board
+from allnighter.code_version import run_git
 from allnighter.git_tools import git
 from allnighter.hackathon import put_files_away
 from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member, take_name
@@ -37,6 +38,19 @@ a key Allnighter recognises. It can't recognise every secret.
 Stop any time: allnighter team off
 It deletes your saves, but teammates may already have copies.
 """
+
+
+FINISH = (
+    "\nIt is in a folder of its own: {folder}\n"
+    "Files that Git doesn't know, such as .env or node_modules, are only in {project}.\n"
+    "When it works and its tests pass, commit it. Then it has to reach the team's branch: git fetch origin, git merge origin/{branch}, "
+    "run the tests again, and git push origin HEAD:{branch}. If pushing is switched off, say so to the user instead."
+)
+ELSEWHERE = (
+    "The user has other work here, so their work is in a separate folder: {folder}\n"
+    "Don't edit it from this session, because then the team wouldn't get the progress. Ask the user to "
+    "open an agent in that folder. It will hear about this task by itself.\n"
+)
 
 
 def said_yes(question):
@@ -201,32 +215,35 @@ def make_taken_text(project, folder, save):
     branch = git(folder, "branch", "--show-current")
     where = f"Their unfinished code is now on the new branch {branch}, not committed yet."
     if Path(folder) != Path(project):
-        where += (
-            f"\nThe user has other work here, so it is in a separate folder: {folder}\n"
-            "Don't edit it from this session, because then the team wouldn't get the progress. Ask the user to "
-            "open an agent in that folder. It will hear about this task by itself."
-        )
+        where += FINISH.format(folder=folder, branch=(run_git(project, "branch", "--show-current") or "").strip() or "main", project=project)
     if save.get("left_out"):
         files = ", ".join(f"{file['name']} ({file['why']})" for file in save["left_out"])
         where += f"\nThese files were not sent: {files}. Ask {save['person']} if you need them."
     return f"{where}\n\n{text}"
 
 
-def run_take(project, options):
+def take_over(project, person, task_id, anyway=False, beside=False):
+    """Claim a teammate's work and get it. Returns (its folder, what an agent should read, the task's ID there). beside: always in a folder of its own."""
     team = get_team(project)
     fetch_team(project, team["url"])
-    save = find_save(project, options.person, options.task)
+    save = find_save(project, person, task_id)
 
     owner = claim_work(project, team["url"], save["person"], save["task"], team["me"])
-    if owner.lower() != team["me"].lower() and not options.anyway:
-        raise ValueError(f"{owner} already has this task. Talk to them first. To take it anyway, add --anyway")
+    if owner.lower() != team["me"].lower() and not anyway:
+        raise ValueError(f"{owner} already has this task. Talk to them first. To take it anyway, run: allnighter team take {save['person']} {save['task']} --anyway")
 
-    folder = take_work(project, save["person"], save["task"])
+    folder = take_work(project, save["person"], save["task"], beside)
     if Path(folder) != Path(project):
         prepare_new_folder(project, folder)
     keep_out_of_git(folder, [".allnighter/"])
     text = make_taken_text(project, folder, save)
-    save_received_handoff(folder, save, text, make_team_session(save["person"], save["task"]))
+    return folder, text, save_received_handoff(folder, save, text, make_team_session(save["person"], save["task"]))
+
+
+def run_take(project, options):
+    folder, text, _ = take_over(project, options.person, options.task, options.anyway)
+    if Path(folder) != Path(project):
+        print(ELSEWHERE.format(folder=folder))
     print(text)
     return 0
 

@@ -8,7 +8,7 @@ import json
 import subprocess
 import sys
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -117,6 +117,16 @@ def describe_folder(project, me, state):
     return {"place": my_place(project, me), "files": names, "since": state["since"]}
 
 
+def describe_last(events):
+    """The kind of the newest thing that an agent did. No command, no output and no prompt, because the page shows it to teammates."""
+    for event in reversed(events):
+        if event["kind"] == "edit":
+            return f"edited {PureWindowsPath(event['text'].split(', ')[0]).name}"  # it understands both kinds of paths
+        if event["kind"] == "command":
+            return "ran a command" + {True: ", and it worked", False: ", and it failed"}.get(event["passed"], "")
+    return ""
+
+
 def save_for_team(project):
     """Send every task that changed. Returns False if it failed; the reason goes into the state file."""
     team, state = read_team(project), read_state(project)
@@ -142,6 +152,7 @@ def save_for_team(project):
             handoff["continues"] = find_origin(task)
             handoff["last_active"] = task["last_active"]
             handoff.update(describe_folder(project, team["me"], state))
+            handoff["last"] = "" if handoff.get("quiet") else describe_last(task["events"])
             save_work(project, team["me"], task["id"], handoff)
             send_work(project, team["url"], team["me"], task["id"])
             state["sent"][str(task["id"])] = last_event

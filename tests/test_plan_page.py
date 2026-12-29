@@ -16,6 +16,7 @@ from allnighter.board import claim, get, put, read_board, read_rows, say_active
 from allnighter.hackathon import read_begin, save
 from allnighter.jobs import Worker
 from allnighter.rival_lists import CLOSED, read_file
+from allnighter.settings import read_settings
 from allnighter.setup_project import turn_on
 from allnighter.web import create_app
 from tests.test_hackathon import BRIEF, PROPOSED, TASK, prepare
@@ -698,6 +699,74 @@ def real_page(project, worker):
             yield page
     finally:
         server.should_exit = True
+
+
+def add_teammates(page, clash=""):
+    """The server's answer, as if two teammates were here."""
+    now = time.time()
+    more = {"files": [], "more": 0, "by_hand": False, "task": "", "agent": "claude", "last": "", "saved": now - 125, "seen": now, "shares": True}
+    mates = [
+        {**more, "name": "asha", "state": "working", "text": "Claude Code: build", "files": ["menu.py", "<b>न.py"], "more": 2, "last": "edited menu.py"},
+        {**more, "name": "ravi", "state": "stopped", "text": "Claude Code stopped at its usage limit: Save \"two\" allergies & more", "task": "7"},
+    ]
+    person = {"agents": [], "version": "", "work": [], "doing": "", "seen": now, "status": "away", "tokens": {}}
+    work = [{"agent": "claude", "step": "build", "title": "Read a photo of a menu", "what": "", "since": now - 60, "beside": False}]
+
+    def answer(route):
+        plan = route.fetch().json()
+        plan["people"] += [{**person, "name": "asha", "work": work, "status": "working"}, {**person, "name": "ravi"}]
+        plan["together"] = {"teammates": mates, "clashes": [{"text": clash}] if clash else [], "news": now - 900, "shares": True}
+        plan["tasks"][0]["holder"] = "asha/claude"
+        plan["has_team"] = True
+        route.fulfill(json=plan)
+
+    page.route("**/api/plan", answer)
+
+
+def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
+    page, sent = real_page, []
+    add_teammates(page, "asha and you changed the same lines of menu.py: line 5.")
+    page.route("**/api/plan/open", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={}))
+    for name in ("build", "video"):
+        page.go(name)
+        asha = page.locator("#mates li").first
+        asha.wait_for()
+        seen = asha.locator("summary").inner_text()
+        assert all(words in seen for words in ("asha", "working", "Claude Code: Read a photo of a menu", "menu.py, <b>न.py and 2 more", "2 min ago")), "files are text, never HTML"
+        assert "live" not in page.locator("#together").inner_text().lower(), "news from another laptop is always a little old"
+        assert page.locator("#clashes").inner_text() == "asha and you changed the same lines of menu.py: line 5."
+        assert "last heard from the team 15 min ago" in page.locator("#together-old").inner_text()
+    asha.locator("summary").click()
+    page.evaluate("refresh()")
+    assert "Their agent edited menu.py." in asha.locator("p").inner_text(), "it stays open"
+    page.go("build")
+    assert "asha's Claude Code is on it. It edited menu.py 2 min ago" in page.locator("#task-list").inner_text()
+    ravi = page.locator("#mates li").nth(1)
+    assert "Save \"two\" allergies & more" in ravi.inner_text() and asha.get_by_role("button").count() == 0
+    ravi.get_by_role("button", name="Go on with it").click()
+    wait_for(lambda: sent)
+    assert sent == [{"agent": "claude", "person": "ravi", "continue_task": "7", "here": True}] and "ravi" in page.says[0]
+
+
+def test_a_person_tells_the_team_what_they_do_by_hand_and_can_stop_sharing(project, real_page):
+    page = real_page
+    add_teammates(page)
+    page.go("team")
+    page.locator("#doing-title").click()
+    page.get_by_label("I'm working on").fill("The login <page>")
+    page.get_by_role("button", name="Tell the team").click()
+    page.get_by_text("You: The login <page>").wait_for()
+    page.get_by_role("button", name="I'm done with it").click()
+    page.get_by_text("What are you doing by hand?").wait_for()
+    page.get_by_label("My teammates see which files I change").uncheck()
+    wait_for(lambda: read_settings(project)["quiet"])
+
+
+def test_alone_the_strip_stays_away(real_page):
+    page = real_page
+    page.go("build")
+    page.locator("#task-list li").first.wait_for()
+    assert not page.locator("#together").is_visible()
 
 
 def test_the_page_says_when_a_button_did_not_work(real_page):

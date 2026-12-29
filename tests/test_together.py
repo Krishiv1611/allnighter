@@ -7,11 +7,13 @@ import pytest
 
 from allnighter import push, team_sync, together
 from allnighter.board import put, read_board, read_rows
-from allnighter.people import describe_people
+from allnighter.people import describe_people, describe_team_now, say_doing
 from allnighter.push import push_work
 from allnighter.settings import read_settings, write_settings
+from allnighter.storage import read_events
+from allnighter.tasks import find_tasks
 from allnighter.team_save import claim_work, list_saves, make_commit
-from allnighter.team_sync import allnighter_file, fetch_everything, has_unsaved_changes, read_state, save_for_team
+from allnighter.team_sync import allnighter_file, fetch_everything, has_unsaved_changes, read_state, read_team, save_for_team
 from allnighter.together import describe_together, read_theirs
 from tests.helpers import record, run_git, run_hook
 from tests.test_team import api, both_in_team, join  # noqa: F401 (fixtures)
@@ -387,6 +389,61 @@ def test_the_page_names_work_that_stopped(menu):
     [person] = look(asha)["teammates"]
     assert person["state"] == "stopped"
     assert person["text"] == "Claude Code stopped at its usage limit: Change the menu"
+
+
+def test_unfinished_work_of_a_closed_laptop_can_be_continued(menu, monkeypatch):
+    """Nobody said "stopped", because the laptop was simply closed."""
+    krish, asha = menu
+    put(krish, "person/krish", {"agents": ["claude"]})
+    record(krish, "prompt", "Change the menu", session="k1")
+    record(krish, "edit", "menu.py", session="k1")
+    task = str(find_tasks(read_events(krish))[0]["id"])
+    change(krish, 5, "krish")
+    share(krish, asha)
+    [person] = look(asha)["teammates"]
+    assert (person["state"], person["task"]) == ("away", ""), "without the app, they look away while they work"
+    later = time.time() + 11 * 60
+    monkeypatch.setattr(together.time, "time", lambda: later)
+    [person] = look(asha)["teammates"]
+    assert (person["state"], person["text"], person["task"]) == ("stopped", "Away, and this is unfinished: Change the menu", task)
+    claim_work(asha, read_team(asha)["url"], "krish", int(task), "asha")
+    fetch_everything(asha)
+    [person] = look(asha)["teammates"]
+    assert (person["state"], person["task"]) == ("away", ""), "somebody has it now"
+
+
+def test_the_page_names_the_kind_of_the_last_action_and_nothing_private(menu):
+    krish, asha = menu
+    put(krish, "person/krish", {"agents": ["claude"]})
+    record(krish, "prompt", "Change the menu", session="k1")
+    record(krish, "edit", str(krish / "secret plans" / "menu.py"), session="k1")
+    change(krish, 5, "krish")
+    share(krish, asha)
+    assert look(asha)["teammates"][0]["last"] == "edited menu.py"
+    record(krish, "command", "curl -H 'key: 123' example.com", session="k1", passed=False)
+    share(krish, asha)
+    assert look(asha)["teammates"][0]["last"] == "ran a command, and it failed"
+    write_settings(krish, {**read_settings(krish), "quiet": True})
+    record(krish, "edit", "other.py", session="k1")
+    share(krish, asha)
+    assert look(asha)["teammates"][0]["last"] == ""
+
+
+def test_what_a_person_does_by_hand_is_told_and_ends_by_itself(menu, monkeypatch):
+    krish, asha = menu
+    put(krish, "person/krish", {"agents": ["claude"]})
+    say_doing(krish, "krish", "  The login\npage ")
+    share(krish, asha)
+    [person] = look(asha)["teammates"]
+    assert (person["state"], person["text"], person["by_hand"]) == ("working", "The login page", True)
+    assert "- krish, by hand: The login page" in describe_team_now(read_rows(asha), read_board(asha), "asha"), "so that no agent does the same"
+    say_doing(krish, "krish", "")
+    share(krish, asha)
+    assert look(asha)["teammates"][0]["text"] == ""
+    say_doing(krish, "krish", "The login page")
+    later = time.time() + 5 * 60 * 60
+    monkeypatch.setattr("allnighter.people.time.time", lambda: later)
+    assert describe_people(read_rows(krish), read_board(krish), "krish")[0]["doing"] == "", "after some hours it is old news"
 
 
 def test_alone_there_is_nothing_to_show(krish):

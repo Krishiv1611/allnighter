@@ -34,7 +34,7 @@ from allnighter.lessons import add_lesson, list_lessons
 from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
-from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member
+from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member, say_doing
 from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
@@ -499,6 +499,7 @@ def add_plan(app, project, worker, our_page_only):
         "model": lambda data: save_choice(get_text(data, "agent", 20), get_text(data, "kind", 20), get_text(data, "model", 100), get_text(data, "effort", 20)),
         "push": lambda data: put(project, "no_push", None if data.get("on") else True),
         "quiet": lambda data: write_settings(project, {**read_settings(project), "quiet": not data.get("on")}),
+        "doing": lambda data: say_doing(project, get_person(project), get_text(data, "text", 120)),
         "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),

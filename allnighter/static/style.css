@@ -120,6 +120,18 @@ nav { display: grid; gap: 2px; }
 .page-link[aria-current] .sticker { --ink: #1a1330 !important; }
 [data-stage="team"].page-link { margin-top: 14px; }
 
+/* ---------- What the others do ---------- */
+
+.together { display: grid; gap: 6px; padding: 10px var(--pad); border-bottom: 1px solid var(--line); }
+.mates, .clashes { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; padding: 0; list-style: none; }
+.mates li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 100%; }
+.mates summary, #doing-box > summary { min-height: 36px; padding: 6px 0; }
+.mates summary > * { margin-right: 8px; overflow-wrap: anywhere; }
+.mates .age, .mates .files, #doing-box > summary { color: var(--quiet); font-size: 0.9375rem; }
+.mates .stopped .words { font-weight: 700; }
+.clashes li { padding: 10px 14px; border-radius: 10px; background: var(--warn-soft); font-weight: 700; overflow-wrap: anywhere; }
+.together > :is(ul, p):empty { display: none; }
+
 /* ---------- The top of each page ---------- */
 
 main { display: flex; flex-direction: column; min-width: 0; }

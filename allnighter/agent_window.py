@@ -16,8 +16,10 @@ from allnighter.hackathon import take_next
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.storage import read_events
-from allnighter.tasks import NAMES_STEP, RUN_PROMPT, TOGETHER_PROMPT, get_task, name_step
+from allnighter.tasks import NAMES_STEP, RUN_PROMPT, TOGETHER_PROMPT, get_task, make_continue_prompt, name_step
+from allnighter.team import take_over
 from allnighter.team_notes import allnighter_command
+from allnighter.team_sync import fetch_everything
 from allnighter.terminal import can_show
 
 
@@ -60,6 +62,17 @@ def open_conversation(project, events, show=None):
     return open_agent(project, agent, *AGENTS[agent]["resume_options"], conversation, show=show)
 
 
+def continue_work(project, agent, person, task_id, terminals):
+    """Go on with work that a teammate's agent left unfinished. terminals: None for a window of its own.
+
+    It gets a folder of its own. Otherwise this project would stay on that work's branch, and so would everything that the agents build next.
+    """
+    folder, _, number = take_over(project, person, task_id, beside=True)
+    fetch_everything(project)  # so that the page knows at once that we have it
+    show = (lambda command, agent: terminals.start(command, folder, agent)) if terminals else None
+    return open_agent(folder, agent, *AGENTS[agent]["open_options"], make_continue_prompt(number, get_saved_role(folder, agent)), show=show)
+
+
 def show_in(project, worker, terminals):
     """Puts a program into a terminal of the page. When it ends, somebody else may do what this agent had taken."""
     def give_back(terminal):
@@ -89,4 +102,6 @@ def open_from_page(project, worker, terminals, data):
         return open_conversation(project, steps, show)
     if data.get("agent") not in list_agents(project):
         raise ValueError("Choose an agent that is installed on this laptop.")
+    if data.get("continue_task"):
+        return continue_work(project, data["agent"], str(data.get("person", "")), int(data["continue_task"]), terminals if show else None)
     return open_for_step(project, data["agent"], show) if data.get("together") else open_agent(project, data["agent"], show=show)

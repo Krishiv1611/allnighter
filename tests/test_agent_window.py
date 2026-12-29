@@ -6,9 +6,11 @@ from allnighter.board import put, read_board
 from allnighter.settings import set_role
 from allnighter.storage import read_events
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
-from tests.helpers import record
+from allnighter.team_sync import save_for_team
+from tests.helpers import record, run_git
 from tests.test_hackathon import TASK, prepare
 from tests.test_plan_page import only_claude_is_installed, open_app, press, project, worker  # noqa: F401 (fixtures)
+from tests.test_team import add_login, api, both_in_team, join, no_background  # noqa: F401 (fixtures)
 
 
 @pytest.fixture
@@ -40,6 +42,29 @@ def test_a_person_can_do_a_step_together_with_an_agent(project, windows):  # noq
     assert [value for key, value in read_board(project).items() if key.startswith("claim/")] == ["me/claude"]  # nobody else begins it
     record(project, "prompt", command[-1])
     assert find_tasks(read_events(project))[0]["goal"] == TASK["title"]  # and not our instructions
+
+
+def test_work_that_stopped_goes_on_in_a_folder_of_its_own(both_in_team, repositories, windows, monkeypatch):  # noqa: F811
+    """In the same folder, it would stay on another branch, and so would everything that the agents build afterwards."""
+    krish, asha = both_in_team
+    task = add_login(krish)
+    save_for_team(krish)
+    before = run_git(asha, "status", "--branch", "--porcelain")
+    app = open_app(asha)
+    press(app, "open", agent="codex", person="krish", continue_task=task, expect=400)  # it isn't on this laptop, so nobody claims anything
+    press(app, "open", agent="claude", person="krish", continue_task=task)
+    [(command, folder)] = windows
+    assert folder.name == f"asha-krish-{task}" and (folder / "app.py").read_text() == "def login():\n    return 'half'\n"
+    assert run_git(asha, "status", "--branch", "--porcelain") == before
+    number = find_tasks(read_events(folder))[0]["id"]
+    assert f"This is Allnighter task {number}." in command[-1] and "\n" not in command[-1]
+    said = (folder / ".allnighter" / "handoff.md").read_text(encoding="utf-8")
+    assert "git push origin HEAD:main" in said and "Don't edit it from this session" not in said
+    assert "Add email login" in said
+
+    join(krish, repositories, "ravi")  # a third person is too late
+    press(open_app(krish), "open", agent="claude", person="krish", continue_task=task, expect=400)
+    assert len(windows) == 1
 
 
 def test_a_step_that_somebody_else_is_doing_is_not_started_twice(project, windows):  # noqa: F811

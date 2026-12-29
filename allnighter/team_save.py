@@ -168,8 +168,8 @@ def switch_to(project, branch, place):
         return False
 
 
-def take_work(project, person, task_id):
-    """Put a teammate's work on a new branch, still uncommitted. Returns the folder it is in.
+def take_work(project, person, task_id, beside=False):
+    """Put a teammate's work on a new branch, still uncommitted. Returns the folder it is in. beside: always in a new folder.
 
     A folder with unfinished work is never touched. The work then goes into a new folder beside it.
     """
@@ -181,7 +181,7 @@ def take_work(project, person, task_id):
 
     branch = find_free_branch(project, f"allnighter/{person}-{task_id}")
     folder = project
-    if git(project, "status", "--porcelain") or not switch_to(project, branch, place):
+    if beside or git(project, "status", "--porcelain") or not switch_to(project, branch, place):
         folder = project.parent / f"{project.name}-{branch.removeprefix('allnighter/')}"
         git(project, "worktree", "add", "--no-track", "-b", branch, str(folder), place)
     git(folder, "reset", "-q", f"{place}^")  # make it uncommitted again, as it was on their laptop

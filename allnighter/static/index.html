@@ -43,6 +43,24 @@
   </header>
 
   <main id="main">
+    <!-- ==================== What the others do, on top of every page ==================== -->
+    <section id="together" class="together" aria-label="What your team does" hidden>
+      <ul id="clashes" class="clashes" role="status"></ul>
+      <ul id="mates" class="mates"></ul>
+      <details id="doing-box">
+        <summary id="doing-title"></summary>
+        <form id="doing-form">
+          <label for="doing">I'm working on</label>
+          <div class="inline">
+            <input id="doing" name="text" maxlength="120" placeholder="The login page" autocomplete="off" required>
+            <button>Tell the team</button>
+            <button id="doing-clear" type="button" class="quiet">I'm done with it</button>
+          </div>
+        </form>
+      </details>
+      <p id="together-old" class="notice" role="status"></p>
+    </section>
+
     <!-- ==================== Tonight ==================== -->
     <div id="page-tonight" class="page" hidden>
       <header class="flood home">
@@ -496,6 +514,10 @@
           <h2 id="people-title">Who is in</h2>
           <p id="people-hint" class="hint">Who is working or has this app open right now. Teammates' laptops report it about once a minute.</p>
           <ul id="people" class="people"></ul>
+          <div id="shares-row" hidden>
+            <label class="check"><input id="shares" type="checkbox"> My teammates see which files I change, and what my agents did last</label>
+            <p class="hint">If you switch this off, your agents' unfinished work is still saved for the team, so that others can go on with it. To stop that too, run in a terminal: allnighter team off</p>
+          </div>
           <p id="people-result" class="result" role="status"></p>
           <form id="member-form">
             <label for="member">Add a teammate, with their GitHub name</label>
@@ -736,6 +758,7 @@
   <script src="/static/idea.js"></script>
   <script src="/static/findings.js"></script>
   <script src="/static/first.js"></script>
+  <script src="/static/together.js"></script>
   <script src="/static/results.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/models.js"></script>

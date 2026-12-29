@@ -87,7 +87,7 @@ def save_theirs(project, me):
         if not is_ours and not save.get("quiet") and time.time() - save["saved"] < ONE_DAY:
             base = (run_git(project, "merge-base", "HEAD", save["commit"]) or "").strip()
         theirs.append({
-            **{key: save.get(key, "") for key in ("person", "task", "commit", "agent", "saved", "stopped", "quiet")}, "goal": one_line(save.get("goal", ""), 100),
+            **{key: save.get(key, "") for key in ("person", "task", "commit", "agent", "saved", "stopped", "quiet", "last")}, "goal": one_line(save.get("goal", ""), 100),
             "since": save.get("since", {}), "taken_by": taken_by, "base": base, "files": read_changes(project, base, save["commit"]) if base else {},
         })
     write_json(allnighter_file(project, "theirs.json"), theirs)
@@ -183,20 +183,25 @@ def make_edit_note(project, session_id, folder):
 
 def describe_teammate(person, theirs):
     """What a teammate does, in words, and which files they have that we don't. theirs: the newest save of each of their folders."""
-    save = max(theirs, key=lambda save: save["saved"], default={"saved": None, "agent": "", "stopped": "", "taken_by": "", "goal": "", "files": {}, "since": {}, "quiet": False})
+    save = max(theirs, key=lambda save: save["saved"], default={"saved": None, "task": "", "agent": "", "stopped": "", "taken_by": "", "goal": "", "files": {}, "since": {}, "quiet": False})
     files = sorted(save["files"], key=lambda name: save["since"].get(name, 0), reverse=True)  # the newest first
     is_changing = save["saved"] and time.time() - save["saved"] < STILL_CHANGING
-    by_hand = bool(files) and not save["agent"] and not person["work"]
+    by_hand = not person["work"] and bool(person["doing"] or files and not save["agent"])
+    is_free = save["task"].isdecimal() and not save["taken_by"]  # somebody can go on with it
+    is_left = is_free and (save["stopped"] or files and person["status"] == "away" and not is_changing)  # without the app, somebody who works looks away
     state, text = {"online": "here"}.get(person["status"], person["status"]), ""
     if person["work"]:
         work = person["work"][0]
         text = f"{name_agent(work['agent'])}: {work['title'] or work['what'] or work['step'] or 'at work'}"
-    elif save["stopped"] and not save["taken_by"]:
-        state, text = "stopped", f"{name_agent(save['agent'])} stopped at {save['stopped']}: {save['goal']}"
+    elif person["doing"]:
+        state, text = "working", person["doing"]
+    elif is_left:
+        state, text = "stopped", f"{name_agent(save['agent'])} stopped at {save['stopped']}: {save['goal']}" if save["stopped"] else f"Away, and this is unfinished: {save['goal']}"
     elif by_hand and is_changing:
         state, text = "working", "Changes files by hand"
     return {
         "name": person["name"], "state": state, "text": text, "files": files[:3], "more": len(files[3:]), "by_hand": by_hand,
+        "task": save["task"] if is_left and not person["work"] else "", "agent": save["agent"], "last": save.get("last", ""),
         "saved": save["saved"], "seen": person["seen"], "shares": not save["quiet"],
     }
 
