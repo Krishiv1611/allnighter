@@ -321,9 +321,11 @@ function showJob() {
   find("job-title").textContent = job.ended ? `${what}: ${ends[job.result].toLowerCase()} after ${time}` : `${what}, ${time}`;
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
-  find("job-open").hidden = !job.ended || !["step", "read", "loop", "first", "replan"].includes(job.name); // to say what was wrong, or to ask why
+  find("job-open").hidden = !job.can_ask || !["step", "read", "loop", "first", "replan"].includes(job.name); // to say what was wrong, or to ask why
   const last = job.lines.findLast((line) => line.trim()) || "";
-  find("job-last").textContent = job.result === "failed" && !foundProblems ? `${last} ${adviseAfter(last, !find("job-open").hidden)}` : last;
+  // The last line is often about the push. What the agent itself said is more important, and stood hidden above it.
+  const [, said] = (job.result === "finished" && ["step", "read", "replan"].includes(job.name) && job.lines.findLast((line) => / new tokens: /.test(line))?.match(/ new tokens: (.*)/)) || [];
+  find("job-last").textContent = job.result === "failed" && !foundProblems ? `${last} ${adviseAfter(last, !find("job-open").hidden)}` : said ? `${said}${last.endsWith(said) ? "" : ` ${last}`}` : last;
   const text = job.lines.join("\n");
   const log = find("job-log");
   if (log.textContent === text) return;

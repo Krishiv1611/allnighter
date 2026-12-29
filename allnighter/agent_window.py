@@ -10,8 +10,8 @@ import shutil
 import subprocess
 
 from allnighter.agents import AGENTS
-from allnighter.board import release, say_stopped
-from allnighter.hack_commands import get_person, list_agents
+from allnighter.board import get, put, release, say_stopped
+from allnighter.hack_commands import get_person, list_agents, share
 from allnighter.hackathon import take_next
 from allnighter.locks import take
 from allnighter.people import name_agent
@@ -19,7 +19,7 @@ from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
 from allnighter.storage import read_events
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, TOGETHER_PROMPT, get_task, make_continue_prompt, name_step
-from allnighter.team import find_planned, find_save, take_over
+from allnighter.team import find_planned, find_save, list_unjoined, take_over
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team
 from allnighter.terminal import can_show
@@ -70,20 +70,55 @@ def continue_work(project, agent, person, task_id, terminals):
     It gets a folder of its own. Otherwise this project would stay on that work's branch, and so would everything that the agents build next.
     """
     fetch_everything(project)
-    planned = find_planned(project, find_save(project, person, task_id))
-    holder = f"{get_person(project)}/{agent}+taken"  # not the agent's usual name, because it gives that lock back when it takes its next step here
-    owner = take(project, read_team(project), planned, holder) if planned else holder
-    if owner != holder:
-        name, _, busy = owner.partition("/")
-        raise ValueError(f"{name}'s {name_agent(busy.partition('+')[0])} is doing this task right now.")
+    holder, planned = take_planned(project, agent, find_save(project, person, task_id)["goal"])
     try:
         folder, _, number = take_over(project, person, task_id, beside=True)
     except ValueError:
         release(project, holder)
         raise
     fetch_everything(project)  # so that the page knows at once that we have it
-    show = (lambda command, agent: terminals.start(command, folder, agent)) if terminals else None
+    show = show_taken(project, folder, holder, planned, terminals) if terminals else None
     return open_agent(folder, agent, *AGENTS[agent]["open_options"], make_continue_prompt(number, get_saved_role(folder, agent)), show=show)
+
+
+def take_planned(project, agent, goal):
+    """If this work is a task of our plan, nobody else may begin it meanwhile. Returns (we, the task's ID or "")."""
+    planned = find_planned(project, goal)
+    holder = f"{get_person(project)}/{agent}+taken"  # not the agent's usual name, because it gives that lock back when it takes its next step here
+    owner = take(project, read_team(project), planned, holder) if planned else holder
+    if owner != holder:
+        name, _, busy = owner.partition("/")
+        raise ValueError(f"{name}'s {name_agent(busy.partition('+')[0])} is doing this task right now.")
+    return holder, planned
+
+
+def open_taken(project, agent, place, terminals):
+    """The way back to work that we took over. The page Agents doesn't know its conversation, because it belongs to another folder."""
+    work = next((work for work in list_unjoined(project) if str(work["folder"]) == place), None)
+    if work is None:
+        raise ValueError("This work is in the project already, or its folder is gone.")
+    folder, events = work["folder"], read_events(work["folder"])
+    spoken = [event for event in events if event["kind"] not in ("received", "role")]
+    holder, planned = take_planned(project, spoken[-1]["agent"] if spoken else agent, work["goal"])
+    show = show_taken(project, folder, holder, planned, terminals) if terminals else None
+    if spoken:
+        return open_conversation(folder, events, show)
+    number = next(event["id"] for event in events if event["kind"] == "received")
+    return open_agent(folder, agent, *AGENTS[agent]["open_options"], make_continue_prompt(number, get_saved_role(folder, agent)), show=show)
+
+
+def show_taken(project, folder, holder, planned, terminals):
+    """Its terminal. When it ends, teammates must not go on reading that we are at work. Each of the two folders has a board of its own."""
+    person, _, who = holder.partition("/")
+
+    def give_back(terminal):
+        for place in (folder, project):
+            if planned and get(place, f"claim/{planned}") == holder:
+                put(place, f"claim/{planned}", "")
+            say_stopped(place, person, terminal.started, lambda name: name == who)
+            share(place)
+
+    return lambda command, agent: terminals.start(command, folder, agent, give_back)
 
 
 def show_in(project, worker, terminals):
@@ -99,6 +134,11 @@ def show_in(project, worker, terminals):
     return lambda command, agent: terminals.start(command, project, agent, give_back)
 
 
+def find_last_step(project, job):
+    """The record of the step that this job did, or [] if it ended before an agent began."""
+    return [event for event in read_events(project) if job and event["time"] >= job["started"] and event["kind"] == "prompt" and event["text"].startswith(RUN_PROMPT)]
+
+
 def open_from_page(project, worker, terminals, data):
     """What the page's buttons ask for. Returns the terminal, if it opens inside the page. A free conversation is always possible, also while an agent works on a step."""
     job = worker.job
@@ -109,12 +149,14 @@ def open_from_page(project, worker, terminals, data):
     if data.get("task"):
         return open_conversation(project, get_task(read_events(project), data["task"])["events"], show)
     if data.get("last_step"):
-        steps = [event for event in read_events(project) if job and event["time"] >= job["started"] and event["kind"] == "prompt" and event["text"].startswith(RUN_PROMPT)]
+        steps = find_last_step(project, job)
         if not steps:
             raise ValueError("The agent ended before its conversation began.")
         return open_conversation(project, steps, show)
     if data.get("agent") not in list_agents(project):
         raise ValueError("Choose an agent that is installed on this laptop.")
+    if data.get("folder"):
+        return open_taken(project, data["agent"], data["folder"], terminals if show else None)
     if data.get("continue_task"):
         return continue_work(project, data["agent"], str(data.get("person", "")), int(data["continue_task"]), terminals if show else None)
     return open_for_step(project, data["agent"], show) if data.get("together") else open_agent(project, data["agent"], show=show)

@@ -16,7 +16,7 @@ from allnighter.tasks import CONTINUE_PROMPT, NAMES_STEP, RUN_PROMPT, find_tasks
 from allnighter.team_sync import fetch_everything, save_for_team
 from tests.helpers import record, run_git
 from tests.test_hackathon import TASK, prepare
-from tests.test_plan_page import only_claude_is_installed, open_app, press, project, worker  # noqa: F401 (fixtures)
+from tests.test_plan_page import only_claude_is_installed, open_app, press, project, see, worker  # noqa: F401 (fixtures)
 from tests.test_team import add_login, api, both_in_team, join, no_background  # noqa: F401 (fixtures)
 
 
@@ -156,3 +156,30 @@ def test_only_a_free_question_is_possible_while_an_agent_works(project, windows,
     press(app, "open", agent="claude", together=True, expect=400)
     press(app, "open", agent="claude")
     assert len(windows) == 1
+
+
+def test_there_is_a_way_back_to_work_that_we_took_over(both_in_team, windows):  # noqa: F811
+    """Its folder was named nowhere. Whoever closed the terminal had lost the unfinished files of the last night."""
+    krish, asha = both_in_team
+    task = add_login(krish)
+    save_for_team(krish)
+    app = open_app(asha)
+    assert not [item for item in see(app)["waiting"] if "folder" in item]
+    press(app, "open", agent="claude", person="krish", continue_task=task)
+    folder = windows.pop()[1]
+    [item] = [item for item in see(app)["waiting"] if "folder" in item]
+    assert item["folder"] == str(folder) and "krish's work" in item["text"] and "Add email login" in item["text"]
+
+    press(app, "open", agent="claude", folder=str(folder))  # it was closed before its conversation began
+    assert windows.pop()[0][-1].startswith(CONTINUE_PROMPT)
+    record(folder, "prompt", CONTINUE_PROMPT, session="abc-1")
+    press(app, "open", agent="claude", folder=str(folder))
+    assert windows.pop() == (["claude", "--resume", "abc-1"], folder)
+    press(app, "open", agent="claude", folder=str(krish), expect=400)
+    assert not windows, "the page can't open agents anywhere else"
+
+    run_git(folder, "add", "-A")
+    run_git(folder, "commit", "-qm", "login")
+    assert [item for item in see(app)["waiting"] if "folder" in item], "it's only on its own branch"
+    run_git(asha, "merge", "-q", f"allnighter/krish-{task}")
+    assert not [item for item in see(app)["waiting"] if "folder" in item]

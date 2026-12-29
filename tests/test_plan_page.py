@@ -13,13 +13,16 @@ from fastapi.testclient import TestClient
 
 from allnighter import checks, hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board, read_rows, say_active
-from allnighter.hackathon import read_begin, save
+from allnighter.hackathon import add_note, read_begin, save
 from allnighter.jobs import Worker
 from allnighter.rival_lists import CLOSED, read_file
 from allnighter.settings import read_settings
 from allnighter.setup_project import turn_on
+from allnighter.tasks import RUN_PROMPT
+from allnighter.team_sync import fetch_everything, save_for_team
 from allnighter.web import create_app
-from tests.test_hackathon import BRIEF, PROPOSED, TASK, prepare
+from tests.helpers import record
+from tests.test_hackathon import BRIEF, PROPOSED, TASK, WINNERS, prepare
 from tests.test_team import api, both_in_team, sync  # noqa: F401 (fixtures)
 
 IDEAS = [PROPOSED, {**PROPOSED, "name": "NightNurse"}]
@@ -552,7 +555,7 @@ def test_two_teammates_see_the_same_plan(both_in_team, repositories, monkeypatch
 # ---------- The real page, in a real browser ----------
 
 def test_the_page_gets_what_the_research_found(project):
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     put(project, "rivals", [{"name": f"team{number}/app", "stars": 3} for number in range(70)])
     plan = see(open_app(project))
     assert plan["winners"]["lessons"] == ["b"] and plan["rivals"] == 70
@@ -623,7 +626,7 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
     from allnighter.browser import open_browser
 
     save(project, "brief", BRIEF)
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     put(project, "rivals", [])
     save(project, "ideas", [{**PROPOSED, "one_line": "<img src=x onerror=alert(1)>"}, IDEAS[1]])
     port = web.find_free_port(8970)
@@ -714,7 +717,7 @@ def real_page(project, worker):
 def add_teammates(page, clash=""):
     """The server's answer, as if two teammates were here."""
     now = time.time()
-    more = {"files": [], "more": 0, "by_hand": False, "task": "", "agent": "claude", "last": "", "saved": now - 125, "seen": now, "shares": True}
+    more = {"files": [], "more": 0, "by_hand": False, "task": "", "agent": "claude", "goal": "Save two allergies", "last": "", "saved": now - 125, "seen": now, "shares": True}
     mates = [
         {**more, "name": "asha", "state": "working", "text": "Claude Code: build", "files": ["menu.py", "<b>न.py"], "more": 2, "last": "edited menu.py"},
         {**more, "name": "ravi", "state": "stopped", "text": "Claude Code stopped at its usage limit: Save \"two\" allergies & more", "task": "7"},
@@ -980,3 +983,25 @@ def test_the_page_shows_what_a_teammate_does_and_what_is_left_for_us(project, wo
     asha = next(person for person in plan["people"] if person["name"] == "asha")
     assert [(work["agent"], work["what"], work["beside"]) for work in asha["work"]] == [("claude", "Choosing the proof", False), ("antigravity", "Research: Which dataset is free?", True)]
     assert plan["old"] == ["asha"] and plan["step"] not in ("evidence", "done") and not plan["holder"]
+
+
+def test_the_news_name_who_did_it_and_what_the_team_decided(both_in_team):  # noqa: F811
+    """A check also saves what a person has to do, and the page took that for the name of whoever ran it."""
+    krish, asha = both_in_team
+    put(asha, "check", {"code_version": "v", "problems": ["Missing license"], "person": ["Put the project online"]})
+    add_note(asha, "The API changed: /menu gives a list now")
+    save_for_team(asha)
+    fetch_everything(krish)
+    events = [(event["person"], event["text"], event["page"]) for event in see(open_app(krish))["events"]]
+    assert ("asha", "ran the check, and it found: Missing license", "check") in events
+    assert ("asha", "decided: The API changed: /menu gives a list now", "team") in events
+
+
+def test_a_conversation_is_offered_only_if_an_agent_began_one(project, worker):
+    app = open_app(project, worker)
+    worker.log.write_text("couldn't read it", encoding="utf-8")
+    worker.job = {"name": "read", "started": time.time() - 5, "ended": time.time(), "result": "failed"}
+    assert see(app)["job"]["can_ask"] is False
+    record(project, "prompt", RUN_PROMPT + " it")
+    del worker.job["can_ask"]  # it is looked up once for each job
+    assert see(app)["job"]["can_ask"] is True

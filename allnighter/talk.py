@@ -13,7 +13,7 @@ from allnighter.autopilot import STEP_TIMEOUT, add_usage, only_one, run_prompt, 
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_text
-from allnighter.hackathon import choose_step, describe_time, get_phase, one_line, read_tasks
+from allnighter.hackathon import choose_step, describe_freeze, describe_time, one_line, read_tasks
 from allnighter.notes import told_folder
 from allnighter.people import describe_team_now, find_work, name_agent
 from allnighter.push import push_work
@@ -134,7 +134,7 @@ def make_talk_text(project, message_id):
         ALONE if message.get("alone") else BUSY.format(who=message.get("worker", "Another agent changes")),
         "\n".join(filter(None, [
             "NOW",
-            brief and f"{brief['name']}: {describe_time(brief)}.{' Feature freeze: agents only do tasks of the kind fix now.' if get_phase(brief) == 'finish' else ''}",
+            brief and f"{brief['name']}: {describe_time(brief)}. {describe_freeze(brief)}",
             idea and "Idea: " + to_text(pick(idea, "name", "one_line", "user", "main_path", "features")),
             f"The next step of the plan: {choose_step(board, get_code_version(project))}",
             "Open tasks: " + (to_text(shown[:SHOWN_TASKS]) if shown else "none"),

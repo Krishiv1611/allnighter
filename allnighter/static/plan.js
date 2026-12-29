@@ -5,7 +5,7 @@ const STEPS = {
   adopt: ["Take over what you have", "An agent reads your code and your words, tries what works, and lists what is missing. Then the work goes on from there."],
   read: ["Which hackathon is it?", "Paste its link. An agent saves how judges decide, the deadline and what you must hand in."],
   hunt: ["Find everybody who takes part", "An agent leads the search for rivals: it learns what entries have in common, tries new words, and looks on the web. Python reads GitHub for it."],
-  research: ["Find out what wins here", "An agent studies past winners, and what they had in common."],
+  research: ["Find out what wins here, and who decides", "An agent studies past winners, and finds out who judges, how, and what they care about."],
   explore: ["Look for the idea that wins", "Agents read what the rivals build, suggest about 20 ideas from different starting points, and judge them. This takes a few minutes."],
   idea: ["Test the best ideas", "An agent looks for people who have the problem, opens the closest rivals, tries the riskiest part, and keeps three ideas."],
   council: ["Let the agents attack the ideas", "Every agent on this laptop looks on the web for what exists already, judges the ideas, and says why each could lose."],
@@ -113,7 +113,9 @@ function showTime() {
   find("line").style.setProperty("--freeze", getPlace(brief.freeze_time));
   find("line").classList.toggle("working", isAnyoneWorking());
   find("mark-start").textContent = `Started ${formatDay(brief.started)}`;
-  find("mark-freeze").textContent = brief.phase === "build" ? `New features stop ${formatDay(brief.freeze_time)}` : "New features have stopped";
+  const untilTheEnd = brief.freeze_time >= brief.deadline_time;
+  find("mark-freeze").textContent = brief.phase !== "build" ? "New features have stopped" : untilTheEnd ? "New features until the deadline" : `New features stop ${formatDay(brief.freeze_time)}`;
+  find("mark-freeze").disabled = brief.phase === "over";
   find("mark-end").textContent = `Submit by ${formatDate(brief.deadline_time)}`;
 
   const done = plan.tasks.filter((task) => task.status === "done");
@@ -169,8 +171,10 @@ function describeNow() {
   return [title, text];
 }
 
+let offeredPaste; // the failed reading for which we opened the field already
+
 function showNow() {
-  const { step } = plan;
+  const { step, job } = plan;
   const [title, text] = describeNow();
   find("now-title").textContent = title;
   find("now-text").textContent = text;
@@ -184,6 +188,12 @@ function showNow() {
   const isBusy = isJobRunning() || Boolean(plan.holder);
   find("read-form").hidden = step !== "read";
   find("read-button").disabled = isBusy || !getChosenAgent();
+  find("read-own").hidden = Boolean(plan.handover?.text || plan.ours);
+  if (step === "read" && job?.name === "read" && job.result === "failed" && offeredPaste !== job.started) { // the way out stood closed below the reason
+    offeredPaste = job.started;
+    find("pasted").closest("details").open = true;
+    if (Date.now() / 1000 - job.ended < 10 && document.activeElement === document.body) find("pasted").focus();
+  }
   find("solo-hint").hidden = step !== "read" || Boolean(plan.solo) || plan.has_team || plan.people.length > 1 || getPage() === "tonight"; // Tonight asks it itself
   find("about-form").hidden = !looksForIdeas;
   find("start-step").hidden = !canStart;
@@ -203,13 +213,17 @@ function showNow() {
   find("open-step").textContent = `Open ${stage.name}`;
   find("open-step").href = `#/${stage.page}`;
   find("open-step").className = ["choose", "done"].includes(step) ? "button main" : "button quiet"; // then it's all there is to do here
-  redraw("waiting", plan.waiting, () => (plan.waiting.length ? shorten("waiting", plan.waiting.map((item) => {
+  redraw("waiting", [plan.waiting, Boolean(plan.brief)], () => (plan.waiting.length ? shorten("waiting", plan.waiting.map((item) => {
     const row = makeElement("li", "", `${item.text} `);
+    if (item.folder) { // work that we took over. Its conversation belongs to that folder, so the page Agents doesn't show it
+      row.append(makeButton("Open it again", (button) => goBackTo(item.folder, button)));
+      return row;
+    }
     const link = makeElement("a", "", `Open ${PAGES.find(({ page }) => page === item.page).name}`);
     link.href = `#/${item.page}`;
     row.append(link);
     return row;
-  }), 3) : [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")]));
+  }), 3) : [makeElement("li", "nobody", plan.brief ? "Nothing right now. The agents have all they need." : "Nothing yet. After the rules are read, this list shows what only you can do.")]));
 }
 
 // ---------- Rules ----------
@@ -277,6 +291,17 @@ function showResearch() {
   const { winners, rival_list: rivals, brief } = plan;
   const fill = (id, items, empty) => redraw(id, items || [], () => (items?.length ? shorten(id, makeItems(items), 4) : [makeElement("li", "nobody", empty)]));
   fill("lessons", winners?.lessons, "An agent hasn't studied past winners yet.");
+  const judges = winners?.judges;
+  find("judges").hidden = !judges;
+  if (judges) {
+    find("judges-how").textContent = judges.how;
+    fill("judges-notice", judges.notice);
+    redraw("judges-people", judges.people, () => shorten("judges-people", judges.people.map((person) => {
+      const row = makeElement("li");
+      row.append(makeElement("b", "", person.who), `${person.work ? `, ${person.work}` : ""}. Cares about: ${person.cares} `, ...(/^https?:/.test(person.source) ? [makeLink(person.source, "Read it there")] : []));
+      return row;
+    }), 4));
+  }
   const { kinds = [], gaps = [], strongest = [], of } = plan.field || {};
   fill("open", [...gaps.map((item) => item.gap), ...(winners?.open || [])], "Nothing saved yet.");
   fill("crowded", [...kinds.map((item) => `${item.count} of ${of}: ${item.what}`), ...(winners?.crowded || [])], "Nothing saved yet.");
@@ -479,7 +504,7 @@ function showPeople() {
     words.append(
       makeElement("b", "", name), makeElement("span", `status ${person.status}`, states[person.status]),
       ...person.work.map((work) => makeElement("span", "work", describeWork(work))),
-      ...(plan.old.includes(person.name) ? [makeElement("span", "notice", "Has an old Allnighter, which doesn't see who does what. They should install the new one now.")] : []),
+      ...(plan.old.includes(person.name) ? [makeElement("span", "notice", " Has an old Allnighter, which doesn't see who does what. They should install the new one now.")] : []),
     );
     if (person.status === "invited") words.append(makeElement("span", "detail", hasTeam ? "They have to accept GitHub's invitation, and run: allnighter team on" : "On your list. They can't see this plan yet."));
     else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${formatNumber(used)} new tokens used`].filter(Boolean).join(", ")));
@@ -536,6 +561,16 @@ connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, 
 connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Now let an agent suggest ideas.");
 connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: readNumber(fields.tokens) }));
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
+async function chooseFeaturesUntil() {
+  const { brief } = plan;
+  const total = (brief.deadline_time - brief.started) / 3600, now = Math.round((brief.deadline_time - brief.freeze_time) / 360) / 10;
+  const hours = [...new Set([0, 1, 2, 3, 6, 12, 24, 48, now])].filter((number) => number === now || number < total).sort((a, b) => a - b);
+  const field = makeMenu("New features stop", hours.map((number) => [String(number), number ? `${number} ${number === 1 ? "hour" : "hours"} before the deadline` : "Never: build them up to the deadline"]), String(now), () => {});
+  const said = `This counts for the whole team. From ${formatDay(brief.last_call)} on, the video and the form come first, whatever you choose, so that you can always hand something in. What one of you asks for is built in any case.`;
+  if (await openDialog("Until when do the agents build new features?", said, "Save for the team", field)) await act("features-until", { hours: Number(field.value) });
+}
+
+find("mark-freeze").addEventListener("click", chooseFeaturesUntil);
 connectForm("deadline-form", "plan/deadline", (fields) => ({ deadline: new Date(fields.deadline.value).toISOString() }), "Saved. Every agent works towards the new deadline.");
 connectForm("note-form", "plan/note", (fields) => ({ text: fields.text.value }), "Saved.");
 connectForm("learn-form", "plan/learn", (fields) => ({ text: fields.text.value }), "Saved. Your next hackathon starts with it.");

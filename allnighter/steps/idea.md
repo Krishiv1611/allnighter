@@ -4,11 +4,12 @@ What wins, from real winners and judges:
 - One specific user with one painful problem. Vets, doctors and lawyers who solved their own problem beat developers. Start with what this team knows or can reach.
 - One main path that really works beats a platform with many half-built parts.
 - The AI has a limited, checkable role, and ordinary code does the measuring.
-- A judge can repeat it in one sentence.
+- It is strong twice. It earns points on each criterion, the heaviest first. And a tired person who saw forty entries remembers it in the evening, and argues for it. See below who judges and how.
+- A judge can repeat it in one sentence, and sees its best moment work within 30 seconds.
 - Real proof by the deadline: a real user, hours of running, a merged pull request, a measured result.
 - Where a sponsor's tool counts, the product is impossible without it.
 
-What loses: a chat window around a model, a problem that nobody on the team has seen, an idea that ten rivals had too, a demo that needs an explanation.
+What loses: a chat window around a model, a problem that nobody on the team has seen, an idea that ten rivals had too, a demo that needs an explanation, a correct and useful idea that nobody remembers, and a clever show that earns no points on the criteria.
 
 1. If the facts below don't say what the team knows well and who could try the project this week, ask the user in one message, and save it: allnighter about "..." Skip this if nobody is watching.
 2. Read what the team found out, if there is something below, and say for each what you do with it. Then choose the 5 strongest ideas: from the list below, two of them joined, or your own if it's better. Repair what the council says they lose with. Drop an idea if its main path needs more than half of the time left.
@@ -17,7 +18,7 @@ What loses: a chat window around a model, a problem that nobody on the team has 
    - Does it exist? Search the web for products, and run allnighter scan "<the words that the list suggests>". It saves nothing, so read what sounds close, and keep what does something similar: allnighter scan --keep <owner/name>. Then open the closest rival's repository, read its README and main code, and note what it does well and what it can't do.
    - Is there a better user, or a narrower problem, inside this idea? The first version is rarely the best one.
 4. Try the riskiest part of the best 2 in a new folder inside the computer's temporary folder, about 20 minutes each: one real call, one real document, one real page. Follow the rules about credits. If a key or a tool is missing, say so and try what you can without it.
-5. Keep 3. Write .allnighter/ideas.json, a list with your recommendation first and at most 20 words in each field, and run: allnighter save ideas .allnighter/ideas.json
+5. Keep 3, and recommend the one that is strong in both: on the criteria and with the people who judge. Test the second part: say its sentence as a judge would tell it to another judge. If it sounds like ten other entries, find a sharper user or a stronger moment first. Write .allnighter/ideas.json, a list with your recommendation first and at most 20 words in each field, and run: allnighter save ideas .allnighter/ideas.json
    Python opens each link and looks for the quote, so copy it exactly.
 6. If nobody is watching, stop here. Otherwise run: allnighter council. Every agent on this laptop then attacks the ideas in a fresh session. Replace an idea once if it exists already or can't win, repair what you can, and save all 3 again.
 7. Show the user the 3 with the council's points and the closest rival in a short table, wait for the choice, and run: allnighter choose "<name>"
@@ -25,7 +26,7 @@ What loses: a chat window around a model, a problem that nobody on the team has 
 "frontend" is false if judges will see a tool, an API or a device instead of screens. Then nothing asks for a website. Prefer an idea that wins the overall prize and a sponsor's prize with the same work.
 
 {"name": "...", "one_line": "at most 140 characters: what it does, for whom", "user": "a specific person, not 'everyone'",
- "main_path": "the steps from opening it to the moment it helps", "features": ["2 to 6 short names"],
+ "main_path": "the steps from opening it to the moment it helps", "moment": "what a judge sees working in the first 30 seconds and still tells others in the evening", "features": ["2 to 6 short names"],
  "need": [{"quote": "exact words of somebody who has the problem, or of a study", "source": "https://..."}, {"quote": "...", "source": "https://..."}],
  "rivals": [{"name": "owner/project or product", "does": "what it does well", "lacks": "what it can't do, seen in its code or README"}],
  "different": "what the closest rival can't do", "sponsors": {"<tool>": "what it does in the main path that nothing else could"},

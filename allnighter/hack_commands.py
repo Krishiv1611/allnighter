@@ -12,10 +12,11 @@ from allnighter.board import ME, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_phase, get_start,
-    get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
+    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_start,
+    get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_next,
 )
 from allnighter.first_place import HOURS, start_goal, stop_goal
+from allnighter.human_judges import describe_judges
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.notes import take_told
 from allnighter.models import KINDS, STEPS as MODEL_STEPS
@@ -97,7 +98,13 @@ def describe_research(project, board):
     from allnighter.find_rivals import count_rivals
 
     rivals = [f"{rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", []) if rival["description"]]
-    return f"{count_rivals(board['rivals'])} rivals are saved. Some of them:\n{mark_as_data(chr(10).join(rivals[:40]))}" if rivals else "No rivals are saved yet, so first run: allnighter scan"
+    brief = board["brief"]
+    return "\n".join([
+        f"The hackathon: {brief['name']}, by {brief.get('organiser') or 'an unknown organiser'}",
+        "Judges that its pages name: " + (to_text(brief.get("judges") or []) if brief.get("judges") else "none, so look for them"),
+        "How judges see the projects: " + to_text(brief.get("judging") or "unknown"),
+        f"{count_rivals(board['rivals'])} rivals are saved. Some of them:\n{mark_as_data(chr(10).join(rivals[:40]))}" if rivals else "No rivals are saved yet, so first run: allnighter scan",
+    ])
 
 
 def describe_idea(project, board):
@@ -114,6 +121,7 @@ def describe_idea(project, board):
         "We learned in earlier hackathons: " + to_text(list_lessons(board) or "nothing yet"),
         "Brief: " + to_text(pick(board["brief"], "criteria", "must", "tracks", "frontend", "old_code")),
         *filter(None, [describe_sponsors(board["brief"])]),
+        describe_judges(board),
         "Winners taught: " + to_text(pick(board.get("winners"), "lessons", "crowded", "open")),
         mark_as_data(describe_longlist(board) if explored else "Closest rivals:\n" + ("\n".join(rivals) or "none found")),
         *filter(None, [describe_findings(board)]),
@@ -158,6 +166,8 @@ def describe_plan(project, board):
         *filter(None, [describe_sponsors(board["brief"])]),
         "Requirements: " + to_text(board["brief"]["must"]),
         "Winners taught: " + to_text((board.get("winners") or {}).get("lessons", [])),
+        describe_judges(board),
+        f"New features stop in {max(0, get_freeze_time(board['brief']) - time.time()) / 3600:.0f} hours.",
         "We learned before: " + to_text(list_lessons(board) or "nothing yet"),
         describe_team(board),
         "Tasks that exist already, so don't repeat them: " + ("; ".join(one_line(task["title"], 80) for task in read_tasks(board).values() if task["status"] == "open") or "none"),
@@ -172,7 +182,7 @@ def describe_adopt(project, board):
 def describe_build(project, board):
     """Cheap facts, so that a new session doesn't have to explore the project first."""
     return "\n".join(filter(None, [
-        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "ai_role", "stack", "sponsors")),
+        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "moment", "ai_role", "stack", "sponsors")),
         describe_sponsors(board["brief"]),
         describe_code(project),
     ]))
@@ -244,7 +254,8 @@ def describe_improve(project, board):
         for task_id, task in read_tasks(board).items()
     ]
     return "\n".join(filter(None, [
-        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "features")),
+        "Idea: " + to_text(pick(board.get("idea"), "one_line", "user", "main_path", "moment", "features")),
+        describe_judges(board),
         describe_sponsors(board["brief"]),
         f"{hours:.0f} hours until new features stop, so one change may take at most {max(0.5, hours / 4):.1f} hours.",
         mark_as_data(describe_ranking(board["ranking"])) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
@@ -285,7 +296,8 @@ def describe_video(project, board):
     brief, idea = board["brief"], name_product(board)
     return "\n".join([
         f"At most {brief.get('video_seconds') or 180} seconds. Criteria: " + ", ".join(item["name"] for item in brief["criteria"]),
-        "Idea: " + to_text(pick(idea, "name", "one_line", "user", "main_path", "features", "different")),
+        "Idea: " + to_text(pick(idea, "name", "one_line", "user", "main_path", "moment", "features", "different")),
+        describe_judges(board),
         "Sponsor's tools: " + to_text(brief.get("sponsor_tools", [])),
         "Saved demo: " + to_text(board.get("demo") or "none. Save one with: allnighter save demo <file>"),
         describe_proof(project, board),
@@ -299,7 +311,7 @@ def describe_submit(project, board):
         "Requirements: " + to_text(board["brief"]["must"]),
         "The form's fields: " + to_text(board["brief"].get("form_fields") or "unknown, so use the usual ones: name, one line, problem, solution, how it works, built with, what's next"),
         "Rules about our code: " + to_text(pick(board["brief"], "old_code", "ai_use") or "none known. If AI helped, say so if the form asks"),
-        "How judges see it: " + to_text(board["brief"].get("judging") or "unknown"),
+        describe_judges(board),
         describe_criteria(board),
         *filter(None, [describe_sponsors(board["brief"])]),
         *([f"The product is called {board['title']}."] if board.get("title") else []),
@@ -327,7 +339,7 @@ def describe_jury(project, board):
     return "\n".join(filter(None, [
         describe_criteria(board),
         "Rules: " + "; ".join(filter(None, [*board["brief"]["must"], board["brief"].get("old_code"), board["brief"].get("ai_use")])),
-        "How judges see it: " + to_text(board["brief"].get("judging") or "unknown"),
+        describe_judges(board),
         "The repository: " + (re.sub(r"//[^/@]+@", "//", (run_git(project, "remote", "get-url", "origin") or "").strip()) or "not on GitHub yet"),  # without a password in it
         "What we hand in, and how we say that we meet each rule: " + to_text(board.get("submission") or "nothing yet"),
         "The team knows this already, so don't report it: " + "; ".join(problems) if problems else "",
@@ -415,8 +427,7 @@ def make_step_text(project, agent, take=False, skip=()):
 
     parts = []
     if "brief" in board:
-        frozen = " Feature freeze: no new features." if get_phase(board["brief"]) == "finish" else ""
-        parts += [f"{board['brief']['name']}: {describe_time(board['brief'])}.{frozen}", NO_MONEY]
+        parts += [f"{board['brief']['name']}: {describe_time(board['brief'])}. {describe_freeze(board['brief'])}".strip(), NO_MONEY]
     if step in ("build", "check", "test", "video", "submit"):
         parts.append(describe_missing_work(project, board, person))
     parts.append((STEPS / f"{step}.md").read_text(encoding="utf-8").strip())
@@ -465,7 +476,7 @@ def run_read(project, options):
     from allnighter.sources import read_sources
 
     if not read_sources(project, options.places):
-        raise ValueError("No page could be read. Open it in your browser, copy its text, and paste it on the page Rules, under \"The page doesn't let programs read it?\"")
+        raise ValueError("No page could be read. Open it in your browser, copy its text, and paste it in the app, under the link.")
     print("Saved as text, without the lines that repeat. Next, tell an agent: do the next hackathon step")
 
 
@@ -729,6 +740,12 @@ def run_push(project, options):
 
 def run_task(project, options):
     print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person))
+    share(project)
+
+
+def run_features_until(project, options):
+    set_features_until(project, options.hours)
+    print("Saved. New features are built up to the deadline. The video and the form still get their time." if not options.hours else f"Saved. New features stop {options.hours:g} hours before the deadline.")
     share(project)
 
 
@@ -1003,6 +1020,7 @@ def add_commands(commands, get_project):
     changing.add_argument("--person", help="who of the team does it")
     changing.add_argument("--next", action="store_true", help="before the other tasks")
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
+    add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")
     add("show", run_show, "print a part of the plan, such as idea or brief").add_argument("part")
     add("how", run_how, "print how a step is done").add_argument("step", choices=sorted(path.stem for path in STEPS.glob("*.md")))
     note = add("note", run_note, "tell every teammate's agents about a decision")

@@ -8,9 +8,11 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from allnighter import agent_window, terminal
-from allnighter.board import claim, get, read_board
+from allnighter.board import claim, get, put, read_board, say_active
+from allnighter.team_sync import fetch_everything, save_for_team
 from tests.test_hackathon import TASK, prepare
 from tests.test_plan_page import answer, open_app, press, project, real_page, see, wait_for, worker  # noqa: F401 (fixtures)
+from tests.test_team import add_login, api, both_in_team, no_background  # noqa: F401 (fixtures)
 
 pytest.importorskip("winpty")
 OURS = {"origin": "http://127.0.0.1", "host": "127.0.0.1"}
@@ -189,3 +191,26 @@ def test_the_terminal_in_a_real_browser(project, agent, real_page):  # noqa: F81
     assert "End this terminal?" in answer(page, "End it")
     page.locator("#terminal").wait_for(state="hidden")
     page.locator("#terminal-show").wait_for(state="hidden")
+
+
+def test_ending_the_terminal_of_work_that_we_took_over_frees_it(both_in_team, agent, monkeypatch):  # noqa: F811
+    """Teammates went on reading that we were at work, and nobody could go on with it."""
+    krish, asha = both_in_team
+    shared = []
+    monkeypatch.setattr(agent_window, "share", shared.append)
+    put(krish, "task/t1", {"title": "Add email login", "done_when": "it works", "kind": "feature", "status": "open", "files": [], "order": 1})
+    number = add_login(krish)
+    save_for_team(krish)
+    fetch_everything(asha)
+    app = open_app(asha)
+    name = open_terminal(app, person="krish", continue_task=number)
+    folder = next(iter(asha.parent.glob("asha-krish-*")))
+    say_active(folder, "asha", "claude+taken", "Goes on with work that had stopped")
+    plan = see(app)
+    assert plan["terminals"][0]["folder"] == str(folder) and not [item for item in plan["waiting"] if "folder" in item], "it's open, so it doesn't wait"
+    assert get(asha, "claim/t1") == "asha/claude+taken"
+    press(app, "terminal/end", id=name)
+    wait_for(lambda: not get(asha, "claim/t1") and not get(folder, "claim/t1") and not get(folder, "active/asha/claude+taken"))
+    wait_for(lambda: {folder, asha} == {*shared})
+    assert [item for item in see(app)["waiting"] if "folder" in item]
+    app.app.state.stop_others()

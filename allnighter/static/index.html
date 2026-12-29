@@ -77,7 +77,7 @@
         <p id="hack-idea" class="lead"></p>
         <div id="line" class="line" hidden>
           <div class="track" aria-hidden="true"><i id="line-now" class="line-now"></i><i class="line-freeze"></i><div id="stars"></div></div>
-          <div class="marks"><span id="mark-start"></span><span id="mark-freeze"></span><b id="mark-end"></b></div>
+          <div class="marks"><span id="mark-start"></span><button id="mark-freeze" type="button" title="Choose another moment"></button><b id="mark-end"></b></div>
         </div>
       </header>
       <div class="team-slot"></div>
@@ -197,6 +197,18 @@
             <button>Tell the team</button>
           </form>
         </div>
+      </section>
+      <section id="judges" aria-labelledby="judges-title" hidden>
+        <h2 id="judges-title">Who judges, and how</h2>
+        <p id="judges-how"></p>
+        <div class="columns even">
+          <ul id="judges-people" class="plain-list"></ul>
+          <div>
+            <h3>What they notice</h3>
+            <ul id="judges-notice" class="plain-list"></ul>
+          </div>
+        </div>
+        <p class="hint">Every idea is measured twice: on the criteria, and by whether these people would remember it and argue for it.</p>
       </section>
       <div class="columns even">
         <section aria-labelledby="lessons-title">
@@ -715,6 +727,7 @@
           <textarea id="pasted" name="pasted" rows="6"></textarea>
         </details>
         <button id="read-button" class="main">Read the hackathon</button>
+        <p id="read-own" class="hint">You have an idea or code already? Say it on the page <a href="#/idea">Idea</a>, and the agents start from there.</p>
       </form>
       <p id="solo-hint" hidden>Playing alone, or with friends? Say so on the page <a href="#/team">Team</a> first, because the plan depends on it.</p>
 

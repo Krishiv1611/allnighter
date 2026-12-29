@@ -19,7 +19,6 @@ from allnighter.code_version import get_code_version, run_git
 from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card, read_json
 from allnighter.evidence_plan import save_rival_proof
 from allnighter.find_rivals import count_rivals, scan_if_old
-from allnighter.hackathon import get_needed_rank
 from allnighter.locks import only_one_member
 
 BATCH = 8  # cards in one question
@@ -154,8 +153,8 @@ def rank(project, judges, count=CARDS):
     if not our_results:
         raise failures[0]
     before = len(failures)
-    while len(our_results) < SURE and len(failures) == before and get_place(our_results, known, criteria) <= get_needed_rank(board, len(known) + 1):
-        print("  We reached the target. I ask again, because one score can be luck...", flush=True)
+    while len(our_results) < SURE and len(failures) == before and get_place(our_results, known, criteria) == 1:
+        print("  We lead. I ask again, because one score can be luck...", flush=True)
         strongest = sorted(known, key=lambda name: get_total(known[name]["scores"], criteria), reverse=True)
         add(try_question((able[0], [cards[name] for name in strongest[:RIVALS_EACH_TIME]])))
     if failures:

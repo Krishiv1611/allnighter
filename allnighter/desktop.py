@@ -183,6 +183,8 @@ def start_hackathon(name, repository, on_github, friends, start_port):
 
     if not re.search(r"\w", name):
         raise ValueError("Write the hackathon's name first.")
+    if re.match(r"https?:|www\.|\S+\.\w{2,}/", name.strip(), re.IGNORECASE):
+        raise ValueError("This is a link. Write the hackathon's name here, and paste the link on the next page.")
     folder = read_name(repository) if repository.strip() else read_name(name.lower())
     if on_github:  # problems must show up before anything is made
         need_free_name(Path.home(), github.sign_in(Path.home()), folder)

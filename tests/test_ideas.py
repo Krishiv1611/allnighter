@@ -9,10 +9,10 @@ from allnighter import autopilot, explore
 from allnighter.adopt import hand_over
 from allnighter.board import get, list_values, put, read_board
 from allnighter.hack_commands import make_step_text
-from allnighter.hackathon import HOUR, choose_idea, choose_step, follow_team, leave_hackathon, list_open_tasks, read_tasks, save
+from allnighter.hackathon import HOUR, choose_idea, choose_step, follow_team, leave_hackathon, list_open_tasks, read_tasks, save, skip_step
 from allnighter.settings import read_settings
 from tests.helpers import run_git
-from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK
+from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, WINNERS
 from tests.test_plan_page import open_app
 from tests.test_hackathon import project as project_with_code  # noqa: F401 (the fixture)
 
@@ -35,7 +35,7 @@ def step(project):
 
 def finish_research(project):
     put(project, "rivals", [])
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
 
 
 def judge(question):
@@ -180,9 +180,9 @@ def test_the_search_reads_the_rivals_and_ranks_many_ideas(project, agents):
     assert [(item["what"], item["count"]) for item in field["kinds"]] == [("Chat", 3), ("Maps", 1)]  # Python counts, and project 99 doesn't exist
     assert field["strongest"] == [{"name": "team2/app", "strong": "fast", "lacks": "tests"}] and field["tools"] == {"Gemini API": 4}
     assert "ADMITS: No offline mode" in agents[0]
-    assert len(ideas) == 8 and {idea["from"] for idea in ideas} == {"people", "gaps", "sponsors", "winners"}
+    assert len(ideas) == 10 and {idea["from"] for idea in ideas} == {"people", "gaps", "sponsors", "judges", "winners"}
     text = make_step_text(project, "claude")
-    assert "Nobody helps offline" in text and "The best 8 of 8 ideas" in text
+    assert "Nobody helps offline" in text and "The best 8 of 10 ideas" in text
 
 
 def test_whoever_ends_first_hears_that_the_ideas_are_saved(project, agents, capsys):
@@ -195,8 +195,8 @@ def test_whoever_ends_first_hears_that_the_ideas_are_saved(project, agents, caps
     put(project, "claim/explore-1", "asha/allnighter")
     assert explore.explore(project, ["claude"]) is None
     last = capsys.readouterr().out.strip().splitlines()[-1]
-    assert last.startswith("Your 8 ideas are saved. asha is still at work on the ideas.") and "don't start it again" in last
-    assert describe_plan(project, Worker(project))["found"] == [{"person": "me", "count": 8}]
+    assert last.startswith("Your 10 ideas are saved. asha is still at work on the ideas.") and "don't start it again" in last
+    assert describe_plan(project, Worker(project))["found"] == [{"person": "me", "count": 10}]
 
 
 def test_the_teams_own_idea_is_judged_like_all_the_others(project, agents):
@@ -205,9 +205,9 @@ def test_the_teams_own_idea_is_judged_like_all_the_others(project, agents):
     finish_research(project)
     ideas = explore.explore(project, ["claude"])
     assert ideas[0]["name"] == "MenuMate" and ideas[0]["total"] > ideas[1]["total"]
-    assert {idea["from"] for idea in ideas} == {"team", "ours", "people", "gaps", "new"}
+    assert {idea["from"] for idea in ideas} == {"team", "ours", "people", "gaps", "judges", "new"}
     assert not any("ours" in question for question in agents if question.startswith("Judge"))
-    assert "The team's own idea, as it is today, is number 1 of 9" in explore.describe_longlist(read_board(project))
+    assert "The team's own idea, as it is today, is number 1 of 11" in explore.describe_longlist(read_board(project))
 
 
 def test_sixty_ideas_have_names_that_an_agent_can_repeat(project):
@@ -233,7 +233,7 @@ def test_another_agent_answers_if_one_cannot(project, agents, monkeypatch):
         return works(agent, question, **options)
 
     monkeypatch.setattr(agent_model, "ask_agent", answer)
-    assert len(explore.explore(project, ["claude", "codex"])) == 8
+    assert len(explore.explore(project, ["claude", "codex"])) == 10
 
 
 def test_the_same_idea_is_kept_once_but_one_person_can_have_several():
@@ -403,3 +403,69 @@ def test_a_link_of_googles_search_becomes_the_pages_own_address(monkeypatch):
     assert explore.find_real_address(google + "a") == "https://forum.example/1"
     assert explore.find_real_address(google + "b") == google + "b", "only a web address may replace it"
     assert explore.find_real_address("https://forum.example/2") == "https://forum.example/2"
+
+
+# ---------- The people who judge ----------
+
+def test_research_finds_out_who_judges(project):
+    """The criteria are filled in by people, and no step had asked who they are."""
+    save(project, "brief", {**BRIEF, "judges": ["Asha Rao, teacher of the deaf"], "judging": "a table round, 4 minutes each"})
+    put(project, "rivals", [])
+    put(project, "hunt", {})
+    skip_step(project, "adopt")
+    text = make_step_text(project, "claude")
+    assert "Who are they?" in text and "Asha Rao, teacher of the deaf" in text and "4 minutes each" in text
+    for judges in (None, "nobody", {"how": "live"}, {**WINNERS["judges"], "people": []}, {**WINNERS["judges"], "people": [{"who": "x"}]}):
+        with pytest.raises(ValueError):
+            save(project, "winners", {**WINNERS, "judges": judges})
+    save(project, "winners", WINNERS)
+
+
+def test_every_step_that_shapes_what_judges_see_knows_them(project):
+    from allnighter.hack_commands import FACTS
+
+    save(project, "brief", {**BRIEF, "judging": "only the video"})
+    put(project, "rivals", [])
+    put(project, "idea", {**IDEA, "moment": "a photo turns red where the nuts are"})
+    put(project, "check", {"problems": []})
+    said = lambda step: FACTS[step](project, read_board(project))  # noqa: E731
+    assert "only the video" in said("idea"), "before the research we know at least what the rules say"
+    save(project, "winners", WINNERS)
+    for step in ("idea", "plan", "improve", "video", "submit", "jury"):
+        assert "A school's head, education: cares about children who can use it alone" in said(step), step
+    for step in ("plan", "build", "improve", "video"):
+        assert "turns red where the nuts are" in said(step), step
+
+
+def test_the_search_and_the_council_think_of_the_people_who_judge(project, agents):
+    save(project, "brief", BRIEF)
+    finish_research(project)
+    explore.explore(project, ["claude"])
+    searches, council = [question for question in agents if "START HERE" in question], [question for question in agents if question.startswith("Judge")]
+    assert any("START HERE: the people who judge" in question for question in searches)
+    assert all("A school's head" in question and "strong twice" in question for question in searches)
+    assert council and all("A school's head" in question and '"human"' in question for question in council)
+
+
+def test_an_idea_that_people_remember_beats_one_that_only_fills_the_criteria(project, monkeypatch):
+    from allnighter import council
+
+    def ask_agent(agent, question, **_):
+        ideas = dict(line.removeprefix("Idea ").split(":", 1) for line in question.splitlines() if line.startswith("Idea "))
+        points = {number: (9, 2) if "Reads a menu" in idea else (7, "9/10") for number, idea in ideas.items()}
+        return json.dumps({number: {"scores": {"Impact": rules, "Quality": rules}, "human": human, "retell": "the red menu", "doubt": "is it right?", "loses": "x"} for number, (rules, human) in points.items()})
+
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", ask_agent)
+    save(project, "brief", BRIEF)
+    put(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Correct", "one_line": "Reads a menu and lists it"}])
+    result = council.ask_council(project, ["claude"])
+    assert (result["SafePlate"]["total"], result["Correct"]["total"]) == (76, 69), "the criteria are 70% of it"
+    assert (result["SafePlate"]["rules"], result["SafePlate"]["human"]) == (70, 90)
+    said = council.describe_council(result)
+    assert "a judge would tell the others: the red menu" in said and "a judge would doubt: is it right?" in said
+
+
+def test_an_idea_says_what_a_judge_sees_first(project):
+    save(project, "brief", BRIEF)
+    with pytest.raises(ValueError, match="moment"):
+        save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other", "moment": ""}])

@@ -268,3 +268,10 @@ def test_a_click_opens_a_project_and_leads_back(start, tmp_path):
             assert errors == []
     finally:
         server.should_exit = True
+
+
+def test_a_link_is_no_name(start, tmp_path):
+    """Many people have only a link. It became a private repository called https-kiro-hack.devpost.com."""
+    for link in ("https://kiro-hack.devpost.com", "www.kiro.dev/hack", "kiro.dev/hack"):
+        with pytest.raises(ValueError, match="paste the link on the next page"):
+            desktop.start_hackathon(link, "", False, "", 1)

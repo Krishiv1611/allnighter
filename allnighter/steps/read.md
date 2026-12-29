@@ -14,9 +14,10 @@ STEP: Read the hackathon.
  "sponsors": [{"tool": "the exact product, such as Gemini API", "counts": "must, criterion, prize or no", "why": "the name of the criterion or prize, or the rule", "credits": "what we get, for whom and until when, or empty", "claim": "the link where a person gets them"}],
  "tracks": ["name: prize"], "frontend": true, "video_seconds": 180,
  "judging": "how judges see projects: only the video, a live pitch (how many minutes, and for questions), a jury at our table, ...",
+ "judges": ["each named judge with their role, as the page writes it, or leave this empty"],
  "form_fields": ["every field of the submission form that the pages name"],
  "old_code": "what the rules say about code written before the start", "ai_use": "what they say about AI tools: allowed, must be named, limits",
- "people": [{"title": "what only a person can do before the end, such as: everyone registers", "until": "Sat 30 Jan, 18:00, or empty"}], "ai_judges": "yes, no or unknown", "target": 3}
+ "people": [{"title": "what only a person can do before the end, such as: everyone registers", "until": "Sat 30 Jan, 18:00, or empty"}], "ai_judges": "yes, no or unknown"}
 
 If the rules give no weights, use 1 for each. A quote for a criterion must contain its weight. The draft of our entry and the upload of the video needn't be in "people", because Allnighter adds them, and so are the credits. What only winners must do doesn't belong there either, so tell the user about it at the end. "frontend" is true if judges will see a user interface.
 

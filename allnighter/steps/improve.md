@@ -8,6 +8,7 @@ A higher score is only a sign. What wins is a product that one user understands 
    - Safety: can someone read another user's data, call our AI for free, or make it follow a text they typed? Check the routes that take input.
    - Hidden failures: an empty catch, a made-up answer when the AI or an API fails, a button that only looks finished. Judges read the code, so show the error honestly instead.
    - The biggest gap in the table, times its weight.
+   - The people who judge (see below): do they reach the idea's "moment" within 30 seconds, and could they retell it in one sentence?
    - Features: what do two or more leaders have that our user really needs?
    - Sponsors: where the use of a tool counts, does the main path need it, and does it do something that only this tool can do? Do the leaders use it better?
    - README: is every claim true in the code, and is the first screen enough to understand it?

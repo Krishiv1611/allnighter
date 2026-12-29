@@ -4,7 +4,7 @@
 
 function showOurs() {
   const { idea, ours, handover, brief } = plan;
-  find("ours-ask").hidden = Boolean(idea || ours || handover);
+  find("ours-ask").hidden = Boolean(idea || ours || handover?.text);
   find("ours-found").hidden = !handover || Boolean(idea || ours);
   find("ours-found").textContent = `${handover?.text ? `You said: "${handover.text}"` : `This folder has code already (${handover?.files} files).`} ${brief ? "An agent finds out what works, and the search for ideas starts from there." : "First read the hackathon. Then an agent takes it over."}`;
   find("ours-block").hidden = !ours || Boolean(idea);
@@ -43,7 +43,7 @@ function describeCouncil(name) {
   const council = plan.council[name];
   const join = (word) => [...new Set((council?.said || []).map((said) => said[word]?.replace(/\.$/, "")).filter(Boolean))].join("; ");
   const each = (council?.said || []).filter((said) => said.total !== undefined).map((said) => `${getAgentName(said.agent)} ${Math.round(said.total)}`);
-  return { total: council?.total, each: each.join(", "), loses: join("loses"), exists: join("exists"), test_first: join("test_first") };
+  return { total: council?.total, rules: council?.rules, human: council?.human ?? undefined, each: each.join(", "), loses: join("loses"), exists: join("exists"), test_first: join("test_first"), retell: join("retell"), doubt: join("doubt") };
 }
 
 // Real people's words with their links. Python looked for each one on its page.
@@ -77,12 +77,12 @@ function makeIdea(idea) {
   const voters = Object.entries(plan.votes).filter(([, name]) => name === idea.name).map(([person]) => person);
   const council = describeCouncil(idea.name);
   const facts = makeElement("dl", "facts");
-  facts.append(...makeFacts([["For", idea.user], ["How it helps", idea.main_path], ["Time to a working version", idea.hours && `${idea.hours} hours`], ["Sponsors' tools", describeUses(idea.sponsors)], ["What changes for you", idea.changes], ["Why it could lose", council.loses || idea.risk]]));
+  facts.append(...makeFacts([["For", idea.user], ["How it helps", idea.main_path], ["What judges see first", idea.moment], ["A judge would tell the others", council.retell], ["Time to a working version", idea.hours && `${idea.hours} hours`], ["Sponsors' tools", describeUses(idea.sponsors)], ["What changes for you", idea.changes], ["Why it could lose", council.loses || idea.risk]]));
   const more = makeElement("details");
   const moreFacts = makeElement("dl", "facts");
   moreFacts.append(...makeFacts([
     ["What rivals can't do", idea.different], ["Closest rivals", describeClosest(idea)], ["Exists already", council.exists], ["What we tried", idea.tried],
-    ["Biggest risk", idea.risk], ["Test this first", council.test_first], ["Proof we can get", idea.evidence.join("; ")],
+    ["Biggest risk", idea.risk], ["What a judge would doubt", council.doubt], ["Test this first", council.test_first], ["Proof we can get", idea.evidence.join("; ")],
   ]));
   more.append(makeElement("summary", "", "Rivals, risk and proof"), moreFacts);
   if (idea.need?.length) more.append(makeElement("h4", "", "Who has this problem"), makeProofOfNeed(idea));
@@ -102,7 +102,7 @@ function makeIdea(idea) {
     const bar = makeElement("div", "bar");
     bar.append(makeElement("i"));
     bar.firstChild.style.width = `${council.total}%`;
-    score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", `of 100, the council's estimate${council.each ? `: ${council.each}` : ""}`), bar);
+    score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", `of 100, the council's estimate${council.human === undefined ? "" : `. Criteria ${Math.round(council.rules)}, remembered by people ${Math.round(council.human)}`}${council.each ? `. ${council.each}` : ""}`), bar);
   }
   item.append(score, facts, more, makeElement("p", "voters", plan.solo ? "" : voters.length ? `Votes: ${voters.map((name) => (name === plan.me ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
   return item;
@@ -135,9 +135,9 @@ function showIdeas() {
   find("start-council").disabled = isJobRunning();
   const council = describeCouncil(idea.name);
   redraw("chosen-facts", [idea, council], () => makeFacts([
-    ["For", idea.user], ["The main path", idea.main_path], ["Features", idea.features.join("; ")], ["What rivals can't do", idea.different], ["Sponsors' tools", describeUses(idea.sponsors)], ["Closest rivals", describeClosest(idea)],
+    ["For", idea.user], ["The main path", idea.main_path], ["What judges see first", idea.moment], ["A judge would tell the others", council.retell], ["Features", idea.features.join("; ")], ["What rivals can't do", idea.different], ["Sponsors' tools", describeUses(idea.sponsors)], ["Closest rivals", describeClosest(idea)],
     ["What the AI does", idea.ai_role], ["Built with", Array.isArray(idea.stack) ? idea.stack.join(", ") : idea.stack], ["Proof we can get", idea.evidence.join("; ")],
-    ["Biggest risk", idea.risk], ["Why it could lose", council.loses], ["Exists already", council.exists], ["Test this first", council.test_first],
+    ["Biggest risk", idea.risk], ["Why it could lose", council.loses], ["What a judge would doubt", council.doubt], ["Exists already", council.exists], ["Test this first", council.test_first],
   ]));
 }
 

@@ -215,7 +215,7 @@ def describe_teammate(person, theirs):
         state = "no news"  # a claimed task lasts 45 minutes, also when the laptop is closed
     return {
         "name": person["name"], "state": state, "text": text, "files": files[:3], "more": len(files[3:]), "by_hand": by_hand,
-        "task": save["task"] if is_left and not person["work"] else "", "agent": save["agent"], "last": save.get("last", ""),
+        "task": save["task"] if is_left and not person["work"] else "", "agent": save["agent"], "goal": save["goal"], "last": save.get("last", ""),
         "saved": save["saved"], "seen": person["seen"], "shares": not save["quiet"],
     }
 

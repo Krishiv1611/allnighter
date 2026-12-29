@@ -1,8 +1,9 @@
 """The small things on the page that people notice: its own windows, nothing jumps away while it draws itself again, long lists, readable numbers, and stickers only for what is done."""
 import re
+import time
 from pathlib import Path
 
-from allnighter.board import get, read_board
+from allnighter.board import get, put, read_board
 from allnighter.hackathon import read_tasks
 from tests.test_plan_page import add_teammates, answer, project, real_page, worker  # noqa: F401 (fixtures)
 
@@ -235,3 +236,61 @@ def test_gits_own_words_are_one_click_away(real_page):  # noqa: F811
     problem = "asha/team isn't private, so Allnighter sent nothing."
     page.evaluate("refresh()")
     team.get_by_text("Team: not up to date. asha/team isn't private, so Allnighter sent nothing.").wait_for()
+
+
+def test_the_team_chooses_until_when_features_are_built(project, real_page):  # noqa: F811
+    page = real_page
+    page.go("tonight")
+    page.get_by_role("button", name="New features stop").click()
+    window = page.get_by_role("dialog")
+    assert "the video and the form come first" in window.inner_text()
+    window.get_by_label("New features stop").select_option("Never: build them up to the deadline")
+    window.get_by_role("button", name="Save for the team").click()
+    page.get_by_role("button", name="New features until the deadline").wait_for()
+    assert get(project, "brief")["finish_hours"] == 0
+
+
+def test_a_refused_link_shows_the_way_out(project, worker, real_page):  # noqa: F811
+    """The reason named another page, and the field for the text stood closed below it."""
+    for name in ("brief", "idea"):
+        put(project, name, None)
+    worker.log.write_text("https://x.dev doesn't let programs read it. Copy its text, and paste it in the app, under the link.", encoding="utf-8")
+    worker.job = {"name": "read", "started": time.time() - 3, "ended": time.time(), "result": "failed"}
+    page = real_page
+    page.go("tonight")
+    page.locator("#pasted").wait_for(state="visible")
+    assert "under the link" in page.locator("#job-last").inner_text()
+    assert not page.locator("#job-open").is_visible(), "no agent began, so there is no conversation"
+    assert page.locator("#read-own").is_visible(), "and whoever has an idea already reads where to say it"
+    put(project, "handover", {"text": "", "files": 4})
+    page.go("idea")
+    page.get_by_label("Your idea, in your own words").wait_for(), "code alone doesn't say what we want"
+
+
+def test_the_bar_says_what_the_agent_did(worker, real_page):  # noqa: F811
+    """It showed only the last line, which is about the push."""
+    worker.log.write_text("Claude Code, 4.0 minutes, 9,000 new tokens: The login works now.\nPushed to GitHub.\n", encoding="utf-8")
+    worker.job = {"name": "step", "step": "build", "started": time.time() - 240, "ended": time.time(), "result": "finished"}
+    real_page.go("tonight")
+    real_page.locator("#job-last").get_by_text("The login works now. Pushed to GitHub.").wait_for()
+
+
+def test_it_says_what_we_go_on_with_and_where_we_find_it_again(real_page):  # noqa: F811
+    page, sent = real_page, []
+    page.route("**/api/plan/open", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={}))
+    add_teammates(page)
+    page.go("tonight")
+    page.locator("#mates").get_by_role("button", name="Go on with it").wait_for()
+    page.evaluate("""() => {
+      const mate = plan.together.teammates[1];
+      Object.assign(mate, { goal: "The hackathon's step 'fix'", text: "Claude Code stopped at its usage limit: The hackathon's step 'fix'", files: ["menu.py"], more: 3, agent: "codex" });
+      showEverything({ ...structuredClone(plan), waiting: [{ page: "agents", folder: "C:/x/shop-ravi-7", text: "You went on with ravi's work." }] });
+      document.querySelector("#mates .stopped button").click();
+    }""")
+    assert "step 'fix'" not in page.locator("#mates").inner_text()
+    said = answer(page, "Go on with it")
+    assert "step 'fix'" not in said and "4 changed files" in said and "ravi's Codex stopped" in said and "your own files stay as they are" in said
+    page.evaluate("() => showEverything({ ...structuredClone(plan), waiting: [{ page: 'agents', folder: 'C:/x/shop-ravi-7', text: \"You went on with ravi's work.\" }] })")
+    page.locator("#waiting").get_by_role("button", name="Open it again").click()
+    page.wait_for_timeout(100)
+    assert [(item.get("continue_task"), item.get("folder")) for item in sent] == [("7", None), (None, "C:/x/shop-ravi-7")]

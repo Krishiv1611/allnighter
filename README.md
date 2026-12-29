@@ -157,19 +157,19 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | Read | The rules, judging criteria, deadline and requirements are saved. You are told about each one that isn't found in the source. |
 | Take over | Only if you have an idea or code already. An agent tries what works, lists what is missing, and goes on from there. |
 | Hunt | An agent leads the search for the other teams. Python scans GitHub without AI, the agent studies what entries have in common, tries new searches, and looks on the web. |
-| Research | Past winners show what these judges like. |
-| Idea | Agents read what up to 100 rivals build, think of about 20 ideas and test the best ones. You get three. Every agent on your laptop then says why each could lose. The team votes, and **you choose.** |
+| Research | Past winners show what these judges like. The agent also finds out who judges, how long they look at each entry and in which form, and what they care about. |
+| Idea | Agents read what up to 100 rivals build, think of about 20 ideas and test the best ones. You get three. Every agent on your laptop then says why each could lose. Each idea is measured twice: on the criteria, and by whether a tired judge would remember it and argue for it. The team votes, and **you choose.** |
 | Plan and build | The work is split into tasks that don't touch the same files, starting with one path that works from start to end. Every agent of every teammate takes the next free task, and hears when a teammate's finished code is missing. |
 | Proof | An agent looks at the rivals and the judges, tries proof in small, and suggests the kinds that would convince them. Python chooses, and makes tasks from it. This happens before the building starts, because real users and long runs take time. |
 | Check and fix | Python builds the project, starts it, runs its tests, clicks through the demo on a desktop and a phone, presses the other buttons too, and looks for leaked keys. Agents repair what fails, each time with a test. |
 | Test | Three agents try to break it: one as a real user, one as an attacker, and one reads the code and tests its tests. The agents that built the least of it do this. What they find is repaired, and then they look again. |
 | Fresh eyes | An agent that knows nothing about the project sees only its pictures, and says what it doesn't understand. |
-| Rank and improve | Our project is scored against its rivals, and the weakest points are fixed. This repeats until we reach the target rank, or until the score stops rising. |
+| Rank and improve | Our project is scored against its rivals, and the weakest points are fixed. This repeats until every single score puts us first, or until the score stops rising. |
 | Video and submission | At the very end, when nothing is left to build, repair or improve. The demo video, the answers for the form and a pitch with likely questions are made from what was proven. |
 | A stranger's look | Python opens your public repository and every link without your login, and installs and tests a fresh copy, as a judge would. |
 | Our own jury | An agent follows the README, uses the project, watches the video and checks every claim, with the hackathon's own criteria. What it finds is repaired. |
 
-In the last part of the time, new features stop and only fixing, the video and the submission are left. If repairs take longer than half of it, the video and the form go first. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
+**You decide how long new features are built.** Click "New features stop ..." under the time on the page Tonight, or run `allnighter features-until 1`. Without a choice it is 3 hours before the deadline, and less in a short hackathon. You can also build them up to the deadline. The video and the form keep their own time in any case: from 2 hours before the deadline on, they come before everything else. What one of you asks for is always built. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
 
 ### You have begun already
 

@@ -63,7 +63,8 @@
           <p>It gets a folder of its own, so its rules, rivals and ideas never mix with those of another one.</p>
           <form id="new-form">
             <label for="new-name">What is it called?</label>
-            <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required>
+            <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required aria-describedby="new-name-hint">
+            <p id="new-name-hint" class="hint">Its name, not its link. You paste the link on the next page.</p>
             <label for="new-repository">What should its repository be called?</label>
             <input id="new-repository" name="repository" maxlength="80" placeholder="night-owls" autocomplete="off" aria-describedby="new-repository-hint">
             <p id="new-repository-hint" class="hint">No idea yet? Any name works. You can change it on the page Team when you know what you build. Left empty, it gets the hackathon's name.</p>

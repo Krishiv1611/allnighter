@@ -22,14 +22,13 @@ from allnighter.testing import find_looks, has_time, is_asked, needs_jury, save_
 
 HOUR = 60 * 60
 TASK_KINDS = ("feature", "design", "fix", "evidence")
-DEFAULT_TARGET = 3  # the rank we want
 PLATEAU = 3  # rankings without a better score, before we stop improving
 NOISE = 5  # points. The same project got scores that differ this much, so a smaller step says nothing
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "name", "video")  # one agent is enough for these, and the others go on with what comes next
-BESIDE = {"hunt": ("research",), "submit": ("build", "check", "fix")}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
+BESIDE = {"hunt": ("research",), "submit": ("build", "check", "fix"), "fix": ("video",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
 SEARCHES = 3  # members who can look for ideas at the same moment
 MOST_ROUNDS = 6  # rankings without a better score on the way to first place. After that a person must look at it
 SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury")
@@ -111,7 +110,7 @@ def check_ideas(ideas, brief, has_rivals=False, ours=None):
     if not isinstance(ideas, list) or not 2 <= len(ideas) <= 5:
         raise ValueError("This must be a JSON list of 2 to 5 ideas, so that the team can choose.")
     for number, idea in enumerate(ideas):
-        need(idea, "name", "hours", "risk", "scores")
+        need(idea, "name", "hours", "risk", "scores", "moment")
         missing = [item["name"] for item in brief["criteria"] if item["name"] not in idea["scores"]]
         if missing:
             raise ValueError(f"{idea['name']}: also score {', '.join(missing)}, with the same names as in the brief.")
@@ -148,6 +147,13 @@ def check_winners(winners):
     need_list(winners["projects"], dict, "projects", '[{"name": "...", "what": "..."}]')
     for name in ("lessons", "crowded", "open"):
         need_list(winners.get(name, []), str, name, '["one short sentence", "another one"]')
+    judges = winners.get("judges")
+    if not isinstance(judges, dict) or not judges.get("how"):
+        raise ValueError('People decide, so also find out who judges and how: "judges": {"how": "...", "people": [...], "notice": [...]}. The step says what belongs there.')
+    need_list(judges.get("people"), dict, "people", '[{"who": "a name, or a kind of person", "cares": "..."}]')
+    need_list(judges.get("notice"), str, "notice", '["one short sentence", "another one"]')
+    if not judges["people"] or not all(person.get("who") and person.get("cares") for person in judges["people"]):
+        raise ValueError('"people" needs at least one entry with "who" and "cares". If nobody is named, describe the kind of person that judged earlier editions, and say so.')
     return winners
 
 
@@ -314,6 +320,7 @@ def save(project, kind, value, is_same=False):
         if not is_same:
             check_same_hackathon(brief, value)
         value["started"] = brief.get("started", value["started"])  # a new deadline doesn't start the hackathon again
+        value["finish_hours"] = brief.get("finish_hours")  # a person chose it, and no agent changes it by reading the rules again
     elif kind == "idea":
         value = check_idea(value)
     elif kind == "ideas":
@@ -417,6 +424,20 @@ def change_deadline(project, deadline):
     put(project, "brief", check_brief({**brief, "deadline": deadline}))
 
 
+def set_features_until(project, hours):
+    """The team decides how many hours before the deadline new features stop. 0: they never do."""
+    brief = get(project, "brief")
+    if brief is None:
+        raise ValueError("Read the hackathon first.")
+    try:
+        hours = float(hours)
+    except (TypeError, ValueError):
+        hours = -1
+    if not 0 <= hours <= get_total_time(brief) / HOUR:
+        raise ValueError("Choose a moment between the start and the deadline.")
+    put(project, "brief", {**brief, "finish_hours": hours})
+
+
 def read_tasks(board):
     """{id: task}. What became of a task has its own key, so giving it to someone else can't open it again."""
     results = list_values(board, "result")
@@ -498,10 +519,25 @@ def get_total_time(brief):
     return brief["deadline_time"] - get_start(brief)
 
 
+def get_reserve(brief):
+    """What repairs, the video, the form and a last look need at the end. In a hackathon of many days it isn't more."""
+    return min(max(0.15 * get_total_time(brief), HOUR), 3 * HOUR)
+
+
 def get_freeze_time(brief):
-    """New features stop here. The last 15% of the time is for fixing, the video and the submission."""
-    total = get_total_time(brief)
-    return brief["deadline_time"] - min(max(0.15 * total, HOUR), 24 * HOUR)
+    """New features stop here. The team can choose any other moment, up to the deadline itself."""
+    chosen = brief.get("finish_hours")
+    return brief["deadline_time"] - (get_reserve(brief) if chosen is None else chosen * HOUR)
+
+
+def get_last_call(brief):
+    """From here on the video and the form come first, whatever the team chose. Without them there is nothing to hand in."""
+    return brief["deadline_time"] - get_reserve(brief) * 2 / 3
+
+
+def describe_freeze(brief):
+    """For the agents, or "" while new features are built."""
+    return "New features have stopped. Agents do only repairs, the video, the submission, and what a person asks for." if get_phase(brief) == "finish" else ""
 
 
 def get_phase(brief, now=None):
@@ -529,15 +565,10 @@ def describe_time(brief, now=None):
 
 # ---------- What to do next ----------
 
-def get_needed_rank(board, projects):
-    """Our target, but always in the best third. Place 3 of 3 is no success."""
-    return 1 if board.get("goal") else min(board["brief"].get("target", DEFAULT_TARGET), max(1, projects // 3))
-
-
 def is_target_reached(board):
-    """On the way to first place, one lucky score is no lead."""
+    """We want first place, and one lucky score is no lead."""
     ranking = board.get("ranking")
-    return bool(ranking) and ranking["rank"] <= get_needed_rank(board, ranking["of"]) and (not board.get("goal") or ranking.get("sure", False))
+    return bool(ranking) and ranking["rank"] == 1 and ranking.get("sure", False)
 
 
 def is_stuck(board):
@@ -574,13 +605,12 @@ def can_climb(board):
     return bool(list_open_findings(board)) or (board.get("ranking") or {"time": 0})["time"] > board.get("improved", 0)
 
 
-def is_from_before_freeze(board, key, version):
-    """The team can be ready long before the freeze, and then go on after all. So at the end the video and the form need what was built since."""
-    made = board.get(key) or {}
-    return bool(
-        get_phase(board["brief"]) == "finish" and made.get("time", 0) < get_freeze_time(board["brief"])
-        and any(task["status"] == "done" and task.get("time", 0) > made.get("time", 0) for task in read_tasks(board).values())
-    )
+def is_missing(board, key):
+    """True if there is no video or form yet, or if the team was ready early and then built something more. Then the end needs a new one."""
+    if key not in board:
+        return True
+    made, end = (board[key] or {}).get("time", 0), min(get_freeze_time(board["brief"]), get_last_call(board["brief"]))
+    return time.time() >= end > made and any(task["status"] == "done" and task.get("time", 0) > made for task in read_tasks(board).values())
 
 
 # ---------- What somebody found out ----------
@@ -630,8 +660,8 @@ def list_open_tasks(board, person="", agent="", beside=False):
     finishing, hours_left = get_phase(board["brief"]) != "build", (board["brief"]["deadline_time"] - time.time()) / HOUR
 
     def is_too_late(task):
-        """At the end there is only time for repairs, the main path, and proof that is quick to get."""
-        return finishing and not (task["kind"] == "fix" or task.get("first") or task["kind"] == "evidence" and 2 * task.get("hours", 1) <= hours_left)
+        """At the end there is only time for repairs, the main path, proof that is quick to get, and what a person asked for."""
+        return finishing and not (task["kind"] == "fix" or task.get("first") or task.get("added") or task["kind"] == "evidence" and 2 * task.get("hours", 1) <= hours_left)
 
     tasks = [
         {**task, "id": task_id} for task_id, task in read_tasks(board).items()
@@ -704,12 +734,6 @@ def needs_fresh_eyes(board):
     return "video" if "video" in board and "video" not in seen else ""
 
 
-def is_last_call(board):
-    """The video comes at the very end, but half of the time after the freeze belongs to it and the form. Late repairs must not cost us both."""
-    brief = board["brief"]
-    return time.time() > (get_freeze_time(brief) + brief["deadline_time"]) / 2
-
-
 def is_early_check_due(board, version):
     """After the main path, after each repair, and from time to time. Not after every task, because a check takes minutes."""
     check = board.get("check")
@@ -719,6 +743,10 @@ def is_early_check_due(board, version):
     return check["code_version"] != version and (time.time() - last > EARLY_CHECK or board.get("repairing", 0) > last)
 
 
+def is_last_call(board):
+    return time.time() >= get_last_call(board["brief"])
+
+
 def list_due_steps(board, version):
     """Yield what this project needs, the most urgent first. The next one matters only if a step is skipped."""
     if "brief" not in board:
@@ -726,6 +754,18 @@ def list_due_steps(board, version):
     phase, check, ranking = get_phase(board["brief"]), board.get("check"), board.get("ranking")
     if phase == "over":
         yield "over"
+    tasks = list_open_tasks(board)
+    if is_last_call(board) and has_plan(board) and not (tasks and tasks[0].get("first")):  # whatever else is left to do, we can hand something in
+        if is_early_check_due(board, version) or not tasks and check and check["code_version"] != version:
+            yield "check"
+        if list_fixable(check, phase):
+            yield "fix"
+        if is_missing(board, "video"):
+            yield "video"
+        if is_missing(board, "submission"):
+            yield "submit"
+        if "final" not in board:
+            yield "final"
     if board.get("hunt") == "again" and phase == "build":  # a person asked for it
         yield "hunt"
     if is_asked(board):  # the same
@@ -755,18 +795,12 @@ def list_due_steps(board, version):
             yield "evidence"
         if board.get("working_name") and "names" not in board:
             yield "name"
-    tasks = list_open_tasks(board)
     if tasks:
         if not tasks[0].get("first"):  # the main path works
             if is_early_check_due(board, version):
                 yield "check"
             if check and check["code_version"] == version and list_fixable(check, phase):
                 yield "fix"
-            if is_last_call(board):
-                if "video" not in board:
-                    yield "video"
-                if "submission" not in board:
-                    yield "submit"
         yield "build"
     if check is None or check["code_version"] != version:
         yield "check"
@@ -781,11 +815,11 @@ def list_due_steps(board, version):
             yield "rank"
         if ranking and not is_target_reached(board) and not is_stuck(board) and ranking.get("time", 0) >= board.get("improved", 0) or can_climb(board):
             yield "improve"
-    if "video" not in board or is_from_before_freeze(board, "video", version):
+    if is_missing(board, "video"):
         yield "video"
     if needs_fresh_eyes(board) == "video":
         yield "eyes"
-    if "submission" not in board or is_from_before_freeze(board, "submission", version):
+    if is_missing(board, "submission"):
         yield "submit"
     final = board.get("final", {})
     if final.get("code_version") != version:
@@ -891,7 +925,8 @@ def choose_free_step(board, rows, version, person, skip=(), holder=""):
         step = choose_step(board, version, skip)
         owner = find_busy(board, rows, step, person, version, holder)
         if not owner:
-            return step, waits_for if step in ("done", "video") else ""  # what the teammate does now may still change what the video shows
+            can_wait = step == "done" or step == "video" and not is_last_call(board)  # what the teammate does now may still change what the video shows
+            return step, waits_for if can_wait else ""
         waits_for = waits_for or owner
         if step not in NOT_BLOCKING and choose_step(board, version, {*skip, step}) not in BESIDE.get(step, ()):
             return step, owner
@@ -960,7 +995,7 @@ def make_board_note(project, agent):
         lines += [f"- {finding['id']} {finding['person']}: {one_line(finding['topic'], 90)}: {one_line(finding['summary'], 180)}" for finding in findings]
     if "brief" in board:
         idea = f" You are building: {one_line(board['idea']['one_line'])}" if "idea" in board else ""
-        frozen, brief = get_phase(board["brief"]) == "finish", board["brief"]
+        brief, frozen = board["brief"], describe_freeze(board["brief"])
         rules = [f"{name}: {one_line(brief[key], 300)}" for name, key in (("Code from before the start", "old_code"), ("Use of AI", "ai_use")) if brief.get(key)]
         if rules:
             lines.append("Allnighter: rules of this hackathon that can disqualify us. " + " ".join(rules))
@@ -969,9 +1004,8 @@ def make_board_note(project, agent):
             lines.append("Allnighter: sponsors decide points here, so build around their tools. " + "; ".join(one_line(describe_sponsor(brief, item), 200) for item in focus))
         if list_values(board, "api") or any(item.get("credits") for item in brief.get("sponsors", [])):
             lines.append("Allnighter: sponsors' credits are limited. Start the project, its tests and experiments only like this: allnighter credits run -- <command>. See: allnighter credits")
-        rule = " Feature freeze: only fix, record the video and submit." if frozen else ""
         lines.append(
-            f"Allnighter: this project is for the hackathon {one_line(board['brief']['name'], 80)}.{idea}{rule} "
+            f"Allnighter: this project is for the hackathon {one_line(board['brief']['name'], 80)}.{idea} {frozen + ' ' if frozen else ''}"
             f"When the user asks for hackathon work, run: {allnighter_command()} next {agent}"
         )
     return "\n".join(lines)

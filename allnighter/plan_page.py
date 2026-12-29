@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 
 from allnighter import evidence
 from allnighter.adopt import hand_over
-from allnighter.agent_window import open_from_page
+from allnighter.agent_window import find_last_step, open_from_page
 from allnighter.agents import AGENTS, leave_out
 from allnighter.board import ME, get, hide_words, list_values, make_board, put, read_board, read_rows
 from allnighter.code_version import get_code_version
@@ -26,8 +26,8 @@ from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_phase, get_start,
-    is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, skip_step,
+    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
+    is_stuck, is_target_reached, leave_hackathon, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, skip_step,
 )
 from allnighter.jobs import Worker
 from allnighter.lessons import add_lesson, list_lessons
@@ -43,7 +43,7 @@ from allnighter.settings import read_settings, write_settings
 from allnighter.sources import has_sources
 from allnighter.sponsors import COUNTS, get_share
 from allnighter.talk import describe_talk, list_messages, say, stop_answer
-from allnighter.team import describe_agreement, look_at_team
+from allnighter.team import describe_agreement, list_unjoined, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
 from allnighter.terminal import Terminal, Terminals, add_terminals
@@ -149,9 +149,12 @@ def describe_events(rows, board, me):
             text, page = f"ran the check, and it found: {value['problems'][0]}", "check"
         elif key == "goal":
             text, page = "started the way to first place", "tonight"
+        elif kind == "note":
+            text, page = f"decided: {value['text']}", "team"
         else:
             continue
-        who = value.get("person") or value.get("by") or value.get("approved_by") if isinstance(value, dict) else ""
+        said = [value.get(key) for key in ("person", "by", "approved_by")] if isinstance(value, dict) else []
+        who = next((name for name in said if name and isinstance(name, str)), "")  # in a check, "person" is a list of what people must do
         events.append({"person": who or name_writer(row, me), "text": one_line(text, 160), "page": page, "time": row["time"]})
     return sorted(events, key=lambda event: event["time"], reverse=True)[:5]
 
@@ -177,6 +180,8 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         if doing:
             step = worker.job["step"] = doing[0]
             owner = ""
+    if worker.job and worker.job["ended"] and "can_ask" not in worker.job:
+        worker.job["can_ask"] = bool(find_last_step(project, worker.job))
     check, pictures = board.get("check"), find_pictures(project)
     if "video" not in board or rows["video"]["person"] != ME:
         pictures.pop("video", None)  # an old file, from another idea or before a teammate made a newer one
@@ -209,9 +214,12 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "can_skip": step in SKIPPABLE,
         "skipped": list_skipped(board),
         "pushes": not board.get("no_push"),
-        "waiting": [{"page": page, "text": text} for page, text in find_waiting(board, version)],
+        "waiting": [
+            {"page": "agents", "folder": str(work["folder"]), "text": f"You went on with {work['person']}'s work, and it isn't in the project yet: {one_line(work['goal'])}. It's in the folder {work['folder'].name}."}
+            for work in list_unjoined(project)
+        ] + [{"page": page, "text": text} for page, text in find_waiting(board, version)],
         "has_sources": has_sources(project),
-        "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief), "started": get_start(brief)},
+        "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief), "last_call": get_last_call(brief), "started": get_start(brief)},
         "sponsors": describe_sponsors(brief or {}),
         "credits": describe_use(board),
         "about": list_values(board, "about"),
@@ -493,6 +501,7 @@ def add_plan(app, project, worker, our_page_only):
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
         "evidence/stop": lambda data: evidence.stop_run(project, get_text(data, "id", 40)),
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),
+        "features-until": lambda data: set_features_until(project, data.get("hours")),
         "free": lambda data: free(project, data),
         "skip": lambda data: skip_step(project, data.get("step"), bool(data.get("undo"))),
         "repository": lambda data: set_name(project, get_text(data, "name", 80)),
@@ -525,7 +534,9 @@ def add_plan(app, project, worker, our_page_only):
 
     @app.get("/api/plan")
     def show_plan():
-        return {**describe_plan(project, worker, talks, searches), "terminals": terminals.describe()}
+        plan, shown = describe_plan(project, worker, talks, searches), terminals.describe()
+        open_folders = [terminal["folder"] for terminal in shown]
+        return {**plan, "waiting": [item for item in plan["waiting"] if item.get("folder") not in open_folders], "terminals": shown}
 
     @app.get("/api/models")
     def show_models():

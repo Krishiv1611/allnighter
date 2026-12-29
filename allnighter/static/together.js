@@ -17,7 +17,12 @@ function showAges() {
 
 function describeMate(mate) {
   const [work] = plan.people.find((person) => person.name === mate.name)?.work || [];
-  return work ? describeWork(work) : mate.text;
+  return work ? describeWork(work) : nameSteps(mate.text);
+}
+
+// "The hackathon's step 'fix'" is its name in our records. People know it by the name on this page.
+function nameSteps(text) {
+  return text.replace(/The hackathon's step '(\w+)'/, (name, step) => STEPS[step]?.[0] || name);
 }
 
 // What the teammate's agent did last on this task: "edited menu.py", 2 min ago.
@@ -30,12 +35,25 @@ function addLast(element, holder) {
 async function goOnWith(mate, button) {
   const agent = getChosenAgent();
   if (!agent) return tellPerson("Install an agent on this laptop first. The page Agents says what to do.");
-  if (!await askPerson(`Go on with what ${mate.name} left unfinished?`, "Go on with it", "It opens in a folder of its own, and the others see that you have it.")) return;
+  const count = mate.files.length + mate.more;
+  const what = `${getAgentName(agent)} begins where ${mate.name}'s ${getAgentName(mate.agent)} stopped${mate.saved ? `, with what was saved ${describeAgo(mate.saved)}` : ""}${count ? ` (${count} changed ${count === 1 ? "file" : "files"})` : ""}.`;
+  if (!await askPerson(`Go on with ${mate.name}'s work: ${nameSteps(mate.goal)}?`, "Go on with it", `${what} It works in a new folder beside this project, so your own files stay as they are. When it works and its tests pass, the agent joins it into the team's code. The others see that you have it.`)) return;
+  await waitWith(button, "Getting it...", () => openAgent({ agent, person: mate.name, continue_task: mate.task }));
+}
+
+function goBackTo(folder, button) {
+  const agent = getChosenAgent();
+  if (!agent) return tellPerson("Install an agent on this laptop first. The page Agents says what to do.");
+  return waitWith(button, "Opening it...", () => openAgent({ agent, folder }));
+}
+
+async function waitWith(button, text, work) {
+  const before = button.textContent;
   button.disabled = true;
-  button.textContent = "Getting it...";
-  await openAgent({ agent, person: mate.name, continue_task: mate.task });
+  button.textContent = text;
+  await work();
   button.disabled = false;
-  button.textContent = "Go on with it";
+  button.textContent = before;
 }
 
 function makeMate(mate) {

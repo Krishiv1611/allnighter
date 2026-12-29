@@ -8,6 +8,7 @@ STEP: Split the work so that every teammate's agents have something to do.
 2. Rules:
 - "first": true only for the ugly but complete main path on one laptop. Nothing else starts before it, so begin it with the riskiest part. It must work before half of the time is over.
 - "by_hand": true for what only a person can do: putting the main path online as soon as it works, making accounts and keys, asking real users. Agents skip these, and the user sees them in a list. Give the ones that the main path waits for "first": true and "until": "Wed 30 Dec, 12:00", because people must do them now. If one can fail, such as an account that needs approval, say in "notes" what we do without it, and by when we decide.
+- The idea's "moment" belongs to the main path. A judge reaches it within 30 seconds, without an account or an explanation, so the first task builds it and nothing gets in its way.
 - Every criterion needs a task that earns its points, and the heaviest ones need the most. Each prize we enter needs its sponsor's tool in the main path, not at the edge. The first task says what each tool that counts does there.
 - If the main path needs an AI service, it must also work when that service fails or its quota is used up: with a saved example that is clearly labelled as one. Judges may come days later.
 - Paid calls: the first task also puts every call to a sponsor's API into one place of the code, which reads the API's address from its environment variable.
@@ -16,7 +17,7 @@ STEP: Split the work so that every teammate's agents have something to do.
 - Spread tasks over the people and agents below, so that no single account reaches its limit.
 - Kinds: feature, design, fix, evidence. Start evidence that needs hours or other people early. An evidence task also gets "proof_kind": users (real people used it), expert, merged, run (hours without help), benchmark or tests. It counts as done when its result is recorded, and nobody plans the same proof again.
 - One task writes the README (screenshot, measured results, how it works, install steps), and saves the demo steps (see below). AI judges compare the README with the code.
-- Leave the last 15% of the time free. Allnighter freezes features then.
+- Plan so that everything is finished when new features stop (see below). The time after that belongs to repairs, the video and the form.
 - If the team found something out (see below), decide about each finding, and build the plan on what is worth it.
 
 3. The demo steps are used for checks and for the video. Python knows go, click, type (with into), press, see, scroll (pixels) and wait (seconds). A name is the visible text, or css=... for anything without one. After a click, "see" must name something that wasn't there before. Save them when the main path works: allnighter save demo .allnighter/demo.json

@@ -14,6 +14,7 @@ How to change things:
 - The idea's words, user or features: put what `allnighter show idea` prints into .allnighter/idea.json, change it, then: allnighter save idea .allnighter/idea.json. Its open tasks must fit it again.
 - Another idea: allnighter choose "<name>" --change. It drops all open tasks, so do it only if the person clearly wants that.
 - A wrong rule or deadline: the same with brief, and at the end --same
+- How long new features are built: allnighter features-until <hours before the deadline>. 0 means up to the end. What a person asks for is built in any case.
 - The video: .allnighter/video/story.json is its story, and the look is beside it. Then allnighter video --preview, and allnighter video. Keep what they didn't mention as it is.
 - The answers for the form: the same with submission
 - A better plan because of something new: read what the team found out (allnighter research), decide about each point with allnighter finding <id> <use, park or reject> "<why>", then add, change or drop tasks. At most 3 changes, and tell the person which ones and why.

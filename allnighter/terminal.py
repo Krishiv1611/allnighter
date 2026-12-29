@@ -36,7 +36,7 @@ class Terminal:
     def __init__(self, command, folder, agent, when_ended):
         import winpty
 
-        self.id, self.agent, self.when_ended = secrets.token_hex(8), agent, when_ended
+        self.id, self.agent, self.folder, self.when_ended = secrets.token_hex(8), agent, str(folder), when_ended
         self.started = self.last_used = time.time()
         self.text, self.pages, self.was_shown, self.is_over = "", [], False, False
         self.lock = threading.Lock()
@@ -120,7 +120,7 @@ class Terminals:
             terminal.end()
 
     def describe(self):
-        return [{"id": terminal.id, "agent": terminal.agent, "started": terminal.started} for terminal in self.open.values()]
+        return [{"id": terminal.id, "agent": terminal.agent, "folder": terminal.folder, "started": terminal.started} for terminal in self.open.values()]
 
 
 def is_our_page(headers):

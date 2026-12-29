@@ -18,6 +18,7 @@ from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
 from allnighter.setup_project import keep_out_of_git, turn_on
 from allnighter.shared_handoff import make_received_text, save_received_handoff
+from allnighter.storage import read_events
 from allnighter.tasks import make_team_session, name_step
 from allnighter.team_notes import allnighter_command
 from allnighter.team_save import claim_work, delete_my_saves, fetch_team, list_saves, take_work
@@ -172,6 +173,21 @@ def find_folders(project):
     return [Path(line.removeprefix("worktree ")) for line in listed if line.startswith("worktree ")]
 
 
+def list_unjoined(project):
+    """Work that we took over from teammates and that isn't in the project yet: [{"folder", "person", "goal"}]."""
+    if not (Path(project) / ".git" / "worktrees").is_dir():  # the page asks every few seconds, and most projects have none
+        return []
+    found = []
+    for folder in find_folders(project):
+        if not (folder / ".git").is_file() or not read_team(folder):  # the project itself, or a folder that somebody deleted
+            continue
+        taken = next((event for event in read_events(folder) if event["kind"] == "received" and event["session_id"].startswith("team-")), None)
+        is_joined = not git(folder, "status", "--porcelain") and len(git(folder, "branch", "-a", "--contains", "HEAD").splitlines()) > 1  # one is its own
+        if taken and not is_joined:
+            found.append({"folder": folder, "person": taken["session_id"].removeprefix("team-").rpartition("-")[0], "goal": taken["text"]})
+    return found
+
+
 def run_off(project, options):
     team = get_team(project)
     folders = [folder for folder in find_folders(project) if read_team(folder)]
@@ -208,9 +224,9 @@ def prepare_new_folder(project, folder):
     shutil.copy(allnighter_file(project, "team.json"), allnighter_file(folder, "team.json"))
 
 
-def find_planned(project, save):
+def find_planned(project, goal):
     """The ID of the open task in our plan that this work belongs to, or ""."""
-    return next((task_id for task_id, task in read_tasks(read_board(project)).items() if task["status"] == "open" and name_step("", task) == save["goal"]), "")
+    return next((task_id for task_id, task in read_tasks(read_board(project)).items() if task["status"] == "open" and name_step("", task) == goal), "")
 
 
 def make_taken_text(project, folder, save):
@@ -222,7 +238,7 @@ def make_taken_text(project, folder, save):
     where = f"Their unfinished code is now on the new branch {branch}, not committed yet."
     if Path(folder) != Path(project):
         where += FINISH.format(folder=folder, branch=(run_git(project, "branch", "--show-current") or "").strip() or "main", project=project)
-    if planned := find_planned(project, save):
+    if planned := find_planned(project, save["goal"]):
         where += f"\nIt is task {planned} of our plan. When it is on the team's branch, run this here, so that nobody builds it twice: {allnighter_command()} done {planned} \"what works now\""
     if save.get("left_out"):
         files = ", ".join(f"{file['name']} ({file['why']})" for file in save["left_out"])

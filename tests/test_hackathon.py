@@ -12,7 +12,7 @@ from allnighter.code_version import run_git
 from allnighter.git_tools import EMPTY_FOLDER
 from allnighter.hack_commands import describe_missing_work, make_step_text
 from allnighter.hackathon import (
-    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_free_step, choose_idea, choose_step, describe_status, finish_task, get_phase, hunt_again, is_old,
+    HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_free_step, choose_idea, choose_step, describe_status, finish_task, get_phase, hunt_again, is_old, edit_task, set_features_until,
     find_waiting, is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
 )
 from allnighter.team_save import make_commit
@@ -28,9 +28,13 @@ IDEA = {
     "features": ["Menu check"], "different": "any menu", "evidence": ["5 parents"], "approved_by": "Asha",
 }
 PROPOSED = {
-    **IDEA, "hours": 10, "risk": "menus as photos", "scores": {"Impact": 8, "Quality": 6},
+    **IDEA, "moment": "the photo of a menu turns red where the nuts are", "hours": 10, "risk": "menus as photos", "scores": {"Impact": 8, "Quality": 6},
     "need": [{"quote": "I read every label twice", "source": "https://forum.example/1"}, {"quote": "The menu never says it", "source": "https://forum.example/2"}],
     "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "OK: read one menu, 9 of 10 dishes right",
+}
+WINNERS = {
+    "projects": [{"name": "a"}], "lessons": ["b"],
+    "judges": {"how": "live, 4 minutes each", "people": [{"who": "A school's head", "work": "education", "cares": "children who can use it alone"}], "notice": ["tired of chat windows"]},
 }
 TASK = {"title": "Main path", "done_when": "it works", "kind": "feature"}
 TESTED = {"round": 1, "looks": {look: {} for look in LOOKS}, "time": 0, "code_version": "v1", "serious": 0, "begun": 0}  # and nothing was found
@@ -51,7 +55,7 @@ def list_work(project):
 
 def prepare(project, *tasks):
     save(project, "brief", BRIEF)
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     shared.put(project, "rivals", [])
     save(project, "idea", IDEA)
     if tasks:
@@ -132,16 +136,59 @@ def test_a_new_deadline_does_not_start_the_hackathon_again(project):
     save(project, "brief", BRIEF)
     shared.put(project, "brief", {**shared.get(project, "brief"), "started": time.time() - 42 * HOUR})
     before = shared.get(project, "brief")["started"]
-    soon = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() + 7 * HOUR))
+    soon = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() + 2 * HOUR))
     save(project, "brief", {**BRIEF, "deadline": soon})
     assert shared.get(project, "brief")["started"] == before and get_phase(shared.get(project, "brief")) == "finish"
     change_deadline(project, soon.replace("+00:00", "Z"))
     assert shared.get(project, "brief")["started"] == before
 
 
-@pytest.mark.parametrize("hours, expected", [(1, "build"), (30, "build"), (31, "finish"), (36, "over")])
+@pytest.mark.parametrize("hours, expected", [(1, "build"), (32, "build"), (34, "finish"), (36, "over")])
 def test_features_freeze_before_the_end(hours, expected):
     assert get_phase({"started": 0, "deadline_time": 36 * HOUR}, now=hours * HOUR) == expected
+
+
+def test_the_team_decides_how_long_new_features_are_built(project):
+    """The rule was the last 15% of the time, and nobody could change it."""
+    with pytest.raises(ValueError, match="Read the hackathon first"):
+        set_features_until(project, 1)
+    prepare(project, TASK)
+    shared.put(project, "brief", check_brief(begin(0.98)))  # 2 of 100 hours are left
+    see = lambda: (get_phase(shared.get(project, "brief")), [task["title"] for task in list_open_tasks(shared.read_board(project))])  # noqa: E731
+    assert see() == ("finish", [])
+    set_features_until(project, 0)
+    assert see() == ("build", [TASK["title"]]), "up to the deadline itself"
+    save(project, "brief", begin(0.98))
+    assert see()[0] == "build", "reading the rules again changes nothing"
+    set_features_until(project, 2.5)
+    assert see()[0] == "finish"
+    for wrong in (-1, 101, float("nan"), "soon"):
+        with pytest.raises(ValueError, match="between the start and the deadline"):
+            set_features_until(project, wrong)
+
+
+def test_what_a_person_asks_for_is_built_at_any_time(project):
+    """After the freeze it stood on the plan, and no agent ever took it."""
+    prepare(project, TASK)
+    edit_task(project, "new", title="A dark mode for the pitch", done_when="it is dark")
+    shared.put(project, "brief", check_brief(begin(0.98)))
+    assert [task["title"] for task in list_open_tasks(shared.read_board(project))] == ["A dark mode for the pitch"]
+
+
+def test_features_until_the_deadline_cost_us_neither_video_nor_form(project):
+    prepare(project, TASK)
+    now, early = {"code_version": "v1", "time": time.time()}, {"code_version": "v1", "time": time.time() - 9 * HOUR}
+    for key, value in {"task/0": {**TASK, "status": "done", "order": 0, "time": now["time"]}, "check": {**now, "problems": []}}.items():
+        shared.put(project, key, value)
+    shared.put(project, "brief", {**check_brief(begin(0.985)), "finish_hours": 0})
+    shared.put(project, "hunt", "again")
+    see = lambda **more: choose_step({**shared.read_board(project), **more}, "v1")  # noqa: E731
+    assert see() == "video", "also before a search that a person asked for"
+    assert see(video=early) == "video", "it doesn't show what was built since"
+    assert see(video=now) == "submit" and see(video=now, submission=early) == "submit"
+    assert see(video=now, submission=now) == "final"
+    shared.put(project, "hunt", {})
+    assert see(video=now, submission=now, final=now) == "build", "and then the building goes on"
 
 
 # ---------- The next step ----------
@@ -151,7 +198,7 @@ def test_a_person_can_ask_for_another_hunt(project):
         hunt_again(project)
     save(project, "brief", BRIEF)
     skip_step(project, "adopt")
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     assert choose_step(shared.read_board(project), "v1") == "explore", "projects from version 0.5 have searched already"
     hunt_again(project)
     assert choose_step(shared.read_board(project), "v1") == "hunt"
@@ -172,7 +219,7 @@ def test_the_steps_come_in_order(project):
     save(project, "hunt", {"learned": ["They name acme-sdk"], "hidden": "Teams without a README"})
     shared.put(project, "rivals", [])
     assert step() == "research"
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     assert step() == "explore"
     shared.put(project, "longlist", [])
     assert step() == "idea"
@@ -205,6 +252,10 @@ def test_the_steps_come_in_order(project):
     shared.put(project, "ranking", {"code_version": "v1", "rank": 3, "of": 3})
     assert step() == "improve"  # the last place is no success
     shared.put(project, "ranking", {"code_version": "v1", "rank": 2, "of": 30})
+    assert step() == "improve"  # and neither is the second one. We want to win
+    shared.put(project, "ranking", {"code_version": "v1", "rank": 1, "of": 30, "sure": False})
+    assert step() == "improve"  # one lucky score is no lead
+    shared.put(project, "ranking", {"code_version": "v1", "rank": 1, "of": 30, "sure": True})
     assert step() == "video"
     shared.put(project, "video", {})
     assert step() == "eyes"  # a stranger looks at the video
@@ -306,7 +357,7 @@ def begin(share_of_time, **changes):
 
 
 def test_the_video_comes_at_the_very_end(project):
-    """Made earlier, it shows a product that changes afterwards. 100 hours: new features stop after 85, and the last call is after 92.5."""
+    """Made earlier, it shows a product that changes afterwards. 100 hours: new features stop after 97, and the last call is after 98."""
     prepare(project, {**TASK, "kind": "fix"})
     now = {"code_version": "v1", "time": time.time()}
     for key, value in {"task/0": {**TASK, "status": "done", "order": 0, "time": now["time"]}, "check": {**now, "problems": []}}.items():
@@ -316,12 +367,12 @@ def test_the_video_comes_at_the_very_end(project):
         shared.put(project, "brief", check_brief(begin(share_of_time)))
         return choose_step({**shared.read_board(project), **more}, "v1")
 
-    assert [see(share) for share in (0.3, 0.62, 0.84, 0.9)] == ["build"] * 4, "something is still open"
-    assert see(0.95) == "video", "a repair that takes until the deadline must not cost us the video"
-    assert see(0.95, video=now) == "submit" and see(0.95, video=now, submission=now) == "build"
-    assert see(0.95, check={**now, "problems": ["npm test failed"]}) == "fix", "first it has to work"
+    assert [see(share) for share in (0.3, 0.62, 0.95, 0.975)] == ["build"] * 4, "something is still open"
+    assert see(0.985) == "video", "a repair that takes until the deadline must not cost us the video"
+    assert see(0.985, video=now) == "submit" and see(0.985, video=now, submission=now, final=now) == "build"
+    assert see(0.985, check={**now, "problems": ["npm test failed"]}) == "fix", "first it has to work"
     first = {key: {**task, "first": True} for key, task in shared.read_board(project).items() if key.startswith("task/")}
-    assert see(0.95, **first) == "build", "without a main path there is nothing to show"
+    assert see(0.985, **first) == "build", "without a main path there is nothing to show"
 
 
 def test_nobody_makes_the_video_while_a_teammate_still_adds_proof(project):
@@ -481,7 +532,7 @@ def test_a_step_holds_only_what_the_agent_needs(project):
 def test_reading_the_rules_early_does_not_eat_the_building_time(project):
     begins = time.time() + 10 * 24 * HOUR
     brief = check_brief({**BRIEF, "begins": to_iso(begins), "deadline": to_iso(begins + 24 * HOUR)})
-    assert get_phase(brief, begins + HOUR) == "build" and get_phase(brief, begins + 21 * HOUR) == "finish"
+    assert get_phase(brief, begins + HOUR) == "build" and get_phase(brief, begins + 22 * HOUR) == "finish"
     assert get_phase(brief) == "build"
     with pytest.raises(ValueError, match="after its deadline"):
         check_brief({**BRIEF, "begins": "2099-03-01"})

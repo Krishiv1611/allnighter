@@ -19,7 +19,7 @@ def start_goal(project, person):
     """Returns when it was started, by whoever was first."""
     board = read_board(project)
     if "brief" not in board or get_phase(board["brief"]) != "build":
-        raise ValueError("This works after the rules are read, and until new features stop.")
+        raise ValueError("This works after the rules are read, and until new features stop. You can choose that moment on the page Tonight.")
     old = find_old_versions(read_rows(project), board, person, BUILDS_WITH)
     if old:
         raise ValueError(f"{' and '.join(old)} must install the new Allnighter first. The old one doesn't see who does what, so two agents would do the same work.")

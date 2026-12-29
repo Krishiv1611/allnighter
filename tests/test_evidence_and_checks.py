@@ -27,7 +27,7 @@ from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
 from allnighter.web import find_free_port
 from allnighter.git_tools import git
 from tests.helpers import record, run_git
-from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, list_work, prepare, project  # noqa: F401 (a fixture)
+from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, WINNERS, list_work, prepare, project  # noqa: F401 (a fixture)
 
 SECOND = 1 / 3600  # in hours
 
@@ -661,7 +661,7 @@ def test_the_loop_stops_when_nothing_changes(project, monkeypatch):
     skip_step(project, "adopt")
     put(project, "rivals", [])
     put(project, "longlist", [])
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     names = []
     monkeypatch.setattr(autopilot, "run_agent", lambda _, name, *_rest: names.append(name) or {"tokens": 1, "answer": "ok", "out_of_usage": False})
     assert "changed nothing" in autopilot.run(project, ["claude", "codex", "antigravity"], "me", 10, 1, 1000)
@@ -957,7 +957,7 @@ def test_a_person_chooses_the_idea(project, monkeypatch):
     save(project, "brief", BRIEF)
     skip_step(project, "adopt")
     put(project, "rivals", [])
-    save(project, "winners", {"projects": [{"name": "a"}], "lessons": ["b"]})
+    save(project, "winners", WINNERS)
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
     monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: json.dumps(

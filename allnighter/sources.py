@@ -85,7 +85,7 @@ def find_helpful_links(address, links):
 
 def download(address):
     """Return the answer. A blocked or missing page becomes a ValueError that says what to do."""
-    save_it = "Open it in your browser, copy its text, and paste it on the page Rules. Or save it, then run: allnighter read <that file>"
+    save_it = "Open it in your browser, copy its text, and paste it in the app, under the link. Or save it, then run: allnighter read <that file>"
     try:
         answer = httpx.get(address, timeout=30, follow_redirects=True, headers=BROWSER)
     except NO_ANSWER as error:

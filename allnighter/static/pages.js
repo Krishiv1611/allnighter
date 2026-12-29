@@ -10,7 +10,7 @@ const STAGES = [
   },
   {
     page: "research", parts: ["hunt", "research"], name: "Research", lead: "What won here before, and who else is building right now.",
-    agents: "Hunt for everybody who takes part, and study past winners.",
+    agents: "Hunt for everybody who takes part, and study past winners and the judges.",
     you: "Read the lessons before you choose an idea.",
     get: "Patterns that win, ideas that are too common, and a list of rivals.",
   },
