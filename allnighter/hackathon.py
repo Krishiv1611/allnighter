@@ -450,6 +450,8 @@ def finish_task(project, task_id, result, person=""):
         raise ValueError(f"There is no task {task_id}.")
     if task["status"] == "done":
         raise ValueError(f"Task {task_id} is already done: {task.get('result')}")
+    if task["status"] == "dropped":
+        raise ValueError(f"This task was dropped meanwhile: {task.get('result')}. Leave your commits as they are, and take the next step.")
     if not result.strip():
         raise ValueError("Say what works now, and how you checked it.")
     if task.get("proof_kind") and not any(item.get("task") == task_id for item in list_values(read_board(project), "evidence").values()):

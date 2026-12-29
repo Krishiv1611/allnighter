@@ -115,6 +115,17 @@ def test_what_we_did_before_the_team_stays_ours(krish, api, no_background):
     assert not [key for key in saved if "/me" in key]
 
 
+def test_a_job_of_the_page_never_asks_on_a_terminal(krish, monkeypatch):
+    """It has no window. Windows calls its empty input a terminal all the same, so the button waited for an answer that nobody could type."""
+    asked = []
+    monkeypatch.setattr(github, "run_gh", lambda *_: (_ for _ in ()).throw(ValueError("You are not logged in")))
+    monkeypatch.setattr(github.subprocess, "run", lambda *arguments, **_: asked.append(arguments))
+    monkeypatch.setattr("sys.stdin", open(os.devnull))
+    with pytest.raises(ValueError, match="Sign in to GitHub first"):
+        github.sign_in(krish)
+    assert not asked
+
+
 def join_for_real(folder, repositories, monkeypatch, me):
     """Like the button on the page Team, but the team's repository is a folder of this test."""
     monkeypatch.setattr(team, "start_saving", lambda project, now=False: None)

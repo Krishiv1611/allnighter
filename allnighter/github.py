@@ -48,7 +48,7 @@ def sign_in(project):
     except ValueError as error:
         if str(error) == NOT_INSTALLED:
             raise
-        if not sys.stdin or not sys.stdin.isatty():  # the app started this, so nobody can type here
+        if not sys.stdout or not sys.stdout.isatty():  # the app started this, so nobody can type here. Windows calls an empty input a terminal too
             raise ValueError("Sign in to GitHub first: on the first page of the app, or in a terminal with gh auth login")
         print("Please sign in to GitHub first.")
         subprocess.run([shutil.which("gh"), "auth", "login", "--web", "--git-protocol", "https"], cwd=project)

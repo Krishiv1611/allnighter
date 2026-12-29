@@ -354,6 +354,15 @@ def test_an_idea_that_nobody_tried_begins_with_trying_it(project):
     assert not any("Find out first" in text for _, text in find_waiting(shared.read_board(project), "v1"))
 
 
+def test_a_task_that_somebody_dropped_does_not_come_back_as_done(project):
+    prepare(project, TASK)
+    task_id = next(name for name, task in read_tasks(shared.read_board(project)).items() if task["title"] == TASK["title"])
+    shared.put(project, f"result/{task_id}", {"status": "dropped", "result": "A person didn't want it any more"})
+    with pytest.raises(ValueError, match="dropped meanwhile: A person didn't want it"):
+        finish_task(project, task_id, "it works")
+    assert read_tasks(shared.read_board(project))[task_id]["status"] == "dropped"
+
+
 def test_the_same_credits_are_asked_for_once(project):
     save(project, "brief", {**BRIEF, "sponsors": [{"tool": "Gemini API", "counts": "no", "credits": "$100"}], "people": [{"title": "Ask for the $100 Gemini API credit"}, {"title": "Register"}]})
     assert sorted(task["title"] for task in read_tasks(shared.read_board(project)).values()) == ["Get the credits for Gemini API: $100", "Open the form for our entry now, and copy its fields", "Register"]
