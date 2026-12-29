@@ -24,7 +24,7 @@ KINDS = {
 }
 STAGES = {  # every step of which a person can choose the model
     "Find the idea": {
-        "read": "Read the rules", "hunt": "Find the rivals", "research": "Study past winners", "adopt": "Take over your project", "scout": "Research for you, and scouting",
+        "read": "Read the rules", "reread": "Read changed rules", "hunt": "Find the rivals", "research": "Study past winners", "adopt": "Take over your project", "scout": "Research for you, and scouting",
         "explore": "Look for ideas", "idea": "Test the best ideas", "council": "Attack the ideas", "name": "Suggest a name",
     },
     "Plan and build": {"plan": "Plan", "build": "Build", "fix": "Repair", "talk": "Answer you"},

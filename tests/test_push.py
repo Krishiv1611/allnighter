@@ -195,10 +195,10 @@ def test_the_loop_pushes_what_an_agent_committed(krish, repositories, monkeypatc
 def test_a_person_can_turn_it_off(krish, repositories, capsys):
     before = on_github(repositories)
     commit(krish, "menu.py", "menu = 1\n")
-    run_push(krish, SimpleNamespace(on=False, off=True))
+    run_push(krish, SimpleNamespace(on=False, off=True, late=False))
     assert push_work(krish, "krish") == "" and on_github(repositories) == before
     with pytest.raises(ValueError, match="the user pushes"):
-        run_push(krish, SimpleNamespace(on=False, off=False))
-    run_push(krish, SimpleNamespace(on=True, off=False))
-    run_push(krish, SimpleNamespace(on=False, off=False))
+        run_push(krish, SimpleNamespace(on=False, off=False, late=False))
+    run_push(krish, SimpleNamespace(on=True, off=False, late=False))
+    run_push(krish, SimpleNamespace(on=False, off=False, late=False))
     assert "Pushed 1 commit" in capsys.readouterr().out and on_github(repositories) != before

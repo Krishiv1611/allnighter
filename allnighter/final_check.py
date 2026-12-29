@@ -55,6 +55,17 @@ def save_online(project, link):
     return f"Saved, but {link} {trouble}. Open it in a private browser window, as a judge would." if trouble else "Saved. A stranger can open it."
 
 
+def save_submitted(project, person, link="", undo=False):
+    """A person pressed Submit on the hackathon's own page. Returns what to tell them."""
+    if undo:
+        put(project, "submitted", None)
+        return "The entry counts as not handed in again."
+    link = complete_link(link) if link.strip() else ""
+    put(project, "submitted", {"by": person, "link": link, "time": time.time()})
+    trouble = link and open_link(link)
+    return f"Saved, but {link} {trouble}. Some galleries open only after the deadline, so look at it once in a private browser window." if trouble else "Saved, and the whole team sees it. Keep the project online until the winners are named."
+
+
 def check_github(project):
     """Is the code that judges will read public, and is it our newest?"""
     problems = []

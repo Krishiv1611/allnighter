@@ -4,6 +4,7 @@
 const STEPS = {
   adopt: ["Take over what you have", "An agent reads your code and your words, tries what works, and lists what is missing. Then the work goes on from there."],
   read: ["Which hackathon is it?", "Paste its link. An agent saves how judges decide, the deadline and what you must hand in."],
+  reread: ["The organisers changed something", "An agent reads their pages again and corrects the deadline, the criteria and the rules here. If none of this matters, skip it."],
   hunt: ["Find everybody who takes part", "An agent leads the search for rivals: it learns what entries have in common, tries new words, and looks on the web. Python reads GitHub for it."],
   research: ["Find out what wins here, and who decides", "An agent studies past winners, and finds out who judges, how, and what they care about."],
   explore: ["Look for the idea that wins", "Agents read what the rivals build, suggest about 20 ideas from different starting points, and judge them. This takes a few minutes."],
@@ -161,6 +162,8 @@ function describeNow() {
   if (!getChosenAgent()) return [title, `${text} No agent is installed on this laptop yet. The page Agents says what to do.`];
   if (plan.holder) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
   if (step === "read" && plan.has_sources) return [title, "The page is saved. Now an agent has to write down what it asks for."];
+  if (plan.submitted && step === "done") return ["It's handed in", `${describePerson(plan.submitted.by)} said so on ${formatDate(plan.submitted.time)}. Keep the project online until the winners are named.`];
+  if (step === "over" && !plan.submitted) return ["The deadline has passed", "Nobody has said that your entry was handed in. Look at the hackathon's page now, and write to the organisers at once if it isn't there."];
   if (step === "done" && plan.waiting.length) return ["Almost ready to submit", "The agents are done. Look at what still waits for one of you, then submit it yourself. An hour early is best."];
   if (step === "choose" && plan.solo) return [title, "Compare the ideas, sleep on it if you can, and choose one."];
   if (step === "build") {
@@ -187,7 +190,7 @@ function showNow() {
   const [title, text] = describeNow();
   find("now-title").textContent = title;
   find("now-text").textContent = text;
-  const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`) }[step] || [];
+  const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`), reread: [...(plan.rules_changed?.new || []), ...(plan.rules_changed?.lost || []).map((name) => `Gone or changed: ${name}`)] }[step] || [];
   const known = Object.entries(plan.about).map(([person, text]) => `${describePerson(person)}: ${text}`);
   const looksForIdeas = ["adopt", "explore", "idea"].includes(step);
   if (plan.handover?.text && !plan.ours) known.unshift(`Your idea so far: ${plan.handover.text}`);

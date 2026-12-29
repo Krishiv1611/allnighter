@@ -40,6 +40,7 @@ from allnighter.models import find_kind, get_choice, make_options
 from allnighter.push import is_in_the_middle, push_work
 from allnighter.research import find_angles
 from allnighter.roles import can_edit
+from allnighter.rules_watch import look_if_old
 from allnighter.settings import get_saved_role
 from allnighter.sources import has_sources
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, name_step
@@ -439,6 +440,9 @@ def do_round(project, night):
     if night.same_check == 2:
         return f"The step '{step}' changes files of the project each time, so its result is always outdated. Add what your build writes to .gitignore."
     scan_if_old(project)
+    if look_if_old(project):
+        print("The organisers changed their page, so an agent reads it again.", flush=True)
+        return ""
     if step in ("build", "fix", "improve", "check", "final", "test", "rank"):  # what teammates finished belongs to it, and the longer we wait, the more clashes
         join_team_work(project, night.person)
     if step in ("check", "final"):

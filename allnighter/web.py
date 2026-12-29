@@ -29,6 +29,7 @@ from allnighter.hack_commands import get_person, introduce, list_agents, share
 from allnighter.jobs import Worker
 from allnighter.naming import follow_repositories, settle
 from allnighter.plan_page import add_plan, try_to
+from allnighter.rules_watch import look_if_old
 from allnighter.team_sync import fetch_everything, has_unsaved_changes, read_state, read_team, start_saving
 
 STATIC_FOLDER = Path(__file__).parent / "static"
@@ -197,6 +198,8 @@ def keep_in_sync(project, server):
                     print(said, flush=True)
                     share(project)
                 join_goal(project, server.worker)
+                if look_if_old(project):
+                    share(project)
         except Exception as error:  # without this, one bad moment, such as a busy database, would end the exchange with the team for good
             print(f"Couldn't sync with the team: {error}", flush=True)
         if settings_path(project).exists():

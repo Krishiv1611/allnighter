@@ -283,12 +283,30 @@ function showSubmission() {
     item.append(makeElement("span", "detail", before + answer));
     return item;
   }));
+  showHandingIn();
   find("start-final").disabled = isJobRunning();
   find("final-text").textContent = !final ? "Python opens your public repository and every link, and installs a fresh copy. After that, an agent plays the jury."
     : final.is_old ? "The code changed since the last look." : final.problems.length ? "A stranger still runs into these:" : "A stranger can open, install and test everything.";
   redraw("final-list", final, () => (final?.problems || []).map((text) => makeChecked("Failed", "Problem", text)));
   find("jury-block").hidden = !plan.jury;
   redraw("jury", [plan.jury, Math.floor(Date.now() / 60000)], () => (plan.jury ? [makeLook(plan.jury.round > 1 ? "Second look, after the repairs" : "First look", plan.jury)] : []));
+}
+
+// No program can see whether somebody pressed Submit on the hackathon's page, so this stays until a person says it.
+function showHandingIn() {
+  const { brief, submitted } = plan, now = Date.now() / 1000;
+  const isLate = Boolean(brief) && now >= brief.deadline_time;
+  find("hand-in").hidden = !brief || Boolean(submitted) || now < brief.last_call || now > brief.deadline_time + 24 * 3600;
+  redraw("hand-in", [isLate, isLate || Math.floor(now / 60)], () => {
+    const link = makeElement("a", "", "Say that it's done");
+    link.href = "#/submit";
+    return [isLate ? "The deadline has passed, and nobody has said that your entry was handed in. Look at the hackathon's page now. " : `Nobody has handed in the entry yet, and ${brief ? describeLeft(brief.deadline_time) : ""}. `, link];
+  });
+  find("submitted-block").hidden = !brief;
+  find("submitted-form").hidden = Boolean(submitted);
+  find("submitted-undo").hidden = !submitted;
+  redraw("submitted-text", submitted, () => (submitted ? [`Yes. ${describePerson(submitted.by)} said so on ${formatDate(submitted.time)}. `, ...(submitted.link ? [makeLink(submitted.link, submitted.link)] : [])]
+    : ["You do that on the hackathon's own page, at least an hour before the end. Look there once more for changed rules. No agent can see it, so say it here."]));
 }
 
 // ---------- Roles of your own, on the page Agents ----------
@@ -352,6 +370,8 @@ function showJob() {
 
 connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value, task: fields.task.value }), "Checked and saved. See the result next to it.");
 connectForm("online-form", "plan/online", (fields) => ({ link: fields.link.value }));
+connectForm("submitted-form", "plan/submitted", (fields) => ({ link: fields.link.value }));
+find("submitted-undo").addEventListener("click", () => act("submitted", { undo: true }));
 connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Now give it to an agent above.");
 connectStart("start-evidence", "evidence-result", () => ({ what: "evidence" }));
 connectStart("start-rank", "rank-result", () => ({ what: "rank" }));

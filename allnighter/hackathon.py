@@ -27,11 +27,11 @@ NOISE = 5  # points. The same project got scores that differ this much, so a sma
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
-NOT_BLOCKING = ("evidence", "name", "video")  # one agent is enough for these, and the others go on with what comes next
+NOT_BLOCKING = ("evidence", "name", "video", "reread")  # one agent is enough for these, and the others go on with what comes next
 BESIDE = {"hunt": ("research",), "submit": ("build", "check", "fix"), "fix": ("video",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
 SEARCHES = 3  # members who can look for ideas at the same moment
 MOST_ROUNDS = 6  # rankings without a better score on the way to first place. After that a person must look at it
-SKIPPABLE = ("adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury")
+SKIPPABLE = ("reread", "adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury")
 FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
 NO_MONEY = (
@@ -344,6 +344,8 @@ def save(project, kind, value, is_same=False):
     if kind == "brief":
         from allnighter.adopt import notice_code
 
+        if get(project, "rules_changed"):
+            put(project, "rules_changed", None)
         add_people_tasks(project, value)
         if not brief.get("name"):  # the first time. Later, the code may be our own
             notice_code(project)
@@ -368,7 +370,7 @@ def check_names(project, names):
 def leave_idea(project, old):
     """Another idea needs its own plan, proof, rank, video and submission. The code and the finished tasks stay."""
     board = read_board(project)
-    for key in ("demo", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "final", "jury"):
+    for key in ("demo", "online", "test", "proof_plan", "ranking", "history", "video", "submission", "submitted", "final", "jury"):
         if key in board:
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
@@ -490,6 +492,9 @@ def finish_task(project, task_id, result, person=""):
 def skip_step(project, step, undo=False):
     if step not in SKIPPABLE:
         raise ValueError("This step can't be skipped.")
+    if step == "reread":  # a person read the news and says that it means nothing. The next one counts again
+        put(project, "rules_changed", None)
+        return
     skipped = {*get(project, "skipped", [])}
     put(project, "skipped", sorted(skipped - {step} if undo else skipped | {step}))
 
@@ -609,6 +614,8 @@ def is_missing(board, key):
     """True if there is no video or form yet, or if the team was ready early and then built something more. Then the end needs a new one."""
     if key not in board:
         return True
+    if key == "submission" and any(rule not in board[key].get("must", board["brief"]["must"]) for rule in board["brief"]["must"]):
+        return True  # the organisers added a rule after we answered
     made, end = (board[key] or {}).get("time", 0), min(get_freeze_time(board["brief"]), get_last_call(board["brief"]))
     return time.time() >= end > made and any(task["status"] == "done" and task.get("time", 0) > made for task in read_tasks(board).values())
 
@@ -754,6 +761,8 @@ def list_due_steps(board, version):
     phase, check, ranking = get_phase(board["brief"]), board.get("check"), board.get("ranking")
     if phase == "over":
         yield "over"
+    if board.get("rules_changed") and "brief" in board:  # a new deadline or rule comes before everything that builds on the old one
+        yield "reread"
     tasks = list_open_tasks(board)
     if is_last_call(board) and has_plan(board) and not (tasks and tasks[0].get("first")):  # whatever else is left to do, we can hand something in
         if is_early_check_due(board, version) or not tasks and check and check["code_version"] != version:
@@ -840,6 +849,18 @@ def choose_step(board, version, skip=()):
 ONLY_HERE = "The demo only works on a laptop"
 
 
+def describe_handing_in(board):
+    """No agent presses Submit, and no program can see if somebody did. So we ask until a person says it, or "" when all is well."""
+    submitted, phase, made = board.get("submitted"), get_phase(board["brief"]), (board.get("submission") or {}).get("time", 0)
+    if submitted:
+        return "The answers for the form changed after you handed in the entry. If the form still allows it, copy them again, then say once more that it's handed in" if made > submitted["time"] and phase != "over" else ""
+    if phase == "over":
+        return "The deadline has passed, and nobody has said that our entry was handed in. Look at the hackathon's page now, and write to the organisers at once if it isn't there"
+    if made or is_last_call(board):
+        return "Hand in our entry on the hackathon's own page, at least an hour before the end. Look there once more for changed rules. Then say here that it's done, because no agent can see it"
+    return ""
+
+
 def find_waiting(board, version):
     """What only a person can do, as (the app's page for it, text). It never holds up the agents, so it has to be easy to see."""
     if "brief" not in board:
@@ -853,6 +874,11 @@ def find_waiting(board, version):
          f"{task['title']}. Done when: {task['done_when']}{'. Until: ' + str(task['until']) if task.get('until') else ''}")
         for task in tasks if task["status"] == "open" and task.get("by_hand")
     ]
+    if changed := board.get("rules_changed"):
+        news = [*(f"“{line}”" for line in changed["new"][:2]), *(f"{name} isn't there any more as we read it" for name in changed["lost"][:3])]
+        waiting.insert(0, ("rules", f"The organisers changed their page: {one_line('; '.join(news), 400)}. Read it yourself too"))
+    if handing_in := describe_handing_in(board):
+        waiting.insert(0, ("submit", handing_in))
     if board.get("names") and not board.get("title") and phase != "over":
         waiting.append(("idea", f"Agree on a name for the product: {', '.join(item['name'] for item in board['names'])}. It counts when everybody says yes to the same one"))
     fixable = list_fixable(check, phase)
@@ -1007,6 +1033,8 @@ def make_board_note(project, agent):
             lines.append("Allnighter: sponsors decide points here, so build around their tools. " + "; ".join(one_line(describe_sponsor(brief, item), 200) for item in focus))
         if list_values(board, "api") or any(item.get("credits") for item in brief.get("sponsors", [])):
             lines.append("Allnighter: sponsors' credits are limited. Start the project, its tests and experiments only like this: allnighter credits run -- <command>. See: allnighter credits")
+        if is_last_call(board) and "submitted" not in board and get_phase(brief) != "over":
+            lines.append("Allnighter: the deadline is near, and nobody has said yet that the entry is handed in. Remind the user of it now. Afterwards they say so on the page Submit, or with: allnighter submitted")
         lines.append(
             f"Allnighter: this project is for the hackathon {one_line(board['brief']['name'], 80)}.{idea} {frozen + ' ' if frozen else ''}"
             f"When the user asks for hackathon work, run: {allnighter_command()} next {agent}"

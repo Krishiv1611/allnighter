@@ -391,8 +391,19 @@ def describe_missing_work(project, board, person):
     return "\n".join(lines)
 
 
+def describe_reread(project, board):
+    from allnighter.competitors import mark_as_data
+    from allnighter.rules_watch import describe_change
+
+    return "\n".join([
+        "What Python noticed on their pages:\n" + mark_as_data(describe_change(board["rules_changed"])),
+        "The links: " + " ".join(board["brief"].get("sources") or ["none saved, so ask the user"]),
+        "The deadline as we know it: " + board["brief"]["deadline"],
+    ])
+
+
 FACTS = {
-    "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
+    "reread": describe_reread, "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
     "evidence": describe_evidence_step, "name": describe_name, "test": describe_test, "improve": describe_improve, "video": describe_video, "submit": describe_submit, "jury": describe_jury,
 }
 
@@ -409,7 +420,7 @@ def describe_end(project, board):
     if video and not (Path(project) / place).is_file():
         place = f"{place} is missing on this laptop, so make it again" if read_rows(project)["video"]["person"] == ME else "on your teammate's laptop"
     return "\n".join(filter(None, [
-        "Everything is ready. The user submits it, at least an hour before the deadline.",
+        "The entry is handed in." if board.get("submitted") else "Everything is ready. The user submits it, at least an hour before the deadline. Afterwards they say so on the page Submit, or with: allnighter submitted <its link>",
         f"Answers for the form: .allnighter/submission.md, or in the app (allnighter open). Video: {place}",
         "Judges often look days later, so the project must stay online. Check it again at any time, without tokens: allnighter check --final",
         describe_waiting(project),
@@ -746,7 +757,7 @@ def run_push(project, options):
     elif get(project, "no_push"):
         raise ValueError("Pushing by itself is off in this project, so the user pushes. Only they decide that. To turn it on: allnighter push --on")
     else:
-        print(push_work(project, get_person(project)) or "Everything is on GitHub already, or this branch has no repository there.")
+        print(push_work(project, get_person(project), options.late) or "Everything is on GitHub already, or this branch has no repository there.")
     share(project)
 
 
@@ -765,6 +776,13 @@ def run_online(project, options):
     from allnighter.final_check import save_online
 
     print(save_online(project, options.link))
+    share(project)
+
+
+def run_submitted(project, options):
+    from allnighter.final_check import save_submitted
+
+    print(save_submitted(project, get_person(project), options.link, options.undo))
     share(project)
 
 
@@ -1041,6 +1059,9 @@ def add_commands(commands, get_project):
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
     add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")
     add("online", run_online, "save the link that judges open").add_argument("link")
+    handing_in = add("submitted", run_submitted, "say that you handed in the entry on the hackathon's own page")
+    handing_in.add_argument("link", nargs="?", default="", help="the entry's own page, if it has one")
+    handing_in.add_argument("--undo", action="store_true")
     add("show", run_show, "print a part of the plan, such as idea or brief").add_argument("part")
     add("how", run_how, "print how a step is done").add_argument("step", choices=sorted(path.stem for path in STEPS.glob("*.md")))
     note = add("note", run_note, "tell every teammate's agents about a decision")
@@ -1103,6 +1124,7 @@ def add_commands(commands, get_project):
     push = add("push", run_push, "put your commits on GitHub, after a search for keys")
     push.add_argument("--on", action="store_true", help="push finished work by itself, which is the default")
     push.add_argument("--off", action="store_true", help="never push by itself in this project")
+    push.add_argument("--late", action="store_true", help="also after the deadline. Only a person decides that, because it can disqualify a project")
     add("learn", run_learn, "remember something for your next hackathons").add_argument("text")
 
     eyes = add("eyes", run_eyes, "a stranger looks at the product's pictures, or at the video")

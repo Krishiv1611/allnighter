@@ -261,7 +261,7 @@ def test_the_steps_come_in_order(project):
     assert step() == "eyes"  # a stranger looks at the video
     shared.put(project, "eyes", {"video": {"weaknesses": []}})
     assert step() == "submit"
-    shared.put(project, "submission", {"must": {}})
+    shared.put(project, "submission", {"must": {"public repository": "https://github.com/a/b"}})
     assert step() == "final"
     broken = {"code_version": "v1", "problems": ["In a fresh copy, pytest fails: x"], "repairable": ["In a fresh copy, pytest fails: x"]}
     shared.put(project, "final", {**broken, "tries": {"In a fresh copy, pytest fails": 1}})

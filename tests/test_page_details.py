@@ -502,3 +502,30 @@ def test_somebody_silent_is_not_counted_as_working(real_page):  # noqa: F811
     page.locator("#side-team", has_text="1 working: asha").wait_for()
     page.evaluate("() => { const next = structuredClone(plan); next.together.teammates[0].state = 'no news'; showEverything(next); }")
     assert page.locator("#side-team").inner_text() == ""
+
+
+def test_every_page_says_that_nobody_handed_in_the_entry_until_somebody_did(project, real_page):
+    page = real_page
+    page.go("tonight")
+    page.locator("#now-title").wait_for()
+    assert page.locator("#hand-in").is_hidden(), "too early"
+
+    put(project, "brief", {**get(project, "brief"), "deadline_time": time.time() + 1800, "started": time.time() - 10 * 3600})
+    page.go("research")
+    page.reload()
+    page.locator("#hand-in").wait_for()
+    assert "Nobody has handed in the entry yet" in page.locator("#hand-in").inner_text() and "min left" in page.locator("#hand-in").inner_text()
+    page.get_by_role("link", name="Say that it's done").click()
+    page.get_by_role("button", name="Yes, it's handed in").click()
+    page.locator("#submitted-undo").wait_for()
+    assert page.locator("#hand-in").is_hidden() and page.locator("#submitted-text").inner_text().startswith("Yes. You said so")
+    page.locator("#submitted-undo").click()
+    page.locator("#hand-in").wait_for()
+
+
+def test_the_page_shows_what_the_organisers_changed(project, real_page):
+    put(project, "rules_changed", {"new": ["Extended: submissions close <b>on Monday</b>"], "lost": ["the deadline"], "time": 1})
+    page = real_page
+    page.go("tonight")
+    page.locator("#now-title", has_text="The organisers changed something").wait_for()
+    assert "Extended: submissions close <b>on Monday</b>" in page.locator("#now-list").inner_text()

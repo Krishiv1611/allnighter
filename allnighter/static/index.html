@@ -49,6 +49,8 @@
   <main id="main" tabindex="-1">
     <p id="connection" class="connection" role="status">Loading your hackathon...</p>
 
+    <p id="hand-in" class="careful hand-in" role="status" hidden></p>
+
     <!-- ==================== What the others do, on top of every page ==================== -->
     <section id="together" class="together" aria-label="What your team does" hidden>
       <ul id="clashes" class="clashes" role="status"></ul>
@@ -520,6 +522,19 @@
     <div id="page-submit" class="page" hidden>
       <div class="columns">
         <section aria-labelledby="submission-title">
+          <div id="submitted-block">
+            <h2>Did you press Submit?</h2>
+            <p id="submitted-text"></p>
+            <form id="submitted-form">
+              <label for="submitted">The entry's own page, if it has one</label>
+              <div class="field-row">
+                <input id="submitted" name="link" maxlength="500" placeholder="https://devpost.com/software/menu-guard" autocomplete="off">
+                <button>Yes, it's handed in</button>
+              </div>
+            </form>
+            <p id="submitted-result" class="result" role="status"></p>
+            <button id="submitted-undo" type="button" class="quiet" hidden>No, it isn't handed in yet</button>
+          </div>
           <h2 id="submission-title">Answers for the form</h2>
           <p id="submission-video"></p>
           <div id="submission-block" hidden>

@@ -9,7 +9,7 @@ from pathlib import Path
 from allnighter.board import get, put
 from allnighter.code_version import run_git
 from allnighter.git_tools import git
-from allnighter.hackathon import one_line
+from allnighter.hackathon import get_phase, one_line
 from allnighter.safe_files import find_secret_in_commits
 from allnighter.secrets_filter import hide_secrets
 from allnighter.shared_handoff import hide_home_folder
@@ -112,12 +112,22 @@ def get_head(project):
     return (run_git(project, "rev-parse", "HEAD") or "").strip()
 
 
-def push_work(project, person):
+def count_late(project):
+    """Commits that aren't on GitHub, although the deadline has passed."""
+    brief, branch = get(project, "brief"), (run_git(project, "branch", "--show-current") or "").strip()
+    if not brief or get_phase(brief) != "over" or not branch or run_git(project, "remote", "get-url", "origin") is None:
+        return 0
+    return len((run_git(project, "rev-list", "HEAD", "--not", "--remotes=origin") or "").splitlines())
+
+
+def push_work(project, person, is_late_wanted=False):
     """Push, and remember the problem if it doesn't work, so that a person hears about it. Returns what to tell."""
     if get(project, "no_push"):
         return ""
     before = get(project, f"push/{person}") or {}
     try:
+        if not is_late_wanted and (late := count_late(project)):
+            raise ValueError(f"The deadline has passed, and many hackathons disqualify for later changes. So {late} {'commit stays' if late == 1 else 'commits stay'} on this laptop. Only a person may decide otherwise, after a look at the rules: allnighter push --late")
         said, now = send(project), {}
     except ValueError as error:
         branch = (run_git(project, "branch", "--show-current") or "").strip()
