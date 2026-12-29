@@ -13,6 +13,7 @@ from pathlib import Path
 from allnighter.board import get, list_values, put, read_board, read_rows, release
 from allnighter.code_version import get_code_version, list_changed_names, run_git
 from allnighter.dates import check_dates, describe_due, format_date, get_begin, is_early, is_final_ahead, list_papers, name_paper, needs_file, read_date
+from allnighter.laptops import describe_missing_keys
 from allnighter.locks import WORK_LASTS, find_holder, take
 from allnighter.proof_kinds import KINDS
 from allnighter.settings import read_settings, write_settings
@@ -976,7 +977,7 @@ def choose_step(board, version, skip=()):
 ONLY_HERE = "The demo only works on a laptop"
 
 
-MINOR = re.compile(r"^(?:Missing |Dead button)|scrolls sideways|have no name, so screen readers")
+MINOR = re.compile(r"^(?:Missing |Dead button|Slow demo)|scrolls sideways|have no name, so screen readers")
 
 
 def is_broken(problem):
@@ -1010,6 +1011,10 @@ def describe_handing_in(board):
     return ""
 
 
+def is_main_path_late(board, tasks):
+    return any(task.get("first") and not task.get("by_hand") and task["status"] == "open" for task in tasks) and time.time() - get_start(board["brief"]) > get_total_time(board["brief"]) / 2
+
+
 def find_waiting(board, version):
     """What only a person can do, as (the app's page for it, text). It never holds up the agents, so it has to be easy to see."""
     if "brief" not in board:
@@ -1029,6 +1034,11 @@ def find_waiting(board, version):
     if board.get("ideas") and "idea" not in board and all(idea["name"] in board.get("council", {}) for idea in board["ideas"]) and phase != "over":
         late = " It should have been chosen by now, and each hour is missing later" if get_idea_end(board["brief"]) < time.time() else ""
         waiting.insert(0, ("idea", f"Choose the idea. Every agent waits for it.{late}"))
+    if is_main_path_late(board, tasks) and phase != "over":
+        waiting.insert(0, ("build", "The main path still doesn't work, and half of the time is over. Decide together what to leave out, or take a simpler version of it"))
+    waiting += [("team", text) for text in describe_missing_keys(board)]
+    if trouble := board.get("online_trouble"):
+        waiting.insert(0, ("check", f"Judges can't open the live project since {format_date(trouble['since'])}: {trouble['link']} {trouble['text']}. Look at your host now"))
     if handing_in := describe_handing_in(board):
         waiting.insert(0, ("submit", handing_in))
     if board.get("names") and not board.get("title") and phase != "over":

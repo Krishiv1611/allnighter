@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from allnighter import autopilot, lessons, models, people, setup_project
+from allnighter import autopilot, browser, lessons, models, people, setup_project
 from allnighter.setup_project import turn_on
 from tests.helpers import run_git
 
@@ -23,6 +23,12 @@ def home_of_this_test(tmp_path_factory, monkeypatch):
 def no_question_to_a_real_agent(monkeypatch):
     """The night asks an agent that fails if it's still there. In a test that would start a real one."""
     monkeypatch.setattr(autopilot, "can_answer", lambda _: False)
+
+
+@pytest.fixture(autouse=True)
+def impatient(monkeypatch):
+    """Tests also try demos that never answer."""
+    monkeypatch.setattr(browser, "SLOW_ANSWER", 12_000)
 
 
 @pytest.fixture(scope="session")

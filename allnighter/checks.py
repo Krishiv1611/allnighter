@@ -11,17 +11,20 @@ import tempfile
 import time
 from pathlib import Path
 
-from allnighter.board import get, put, read_rows
+from allnighter.board import get, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.competitors import make_own_card
 from allnighter.credits import saver
 from allnighter.git_tools import stop
-from allnighter.hackathon import ONLY_HERE, has_frontend, is_broken, name_problem
+from allnighter.hackathon import ONLY_HERE, has_frontend, is_broken, name_problem, read_tasks
+from allnighter.laptops import find_missing_keys, install_new, share_key_names
 from allnighter.own_app import NoAnswer, find_old_server, find_online, is_local, running
 from allnighter.safe_files import MAX_SIZE, find_secret, has_secret_name
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
 from allnighter.sponsors import find_unused
 
+CLIPS = "video-clips"  # what a person filmed, for the video
+PATIENCE = 15  # seconds that a judge waits for an answer
 COMMAND_TIMEOUT = 15 * 60  # seconds
 SIZES = {"desktop": (1280, 800), "phone": (390, 844)}
 MAX_BUTTONS = 12  # that we click outside of the demo
@@ -183,7 +186,10 @@ def try_demo(project, demo, folder="check"):
                     text = following.get("see") if {"click", "press"} & {*step} else None
                     if text and page.get_by_text(text).first.is_visible():
                         problems.append(f'Demo that proves nothing: "{text}" was on the page before {json.dumps(step)}, so it says nothing about the result. Let "see" name something new')
+                    began = time.time()
                     do_step(page, demo["url"], step)
+                    if "see" in step and (waited := time.time() - began) > PATIENCE:
+                        problems.append(f'Slow demo on a {size}: a judge waits {waited:.0f} seconds for "{step["see"]}". Make it faster, or show at once what happens meanwhile')
             except Exception as error:  # Playwright has many kinds of errors, and all mean that the demo is broken
                 problems.append(f"Demo on a {size}: {json.dumps(step)} didn't work. {str(error).splitlines()[0][:200]}")
                 if step == {"go": "/"}:  # there is no page to look at
@@ -204,15 +210,28 @@ def try_demo(project, demo, folder="check"):
     return list(dict.fromkeys(problems)), weak
 
 
+def list_clips(project):
+    return [path for path in (Path(project) / CLIPS).glob("*") if path.suffix.lower() in (".mp4", ".mov", ".webm", ".mkv")]
+
+
+def ask_for_clips(project, board):
+    """Python records only what runs in a browser. The video is made last, and then the device may not be at hand."""
+    works = any(task.get("first") and not task.get("by_hand") and task["status"] == "done" for task in read_tasks(board).values())
+    if not works or board.get("video") or (board.get("brief") or {}).get("video_seconds") == 0 or list_clips(project):
+        return []
+    return [f"Film the product now, while everything is at hand: 3 clips of 10 to 20 seconds of its main path, saved in the project's folder {CLIPS}. Allnighter can only record web pages, so without them the video has no product to show"]
+
+
 def check_demo(project, board):
     """Returns (problems, what was skipped, what only a person can do)."""
     demo, brief = board.get("demo"), board.get("brief") or {}
-    if not demo and has_frontend(board) and "idea" in board:
+    if not demo and has_frontend(board) and "idea" in board and not list_clips(project):
         return ["No demo is saved, so nobody checks what judges will click. When the main path works, write its steps into .allnighter/demo.json: "
                 '{"url": "http://localhost:3000", "steps": [{"click": "Try it"}, {"type": "text", "into": "field"}, {"see": "result"}]} '
-                "Then run: allnighter save demo .allnighter/demo.json"], [], []
+                "Then run: allnighter save demo .allnighter/demo.json. "
+                f"If it doesn't run in a browser, such as an app for phones: a person films it instead, 3 clips of 10 to 20 seconds in the folder {CLIPS}"], [], []
     if not demo:
-        return [], ["the demo, because nobody saved its steps. Use: allnighter save demo <file>"], []
+        return [], ["the demo, because nobody saved its steps. Use: allnighter save demo <file>"], ask_for_clips(project, board)
     print(f"  the demo at {demo['url']}...", flush=True)
     person = [f"{ONLY_HERE}: {demo['url']}. Put the project online, then paste its link on the page Check, or save it with: allnighter online <link>"] if not find_online(board) else []
     try:
@@ -263,6 +282,9 @@ def find_lost_tests(project):
 
 def run_checks(project):
     """Run everything. Returns the result, which is also saved on the board."""
+    from allnighter.hack_commands import get_person
+
+    install_new(project)
     passed, problems, skipped = [], [], []
     commands = find_commands(project)
     if not commands:
@@ -305,6 +327,14 @@ def run_checks(project):
     }
     if result["tested"] and not any(is_broken(problem) for problem in problems) and not run_git(project, "status", "--porcelain", "--untracked-files=no"):
         put(project, "good", (run_git(project, "rev-parse", "HEAD") or "").strip())  # whoever breaks something later can compare with it
+    person = get_person(project)
+    if person != "me":
+        share_key_names(project, person)
+        before = read_rows(project).get("check") or {}
+        theirs = before.get("value") or {}
+        if problems and person in find_missing_keys(read_board(project)) and before["person"] != "me" and theirs.get("code_version") == version and not any(map(is_broken, theirs["problems"])):
+            print("  This laptop lacks a key that a teammate has, so their good result for the same code stays.", flush=True)
+            return result
     put(project, "check", result)
     return result
 

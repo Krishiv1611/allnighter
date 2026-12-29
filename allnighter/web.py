@@ -23,10 +23,12 @@ from allnighter.settings import get_test_commands, read_settings, set_role
 from allnighter.shared_handoff import has_unshared_code
 from allnighter.storage import read_events
 from allnighter.tasks import OUR_PROMPT, find_tasks, get_task
-from allnighter.board import put, say_active
+from allnighter.board import get, put, say_active
+from allnighter.final_check import watch_online
 from allnighter.first_place import join_goal
 from allnighter.hack_commands import get_person, introduce, list_agents, share
 from allnighter.jobs import Worker
+from allnighter.laptops import share_key_names
 from allnighter.naming import follow_repositories, settle
 from allnighter.plan_page import add_plan, try_to
 from allnighter.rules_watch import look_if_old
@@ -38,6 +40,7 @@ MAX_TIMELINE = 200
 MAX_TASKS = 20
 SYNC_EVERY = 4  # seconds
 TEAM_EVERY = 20  # seconds
+VISIT_EVERY = 60 * 60  # seconds. The live project, as judges open it
 NAME_EVERY = 5 * 60  # seconds. A teammate can give the repository another name
 
 
@@ -181,17 +184,23 @@ def create_app(project, worker=None):
 
 def keep_in_sync(project, server):
     """Runs in the background while the page is open."""
-    last_fetch = last_look = 0
+    last_fetch = last_look = last_visit = 0
     while not server.should_exit:
         try:
             if time.time() - last_look > NAME_EVERY:
                 last_look = time.time()
                 follow_repositories(project)
+            if time.time() - last_visit > (NAME_EVERY if get(project, "online_trouble") else VISIT_EVERY):
+                last_visit = time.time()
+                if watch_online(project):
+                    share(project)
             if time.time() - last_fetch > TEAM_EVERY:
                 last_fetch = time.time()
                 if say_active(project, get_person(project), "app"):
                     share(project)
                 fetch_everything(project)
+                if read_team(project):
+                    share_key_names(project, get_person(project))
                 if read_team(project) and has_unsaved_changes(project):  # the hook hears only what agents do. This also sees what a person types
                     start_saving(project)
                 if said := settle(project, get_person(project)):

@@ -20,6 +20,7 @@ from pathlib import Path
 from allnighter.board import list_values, put, read_board
 from allnighter.browser import INSTALL, do_step, open_browser
 from allnighter.evidence import find_unproven_numbers
+from allnighter.checks import CLIPS
 from allnighter.code_version import get_code_version
 from allnighter.locks import only_one_member
 from allnighter.look import LOOKS, look_folder
@@ -33,6 +34,7 @@ FPS = 30
 WORDS_PER_SECOND = 2.6
 PAUSE = 0.35  # seconds of quiet after each scene
 FASTEST = 1.6  # a recording may play at most this much faster to fit its words
+LONG_SILENCE = 3  # seconds
 PARTS = ("hook", "demo", "feature", "evidence", "limits", "close")
 REAL = {"demo": "steps", "clip": "file", "image": "file"}  # scenes with something real, and what each needs
 
@@ -118,6 +120,8 @@ def check_story(project, story, board):
     if not story.get("scenes"):
         return ["The story has no scenes."]
     errors = find_errors(project, story, board)
+    if not errors and not any(scene["show"] in REAL for scene in story["scenes"]):  # no reason makes up for this
+        errors.append(f'No scene shows the real product. Record it with a "demo", or ask the user to film it, and use the "clip". Look in the folder {CLIPS} first.')
     return errors or ([] if story.get("on_purpose") else find_weak_points(project, story, board))
 
 
@@ -319,6 +323,8 @@ def record_demo(browser, address, scene, folder, pointer):
 def add_recording(job, frames, length):
     """Fit a recording to the words: a little faster if it is longer, and the scene waits if that isn't enough."""
     speed = min(FASTEST, max(1, length / job["seconds"]))
+    if (quiet := length / speed - job["seconds"]) > LONG_SILENCE:
+        print(f"  This scene is silent for {quiet:.0f} seconds at its end, because the product needs that long: \"{job['scene'].get('say', '')[:60]}\". Say more in it, or show less.", flush=True)
     job["product"] = [{**frame, "start": frame["start"] / speed} for frame in frames]
     job["seconds"] = max(job["seconds"], length / speed)
 

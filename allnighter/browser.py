@@ -9,6 +9,7 @@ from pathlib import Path
 
 STEP_TIMEOUT = 15_000  # milliseconds
 MOST_WAIT = 60  # seconds
+SLOW_ANSWER = 45_000  # milliseconds. A slow answer of an AI is no broken demo
 INSTALL = 'This needs the browser tools. Install them with: uv tool install "allnighter[video] @ git+https://github.com/Krishiv1611/allnighter.git"'
 
 
@@ -83,7 +84,7 @@ def do_step(page, address, step, before_action=lambda target: None, typing_delay
     elif "press" in step:
         page.keyboard.press(step["press"])
     elif "see" in step:
-        page.get_by_text(step["see"]).first.wait_for(state="visible", timeout=STEP_TIMEOUT)
+        page.get_by_text(step["see"]).first.wait_for(state="visible", timeout=SLOW_ANSWER)
     elif "scroll" in step:
         page.mouse.wheel(0, step["scroll"])
     elif "wait" in step:

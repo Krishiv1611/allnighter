@@ -17,7 +17,9 @@ from allnighter.board import get, put, read_board, read_rows
 from allnighter.checks import count_tries, find_commands, find_leaks, find_python, run_command
 from allnighter.code_version import get_code_version, list_changed_names, list_project_files, run_git
 from allnighter.competitors import get_own_name
-from allnighter.own_app import find_online, is_local
+from allnighter.credits import list_apis
+from allnighter.dates import get_last_date
+from allnighter.own_app import NoAnswer, find_online, is_local, running
 from allnighter.settings import find_manager, find_parts
 from allnighter.sources import NO_ANSWER, complete_link
 
@@ -27,6 +29,8 @@ VIDEO = re.compile(r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch|shorts|liv
 VIDEO_ANSWER = "youtube.com/oembed"
 REPAIRABLE = ("A stranger can't install", "In a fresh copy", "The README", "Judges can't find")  # an agent can do these alone
 MAX_LINKS = 25
+JUDGING = 14 * 24 * 3600  # seconds after the last date in which judges may still open our links
+SURELY_UP = "https://github.com"  # if this can't be opened either, our own internet is down
 PACKAGES = ("package.json", "requirements.txt", "pyproject.toml")
 
 
@@ -50,6 +54,7 @@ def save_online(project, link):
         raise ValueError("Only this laptop can open this address. Put the project online first, and paste the link that you get there.")
     if get(project, "online") != link:
         put(project, "online", link)
+        put(project, "online_trouble", None)
         put(project, "final", None)  # the last look didn't know it, so the README and the answers may still miss it
     trouble = open_link(link)
     return f"Saved, but {link} {trouble}. Open it in a private browser window, as a judge would." if trouble else "Saved. A stranger can open it."
@@ -64,6 +69,22 @@ def save_submitted(project, person, link="", undo=False):
     put(project, "submitted", {"by": person, "link": link, "time": time.time()})
     trouble = link and open_link(link)
     return f"Saved, but {link} {trouble}. Some galleries open only after the deadline, so look at it once in a private browser window." if trouble else "Saved, and the whole team sees it. Keep the project online until the winners are named."
+
+
+def watch_online(project):
+    """The app calls this now and then. Free hosts fall asleep, and a key can run out after our last check, while judges still look."""
+    board = read_board(project)
+    link, before = find_online(board), board.get("online_trouble")
+    if not link or "brief" not in board or time.time() > get_last_date(board["brief"]) + JUDGING:
+        return False
+    text = open_link(link)
+    if text and open_link(SURELY_UP):
+        return False
+    now = {"link": link, "text": text, "since": (before or {}).get("since", time.time())} if text else None
+    if now == before:
+        return False
+    put(project, "online_trouble", now)
+    return True
 
 
 def check_github(project):
@@ -178,7 +199,54 @@ def try_online(project):
         problems, _ = try_demo(project, {**demo, "url": online}, "online")
     except ValueError:  # there is no browser on this laptop
         return []
-    return [f"The live project at {online} doesn't do what it does on the laptop, so judges see it broken. Often a key is missing there, or an old version runs. {problem}" for problem in problems if "didn't work" in problem or "error in the browser" in problem][:1]
+    old = [] if problems else find_old_version(project, demo["url"], online)
+    return old or [f"The live project at {online} doesn't do what it does on the laptop, so judges see it broken. Often a key is missing there, or an old version runs. {problem}" for problem in problems if "didn't work" in problem or "error in the browser" in problem][:1]
+
+
+def list_names(browser, address):
+    """The visible buttons and links of the first page."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    try:
+        page.goto(address, wait_until="load")
+        page.wait_for_timeout(1500)  # until the page has drawn itself
+        names = page.evaluate("[...document.querySelectorAll('button, [role=button], a[href]')].filter(e => e.offsetParent).map(e => (e.innerText || e.ariaLabel || '').trim())")
+    finally:
+        page.close()
+    return [" ".join(name.split()) for name in names if name and not re.search(r"\d", name)]  # a number can change by itself
+
+
+def find_old_version(project, here, online):
+    """The saved demo also works in an old version, so it can't tell."""
+    from allnighter.browser import open_browser
+
+    if here == online:
+        return []
+    try:
+        with running(project, here), open_browser(project) as browser:
+            ours, theirs = list_names(browser, here), list_names(browser, online)
+    except Exception as error:  # the check of the demo says why it doesn't start
+        print(f"  Couldn't compare it with the laptop: {str(error).splitlines()[0][:200]}", flush=True)
+        return []
+    missing = [name for name in dict.fromkeys(ours) if name not in theirs]
+    return [f"The live project at {online} looks like an older version. Its first page lacks: {', '.join(missing[:5])}. Put the newest code online. If your host is still at it, check again in some minutes"] if missing else []
+
+
+def try_real_api(project):
+    """The other checks get saved answers, so a key that ran out would stay hidden. If the project is online, the demo there asks the real API already."""
+    from allnighter.checks import try_demo
+
+    board = read_board(project)
+    demo = board.get("demo")
+    if not demo or not list_apis(project) or find_online(board):
+        return []
+    print("  the demo with the real API...", flush=True)
+    try:
+        with running(project, demo["url"], fresh=True):
+            problems, _ = try_demo(project, demo, "real")
+    except (NoAnswer, ValueError):  # the usual check says it already
+        return []
+    broken = [problem for problem in problems if "didn't work" in problem or "error in the browser" in problem]
+    return [f"The demo works only with saved answers. With the real API it fails, so look at its key and credits: {broken[0]}"] if broken else []
 
 
 def find_claims(project):
@@ -194,7 +262,7 @@ def run_final_check(project):
     print("Looking at the project as a judge would:")
     before = [*find_leaks(project), *check_github(project)]
     broken, opened = check_links(project)
-    problems = [*before, *broken, *find_claims(project), *try_online(project), *try_fresh_copy(project)]
+    problems = [*before, *broken, *find_claims(project), *try_online(project), *try_real_api(project), *try_fresh_copy(project)]
     repairable = [problem for problem in problems if problem.startswith(REPAIRABLE)]
     result = {
         "time": time.time(), "code_version": get_code_version(project), "problems": problems, "repairable": repairable, "opened": opened,

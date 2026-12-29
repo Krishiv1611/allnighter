@@ -12,6 +12,7 @@ from allnighter.code_version import run_git
 from allnighter.dates import is_early
 from allnighter.git_tools import git
 from allnighter.hackathon import get_phase, one_line
+from allnighter.laptops import install_new
 from allnighter.safe_files import find_secret_in_commits
 from allnighter.secrets_filter import hide_secrets
 from allnighter.shared_handoff import hide_home_folder
@@ -70,6 +71,7 @@ def find_problem(project, seconds=0):
     """The first build or test that fails, or "". Two changes can fit together for Git and still break the program, for example when one renames a function."""
     from allnighter.checks import find_commands, run_command
 
+    install_new(project)
     if not seconds:
         return next((problem for folder, command in find_commands(project) if (problem := run_command(folder, command))), "")
     late = time.time() + seconds
@@ -106,6 +108,8 @@ def send(project):
             return ""  # a new branch without any work
         check_commits(project, new)
         if is_there:
+            if not contains(project, "HEAD", theirs):
+                install_new(project)  # so that we see what their work adds
             join_newer_work(project, branch, theirs)
         count = len(git(project, "rev-list", "--no-merges", *(["HEAD", "--not", theirs] if is_there else new)).splitlines())
         try:

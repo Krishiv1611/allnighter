@@ -21,6 +21,7 @@ STEP: Split the work so that every teammate's agents have something to do.
 - If the team found something out (see below), decide about each finding, and build the plan on what is worth it.
 
 3. The demo steps are used for checks and for the video. Python knows go, click, type (with into), press, see, scroll (pixels) and wait (seconds). A name is the visible text, or css=... for anything without one. After a click, "see" must name something that wasn't there before. Save them when the main path works: allnighter save demo .allnighter/demo.json
+If the product doesn't run in a browser, such as a device or an app for phones, Python can't record it. Then plan a task with "by_hand": true right after the main path: a person films 3 clips of 10 to 20 seconds of it, into the project's folder video-clips.
 If the product uses a camera: the browser has a camera that shows .allnighter/camera.mjpeg again and again, or a test picture without it. Make that file from a real clip of what a user would show: ffmpeg -i clip.mp4 -an -vf scale=640:-2 .allnighter/camera.mjpeg
 {"url": "http://localhost:3000, later the public address", "steps": [{"click": "Try it"}, {"type": "My dog ate chocolate", "into": "Describe the problem"}, {"press": "Enter"}, {"see": "Urgent"}]}
 

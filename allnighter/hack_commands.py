@@ -13,11 +13,12 @@ from allnighter.board import ME, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_start, is_forgettable,
-    get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_next,
+    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, is_forgettable, is_main_path_late,
+    has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_next,
 )
 from allnighter.first_place import HOURS, start_goal, stop_goal
 from allnighter.human_judges import describe_judges
+from allnighter.laptops import describe_missing_keys
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.notes import take_told
 from allnighter.models import KINDS, STEPS as MODEL_STEPS
@@ -243,6 +244,7 @@ def describe_problems(project, board):
     final = board.get("final", {})
     in_fresh_copy = final.get("repairable", []) if final.get("code_version") == get_code_version(project) else []
     lines = [f"- {problem}" for problem in [*board["check"]["problems"], *in_fresh_copy]]
+    lines += [f"First see if this is the reason: {text}. Then tell the user, and don't change the code or a test for it." for text in describe_missing_keys(board)]
     if board.get("good") and run_git(project, "merge-base", "--is-ancestor", board["good"], "HEAD") is not None:
         lines.append(f"Everything still worked at the commit {board['good'][:12]}, so look at what changed since: git log --oneline {board['good'][:12]}..HEAD. If you can't repair it, take back the commit that broke it with git revert. A smaller product that works wins against a bigger one that doesn't.")
     if in_fresh_copy:
@@ -513,7 +515,7 @@ def make_step_text(project, agent, take=False, skip=()):
         parts.append(describe_missing_work(project, board, person))
     parts.append((STEPS / f"{step}.md").read_text(encoding="utf-8").strip())
     if task:
-        if task.get("first") and time.time() - get_start(board["brief"]) > get_total_time(board["brief"]) / 2:
+        if is_main_path_late(board, [task]):
             parts.append("Half of the time is over, and the main path still doesn't work. Cut everything that it doesn't need.")
         if task["kind"] == "design" or task["kind"] == "feature" and task.get("first") and has_frontend(board):
             parts.append((STEPS / "design.md").read_text(encoding="utf-8").strip())

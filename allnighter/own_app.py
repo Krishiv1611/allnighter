@@ -89,8 +89,8 @@ def find_old_server(project, address):
 
 
 @contextmanager
-def running(project, address):
-    """While this block runs, the address answers. Otherwise it raises NoAnswer and says what to do."""
+def running(project, address, fresh=False):
+    """While this block runs, the address answers. Otherwise it raises NoAnswer and says what to do. fresh: see saver()."""
     if urlparse(address).scheme == "file" or answers(address):
         yield
         return
@@ -102,7 +102,7 @@ def running(project, address):
 
     folder, command = found
     print(f"  starting the app: {command}...", flush=True)
-    with saver(project), TemporaryFile() as log:
+    with saver(project, fresh), TemporaryFile() as log:
         process = subprocess.Popen(
             command, cwd=folder, shell=True, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
             env={**os.environ, "PORT": str(urlparse(address).port or 80), "BROWSER": "none"},
