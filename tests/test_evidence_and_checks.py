@@ -653,9 +653,15 @@ def test_one_step_that_worked_ends_with_the_agents_own_words(project, loop, monk
     monkeypatch.chdir(project)
     add_note(project, "x")
     assert list_waiting(read_board(project), "v1")  # a person has something to do, but that is no result of this step
-    loop["agent"] = lambda name: {"tokens": 3, "answer": "The menu check works.", "failed": False, "out_of_usage": False}
+    loop["agent"] = lambda name: put(project, "demo", 1) or {"tokens": 3, "answer": "The menu check works.", "failed": False, "out_of_usage": False}
     assert main(["run", "--rounds", "1", "--agents", "claude"]) == 0
     assert "The menu check works." in capsys.readouterr().out.strip().splitlines()[-1]
+
+
+def test_one_step_that_saved_nothing_is_not_called_finished(project, loop):
+    loop["agent"] = lambda name: {"tokens": 3, "answer": "Which database do you want?", "failed": False, "out_of_usage": False}
+    with pytest.raises(ValueError, match="saved nothing, so this step is still open. It said: Which database"):
+        loop["run"](rounds=1)
 
 
 def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
@@ -669,6 +675,7 @@ def test_one_question_that_nobody_answered_says_so(project, loop, monkeypatch):
 def test_an_agent_that_crashed_does_not_look_busy(project, loop):
     put(project, "active/me/claude", True)
     put(project, "active/me/app", True)
+    loop["agent"] = lambda name: put(project, "demo", 1) or {"tokens": 1, "answer": "ok", "out_of_usage": False}
     loop["run"](rounds=1)
     assert not get(project, "active/me/claude") and get(project, "active/me/app")
 
@@ -718,6 +725,31 @@ def test_a_task_that_always_takes_too_long_is_set_aside(project, loop, clock):
     loop["agent"] = agent
     loop["run"](rounds=2, hours=8)
     assert [task["by_hand"] for task in list_work(project)] == [True]
+
+
+def test_a_task_that_gets_further_each_time_stays_with_the_agents(project, loop, clock):
+    """The main path can need more than two sessions. What an earlier one noted has to stay."""
+    task_id = next(iter(read_tasks(read_board(project))))
+    put(project, f"task/{task_id}", {**get(project, f"task/{task_id}"), "notes": "Use the camera."})
+
+    def agent(name):
+        take_next(project, "me", name)
+        put(project, "demo", len(loop["names"]))
+        return {"tokens": 100, "answer": "The camera works, the rest is open.", "out_of_usage": False}
+
+    loop["agent"] = agent
+    loop["run"](rounds=4, hours=8)
+    assert [task.get("by_hand", False) for task in list_work(project)] == [False]
+    loop["run"](rounds=5, hours=8)
+    assert [(task["by_hand"], task["notes"].startswith("Use the camera.")) for task in list_work(project)] == [(True, True)]
+
+
+def test_a_night_goes_on_after_many_errors_but_not_longer_than_agreed(project, loop, monkeypatch, clock):
+    monkeypatch.setattr(autopilot, "get_code_version", lambda _: (_ for _ in ()).throw(PermissionError("locked")))
+    begin = clock["now"]
+    with pytest.raises(PermissionError):
+        loop["run"](hours=6)
+    assert 6 * 3600 <= clock["now"] - begin < 7 * 3600
 
 
 def test_an_error_of_our_own_does_not_end_the_night(project, loop, monkeypatch):

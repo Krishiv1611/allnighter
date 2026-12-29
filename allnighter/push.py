@@ -13,6 +13,7 @@ from allnighter.safe_files import find_secret_in_commits
 from allnighter.secrets_filter import hide_secrets
 from allnighter.shared_handoff import hide_home_folder
 
+SLOW = 900  # seconds, because clips are big
 TRIES = 3  # a teammate can push at the same moment
 
 
@@ -34,11 +35,9 @@ def join_newer_work(project, branch, theirs):
     """What teammates pushed since then becomes part of our branch."""
     if contains(project, "HEAD", theirs):
         return
-    if run_git(project, "status", "--porcelain", "--untracked-files=no"):
-        raise ValueError("GitHub has newer work, and some changes here aren't committed. Commit them, then run: allnighter push")
     if run_git(project, "merge", "--no-edit", theirs) is None:
         run_git(project, "merge", "--abort")
-        raise Solvable(f"GitHub has newer work that changes the same lines. Run: git merge origin/{branch}, solve it, test it and commit it. Then run: allnighter push")
+        raise Solvable(f"GitHub has newer work that changes the same lines, or files with changes that aren't committed here. Commit those first, then run: git merge origin/{branch}, solve it, test it and commit it. Then run: allnighter push")
 
 
 def check_commits(project, commits):
@@ -62,7 +61,7 @@ def send(project):
     if is_in_the_middle(project):
         raise ValueError("A merge or a rebase was started here and isn't finished. Finish it or undo it, then run: allnighter push")
     for tries_left in reversed(range(TRIES)):
-        git(project, "fetch", "--quiet", "origin")
+        git(project, "fetch", "--quiet", "origin", timeout=SLOW)
         is_there = run_git(project, "rev-parse", "--verify", "--quiet", theirs) is not None
         if not is_there and not git(project, "rev-list", *new):
             return ""  # a new branch without any work
@@ -71,11 +70,15 @@ def send(project):
             join_newer_work(project, branch, theirs)
         count = len(git(project, "rev-list", "--no-merges", *(["HEAD", "--not", theirs] if is_there else new)).splitlines())
         try:
-            git(project, "push", "--quiet", *([] if is_there else ["--set-upstream"]), "origin", f"HEAD:refs/heads/{branch}")
+            git(project, "push", "--quiet", *([] if is_there else ["--set-upstream"]), "origin", f"HEAD:refs/heads/{branch}", timeout=SLOW)
             return f"Pushed {count} {'commit' if count == 1 else 'commits'} to the branch {branch} on GitHub."
         except ValueError as error:
             if "[rejected]" not in str(error) or not tries_left:  # that word alone means: somebody was quicker
                 raise
+
+
+def get_head(project):
+    return (run_git(project, "rev-parse", "HEAD") or "").strip()
 
 
 def push_work(project, person):
@@ -89,7 +92,7 @@ def push_work(project, person):
         branch = (run_git(project, "branch", "--show-current") or "").strip()
         theirs = (run_git(project, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}") or "").strip()  # when a teammate pushed again, an agent gets another try
         problem = one_line(hide_home_folder(hide_secrets(str(error))), 600)
-        said, now = f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "theirs": theirs, "tried": before.get("tried", False) and before.get("theirs") == theirs}
+        said, now = f"Not pushed. {problem}", {"problem": problem, "solvable": isinstance(error, Solvable), "theirs": theirs, "head": get_head(project), "tried": before.get("tried", False) and before.get("theirs") == theirs and before.get("head") == get_head(project)}
     if now != before:
         put(project, f"push/{person}", now)
     return said

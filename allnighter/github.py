@@ -18,14 +18,15 @@ def run_gh(project, *arguments, text=None, accept_part=False):
         raise ValueError(NOT_INSTALLED)
     try:
         result = subprocess.run(
-            [program, *arguments], cwd=project, input=text, timeout=GITHUB_TIMEOUT,
-            capture_output=True, text=True, encoding="utf-8",
+            [program, *arguments], cwd=project, input=None if text is None else text.encode("utf-8"), timeout=GITHUB_TIMEOUT, capture_output=True,
         )
     except subprocess.TimeoutExpired:
         raise ValueError("GitHub didn't answer in time. Please try again.")
-    if result.returncode != 0 and not (accept_part and '"data":{' in result.stdout):
-        raise ValueError(f"GitHub said: {result.stderr.strip()}")
-    return result.stdout
+    # Windows PowerShell writes a README in UTF-16, and other files can hold anything.
+    said = result.stdout.decode("utf-16" if result.stdout[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace").replace("\r\n", "\n")
+    if result.returncode != 0 and not (accept_part and '"data":{' in said):
+        raise ValueError(f"GitHub said: {result.stderr.decode('utf-8', errors='replace').strip()}")
+    return said
 
 
 def ask(project, path, *options):

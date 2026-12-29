@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from allnighter import competitors, find_rivals, rival_lists, sources
+from allnighter import github as github_program
 from allnighter.board import get, put
 from allnighter.hackathon import HOUR
 from tests.helpers import run_git
@@ -410,6 +411,14 @@ def test_two_pages_that_differ_only_after_the_question_mark_are_both_kept(projec
         assert sources.read_sources(project, [*pages]) == 2
     saved = [path.read_text(encoding="utf-8") for path in sources.sources_folder(project).glob("*.txt")]
     assert len(saved) == 2 and all(any(text in page for page in saved) for text in pages.values())
+
+
+@pytest.mark.parametrize("raw", ["# Café".encode("utf-16"), "# Café".encode("utf-8")])
+def test_a_readme_in_another_alphabet_stops_nothing(project, monkeypatch, raw):
+    """Windows PowerShell writes a README in UTF-16. One of them ended every scan and every ranking."""
+    monkeypatch.setattr(github_program.shutil, "which", lambda name: name)
+    monkeypatch.setattr(github_program.subprocess, "run", lambda *_, **options: github_program.subprocess.CompletedProcess([], 0, raw + b"\xff", b""))
+    assert github_program.run_gh(project, "api", "repos/a/b/readme").startswith("# Café")
 
 
 def test_a_card_that_was_cut_off_is_read_again(project, monkeypatch):  # noqa: F811

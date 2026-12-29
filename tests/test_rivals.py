@@ -219,8 +219,15 @@ def test_the_judge_never_sees_names(project, ranked):
 
 
 def test_an_incomplete_answer_is_never_guessed():
-    with pytest.raises(ValueError, match="wasn't complete"):
+    with pytest.raises(ValueError, match="no complete scores for us"):
         judge.read_answer('{"A": {"scores": {"Impact": 9}}}', {"A": "us"}, BRIEF["criteria"])
+
+
+def test_a_rival_without_complete_scores_is_left_out_and_the_rest_counts():
+    """Agents write words around their answer, and one missing number made all of them worthless."""
+    text = 'Here {it} is:\n{"A": {"scores": {"Impact": "8/10", "Quality": 7}}, "B": {"scores": {"Impact": 9}}}\nSources: {1}'
+    found = judge.read_answer(text, {"A": "us", "B": "a/b"}, BRIEF["criteria"], needed=("us",))
+    assert list(found) == ["us"] and found["us"]["scores"] == {"Impact": 8, "Quality": 7}
 
 
 def test_a_score_outside_the_scale_is_cut():

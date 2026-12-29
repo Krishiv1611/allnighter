@@ -165,6 +165,18 @@ def count_signals(cards):
     return {name: sum(card["signals"][name] for card in cards) for name in names}
 
 
+def read_json(text, first="{"):
+    """The first complete JSON value that begins with `first`. Agents write words before it and sources after it."""
+    for start in re.finditer(re.escape(first), text):
+        try:
+            value = json.JSONDecoder().raw_decode(text, start.start())[0]
+        except ValueError:
+            continue
+        if first == "{" or any(isinstance(item, dict) for item in value):
+            return value
+    return None
+
+
 def mark_as_data(text):
     """Strangers wrote this. They can't guess the mark, so they can't end their own part and give our agent an order."""
     mark = f"=={secrets.token_hex(4)}=="

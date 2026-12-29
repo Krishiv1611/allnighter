@@ -100,13 +100,32 @@ def test_a_conflict_changes_nothing_and_the_next_agent_hears_about_it(krish, ash
     assert "Pushed" in push_work(krish, "krish") and not get(krish, "push/krish")
 
 
-def test_newer_work_waits_for_open_changes(krish, asha, repositories):
+def test_an_open_change_in_another_file_does_not_stop_the_exchange(krish, asha, repositories):
     commit(asha, "login.py", "login = 1\n")
     push_work(asha, "asha")
     commit(krish, "menu.py", "menu = 1\n")
     (krish / "app.py").write_text("half = 1\n")
-    assert "aren't committed" in push_work(krish, "krish") and take_stuck_push(krish, "krish") == ""
-    assert (krish / "app.py").read_text() == "half = 1\n"
+    assert "Pushed 1 commit " in push_work(krish, "krish")
+    assert (krish / "app.py").read_text() == "half = 1\n" and (krish / "login.py").exists()
+    assert "app.py" in git(krish, "diff", "--name-only")  # still only here, and not committed for them
+
+
+def test_newer_work_waits_for_an_open_change_in_the_same_file(krish, asha, repositories):
+    commit(asha, "app.py", "asha = 1\n")
+    push_work(asha, "asha")
+    commit(krish, "menu.py", "menu = 1\n")
+    (krish / "app.py").write_text("half = 1\n")
+    assert "aren't committed" in push_work(krish, "krish") and "Commit those first" in take_stuck_push(krish, "krish")
+    assert (krish / "app.py").read_text() == "half = 1\n" and not push.is_in_the_middle(krish)
+
+    commit(krish, "app.py", "half = 1\n")  # the agent did a part of it, so another one gets a try
+    assert "git merge origin/main" in push_work(krish, "krish") and take_stuck_push(krish, "krish")
+
+
+@pytest.mark.parametrize("line", ["Authorization: Bearer YOUR_SIGNING_API_KEY", "Authorization: Bearer your-api-key-goes-here", "SIGNING_API_KEY=your-key-here", "Bearer $SIGNING_API_KEY"])
+def test_a_placeholder_in_the_readme_is_no_key(krish, repositories, line):
+    commit(krish, "README.md", f"Set your key first:\n{line}\n")
+    assert "Pushed 1 commit " in push_work(krish, "krish")
 
 
 def test_somebody_who_was_quicker_is_no_problem(krish, asha, repositories, monkeypatch):

@@ -783,13 +783,14 @@ def run_evidence(project, options):
         raise ValueError("Say what to run, after two dashes: -- python agent.py")
     if options.action == "plan":
         from allnighter.evidence_plan import describe_proof_plan, plan_proof
+        from allnighter.explore import ask_any
         from allnighter.judge import sort_judges
 
         agents = sort_judges(project, list_agents(project))
         if not agents:
             raise ValueError("Install Claude Code, Codex or Antigravity first. One of them suggests the proof.")
         text = Path(options.file).read_text(encoding="utf-8-sig") if options.file else ""
-        plan_proof(project, agents[0], text)
+        ask_any(agents[:1] if text else agents, lambda agent: plan_proof(project, agent, text))
         put(project, "claim/evidence", "")  # the step is finished, so nobody has to wait for it
         print(describe_proof_plan(project))
     elif options.action == "add":

@@ -134,6 +134,22 @@ def test_an_answer_without_usable_proof_is_an_error_and_not_a_guess(project, ask
 
 # ---------- Recording it ----------
 
+def test_the_next_agent_is_asked_if_the_first_one_reached_its_limit(project, ask, monkeypatch):
+    asked = []
+
+    def ask_agent(agent, question, **_):
+        asked.append(agent)
+        if len(asked) == 1:
+            raise RuntimeError("You've hit your session limit")
+        return "Here it is: " + json.dumps([suggest(criteria="Impact (30%)")]) + " Sources: [1]"  # almost the form that we asked for
+
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", ask_agent)
+    monkeypatch.setattr("allnighter.hack_commands.list_agents", lambda project: ["claude", "antigravity"])
+    monkeypatch.chdir(project)
+    assert main(["evidence", "plan"]) == 0
+    assert len({*asked}) == 2 and [proof["criteria"] for proof in get(project, "proof_plan")["chosen"]] == [["Impact"]]
+
+
 def plan_task(project):
     evidence_plan.plan_proof(project, "claude")
     return get(project, "proof_plan")["chosen"][0]["task"]

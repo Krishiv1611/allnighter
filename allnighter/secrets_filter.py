@@ -9,7 +9,7 @@ KNOWN_KEYS = re.compile(
     r"|gh[pousr]_[A-Za-z0-9]{20,}"
     r"|github_pat_\w{20,}"
     r"|AKIA[A-Z0-9]{16}"
-    r"|Bearer\s+[A-Za-z0-9._-]{16,}"
+    r"|Bearer\s+(?!(?:(?i:your|my|the|example|placeholder|xxx)[A-Za-z_.-]*|[A-Z_]+)(?![A-Za-z0-9._-]))[A-Za-z0-9._-]{16,}"
     r"|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
     r"|AIza[\w-]{30,}"
     r"|xox[abprs]-[A-Za-z0-9-]{10,}"

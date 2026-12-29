@@ -30,7 +30,7 @@ from allnighter.evidence_plan import is_settled
 from allnighter.explore import describe_longlist, explore
 from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
-from allnighter.git_tools import hold_lock, keep_awake, stop
+from allnighter.git_tools import git, hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_phase, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
@@ -55,7 +55,6 @@ LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the 
 TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't say what it used. Read its transcript if limits matter more
 LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
 SLEPT = 60  # seconds between two looks at a running agent. More means that the laptop slept
-MAX_CRASHES = 10  # errors of our own in one night
 OUT_OF_USAGE = re.compile(
     r"(usage|session|weekly|rate).?limit|hit your .{0,20}limit|limit reached|out of .{0,20}usage|quota|credit balance|too many requests"
     r"|resource.?exhausted|(error|status)\W{1,5}429", re.IGNORECASE)
@@ -263,7 +262,7 @@ def ask_agents(project, step, agents, resting):
 def set_aside(project, task_id, answer):
     """An agent tried this task twice. A person must look at it, and the others go on."""
     task = get(project, f"task/{task_id}")
-    put(project, f"task/{task_id}", {**task, "by_hand": True, "notes": f"Two tries didn't finish it. The last one said: {one_line(answer)}"})
+    put(project, f"task/{task_id}", {**task, "by_hand": True, "notes": f"{task.get('notes', '')} Several tries didn't finish it. The last one said: {one_line(answer)}".strip()})
     print(f"I leave this task to you, because two tries didn't finish it: {task['title']}")
 
 
@@ -276,10 +275,11 @@ def give_up_fixing(project):
 
 def join_team_work(project, person):
     """Get the finished work of teammates into our code. Otherwise three laptops can end with three projects that only work alone."""
-    if run_git(project, "status", "--porcelain", "--untracked-files=no"):
-        return  # somebody is in the middle of something
     if any(not has_arrived for _, _, has_arrived in find_missing_work(project, read_board(project), person)):
-        run_git(project, "fetch", "--quiet", "origin")
+        try:
+            git(project, "fetch", "--quiet", "origin")
+        except ValueError as error:
+            print(f"The work of teammates couldn't be fetched: {one_line(str(error))}", flush=True)
     for friend, task, has_arrived in find_missing_work(project, read_board(project), person):
         if not has_arrived:
             continue
@@ -381,14 +381,18 @@ def run(project, agents, person, rounds, hours, max_tokens, goal=0):
                     reason = do_round(project, night)
             except Exception as error:  # a locked file or a browser that hangs must not end the night
                 night.crashes += 1
-                if rounds == 1 or night.crashes == MAX_CRASHES:
+                if rounds == 1 or time.time() > night.give_up:
                     raise
-                print(f"Something went wrong, so I try again in a minute: {type(error).__name__}: {one_line(error)}", flush=True)
-                pause(project, LOOK_AGAIN)
+                print(f"Something went wrong, so I try again soon: {type(error).__name__}: {one_line(error)}", flush=True)
+                if night.crashes % 3 == 0 and night.last_step in SKIPPABLE:
+                    night.skip.add(night.last_step)
+                    print(f"I go on without the step '{night.last_step}' for now.", flush=True)
+                pause(project, min(REST, night.crashes * LOOK_AGAIN))
                 continue
             finally:
                 for agent in builders:  # nobody may wait for a step that has ended
                     release(project, f"{person}/{agent}", started)
+            night.crashes = 0
             if reason:
                 return reason
             share_board(project)
@@ -564,13 +568,15 @@ def let_agent_work(project, night, step, agent, started, name):
         if result["out_of_usage"] or minutes < LONG_TRY:
             return ""
 
+    if night.rounds == 1 and look_at_result() == before:  # a person started this one step, and "Finished" would be a lie
+        raise ValueError(f"{AGENTS[agent]['name']} ended, but saved nothing, so this step is still open. It said: {one_line(result['answer'], 300)}")
     if step == "improve":
         put(project, "improved", time.time())
     tasks = read_tasks(read_board(project))
     for task_id in held:
         if step == "build" and task_id in tasks and tasks[task_id]["status"] == "open":
-            night.tries[task_id] = night.tries.get(task_id, 0) + 1
-            if night.tries[task_id] == 2:
+            night.tries[task_id] = night.tries.get(task_id, 0) + (1 if look_at_result() == before else 0.4)  # five sessions that bring something, or two that bring nothing
+            if night.tries[task_id] >= 2:
                 set_aside(project, task_id, result["answer"])
                 night.idle[step] = 0
     night.idle[step] = night.idle.get(step, 0) + 1 if look_at_result() == before else 0

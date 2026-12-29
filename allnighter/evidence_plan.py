@@ -11,7 +11,7 @@ import re
 import time
 
 from allnighter.board import get, list_values, put, read_board
-from allnighter.competitors import mark_as_data
+from allnighter.competitors import mark_as_data, read_json
 from allnighter.evidence import describe_evidence, is_running
 from allnighter.hackathon import HOUR, add_tasks, get_freeze_time, needs_proof_plan, one_line, read_tasks
 from allnighter.locks import only_one_member
@@ -107,15 +107,11 @@ def make_plan_question(project, board, answer="Answer with only"):
 
 def read_suggestions(text, criteria):
     """Keep only complete suggestions. A missing fact is never guessed."""
-    match, names = re.search(r"\[.*\]", text, re.DOTALL), {item["name"].lower(): item["name"] for item in criteria}
-    try:
-        answers = json.loads(match[0]) if match else []
-    except ValueError:
-        answers = []
     suggestions = []
-    for answer in answers:
+    for answer in read_json(text, "[") or []:
         try:
-            helps = [names[name.lower()] for name in answer["criteria"] if name.lower() in names][:2]
+            listed = [answer["criteria"]] if isinstance(answer["criteria"], str) else answer["criteria"]
+            helps = [item["name"] for item in criteria if any(name.lower().startswith(item["name"].lower()) for name in listed)][:2]
             suggestion = {
                 "kind": answer["kind"], "claim": one_line(answer["claim"], 200), "how": one_line(answer["how"], 500), "doubt": one_line(answer.get("doubt", "")),
                 "criteria": helps, "hours": max(0.1, float(answer["hours"])), "minutes": max(0, float(answer["minutes"])),

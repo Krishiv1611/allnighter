@@ -87,7 +87,11 @@ def run_command(folder, command):
             return f"it didn't finish in {COMMAND_TIMEOUT / 60:.0f} minutes"
         file.seek(0)
         output = file.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
-    return "" if process.returncode == 0 else output.strip()[-600:] or "it failed without a message"
+    if process.returncode == 0:
+        return ""
+    reason = next((line.strip()[:300] for line in output.splitlines() if re.search(r"error|cannot find", line, re.IGNORECASE)), "")
+    end = output.strip()[-600:]
+    return end if not reason or reason in end else f"{reason}\n{end}" if end else "it failed without a message"
 
 
 # ---------- Secrets and README ----------
@@ -296,6 +300,6 @@ def describe_checks(result):
     lines += [f"PROBLEM  {problem}" for problem in result["problems"]]
     lines += [f"SKIPPED  {name}" for name in result["skipped"]]
     lines += [f"FOR YOU  {item}" for item in result.get("person", [])]
-    if any("demo" in name for name in result["passed"] + result["problems"]):
+    if result["pictures"]:
         lines.append("Pictures of the demo: .allnighter/check/desktop.png and phone.png. Look at them.")
     return "\n".join(lines)

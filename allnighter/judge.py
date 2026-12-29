@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import get_code_version, run_git
-from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card
+from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card, read_json
 from allnighter.evidence_plan import save_rival_proof
 from allnighter.find_rivals import count_rivals, scan_if_old
 from allnighter.hackathon import get_needed_rank
@@ -60,20 +60,17 @@ def make_question(cards, criteria):
     return question, letters
 
 
-def read_answer(text, letters, criteria, words=("best", "gap")):
-    """Return {project: {"scores", "best", "gap"}}. An incomplete answer is an error, never a guess."""
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    try:
-        answer = json.loads(match[0]) if match else {}
-        return {
-            name: {
-                "scores": {item["name"]: min(10, max(0, float(answer[letter]["scores"][item["name"]]))) for item in criteria},
-                **{word: str(answer[letter].get(word) or "")[:200] for word in words},
-            }
-            for letter, name in letters.items()
-        }
-    except (KeyError, TypeError, ValueError, AttributeError):
-        raise ValueError("The judge's answer wasn't complete. Please run it again.")
+def read_answer(text, letters, criteria, words=("best", "gap"), needed=None):
+    """Return {project: {"scores", "best", "gap"}}. What is incomplete is left out, and it is an error if that is one of `needed` (all, if nobody says)."""
+    answer, found = read_json(text) or {}, {}
+    for letter, name in letters.items():
+        try:
+            scores = {item["name"]: min(10, max(0, float(str(answer[letter]["scores"][item["name"]]).partition("/")[0]))) for item in criteria}
+            found[name] = {"scores": scores, **{word: str(answer[letter].get(word) or "")[:200] for word in words}}
+        except (KeyError, TypeError, ValueError, AttributeError):
+            if needed is None or name in needed:
+                raise ValueError(f"The judge's answer has no complete scores for {name}. Please run it again.")
+    return found
 
 
 def ask_judge(agent, cards, criteria):
@@ -81,9 +78,9 @@ def ask_judge(agent, cards, criteria):
 
     question, letters = make_question(cards, criteria)
     try:
-        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, step="rank"), letters, criteria)
+        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, step="rank"), letters, criteria, needed=("us",))
     except ValueError:  # agents sometimes forget a project, so ask once more
-        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, step="rank"), letters, criteria)
+        return read_answer(ask_agent(agent, question, timeout=ANSWER_TIMEOUT, think=True, step="rank"), letters, criteria, needed=("us",))
 
 
 def get_total(scores, criteria):
