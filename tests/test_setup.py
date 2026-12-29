@@ -176,7 +176,7 @@ def test_nobody_reads_half_of_the_settings(tmp_path):
         while not is_over.is_set():
             try:
                 read_settings(tmp_path)
-            except ValueError as error:
+            except (ValueError, OSError) as error:  # Windows refuses to read a file while it is swapped
                 problems.append(error)
 
     reader = threading.Thread(target=read)

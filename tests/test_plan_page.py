@@ -15,7 +15,7 @@ from allnighter import checks, hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board, read_rows, say_active
 from allnighter.hackathon import read_begin, save
 from allnighter.jobs import Worker
-from allnighter.rival_lists import CLOSED
+from allnighter.rival_lists import CLOSED, read_file
 from allnighter.setup_project import turn_on
 from allnighter.web import create_app
 from tests.test_hackathon import BRIEF, PROPOSED, TASK, prepare
@@ -180,7 +180,7 @@ def test_an_agent_that_has_stopped_gives_back_whatever_it_did(project, name):
     app = open_app(project)
     claim(project, f"claim/{name}", "asha/claude", 60)
     claim(project, "claim/rank", "asha/antigravity", 60)
-    press(app, "free", holder="asha/claude")
+    press(app, "free", holder="asha/claude", name="build")
     assert (get(project, f"claim/{name}"), get(project, "claim/rank")) == ("", "asha/antigravity")
     assert "Nobody is doing this" in press(app, "free", 400, holder="asha/claude")["detail"]
 
@@ -219,7 +219,7 @@ def test_the_deadline_can_move(project):
     ("free", {"name": "nothing"}), ("skip", {"step": "read"}), ("skip", {}), ("evidence/confirm", {"id": "nothing"}),
     ("deadline", {"deadline": "tomorrow"}), ("deadline", {"deadline": "2001-01-01T00:00:00+00:00"}),
     ("task", {"title": "Login", "kind": "feature"}), ("task", {"title": "Login", "done_when": "x", "kind": "magic"}),
-    ("task/change", {"id": "nothing", "status": "done"}), ("note", {"text": "  "}), ("note", {"text": 5}), ("note", {"text": "x" * 501}),
+    ("task/change", {"id": "nothing", "status": "done"}), ("note", {"text": "  "}), ("note", {"text": 5}), ("note", {"text": "x" * 8001}),
     ("role", {"name": "two words", "text": "x"}), ("start", {"what": "rm -rf"}), ("start", {}),
     ("start", {"what": "step", "agent": "codex"}), ("start", {"what": "step", "agent": "claude; rm"}),
     ("start", {"what": "loop", "hours": 1000}), ("start", {"what": "loop", "tokens": "many"}),
@@ -469,11 +469,25 @@ def test_what_was_stopped_is_not_shown_as_busy_and_the_rest_still_is(project):
         assert [lane for lane in lanes if not get(project, f"active/me/{lane}")] == [*ended], beside
 
 
+def test_who_does_two_things_at_once_loses_only_the_stopped_one(project):
+    """What Python does itself always has the same holder. One press freed the video too, which was still being made."""
+    app = open_app(project)
+    for name in ("rank", "video"):
+        claim(project, f"claim/{name}", "asha/allnighter", 60)
+    press(app, "free", holder="asha/allnighter", name="rank")
+    assert not get(project, "claim/rank") and get(project, "claim/video") == "asha/allnighter"
+
+
 def test_closing_the_app_also_stops_the_agents_in_the_chat_and_the_research(project, monkeypatch):
     """They went on in the background for up to 45 minutes, used tokens and changed the project, and nobody saw it."""
     stopped = []
     monkeypatch.setattr(plan_page, "Worker", FakeWorker)
-    monkeypatch.setattr(FakeWorker, "stop", lambda self: stopped.append(self.beside))
+
+    def stop(self):
+        stopped.append(self.beside)
+        raise sqlite3.OperationalError("database is locked")  # and still the next one has to stop
+
+    monkeypatch.setattr(FakeWorker, "stop", stop)
     monkeypatch.setattr(web, "share", lambda project: None)
     server = web.make_server(project, 8799)
     app = TestClient(server.config.app, base_url="http://127.0.0.1", headers={"X-Allnighter": "1"})
@@ -622,7 +636,7 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.get_by_text("Build another idea instead").click()
             page.get_by_role("button", name="Build this one instead").first.click()
             page.locator("#chosen-name", has_text="SafePlate").wait_for()
-            page.get_by_role("link", name="The next step is Build").click()
+            page.locator("#page-idea .state a", has_text="Next: ").click()
             page.get_by_role("heading", name="Split the work").wait_for()
 
             page.get_by_text("Add a task").click()
@@ -738,6 +752,16 @@ def test_nothing_lies_on_the_buttons_of_what_runs_now(project, worker, real_page
         stop, talk = page.locator("#job-stop").bounding_box(), page.locator("#talk-open").bounding_box()
         assert talk["y"] + talk["height"] <= stop["y"]
 
+    worker.log.write_text("It works\n" * 60, encoding="utf-8")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.reload()
+    page.locator("#job details summary").click()
+    page.locator("#job-log", has_text="It works").wait_for()
+    page.locator("#talk-open").click()
+    page.wait_for_timeout(300)
+    send, stop = page.get_by_role("button", name="Send", exact=True).bounding_box(), page.locator("#job-stop").bounding_box()
+    assert send["y"] + send["height"] <= stop["y"], "with the whole log open, Send lay on Stop"
+
 
 def test_several_pages_of_a_gallery_arrive_also_after_a_refused_try(project, worker, real_page):
     """Only the last page arrived with its links. And if something else ran, the second try sent no links at all."""
@@ -758,8 +782,32 @@ def test_several_pages_of_a_gallery_arrive_also_after_a_refused_try(project, wor
     page.unroute("**/api/plan/start")
     page.get_by_role("button", name="Add these entries").click()
     page.get_by_text("Reading the list now.").wait_for()
-    text = (project / ".allnighter" / "pasted-list.html").read_text(encoding="utf-8")
+    path = project / ".allnighter" / "pasted-list.html"
+    text = path.read_text(encoding="utf-8")
     assert "software/owl" in text and "software/fox" in text
+
+    def paste(kind, text, replaces=False):
+        """What the browser does with Ctrl+V."""
+        page.evaluate("""([kind, text, replaces]) => {
+            const data = new DataTransfer(), box = document.getElementById("list-pasted");
+            data.setData(kind, text);
+            box.setSelectionRange(replaces ? 0 : box.value.length, box.value.length);
+            box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+            box.setRangeText(text, box.selectionStart, box.selectionEnd, "end");
+        }""", [kind, text, replaces])
+
+    worker.job = None
+    page.go("research")
+    wait_for(lambda: page.locator("#list-pasted").input_value() == "")
+    page.locator("#list-paste").evaluate("list => { list.open = true; }")
+    paste("text/html", '<a href="https://devpost.com/software/wrong">Wrong page</a>')
+    paste("text/html", '<a href="https://devpost.com/software/bee">Bee</a>', replaces=True)
+    paste("text/plain", "\nAnt | https://devpost.com/software/ant | counts <b>steps</b>\nno link here")
+    page.get_by_role("button", name="Add these entries").click()
+    wait_for(lambda: "software/bee" in path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    assert "wrong" not in text, "a page that was replaced isn't sent"
+    assert [(entry["name"], entry["description"]) for entry in read_file(text)] == [("Bee", ""), ("Ant", "counts <b>steps</b>")], "text after a page counts too"
 
 
 # ---------- Several members at once ----------

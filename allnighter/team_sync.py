@@ -16,7 +16,7 @@ from allnighter.code_version import list_changed_names
 from allnighter.git_tools import DETACHED
 from allnighter.github import find_repository
 from allnighter.locks import notice_locks, send_board
-from allnighter.settings import write_file
+from allnighter.settings import read_file, write_file
 from allnighter.shared_handoff import make_shared_handoff
 from allnighter.storage import read_events
 from allnighter.tasks import ONE_DAY, find_tasks
@@ -35,8 +35,8 @@ def allnighter_file(project, name):
 
 def read_json(path, default):
     try:
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
-    except json.JSONDecodeError:  # half-written or damaged
+        return json.loads(read_file(path))
+    except json.JSONDecodeError:  # missing or damaged
         return default
 
 

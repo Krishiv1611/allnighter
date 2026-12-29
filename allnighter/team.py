@@ -3,13 +3,15 @@
 The project's collaborators on GitHub are the team, so there is nobody to invite
 by hand and no code to share. Everyone runs the same command once.
 """
+import json
 import shutil
 from pathlib import Path
 
 from allnighter import github
 from allnighter.agents import AGENTS
-from allnighter.board import get, list_values, put, put_own_plan_away, read_board, read_rows, receive_board
+from allnighter.board import forget_own_plan, get, is_new_in_a_plan, list_values, put, read_board, read_rows, receive_board
 from allnighter.git_tools import git
+from allnighter.hackathon import put_files_away
 from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member, take_name
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
@@ -94,6 +96,17 @@ def describe_agreement(people, team_name, is_new):
     return text
 
 
+def put_own_plan_away(project):
+    """We join a team that has a plan. The newest value counts, so ours would replace theirs on every laptop."""
+    folder = put_files_away(project, read_settings(project)["hackathon"])  # its rules and rivals would mislead our agents
+    ours = forget_own_plan(project)
+    if ours:
+        (folder / "board.json").write_text(json.dumps(ours, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"Your team has a plan already, and it counts from now on. The one that you made here is saved in {folder.relative_to(project).as_posix()}")
+    elif not any(folder.iterdir()):
+        folder.rmdir()
+
+
 def start_team(project, me, people, team_name, is_new):
     """From now on, these people share the work on this project. Whoever calls this has our person's agreement."""
     from allnighter.cli import connect_agents
@@ -105,15 +118,13 @@ def start_team(project, me, people, team_name, is_new):
             invite_missing_people(project, repository, people, me)
 
     connect_agents(project)
-    write_json(allnighter_file(project, "team.json"), {
-        "repository": team_name, "url": f"https://github.com/{team_name}.git", "me": me,
-    })
+    url = f"https://github.com/{team_name}.git"
+    fetch_team(project, url)
+    if is_new_in_a_plan(project, me):
+        put_own_plan_away(project)
     take_name(project, me)
-    fetch_team(project, f"https://github.com/{team_name}.git")
-    ours = put_own_plan_away(project, me)
-    if ours:
-        print(f"Your team has a plan already, and it counts from now on. The one that you made here is saved in .allnighter/old/{ours.name}")
     receive_board(project, me)  # now, so that nobody whom the team removed comes back
+    write_json(allnighter_file(project, "team.json"), {"repository": team_name, "url": url, "me": me})  # from here on, the app and the hooks share our board
     known = {person.lower() for person in list_values(read_board(project), "member")}
     for person in people:
         if person.lower() not in known:

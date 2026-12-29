@@ -8,11 +8,12 @@ A person is on the board under three names:
 import json
 import re
 import time
+from contextlib import closing
 from pathlib import Path
 
 from allnighter import github
 from allnighter.agents import AGENTS
-from allnighter.board import ACTIVE_LASTS, ME, get, list_values, put, read_board, read_rows
+from allnighter.board import ACTIVE_LASTS, ME, get, list_values, open_board, put, read_board, read_rows
 from allnighter.git_tools import check_name
 from allnighter.hackathon import find_holder, read_tasks
 from allnighter.locks import set_free
@@ -163,20 +164,23 @@ WHO = ("person", "by", "approved_by")
 
 def take_name(project, name):
     """Until now we were "me". Under that name our votes and our chat would be lost, and a teammate would read "you" where we are meant."""
-    for key, row in read_rows(project).items():
-        value, new_key = row["value"], OWN_KEY.sub(rf"\1/{name}", key)
-        if value is None:
-            continue
-        if key.startswith("claim/") and value:
-            new = re.sub(rf"^{ME}/", f"{name}/", value)
-        elif isinstance(value, dict):
-            new = {field: name if field in WHO and text == ME else text for field, text in value.items()}
-        else:
-            new = value
-        if new_key != key:
-            put(project, key, None)
-        if (new_key, new) != (key, value):
-            put(project, new_key, new)
+    rows = read_rows(project)
+    with closing(open_board(project)) as connection:
+        for key, row in rows.items():
+            value, new_key = row["value"], OWN_KEY.sub(rf"\1/{name}", key)
+            if value is None or row["person"] != ME:
+                continue
+            if key.startswith("claim/") and value:
+                new = re.sub(rf"^{ME}/", f"{name}/", value)
+            elif isinstance(value, dict):
+                new = {field: name if field in WHO and text == ME else text for field, text in value.items()}
+            else:
+                new = value
+            if key.startswith("usage/") and new_key != key and new_key in rows:  # we were in this team before
+                new += rows[new_key]["value"] or 0
+            if (new_key, new) != (key, value):  # it keeps its time, or an old idea would win against the team's newer one
+                connection.execute("UPDATE OR REPLACE board SET key = ?, value = ? WHERE key = ?", (new_key, json.dumps(new), key))
+        connection.commit()
 
 
 # ---------- The usual team ----------

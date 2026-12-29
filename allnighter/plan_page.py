@@ -368,10 +368,20 @@ def change_task(project, data):
         put(project, f"task/{data['id']}", {**task, **changes})
 
 
+def try_to(end, *arguments):
+    """The app closes. A busy database may not keep the other agents running."""
+    try:
+        end(*arguments)
+    except Exception as error:
+        print(f"While closing: {error}")
+
+
 def free(project, data):
     """The person says that this agent has stopped, so others may take what it did: this task, or everything that this holder had."""
     name, holder, rows = get_text(data, "name", 40), get_text(data, "holder", 80), read_rows(project)
-    names = [lock for lock in (key.removeprefix("claim/") for key in rows if key.startswith("claim/")) if lock == name or holder and find_holder(rows, lock) == holder]
+    locks = [key.removeprefix("claim/") for key in rows if key.startswith("claim/")]
+    held = [lock for lock in locks if holder and find_holder(rows, lock) == holder]
+    names = [name] if name in (held if holder else locks) else held  # somebody can do two things at once, and only one has stopped
     if not names:
         raise ValueError("Nobody is doing this.")
     for name in names:
@@ -489,10 +499,10 @@ def add_plan(app, project, worker, our_page_only):
     def stop_others():
         """The app closes, and then nobody could see or stop these agents any more."""
         for message, talk in talks.items():
-            talk.stop()
-            stop_answer(project, message)
+            try_to(talk.stop)
+            try_to(stop_answer, project, message)
         for _, search in searches.values():
-            search.stop()
+            try_to(search.stop)
 
     app.state.stop_others = stop_others
 

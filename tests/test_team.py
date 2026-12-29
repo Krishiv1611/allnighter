@@ -5,15 +5,17 @@ import re
 import socket
 import threading
 import time
+from contextlib import closing
 
 import pytest
 
-from allnighter import board, github, team, team_sync
+from allnighter import board, github, locks, team, team_sync
 from allnighter.agents import read_message
 from allnighter.briefing import describe_task
 from allnighter.cli import main
 from allnighter.git_tools import git
 from allnighter.hack_commands import make_step_text
+from allnighter.people import take_name
 from allnighter.storage import read_events
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks
 from allnighter.team_notes import make_team_changes_note, make_team_note
@@ -136,6 +138,9 @@ def test_whoever_joins_later_does_not_replace_the_teams_plan(krish, asha, reposi
     board.put(asha, "task/9", {"title": "Only a test"})
     board.put(asha, "finding/1", {"person": "me", "summary": "Parsers fail on photos"})
     board.put(asha, "about/me", "I know React")
+    board.put(asha, "note/1", {"text": "Only use blue", "time": 1})
+    (asha / ".allnighter" / "sources").mkdir()
+    (asha / ".allnighter" / "sources" / "rules.txt").write_text("The rules of the tryout")
     join_for_real(asha, repositories, monkeypatch, "asha")
     for folder in (asha, krish, asha):
         sync(folder, repositories)
@@ -143,8 +148,62 @@ def test_whoever_joins_later_does_not_replace_the_teams_plan(krish, asha, reposi
         saved = board.read_board(folder)
         assert (saved["brief"]["name"], saved["idea"]["name"], saved["about/asha"]) == ("Hack 1", "MenuGuard", "I know React")
         assert "task/9" not in saved and saved["finding/1"]["person"] == "asha" and saved["member/ravi"] == {"in": False}
-    old = next((asha / ".allnighter" / "old").glob("before-joining-*.json"))
-    assert json.loads(old.read_text(encoding="utf-8"))["idea"]["name"] == "Test idea" and "before-joining" in capsys.readouterr().out
+    old, = (asha / ".allnighter" / "old").glob("*/board.json")
+    assert json.loads(old.read_text(encoding="utf-8"))["idea"]["name"] == "Test idea" and old.parent.name in capsys.readouterr().out
+    assert (old.parent / "sources" / "rules.txt").exists() and not (asha / ".allnighter" / "sources").exists(), "our agents would read the rules of the tryout"
+    assert "note/1" not in board.read_board(krish), "every agent follows notes"
+
+
+def test_whoever_deleted_a_tryout_does_not_delete_the_teams_plan(krish, asha, repositories, api, monkeypatch):
+    """ "Nothing" with a newer time won too, and the plan disappeared on every laptop."""
+    api.team = {"private": True, "permissions": {"admin": True}}
+    board.put(krish, "brief", {"name": "Hack 1"})
+    join_for_real(krish, repositories, monkeypatch, "krish")
+    sync(krish, repositories)
+    for value in ({"name": "Tryout"}, None):
+        board.put(asha, "brief", value)
+    join_for_real(asha, repositories, monkeypatch, "asha")
+    for folder in (asha, krish, asha):
+        sync(folder, repositories)
+    assert board.read_board(krish)["brief"] == board.read_board(asha)["brief"] == {"name": "Hack 1"}
+
+
+def test_the_owner_can_leave_and_come_back(krish, asha, repositories, api, monkeypatch):
+    """`team off` deletes our saves on GitHub, so it looked as if we were new. Our own values may neither vanish nor get a new time."""
+    api.team = {"private": True, "permissions": {"admin": True}}
+    board.put(krish, "idea", {"name": "MenuGuard", "approved_by": "me"})
+    for folder, me in ((krish, "krish"), (asha, "asha")):
+        join_for_real(folder, repositories, monkeypatch, me)
+        sync(folder, repositories)
+    board.add_number(krish, "usage/krish/claude", 1000)
+    sync(krish, repositories)
+    team.delete_my_saves(krish, repositories["team"], "krish")
+    (krish / ".allnighter" / "team.json").unlink()
+    (krish / ".allnighter" / "team_state.json").unlink()
+    board.add_number(krish, "usage/me/claude", 7)
+    before = board.read_rows(krish)["idea"]["time"]
+    time.sleep(0.05)
+    board.put(asha, "idea", {"name": "Better", "approved_by": "asha"})
+    sync(asha, repositories)
+    join_for_real(krish, repositories, monkeypatch, "krish")
+    sync(krish, repositories)
+    saved = board.read_board(krish)
+    assert before and saved["idea"]["name"] == "Better" and saved["usage/krish/claude"] == 1007
+
+
+def test_old_values_keep_their_time_and_other_peoples_stay_theirs(krish):
+    now = time.time()
+    board.put(krish, "idea", {"name": "MenuGuard", "approved_by": "me"})
+    board.claim(krish, "claim/rank", "me/claude", 60)
+    with closing(board.open_board(krish)) as connection:
+        connection.execute("UPDATE board SET time = ?", (now - 3 * 24 * 3600,))
+        connection.execute("INSERT INTO board VALUES ('vote/me', '\"NightNurse\"', 'asha', ?)", (now,))  # an old version of a teammate wrote this
+        connection.commit()
+    take_name(krish, "krish")
+    rows = board.read_rows(krish)
+    assert rows["idea"]["value"]["approved_by"] == "krish" and rows["idea"]["time"] < now - 24 * 3600
+    assert locks.find_holder(rows, "rank") == "", "an agent that crashed three days ago does nothing"
+    assert "vote/krish" not in rows
 
 
 def test_a_plan_stays_if_the_team_has_none_yet(krish, asha, repositories, api, monkeypatch):

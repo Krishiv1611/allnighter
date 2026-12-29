@@ -40,9 +40,21 @@ def write_file(path, text):
             time.sleep(0.05)
 
 
+def read_file(path):
+    """Returns "" if there is none. Windows refuses also to read a file in the moment it is swapped."""
+    for tries_left in reversed(range(WRITE_TRIES)):
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return ""
+        except PermissionError:
+            if not tries_left:
+                raise
+            time.sleep(0.05)
+
+
 def read_settings(project):
-    path = settings_path(project)
-    settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    settings = json.loads(read_file(settings_path(project)) or "{}")
     return {
         "test_commands": settings.get("test_commands", []), "roles": settings.get("roles", {}),
         "start_command": settings.get("start_command", ""), "agents": settings.get("agents", []),

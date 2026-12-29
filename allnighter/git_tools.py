@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from contextlib import ExitStack, contextmanager
 from functools import cache
@@ -100,12 +101,15 @@ def stop(process):
 def run_program(command, text, folder, timeout):
     """Like subprocess.run, but the time limit also ends what the program started. An agent from npm is a .cmd file that
     starts another program, and that one would go on and keep us waiting. Returns the same, with text."""
-    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=os.name != "nt")
-    try:
-        output, problem = process.communicate(text.encode("utf-8"), timeout)
-    except subprocess.TimeoutExpired:
-        stop(process)
-        raise
+    with tempfile.TemporaryFile() as question:  # no pipe, because a program that hangs before it reads would keep us writing
+        question.write(text.encode("utf-8", errors="replace"))
+        question.seek(0)
+        process = subprocess.Popen(command, cwd=folder, stdin=question, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=os.name != "nt")
+        try:
+            output, problem = process.communicate(timeout=timeout)
+        except BaseException:  # also Ctrl+C
+            stop(process)
+            raise
     return subprocess.CompletedProcess(command, process.returncode, output.decode("utf-8", errors="replace"), problem.decode("utf-8", errors="replace"))
 
 

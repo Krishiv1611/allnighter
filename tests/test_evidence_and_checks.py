@@ -407,12 +407,34 @@ def test_the_work_of_teammates_is_joined_before_a_check(project, capsys):
     finish_elsewhere("asha", "app.py", "x = 3\n")
     (project / "app.py").write_text("x = 2\n")
     autopilot.join_team_work(project, "me")
-    assert not (project / "api.py").exists()  # we are in the middle of something
+    assert (project / "api.py").exists() and (project / "app.py").read_text() == "x = 2\n"  # we are in the middle of something, in another file
+    assert git(project, "status", "--porcelain").split() == ["M", "app.py"], "what we changed stays open, and nobody commits it for us"
     commit_all(project)
     autopilot.join_team_work(project, "me")
     said = capsys.readouterr().out
     assert (project / "api.py").exists() and (project / "app.py").read_text() == "x = 2\n" and "Joined krish's" in said and "same lines" in said
     assert not git(project, "status", "--porcelain").strip()
+
+
+def test_a_merge_that_a_person_is_solving_stays(project):
+    """Git refuses a second merge, and undoing that one would throw away what they have solved so far."""
+    run_git(project, "init", "-q", "-b", "main")
+    (project / ".allnighter" / ".gitignore").write_text("*\n")
+    run_git(project, "config", "user.name", "a"), run_git(project, "config", "user.email", "a@example.com")
+    commit_all(project)
+    prepare(project)
+    for friend, name in (("krish", "app.py"), ("asha", "api.py")):
+        run_git(project, "checkout", "-q", "-b", friend, "main")
+        (project / name).write_text(f"{friend} = 1\n")
+        commit_all(project)
+    put(project, "task/asha", {**TASK, "order": 1, "status": "done", "by": "asha", "time": 1, "commit": git(project, "rev-parse", "HEAD").strip()})
+    run_git(project, "checkout", "-q", "main")
+    (project / "app.py").write_text("ours = 1\n")
+    commit_all(project)
+    assert autopilot.run_git(project, "merge", "--no-edit", "krish") is None
+    (project / "app.py").write_text("ours = 1\nkrish = 1\n")
+    autopilot.join_team_work(project, "me")
+    assert (project / "app.py").read_text() == "ours = 1\nkrish = 1\n" and git(project, "rev-parse", "--verify", "MERGE_HEAD")
 
 
 def test_build_and_test_use_the_projects_package_manager(project):
@@ -815,7 +837,8 @@ def run_stand_in(project, monkeypatch, code, title="Main path"):
 
 
 def test_an_agent_is_told_the_name_of_its_step(project, loop, monkeypatch):
-    loop["run"](rounds=1)
+    with pytest.raises(ValueError, match="saved nothing"):
+        loop["run"](rounds=1)
     assert loop["title"] == TASK["title"]
     monkeypatch.undo()
     _, prompt = run_stand_in(project, monkeypatch, "print(json.dumps({'result': 'ok'}))", "Save two allergies")
@@ -888,7 +911,8 @@ def test_an_agent_that_reached_its_limit_rests(project, loop):
 def test_a_step_is_free_again_when_its_agent_ends(project, loop):
     claim(project, "claim/other", "krish/codex", 60)
     loop["agent"] = lambda name: take_next(project, "me", name) and {"tokens": 1, "answer": "ok", "out_of_usage": False}
-    loop["run"](rounds=1)
+    with pytest.raises(ValueError, match="saved nothing, so this step is still open. It said: ok"):
+        loop["run"](rounds=1)
     claims = {key: value for key, value in read_board(project).items() if key.startswith("claim/")}
     assert len(claims) == 2 and claims.pop("claim/other") == "krish/codex" and set(claims.values()) == {""}
     assert take_next(project, "krish", "codex")[1]["title"] == TASK["title"]
@@ -919,7 +943,8 @@ def test_only_an_agent_that_can_use_github_leads_the_hunt(project, monkeypatch):
     monkeypatch.setattr(autopilot, "scan", lambda _: calls.append("scan"))
     save(project, "brief", BRIEF)
     skip_step(project, "adopt")
-    autopilot.run(project, ["codex", "claude"], "me", 1, 1, 1000)
+    with pytest.raises(ValueError, match="Claude Code ended, but saved nothing"):
+        autopilot.run(project, ["codex", "claude"], "me", 1, 1, 1000)
     assert calls == ["claude"]
     with pytest.raises(ValueError, match="Claude Code or Antigravity must lead"):
         autopilot.run(project, ["codex"], "me", 1, 1, 1000)

@@ -28,7 +28,7 @@ from allnighter.first_place import join_goal
 from allnighter.hack_commands import get_person, introduce, list_agents, share
 from allnighter.jobs import Worker
 from allnighter.naming import follow_repositories, settle
-from allnighter.plan_page import add_plan
+from allnighter.plan_page import add_plan, try_to
 from allnighter.team_sync import fetch_everything, read_state, read_team
 
 STATIC_FOLDER = Path(__file__).parent / "static"
@@ -245,7 +245,7 @@ def run_server(project, server):
     try:
         server.run()
     finally:
-        server.worker.stop()  # nobody could see or stop it any more
+        try_to(server.worker.stop)  # nobody could see or stop it any more
         server.stop_others()  # the agents in the chat, and those that look something up
-        put(project, f"active/{get_person(project)}/app", False)
-        share(project)
+        try_to(put, project, f"active/{get_person(project)}/app", False)
+        try_to(share, project)

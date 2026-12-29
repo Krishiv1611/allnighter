@@ -37,7 +37,7 @@ from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.locks import is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
-from allnighter.push import push_work
+from allnighter.push import is_in_the_middle, push_work
 from allnighter.research import find_angles
 from allnighter.roles import can_edit
 from allnighter.settings import get_saved_role
@@ -283,12 +283,14 @@ def join_team_work(project, person):
             git(project, "fetch", "--quiet", "origin")
         except ValueError as error:
             print(f"The work of teammates couldn't be fetched: {one_line(str(error))}", flush=True)
+    if is_in_the_middle(project):
+        return  # somebody solves a merge right now, and "merge --abort" would throw that away
     for friend, task, has_arrived in find_missing_work(project, read_board(project), person):
         if not has_arrived:
             continue
         if run_git(project, "merge", "--no-edit", task["commit"]) is None:
             run_git(project, "merge", "--abort")
-            print(f"{friend}'s work \"{one_line(task['title'], 80)}\" and ours changed the same lines, so I left it out. An agent hears about it in its next step.", flush=True)
+            print(f"{friend}'s work \"{one_line(task['title'], 80)}\" changes the same lines as ours, or a file with changes that aren't committed here, so I left it out. An agent hears about it in its next step.", flush=True)
         else:
             print(f"Joined {friend}'s finished work: {one_line(task['title'], 80)}", flush=True)
 

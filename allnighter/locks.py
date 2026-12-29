@@ -203,10 +203,14 @@ def is_lost(project, name):
 
 def list_changes(project, me):
     """What we gave back, or still do, since the last push: [(name, the commit on GitHub, the new one, our holder)]."""
-    rows, changes = read_rows(project), []
+    rows, changes, there = read_rows(project), [], read_locks(project)
     with closing(open_locks(project)) as connection:
         ours = connection.execute("SELECT * FROM locks WHERE mine != ''").fetchall()
     for lock in ours:
+        now = there.get(lock["name"])
+        if now and now["commit"] == lock["commit_id"] and now["place"] != my_place(project, me):
+            remember(project, lock["name"], lock["commit_id"], "")  # a teammate took it while this laptop slept, so it isn't ours to free
+            continue
         row = rows.get(f"claim/{lock['name']}") or {"value": FREE, "time": 0, "person": ME}
         holder = (row["value"] or FREE) if row["person"] == ME else FREE
         if not holder or holder != lock["mine"] or row["time"] > lock["seen"] + RENEW_AFTER:

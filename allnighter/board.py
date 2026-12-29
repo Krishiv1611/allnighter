@@ -25,7 +25,8 @@ ACTIVE_LASTS = 12 * 60  # after this long without one, a laptop was closed or lo
 OF_ONE_CODE = ("check", "final")  # results that only fit the code they were made with
 
 CREATE_BOARD = "CREATE TABLE IF NOT EXISTS board (key TEXT PRIMARY KEY, value TEXT, person TEXT, time REAL)"
-# shortcut: laptops' clocks decide what is newest, use a shared counter if clocks ever differ by minutes
+# shortcut: laptops' clocks decide what is newest, use a shared counter if clocks ever differ by minutes. A clock that ran ahead and was
+# corrected also sends nothing until it has caught up
 SAVE_IF_NEWER = """
 INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
 SET value = excluded.value, person = excluded.person, time = excluded.time WHERE excluded.time > board.time
@@ -36,7 +37,7 @@ INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
 SET value = excluded.value, person = excluded.person, time = MAX(excluded.time, board.time + 0.001)
 """
 # Each value of a teammate counts once. Otherwise one from a clock that runs ahead would win again with every fetch.
-KEEP_WHEN_JOINING = ("about/", "finding/", "note/", "talk/", "usage/", "used/", "active/", "person/")  # what we know and did, and no plan
+KEEP_WHEN_JOINING = ("about/", "finding/", "lessons/", "talk/", "usage/", "used/", "active/", "person/")  # what we know and did. No plan, and no note, because every agent follows notes
 CREATE_RECEIVED = "CREATE TABLE IF NOT EXISTS received (place TEXT, key TEXT, time REAL, PRIMARY KEY (place, key))"
 
 
@@ -215,21 +216,19 @@ def holds_plan(text):
         return False  # not something Allnighter wrote
 
 
-def put_own_plan_away(project, me):
-    """We join a team that has a plan. The newest value counts, so ours would replace theirs on every laptop. Returns the file that keeps ours, or None."""
-    if has_own_values(project, me):
-        return None  # we were in this team before
+def is_new_in_a_plan(project, me):
+    """True if this laptop was never in the team, and the team has a plan. Needs a fetch before."""
     names = git(project, "for-each-ref", "--format=%(refname)", "refs/allnighter-team-board").splitlines()
-    ours = {key: value for key, value in read_board(project).items() if not key.startswith(KEEP_WHEN_JOINING)}
-    if not ours or not any(holds_plan(git(project, "log", "-1", "--format=%b", name)) for name in names):
-        return None
-    path = Path(project) / ".allnighter" / "old" / f"before-joining-{time.strftime('%Y-%m-%d-%H%M%S')}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(ours, indent=1, ensure_ascii=False), encoding="utf-8")
+    return not has_own_values(project, me) and any(holds_plan(git(project, "log", "-1", "--format=%b", name)) for name in names)
+
+
+def forget_own_plan(project):
+    """Also what we deleted, because "nothing" with a newer time would delete the team's. Returns what was there."""
+    old = {key: value for key, value in read_board(project).items() if not key.startswith(KEEP_WHEN_JOINING)}
     with closing(open_board(project)) as connection:
         connection.executemany("DELETE FROM board WHERE key = ?", [(key,) for key in read_rows(project) if not key.startswith(KEEP_WHEN_JOINING)])
         connection.commit()
-    return path
+    return old
 
 
 def receive_board(project, me):

@@ -211,6 +211,22 @@ def test_a_person_can_free_what_a_teammates_agent_holds(both_in_team):
     assert ask(krish, "video", "codex") == "krish/codex", "it is free for everybody, not only for the one who pressed"
 
 
+def test_a_laptop_that_slept_does_not_free_what_a_teammate_does_now(both_in_team, monkeypatch):
+    """It gave back the lock that it had an hour ago, and then a third agent could begin the same step."""
+    krish, asha = both_in_team
+    ask(krish)
+    fetch_everything(asha)
+    now = time.time
+    monkeypatch.setattr(time, "time", lambda: now() + 61 * 60)
+    assert ask(asha) == "asha/claude"
+    sync(asha)
+    fetch_everything(krish)
+    put(krish, "note/9", {"text": "awake again", "time": 1})
+    assert save_for_team(krish)
+    fetch_everything(asha)
+    assert locks.read_locks(asha)["rank"]["holder"] == "asha/claude"
+
+
 def test_a_lock_that_did_not_reach_github_is_sent_again(both_in_team, monkeypatch):
     """The internet broke between the board and the lock. We believed that the step was free, and nobody else could take it for 45 minutes."""
     krish, asha = both_in_team

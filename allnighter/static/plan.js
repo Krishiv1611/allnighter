@@ -326,6 +326,21 @@ function keepLinks(html) {
   return page.innerHTML;
 }
 
+function keepLines(text) {
+  // Lines such as "name | link | what it does", in the same form as a copied page.
+  const page = document.createElement("div");
+  for (const line of text.split("\n")) {
+    const link = line.match(/https?:\/\/[^\s|)>\]]+/)?.[0];
+    if (!link) continue;
+    const words = line.replace(link, "|").split("|").map((part) => part.trim()).filter(Boolean);
+    const clean = document.createElement("a");
+    clean.setAttribute("href", link);
+    clean.append(...(words.length ? words : [link]).map((part) => makeElement("b", "", part)));
+    page.append(clean);
+  }
+  return page.innerHTML;
+}
+
 function makeProjectLink(name) {
   return makeLink(`https://github.com/${name}`, name);
 }
@@ -525,7 +540,10 @@ find("start-fresh").addEventListener("click", async () => {
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
 connectStart("start-hunt", "scan-result", () => ({ what: "hunt", agent: getChosenAgent() }));
 find("list-pasted").addEventListener("paste", (event) => {
-  copiedLinks += keepLinks(event.clipboardData.getData("text/html")); // people paste one page of a gallery after another
+  const field = event.target, links = keepLinks(event.clipboardData.getData("text/html"));
+  if (field.selectionStart === 0 && field.selectionEnd === field.value.length) copiedLinks = ""; // this replaces everything
+  else if (links && !copiedLinks) copiedLinks = keepLines(field.value);
+  if (links || copiedLinks) copiedLinks += links || keepLines(event.clipboardData.getData("text/plain")); // people paste one page of a gallery after another
 });
 find("list-pasted").addEventListener("input", () => { if (!find("list-pasted").value) copiedLinks = ""; });
 find("list-form").addEventListener("reset", () => { copiedLinks = ""; }); // only when the list has arrived
@@ -539,7 +557,7 @@ find("all-rivals").addEventListener("click", async () => {
   refresh();
 });
 find("free-step").addEventListener("click", () => {
-  if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { holder: plan.holder });
+  if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { name: plan.step, holder: plan.holder });
 });
 find("skip-step").addEventListener("click", () => {
   if (confirm(`Go on without this step: "${STEPS[plan.step][0]}"? The whole team goes on without it.`)) act("skip", { step: plan.step });

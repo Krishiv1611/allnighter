@@ -1,12 +1,14 @@
 """Each person can choose the model and the effort of each agent, and the defaults stay as they are."""
 import json
 import os
+import subprocess
 import sys
 import time
 
 import pytest
 
 from allnighter import agent_model, autopilot, cli, models
+from allnighter.git_tools import run_program
 from allnighter.models import describe_choices, describe_models, get_choice, list_models, read_antigravity_models, read_choices, read_claude_models, read_codex_models, save_choice
 from allnighter.setup_project import turn_on
 
@@ -176,3 +178,16 @@ def test_a_time_limit_also_ends_what_the_agents_program_started(tmp_path, monkey
         agent_model.ask_agent("claude", "Are you there?", timeout=1)
     assert list_models("claude") == []
     assert time.time() - start < 15
+
+
+def test_a_program_that_never_reads_its_question_is_stopped_in_time():
+    """On Python 3.13 the time limit began only after the whole question was handed over, so an agent that hung kept us waiting."""
+    began = time.time()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_program([sys.executable, "-c", "import time; time.sleep(20)"], "x" * 200_000, None, 1)
+    assert time.time() - began < 10
+
+
+def test_half_an_emoji_in_a_question_is_no_problem():
+    said = run_program([sys.executable, "-c", "print(len(input()))"], "a \ud83d b", None, 30)
+    assert said.returncode == 0 and said.stdout.strip() == "5"

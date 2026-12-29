@@ -490,6 +490,7 @@ th.number, td.number { padding-right: 20px; }
 .talk-open:hover:enabled { background: #fff0a0; }
 .talk-open.has-news { background: #7fe0c3; box-shadow: 0 4px 0 #3f8a74, 0 10px 24px rgb(0 0 0 / 0.35); }
 .talk { position: fixed; inset: 0 0 var(--job-height, 0px) auto; z-index: 4; display: flex; flex-direction: column; gap: 14px; width: min(430px, 100vw); padding: 20px; background: var(--night); box-shadow: -12px 0 40px rgb(0 0 0 / 0.4); }
+body:has(#talk:not([hidden])) #job details { display: none; } /* its long text would leave no room for the chat */
 .talk header { display: flex; align-items: baseline; justify-content: space-between; }
 .talk ul { flex: 1; display: grid; align-content: start; gap: 22px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .talk li { display: grid; gap: 10px; }
