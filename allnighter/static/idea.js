@@ -9,7 +9,7 @@ function showOurs() {
   find("ours-ask").hidden = Boolean(idea || ours || handover?.text) && !changesOurs;
   find("ours-change").hidden = !handover?.text || Boolean(idea || ours) || changesOurs;
   find("ours-found").hidden = !handover || Boolean(idea || ours);
-  find("ours-found").textContent = `${handover?.text ? `You said: "${handover.text}"` : `This folder has code already (${handover?.files} files).`} ${brief ? "An agent finds out what works, and the search for ideas starts from there." : "First read the hackathon. Then an agent takes it over."}`;
+  find("ours-found").textContent = `${handover?.text ? `${handover.person ? describePerson(handover.person) : "Your team"} said: "${handover.text}"` : `This folder has code already (${handover?.files} files).`} ${brief ? `One agent finds out what works. Then ${plan.solo ? "the search for ideas starts" : "up to 3 of you can search for ideas at the same time, starting"} from there.` : "First read the hackathon. Then an agent takes it over."}`;
   find("ours-block").hidden = !ours || Boolean(idea);
   if (!ours) return;
   find("ours-name").textContent = ours.name;

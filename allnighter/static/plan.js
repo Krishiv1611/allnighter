@@ -163,7 +163,8 @@ function describeNow() {
   const [title, text] = STEPS[step];
   if (isJobRunning()) return [title, `${text} ${plan.job.step === step ? "An agent is on it now" : "Something else runs on this laptop now"}. You see it at the bottom of this page, and you can stop it there.`];
   if (!getChosenAgent()) return [title, `${text} No agent is installed on this laptop yet. The page Agents says what to do.`];
-  if (plan.holder) return [title, `${describeHolder(plan.holder)} is doing this right now.`];
+  const next = !plan.solo && !plan.idea && ["adopt", "hunt", "research"].includes(step) ? " One agent is enough for it. After it comes the search for ideas, and up to 3 of you can do that at the same time. Until then, let your agent look into a question on the page Research." : "";
+  if (plan.holder) return [title, `${describeHolder(plan.holder)} is doing this right now.${next}`];
   if (step === "read" && plan.has_sources) return [title, "The page is saved. Now an agent has to write down what it asks for."];
   if (plan.submitted && step === "done") return ["It's handed in", `${describePerson(plan.submitted.by)} said so on ${formatDate(plan.submitted.time)}. Keep the project online until the winners are named.`];
   if (step === "early") return [title, `It begins on ${formatDate(plan.begins)}. ${text}`];
@@ -199,7 +200,7 @@ function showNow() {
   const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`), reread: [...(plan.rules_changed?.new || []), ...(plan.rules_changed?.lost || []).map((name) => `Gone or changed: ${name}`)], over: plan.stage?.questions?.map(({ question, answer }) => `${question} ${answer}`) }[step] || [];
   const known = Object.entries(plan.about).map(([person, text]) => `${describePerson(person)}: ${text}`);
   const looksForIdeas = ["adopt", "explore", "idea"].includes(step);
-  if (plan.handover?.text && !plan.ours) known.unshift(`Your idea so far: ${plan.handover.text}`);
+  if (plan.handover?.text && !plan.ours) known.unshift(`The idea so far: ${plan.handover.text}`);
   const shown = looksForIdeas || step === "read" ? known : list;
   redraw("now-list", shown, () => shorten("now-list", makeItems(shown), 3));
 
@@ -608,7 +609,7 @@ function connectStart(buttonId, resultId, makeData) {
 }
 
 connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }));
-connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Now let an agent suggest ideas.");
+connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Every agent that looks for ideas reads it.");
 connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: readNumber(fields.tokens) }));
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
 async function chooseFeaturesUntil() {

@@ -510,7 +510,7 @@ def add_plan(app, project, worker, our_page_only):
         "terminal/end": lambda data: terminals.end(get_text(data, "id", 20)),
         "read": lambda data: start_reading(project, worker, data),
         "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
-        "adopt": lambda data: hand_over(project, get_text(data, "text")),
+        "adopt": lambda data: hand_over(project, get_text(data, "text"), get_person(project)),
         "fresh": lambda data: leave_hackathon(project),
         "vote": lambda data: put(project, f"vote/{get_person(project)}", get_text(data, "name", 200)),
         "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project), bool(data.get("change"))),

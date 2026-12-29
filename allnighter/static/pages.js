@@ -99,7 +99,7 @@ function describeFacts(page) {
   const isLeftOut = STAGES.find((stage) => stage.page === page)?.parts.some((part) => plan.skipped.includes(part));
   const facts = {
     rules: () => brief && [`${count(brief.criteria.length, "criterion", "criteria")}, ${brief.must.length} to hand in`, true],
-    research: () => (winners || rivals) && [count(rivals, "rival found", "rivals found"), Boolean(winners)],
+    research: () => (winners || rivals) && [winners ? count(rivals, "rival found", "rivals found") : `${count(rivals, "rival", "rivals")}. Next: past winners`, Boolean(winners)],
     idea: () => (idea ? [idea.name, true] : ideas.length && [`${count(ideas.length, "idea", "ideas")}${plan.solo ? "" : `, ${count(Object.keys(votes).length, "vote", "votes")}`}`, false]),
     build: () => tasks.length && [`${done} of ${tasks.length} done`, done === tasks.length],
     check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : [describePassed(check), check.tested]),

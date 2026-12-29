@@ -9,7 +9,7 @@ import secrets
 import time
 from pathlib import Path
 
-from allnighter.board import get, put, read_board
+from allnighter.board import get, list_values, put, read_board
 from allnighter.code_version import list_project_files, run_git
 from allnighter.hackathon import check_idea, get_phase, need, need_list, read_begin
 
@@ -25,7 +25,7 @@ def list_code(project):
     return [path for path in list_project_files(project) if path.suffix.lower() in CODE]
 
 
-def hand_over(project, text=""):
+def hand_over(project, text="", person="me"):
     """The team has an idea or code already. Returns what to tell the person."""
     board = read_board(project)
     if "idea" in board:
@@ -33,7 +33,7 @@ def hand_over(project, text=""):
     files = len(list_code(project))
     if not text.strip() and not files:
         raise ValueError('There is no code in this folder yet. Say what your idea is: allnighter adopt "An app that ..."')
-    put(project, "handover", {"text": text.strip(), "files": files})
+    put(project, "handover", {"text": text.strip(), "files": files, "person": person})
     put(project, "ours", None)
     return "Saved. The next step of an agent takes it over from here." if "brief" in board else "Saved. Now read the hackathon, then an agent takes it over from here."
 
@@ -84,6 +84,7 @@ def describe_handover(project, board):
     said, begin = board.get("handover", {}).get("text"), read_begin(board["brief"])
     commits = [int(line) for line in (run_git(project, "log", "--format=%ct") or "").split()]
     lines = [f"The team says: {said}" if said else "The team said nothing about its idea yet."]
+    lines += [f"{person} also says: {words}" for person, words in list_values(board, "about").items() if words != said]
     if commits:
         old = sum(moment < begin for moment in commits)
         lines.append(f"{len(commits)} commits, from {time.strftime('%d %b %Y', time.localtime(commits[-1]))} to {time.strftime('%d %b %Y', time.localtime(commits[0]))}.")

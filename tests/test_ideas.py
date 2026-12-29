@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import pytest
 
 from allnighter import autopilot, explore
-from allnighter.adopt import hand_over
+from allnighter.adopt import describe_handover, hand_over
 from allnighter.board import get, list_values, put, read_board
 from allnighter.hack_commands import make_step_text
-from allnighter.hackathon import HOUR, choose_idea, choose_step, follow_team, leave_hackathon, list_open_tasks, read_tasks, save, skip_step
+from allnighter.hackathon import HOUR, choose_idea, choose_step, follow_team, leave_hackathon, list_open_tasks, read_tasks, save, skip_step, take_next
 from allnighter.settings import read_settings
 from tests.helpers import run_git
 from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, WINNERS
@@ -72,6 +72,18 @@ def test_the_facts_show_old_commits_and_what_the_team_said(project):
     text = make_step_text(project, "claude")
     assert "The team says: An app that reads menus" in text
     assert "1 of them are older than the hackathon's start" in text and "Only code from the weekend counts" in text
+
+
+def test_rivals_and_winners_are_studied_while_a_teammate_takes_the_project_over(project):
+    """Three people waited for one agent that read the code, and the agent didn't hear what the others had written."""
+    hand_over(project, "An app that reads menus", "krish")
+    save(project, "brief", BRIEF)
+    put(project, "about/asha", "Keep the photo part")
+    assert take_next(project, "krish", "claude")[0] == "adopt"
+    assert "asha also says: Keep the photo part" in describe_handover(project, read_board(project))
+    assert take_next(project, "asha", "claude")[::2] == ("hunt", "")
+    assert take_next(project, "ravi", "claude")[::2] == ("research", "")
+    assert take_next(project, "me", "claude")[2]  # the ideas need what those three find
 
 
 def test_a_stronger_version_must_beat_the_teams_own_idea(project):

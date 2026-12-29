@@ -469,6 +469,21 @@ def test_on_a_phone_the_next_step_comes_before_the_teams_news(real_page):  # noq
     assert top("#together") < top("#now")
 
 
+def test_the_page_says_when_everybody_can_join_and_what_research_still_needs(project, real_page):  # noqa: F811
+    page = real_page
+    for key in ("idea", "winners"):
+        put(project, key, None)
+    put(project, "handover", {"text": "An app that reads menus", "files": 0, "person": "krish"})
+    put(project, "claim/adopt", "krish/claude")
+    for key, value in (("rivals", [{"name": "a/b", "title": "B", "description": "", "stars": 0}]), ("hunt", {"learned": []}), ("claim/research", "krish/claude")):
+        put(project, key, value)
+    page.go("idea")
+    page.get_by_text('krish said: "An app that reads menus"').wait_for()
+    page.go("research")  # the card stands on the page of the step
+    page.locator("#now-text", has_text="up to 3 of you can do that at the same time").wait_for()
+    page.locator('.page-link[data-stage="research"]', has_text="Next: past winners").wait_for()
+
+
 def test_an_idea_can_be_corrected(project, real_page):  # noqa: F811
     page = real_page
     put(project, "idea", None)

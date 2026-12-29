@@ -639,7 +639,7 @@ def run_about(project, options):
 
 
 def run_adopt(project, options):
-    print(hand_over(project, options.text))
+    print(hand_over(project, options.text, get_person(project)))
     share(project)
 
 
