@@ -102,7 +102,7 @@ Votes, tasks, decisions and scores reach the others within about half a minute, 
 **You always see who does what.** On top of every page stands each teammate: which agent works on what, in which files, and how old this news is. It takes about a minute to travel.
 
 - **Both of you change the same lines?** Then the page says so before anybody commits, and names who began first. The agent of the other one hears it right after its edit, and puts its change elsewhere if it can. Different lines of one file are no reason for a warning.
-- **Somebody's agent reached its limit, or their laptop is closed?** Press **Go on with it**. Their unfinished work comes into a folder of its own, and your agent goes on there. Everybody sees that you have it.
+- **Somebody's agent reached its limit, or their laptop is closed?** Press **Go on with it**. Their unfinished work comes into a folder of its own, and your agent goes on there. Everybody sees that you have it, and if it is a task of your plan, no other agent begins it again.
 - **You do something without an agent?** Write it down there, so that nobody and no agent does the same. It ends by itself after 4 hours.
 - **You don't want to show this?** Switch it off on the page **Team**. Then the others see only the steps of your common plan.
 
@@ -550,6 +550,10 @@ Working at the same time was tested with two copies of a project and a local Git
 Not tested yet: three people on three laptops, the locks and a new name on the real GitHub, and a way to first place that lasts for hours.
 
 A step from the page was tested with the real Claude Code: every action appeared while it worked, and a small task was tested and committed after 32 seconds and 8,785 new tokens. A step that reaches a usage limit, the hand-over after it, and the buttons that open an agent's window were tested with a small stand-in program. Not tested yet: a real usage limit during a step, live lines from the real Codex, and going on in a real conversation that a step began.
+
+What teammates see of each other was tested with three copies of a project, three pages and a local Git repository in GitHub's place. After an edit by an agent, the teammates' pages and agents knew it after 44 seconds, in the slowest of six tries after 68. With all pages closed, and only the agents' hooks at work, it took up to 110 seconds. A script changed 600 files at random on both sides, and Git couldn't join 144 of them: Allnighter had named exactly these. The hook, which runs after each step of an agent, became 0.03 seconds slower. Not tested yet: how fast this is on the real GitHub, two real laptops, and whether a real agent follows the note about a clash.
+
+The terminal inside the page was tested on one Windows laptop: Claude Code and Antigravity draw correctly in it, and keys arrive. Nobody has worked in it for hours, and no real task was done in it yet.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
 
