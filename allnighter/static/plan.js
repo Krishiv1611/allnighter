@@ -167,7 +167,7 @@ function describeNow() {
     const next = tasks.find((task) => task.id === plan.next_task);
     const open = tasks.filter((task) => task.status === "open" && !task.by_hand).length;
     const frozen = brief.phase === "build" ? "" : " Only fixes and proof are left, because the deadline is near.";
-    const words = next ? "The agent takes this task, and your own ones come first." : text;
+    const words = next ? "The agent takes this one. Tasks with your name come first." : text;
     return [next ? `Build next: ${next.title}` : title, `${open} of ${tasks.length} tasks are open. ${words}${frozen}`];
   }
   return [title, text];

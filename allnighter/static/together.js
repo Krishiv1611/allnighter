@@ -87,9 +87,10 @@ function showTogether() {
   find("shares").checked = shares;
   const isAskedFor = (clash) => plan.talk.some((message) => message.text === clash.wish && message.state === "working");
   redraw("clashes", [clashes, clashes.map(isAskedFor)], () => clashes.map((clash) => {
-    const item = makeElement("li", "", `${clash.text} `);
-    item.append(makeAge(clash.saved));
-    if (clash.wish) item.append(isAskedFor(clash) ? makeElement("p", "", "Your agent is on it.") : makeButton("Let my agent fit it in", (button) => waitWith(button, "Asking...", () => fitIn(clash))));
+    const item = makeElement("li"), words = makeElement("div", "", `${clash.text} `);
+    words.append(makeAge(clash.saved), ...(isAskedFor(clash) ? [" Your agent is on it."] : []));
+    item.append(words);
+    if (clash.wish && !isAskedFor(clash)) item.append(makeButton("Let my agent fit it in", (button) => waitWith(button, "Asking...", () => fitIn(clash))));
     return item;
   }));
   redraw("mates", [teammates, plan.people.map((person) => person.work)], () => teammates.map(makeMate));

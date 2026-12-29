@@ -246,7 +246,9 @@ main { display: flex; flex-direction: column; min-width: 0; }
 .mates-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 210px); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 0.875rem; }
 .mates-row :focus-visible { outline-offset: 0; }
 .page > .together { padding-inline: 0; } /* on a phone it stands below the next step */
-.clashes button { margin: 8px 0 2px; }
+.clashes li:has(button) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.clashes li > div { flex: 1 1 320px; }
+.clashes button { margin: 0; }
 #main:focus { outline: 0; }
 .mates li, #doing-box { box-shadow: -1px -1px 0 var(--line); } /* a line between them, wherever a new row begins */
 .mates-row:has(#doing-box[open]) { grid-template-columns: minmax(0, 1fr); }

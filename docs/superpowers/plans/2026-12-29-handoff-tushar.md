@@ -8,6 +8,8 @@
 
 **Spec:** `docs/handoff/TEAMMATES.md`, `docs/handoff/TERMINAL.md`, and `BUGS.md` / `DESIGN.md` there if they exist.
 
+**State:** tasks 1 to 6 are done on the branch `premium`. What `docs/handoff/` described is built now, so its notes are only in Git's history (commit a7cd744). The sample hackathon stayed, in `docs/sample/`.
+
 ## Where we stopped (29 December)
 
 | Stage | State |
@@ -45,12 +47,12 @@ uv venv && uv pip install -e ".[dev,video]" pytest-xdist
 A sample hackathon with three pretend laptops, in Git Bash. These scripts were moved here and not run again since:
 
 ```bash
-source docs/handoff/sample/env.sh && python docs/handoff/sample/seed.py
-cd docs/handoff/sample/work/asha/menu-guard && allnighter open --no-browser --port 8841
+source docs/sample/env.sh && python docs/sample/seed.py
+cd docs/sample/work/asha/menu-guard && allnighter open --no-browser --port 8841
 ```
 
 `bin/mode.txt` makes the stand-in agent `work`, reach its `limit` or `crash`. Pictures of all pages, in a new terminal without env.sh:
-`python docs/handoff/sample/shots.py 8841 pics [--dark] [--phone]`.
+`python docs/sample/shots.py 8841 pics [--dark] [--phone]`.
 
 ## Tasks
 

@@ -207,6 +207,7 @@ Every save already holds the complete folder of a teammate. So Git can compare: 
 
 - **Who is told?** Only the one who began later, because otherwise both would step aside. Each save says since when a file is being changed.
 - **When?** The page asks every few seconds. An agent hears it from its hook, right after its edit, and only once. Git starts only if a teammate changed the very file that was edited, so most edits cost nothing extra.
+- **What if no agent of mine is at work?** Then nobody hears it, so the page shows it to you, with a button. It sends an agent the file, the lines, and where the teammate's version is.
 - **How old is the news?** In our tests, an edit reached the other page after 44 seconds, and after 68 at worst, because it is saved at most once a minute and fetched every 20 seconds. GitHub's own time comes on top. That is why the page always says how old it is.
 - **How exact is it?** We compared it with Git itself: of 600 files that both sides changed at random, `git merge` failed on 144, and exactly those got a warning. A warning for every file that both change would have been wrong for the other 456.
 
@@ -262,6 +263,7 @@ build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> ju
 - **Doesn't a saved answer hide problems?** It returns the same words that the real API gave, so the product behaves the same. Proof is measured with `fresh`, which always asks the API, and a failed answer is never saved.
 - **Why can't a teammate's address be used at once?** The project's key is sent to that address. A changed board could send it to a stranger, so each person types or confirms the address on their own laptop.
 - **What does the check do beyond the demo?** It also presses up to 12 buttons on the first page, and reports each one after which nothing changes: not the page, not the address, no request. It leaves out names like "Delete" or "Pay", and presses nothing on a public address.
+- **Why does the project have two addresses?** The demo's own address is on the laptop, because the check must try the newest code and not what was put online yesterday. The link that judges open is saved beside it (`online` on the board). `check --final` opens it like a stranger, and reports it if the README or the answers don't name it. An agent repairs that by itself.
 - **What changes in solo mode?** One value on the board, and one setting that lists the allowed agents. The plan's facts then say "one person, alone with Claude Code", and the council asks this agent twice, with the ideas in another order.
 - **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. It may look things up on the web first, because an objection without a source is only an opinion.
 - **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
@@ -340,6 +342,7 @@ Host approves that number  ->  the same key now opens the room
 - It listens on `127.0.0.1`, so other computers can't reach it. It also refuses requests that arrive through another website's address.
 - It uses `textContent`, never `innerHTML`, so recorded text can't run as code.
 - Its buttons send a special header that other websites can't add.
+- A file that proves something can be a web page with a script, and a teammate can have written it. So it opens in the browser's sandbox, where it can't press our buttons, and only if it is inside of the project.
 - A terminal can run commands, so it has a check of its own. A WebSocket can't carry that header, but a browser always says which page opens it. Only our own page is accepted, and only for a terminal that one of its buttons started.
 
 ## How pull requests stay safe

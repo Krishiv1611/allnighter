@@ -15,7 +15,7 @@ You connect your agents once. After that, they pass context to each other by the
 1. Download `Allnighter-Setup-<version>.exe` from the [newest release](https://github.com/Krishiv1611/allnighter/releases/latest) and open it. It installs for your account only, so it needs no admin rights.
 2. Windows shows "Windows protected your PC", because the setup isn't signed. A certificate costs money every year. Choose **More info**, then **Run anyway**.
 3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
-4. Type the hackathon's name and press **Start this hackathon**. It gets a folder of its own, and a private repository on GitHub. You need no idea for that: give the repository any name, and change it later. If you have begun already, open your project's folder instead, or paste its address on GitHub.
+4. Type the hackathon's name, or paste its link, and press **Start this hackathon**. It gets a folder of its own, and a private repository on GitHub. You need no idea for that: give the repository any name, and change it later. If you have begun already, open your project's folder instead, or paste its address on GitHub.
 5. Type your teammates' GitHub names there too. GitHub invites them to this repository and to every later one, until you change the names. The page says what they can read before you press the button.
 6. A teammate pastes the repository's address on their own first page, under "A friend invited you?", and then presses **Join the team** on top of the page **Tonight** or **Team**.
 
@@ -59,8 +59,8 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. Later, agree on the product's name here. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
-| **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. |
-| **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. |
+| **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. When the project is online, save its link here: the agents put it into the README and the answers. |
+| **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
 | **Rank** | Your place, how your score changed, and where points are missing. |
 | **Video** | The finished video, and every scene as a picture. |
 | **Submit** | The answers for the form, every rule you have to meet, what a stranger would run into, and what our own jury says. A rule gets a tick only if Python could open its link. |
@@ -121,6 +121,8 @@ The page **Tonight** also shows for how long each one works, and research, talks
 | Planning, proof, the submission | One member at a time, because there is one plan |
 
 A lock on GitHub decides who gets a step, so two laptops that press the same button in the same second can't both start. The result and the end of the lock arrive together, so nobody starts again from old data. If a laptop is closed in the middle, its step is free again after 45 minutes, or at once with **Take this step over**. Without internet, nobody can start what only one may do, but tasks go on.
+
+Did a teammate and you change the same lines? A yellow note on every page says so, long before anybody joins the work. Whoever began later gets the button **Let my agent fit it in**.
 
 Everybody needs version 0.7 or newer for this. The page tells you who has an older one.
 
@@ -466,6 +468,7 @@ You don't need these every day.
 | `allnighter talk "..."` | Says something to an agent, also while another one works |
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
 | `allnighter features-until 1` | New features stop this many hours before the deadline. `0`: they never do |
+| `allnighter online <link>` | Saves the link that judges open, for the README and the answers |
 | `allnighter show idea` | Prints a part of the plan |
 | `allnighter run --test` | Lets agents try to break the project now |
 | `allnighter research` | Shows what the team found out, and nobody has decided about yet |
@@ -564,6 +567,8 @@ The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 se
 
 What happens near the deadline was tested with 1.4 million random situations of a team: the video never came while something was still open, and never too late, also when features are built to the end. Not tested yet: how well a real agent finds out who judges, whether the second measure chooses better ideas, and a real evening in which a team builds up to the deadline.
 
+The page itself was tried by two agents that didn't build it: one as a product manager, one as a tired student at 3 a.m. with a mouse, only a keyboard and the size of a phone. They worked with a made-up hackathon and stand-in agents. The student gave 6 of 10 for clarity, trust and speed, and 8 for the looks, and found 15 problems. Each one was repaired and got a test, but nobody has rated the repaired page yet. Not tested yet: a real student, a real phone and a screen reader.
+
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
 
 ## Your data
@@ -591,6 +596,13 @@ cd allnighter
 uv venv
 uv pip install -e ".[dev,video]"
 uv run pytest
+```
+
+To see the page with a full hackathon, three pretend laptops and stand-in agents that cost no tokens, in Git Bash:
+
+```bash
+source docs/sample/env.sh && python docs/sample/seed.py
+cd docs/sample/work/asha/menu-guard && allnighter open --no-browser --port 8841
 ```
 
 To build the Windows setup from your last commit:
