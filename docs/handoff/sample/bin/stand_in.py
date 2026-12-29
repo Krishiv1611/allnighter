@@ -96,6 +96,16 @@ if mode == "limit-at-once":
 
 if (here / "server.txt").exists():  # the agent starts a dev server that stays, and goes on writing into the same output
     subprocess.Popen([sys.executable, "-c", "import time\nfor n in range(40): print('GET / 200', n, flush=True); time.sleep(1)"], stdin=subprocess.DEVNULL)
+if talk := re.search(r"that it shows, then stop: (.+? talk --show \w+)", prompt):  # a message from the page
+    words = run(talk[1]).rpartition("THEIR MESSAGE")[2].partition("\n")[2].strip()
+    wish = words.split("\n")[0][:80].replace('"', "'")
+    if words.rstrip().endswith("?"):
+        finish(f"ANSWER: You asked: {wish} I'm only a stand-in for a real agent, so I can't really answer. A real one looks it up in the plan and the code first.")
+    else:
+        run(f'allnighter task new --title "{wish}" --done-when "A person sees it working" --kind feature')
+        hook("Stop", last_assistant_message="It is in the plan.")
+        finish("ANSWER: It's in the plan now, so the next free agent builds it. (I'm a stand-in: a real agent would say here what it understood, and do it at once if nobody else works.)")
+    sys.exit()
 command = re.search(r"then stop: (.+? next \w+(?: --skip \S+)?)", prompt)[1]
 step = run(command)
 task = re.search(r'"id": "([0-9a-f]+)"', step)
