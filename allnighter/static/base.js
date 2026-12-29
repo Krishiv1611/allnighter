@@ -198,6 +198,7 @@ function connectForm(id, path, makeData, doneText) {
   const result = makeElement("p", "result");
   result.setAttribute("role", "status");
   form.append(result);
+  form.addEventListener("input", () => { result.textContent = ""; }); // "Saved" beside a new text would be wrong
   let isSending = false;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

@@ -593,12 +593,19 @@ function showNotes() {
 
 // ---------- Forms and buttons ----------
 
+async function saveAbout() { // whoever types and then starts the agent wants the agent to read it
+  const text = find("about").value.trim();
+  if (find("about-form").hidden || !text) return;
+  await sendToAllnighter("plan/about", { text });
+  find("about-form").reset();
+}
+
 function connectStart(buttonId, resultId, makeData) {
   find(buttonId).addEventListener("click", async () => {
     find(buttonId).disabled = true;
     find(resultId).textContent = "";
     try {
-      await sendToAllnighter("plan/start", makeData());
+      await sendToAllnighter("plan/start", await makeData());
     } catch (error) {
       find(resultId).textContent = error.message;
     }
@@ -610,7 +617,10 @@ function connectStart(buttonId, resultId, makeData) {
 
 connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }));
 connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Every agent that looks for ideas reads it.");
-connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: readNumber(fields.tokens) }));
+connectForm("loop-form", "plan/start", async (fields) => {
+  await saveAbout();
+  return { what: "loop", hours: fields.hours.value, tokens: readNumber(fields.tokens) };
+});
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
 async function chooseFeaturesUntil() {
   const { brief } = plan;
@@ -662,10 +672,16 @@ find("start-solo").addEventListener("click", async () => {
   const agent = getChosenAgent();
   if (await askPerson(`Play alone with ${getAgentName(agent)}?`, "Play alone", "The plan gets smaller, nobody has to vote, and only this agent works. You can change it on the page Team.")) act("solo", { on: true, agent });
 });
-connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
+connectStart("start-step", "start-result", async () => {
+  await saveAbout();
+  return { what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() };
+});
 connectStart("start-council", "council-result", () => ({ what: "council" }));
 connectStart("start-build", "build-result", () => ({ what: "build", agent: getChosenAgent() }));
-find("start-together").addEventListener("click", () => openAgent({ agent: getChosenAgent(), together: true }));
+find("start-together").addEventListener("click", async () => {
+  await saveAbout();
+  openAgent({ agent: getChosenAgent(), together: true });
+});
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
 find("start-fresh").addEventListener("click", async () => {
   if (!await askPerson(`Clear the plan of ${plan.brief.name} for the whole team?`, "Clear the plan", "The code stays. Rules, rivals, ideas, tasks, proof and the video move into .allnighter/old.")) return;

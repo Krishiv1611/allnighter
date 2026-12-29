@@ -484,6 +484,24 @@ def test_the_page_says_when_everybody_can_join_and_what_research_still_needs(pro
     page.locator('.page-link[data-stage="research"]', has_text="Next: past winners").wait_for()
 
 
+def test_a_note_is_saved_when_its_agent_starts(project, real_page):  # noqa: F811
+    """An old "Saved" stood beside the new text, so its writer started the agent, which never read it."""
+    page, order = real_page, []
+    put(project, "idea", None)
+    page.route("**/api/plan/start", lambda route: order.append(get(project, "about/me")) or route.fulfill(json={}))
+    page.go("idea")
+    field = page.locator("#about")
+    field.fill("We know maps")
+    page.get_by_role("button", name="Save for the agents").click()
+    page.get_by_text("Saved. Every agent").wait_for()
+    field.fill("We prefer our own idea")
+    assert not page.get_by_text("Saved. Every agent").is_visible()
+    page.evaluate("find('start-step').disabled = false; find('start-step').click()")
+    page.wait_for_function("find('about').value === ''")
+    page.wait_for_timeout(200)
+    assert order == ["We prefer our own idea"]
+
+
 def test_an_idea_can_be_corrected(project, real_page):  # noqa: F811
     page = real_page
     put(project, "idea", None)
