@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from allnighter import lessons, models, people, setup_project
+from allnighter import autopilot, lessons, models, people, setup_project
 from allnighter.setup_project import turn_on
 from tests.helpers import run_git
 
@@ -17,6 +17,12 @@ def home_of_this_test(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(models, "models_path", lambda: home / "models.json")
     monkeypatch.setattr(people, "usual_team_path", lambda: home / "usual_team.json")
     monkeypatch.setattr(setup_project, "projects_path", lambda: home / "projects.json")
+
+
+@pytest.fixture(autouse=True)
+def no_question_to_a_real_agent(monkeypatch):
+    """The night asks an agent that fails if it's still there. In a test that would start a real one."""
+    monkeypatch.setattr(autopilot, "can_answer", lambda _: False)
 
 
 @pytest.fixture(scope="session")

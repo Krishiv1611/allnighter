@@ -31,7 +31,7 @@ def print_pdf(source, target):
     return f"On {wide} pages something is cut off. Shorten it there" if wide else ""
 
 
-def save_paper(project, what, file):
+def save_paper(project, what, file, person="me"):
     """Check the file, and keep it for the person who uploads it. Returns what to tell the agent."""
     papers = (get(project, "brief") or {}).get("hand_ins") or []
     item = next((item for item in papers if name_paper(item["what"]) == name_paper(what)), None)
@@ -58,6 +58,6 @@ def save_paper(project, what, file):
         raise ValueError(f"It has {pages} pages, and at most {most} are allowed. Join or drop some.")
     if problem:
         raise ValueError(f"{problem}, then run this again.")
-    put(project, f"paper/{name_paper(what)}", {"file": (HOME / target.name).as_posix(), "pages": pages, "time": time.time()})
+    put(project, f"paper/{name_paper(what)}", {"file": (HOME / target.name).as_posix(), "pages": pages, "person": person, "time": time.time()})
     due = f" {describe_due(item['due'])}." if item.get("due") else ""
     return f"Saved: {(HOME / target.name).as_posix()}{f', {pages} pages' if pages else ''}. Look at it once yourself. A person looks through it and uploads it.{due}"

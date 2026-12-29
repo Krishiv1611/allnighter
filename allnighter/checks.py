@@ -16,7 +16,7 @@ from allnighter.code_version import get_code_version, list_project_files, run_gi
 from allnighter.competitors import make_own_card
 from allnighter.credits import saver
 from allnighter.git_tools import stop
-from allnighter.hackathon import ONLY_HERE, has_frontend, name_problem
+from allnighter.hackathon import ONLY_HERE, has_frontend, is_broken, name_problem
 from allnighter.own_app import NoAnswer, find_old_server, find_online, is_local, running
 from allnighter.safe_files import MAX_SIZE, find_secret, has_secret_name
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
@@ -303,7 +303,7 @@ def run_checks(project):
         "tries": count_tries(rows, problems), "pictures": was_shown,
         "tested": bool(commands) or demo_works,  # otherwise "no problems" says little about the project
     }
-    if not problems and not run_git(project, "status", "--porcelain", "--untracked-files=no"):
+    if result["tested"] and not any(is_broken(problem) for problem in problems) and not run_git(project, "status", "--porcelain", "--untracked-files=no"):
         put(project, "good", (run_git(project, "rev-parse", "HEAD") or "").strip())  # whoever breaks something later can compare with it
     put(project, "check", result)
     return result

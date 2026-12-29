@@ -212,10 +212,11 @@ def check_submission(project, submission, brief):
     missing = [item for item, answer in answers.items() if NO_ANSWER.fullmatch(answer)]
     if missing:
         raise ValueError("Say how you met each of these: " + "; ".join(missing))
-    lost = [answer for answer in answers.values() if re.fullmatch(r"[\w./\\-]+\.\w{1,5}", answer) and not (Path(project) / answer).is_file()]
+    made = [paper["file"] for paper in list_values(read_board(project), "paper").values()]  # it can be on a teammate's laptop
+    lost = [answer for answer in answers.values() if re.fullmatch(r"[\w./\\-]+\.\w{1,5}", answer) and answer not in made and not (Path(project) / answer).is_file()]
     if lost:
         raise ValueError(f"There is no file {', '.join(lost)}. A link starts with https://")
-    unmade = [rule for rule in brief["must"] if needs_file(rule) and not re.search(r"https?://", answers[rule]) and not any((Path(project) / word.strip("\"'(),;")).is_file() for word in answers[rule].split())]
+    unmade = [rule for rule in brief["must"] if needs_file(rule) and not any(file in answers[rule] for file in made) and not re.search(r"https?://", answers[rule]) and not any((Path(project) / word.strip("\"'(),;")).is_file() for word in answers[rule].split())]
     if unmade:
         raise ValueError(f'The rules want a file, and the answer names none that exists: {"; ".join(unmade)}. Make it first (allnighter how paper), and write its name, such as .allnighter/hand-in/slides.pdf')
     check_form(submission.get("fields") or {}, brief.get("form_fields") or [])
@@ -881,13 +882,15 @@ def list_due_steps(board, version):
         yield "paper"
     is_very_late = "brief" in board and board["brief"]["deadline_time"] - time.time() < get_reserve(board["brief"]) / 3  # then even a form about half a product is better than none
     if is_last_call(board) and has_plan(board) and (is_very_late or not (tasks and tasks[0].get("first"))):  # whatever else is left to do, we can hand something in
+        if "submission" not in board and board["brief"]["deadline_time"] - time.time() < get_reserve(board["brief"]) * 0.45:
+            yield "submit"
         if is_early_check_due(board, version) or not tasks and check and check["code_version"] != version:
             yield "check"
         if list_fixable(check, phase):
             yield "fix"
         if is_missing(board, "video"):
             yield "video"
-        if list_papers(board, is_end=True):
+        if list_papers(board, is_end=True, is_missing=is_missing):
             yield "paper"
         if is_missing(board, "submission"):
             yield "submit"
@@ -950,7 +953,7 @@ def list_due_steps(board, version):
         yield "video"
     if needs_fresh_eyes(board) == "video":
         yield "eyes"
-    if list_papers(board, is_end=True):
+    if list_papers(board, is_end=True, is_missing=is_missing):
         yield "paper"
     if is_missing(board, "submission"):
         yield "submit"
@@ -973,10 +976,19 @@ def choose_step(board, version, skip=()):
 ONLY_HERE = "The demo only works on a laptop"
 
 
+MINOR = re.compile(r"^(?:Missing |Dead button)|scrolls sideways|have no name, so screen readers")
+
+
+def is_broken(problem):
+    """False for what costs points, but doesn't stop the product, such as a missing license."""
+    return not MINOR.search(problem)
+
+
 def describe_date(board, task):
     """Until when a person must do this, and if our file for it is ready."""
     paper = board.get(f"paper/{name_paper(task['title'].removeprefix('Hand in: '))}") if task["title"].startswith("Hand in: ") else None
-    ready = f". The file is ready, so look through it: {paper['file']}" if paper else ""
+    place = f" on {paper['person']}'s laptop" if paper and paper.get("person", "me") != "me" else ""
+    ready = f". The file is ready{place}, so look through it: {paper['file']}" if paper else ""
     return ready + (f". {describe_due(task['due'])}" if task.get("due") else f". Until: {task['until']}" if task.get("until") else "")
 
 
@@ -1028,7 +1040,8 @@ def find_waiting(board, version):
         for task_id, task in read_tasks(board).items() if is_only_said(board, task)
     ]
     fixable = list_fixable(check, phase)
-    waiting += [("check", f"Still broken after several tries: {one_line(problem)}") for problem in check.get("problems", []) if problem not in fixable]
+    back = f". It still worked at the commit {board['good'][:12]}, so you can go back to that" if board.get("good") else ""
+    waiting += [("check", f"Still broken after several tries: {one_line(problem)}{back if is_broken(problem) else ''}") for problem in check.get("problems", []) if problem not in fixable]
     if final.get("code_version") == version:
         waiting += [("submit", problem) for problem in final["problems"]]
     else:

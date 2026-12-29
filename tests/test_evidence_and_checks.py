@@ -744,9 +744,10 @@ def test_building_does_not_wait_for_a_plan_for_proof(project, loop):
     assert loop["title"] == TASK["title"] and {"evidence", "name"} <= loop["skip"]
 
 
-def test_an_outage_does_not_end_the_night(project, loop, clock):
+def test_an_outage_does_not_end_the_night(project, loop, clock, monkeypatch):
     """The internet is gone for a while. Nobody gives up on the step, and the work goes on afterwards."""
     back = clock["now"] + 20 * 60
+    monkeypatch.setattr(autopilot, "can_answer", lambda _: clock["now"] >= back)
 
     def agent(name):
         clock["now"] += 60
@@ -966,7 +967,7 @@ def test_only_an_agent_that_can_use_github_leads_the_hunt(project, monkeypatch):
     assert calls[:2] == ["scan", "codex"], "the night goes on with the next step"
 
 
-def test_a_person_chooses_the_idea(project, monkeypatch):
+def test_a_person_chooses_the_idea(project, monkeypatch, clock, capsys):
     save(project, "brief", BRIEF)
     skip_step(project, "adopt")
     put(project, "rivals", [])
@@ -975,7 +976,9 @@ def test_a_person_chooses_the_idea(project, monkeypatch):
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
     monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: json.dumps(
         {number: {"scores": {"Impact": 9, "Quality": 4}, "loses": "ten others built it", "test_first": "read a menu"} for number in "12"}))
-    assert "your decision" in autopilot.run(project, ["claude"], "me", 5, 1, 1000)
+    assert "1 hours are over" in autopilot.run(project, ["claude"], "me", 5, 1, 1000)
+    assert capsys.readouterr().out.count("Choosing the idea is your decision") == 1, "it waits, and says so once"
+    assert "your decision" in autopilot.run(project, ["claude"], "me", 1, 1, 1000), "a single step has nothing to wait for"
     assert "idea" not in read_board(project)
     assert get(project, "council")["Other"]["total"] == 70.0 and "ten others built it" in make_step_text(project, "claude")
     choose_idea(project, "other", "Asha")
@@ -1029,7 +1032,7 @@ def test_a_night_where_everything_fails_still_ends_with_a_video_and_a_submission
     monkeypatch.setattr(autopilot, "rank", lambda *_: (_ for _ in ()).throw(ValueError("Write a README first.")))
     put(project, "proof_plan", None)  # and the agents never save proof, bugs or a judgement
     monkeypatch.setattr(autopilot, "run_final_check", lambda project: put(project, "final", {"code_version": now["version"], "problems": []}) or {"problems": []})
-    said = loop["run"](rounds=30)
+    said = loop["run"](rounds=90)
     assert "it isn't ready" in said and "jury" in said, "nobody submits it because we said that everything is ready"
     board = read_board(project)
     assert "video" in board and "submission" in board

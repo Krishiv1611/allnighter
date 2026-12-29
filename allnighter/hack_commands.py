@@ -840,7 +840,7 @@ def run_features_until(project, options):
 def run_paper(project, options):
     from allnighter.paper import save_paper
 
-    print(save_paper(project, options.what, options.file))
+    print(save_paper(project, options.what, options.file, get_person(project)))
     share(project)
 
 

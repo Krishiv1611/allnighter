@@ -55,15 +55,15 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | Page | What it is for |
 | --- | --- |
 | **Tonight** | The time left, the next step, what waits for one of you, what everybody in the team does right now, and what just happened. **Let Claude Code do it** (or the agent that you choose) starts the next step, and shows live what the agent does. **Open Claude Code and do it together** opens the agent beside the page for it. [Go for first place](#go-for-first-place) lets the whole team's agents go on until you lead. |
-| **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in, the deadline, and which sponsors' tools bring points. |
+| **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in and until when, also in earlier rounds, who may enter, and which sponsors' tools bring points. Before the start, nobody writes code unless you say that the rules allow it. If the organisers change their page, you hear it. |
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
-| **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. Later, agree on the product's name here. |
+| **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
 | **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. When the project is online, save its link here: the agents put it into the README and the answers. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
 | **Rank** | Your place, how your score changed, and where points are missing. |
 | **Video** | The finished video, and every scene as a picture. |
-| **Submit** | The answers for the form, every rule you have to meet, what a stranger would run into, and what our own jury says. A rule gets a tick only if Python could open its link. |
+| **Submit** | The answers for the form, every rule you have to meet, what a stranger would run into, and what our own jury says. If the rules want slides or a PDF, an agent makes them. Say here when the entry is handed in, because every page reminds you until then. If there is a live final, an agent prepares it. A rule gets a tick only if Python could open its link. |
 | **Team** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps the decisions that every agent hears. |
 | **Agents** | What each agent did, what is proven, and each agent's role, model and effort. **Open** starts an agent in this project. |
 
@@ -124,7 +124,7 @@ A lock on GitHub decides who gets a step, so two laptops that press the same but
 
 Did a teammate and you change the same lines? A yellow note on every page says so, long before anybody joins the work. Whoever began later gets the button **Let my agent fit it in**.
 
-Everybody needs version 0.7 or newer for this. The page tells you who has an older one.
+Everybody needs version 0.7 or newer for this, and best the same one. The page tells you who has an older one.
 
 ### What one of you finds out, all of you can use
 
@@ -261,7 +261,7 @@ Your agents build, test, compare us with the rivals and choose the next improvem
 It goes on until **every single score** puts us before the strongest rival, and then it watches the rivals without using tokens. If one overtakes us, it goes on. It also ends:
 
 - when new features stop. Then come the repairs, and at the very end the video and the submission,
-- at your limits: 6 hours and 3 million new tokens on this laptop, if you don't change them,
+- at your limits: 6 hours and 3 million new tokens on this laptop, if you don't change them. If the video and the form are due within the next 12 hours, it waits for that without using tokens, and makes them with the fifth that it kept,
 - after six comparisons in a row without a better score. Then more of the same doesn't help, and a person should think about the user and the main path,
 - when somebody presses **Stop it for the whole team**.
 

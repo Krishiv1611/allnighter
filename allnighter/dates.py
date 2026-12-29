@@ -76,18 +76,18 @@ def name_paper(what):
     return re.sub(r"[^a-z0-9]+", "-", str(what).lower()).strip("-")[:50] or "paper"
 
 
-def list_papers(board, is_end=False):
+def list_papers(board, is_end=False, is_missing=lambda board, key: key not in board):
     """Files that we must hand in and that nobody has made yet, the next date first. One with its own date is due in the last part of the time
     before it, because slides about a product need a product. One without waits for the end."""
     brief, now, found = board.get("brief") or {}, time.time(), []
     if "idea" not in board and "ours" not in board:
         return []
     for item in brief.get("hand_ins") or []:
-        if item.get("form") not in FILES or board.get(f"paper/{name_paper(item['what'])}"):
+        if item.get("form") not in FILES or not is_missing(board, f"paper/{name_paper(item['what'])}"):
             continue
         due = item.get("due") or brief["deadline_time"]
         begin = due - min(48 * HOUR, max(2 * HOUR, (due - max(brief["started"], get_begin(brief))) / 5))
-        if now < due and (is_end or item.get("due") and now >= begin):
+        if now < due and (is_end or item.get("due") and item["due"] < brief["deadline_time"] - HOUR and now >= begin):
             found.append({**item, "due": due})
     return sorted(found, key=lambda item: item["due"])
 

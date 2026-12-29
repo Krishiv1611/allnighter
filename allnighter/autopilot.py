@@ -34,7 +34,7 @@ from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import git, hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
-from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_phase, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
+from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_last_call, get_phase, has_plan, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.locks import is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
@@ -53,6 +53,8 @@ TESTERS = ("test", "jury")  # steps for an agent that didn't write the code
 RESULT_OF = {"test": "test", "jury": "jury", "evidence": "proof_plan"}  # these end only with a save. Changed code alone would start them again for ever
 REST = 30 * 60  # seconds before we try an agent again that reached its limit
 SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails again
+FOR_THE_END = 0.8  # of the tokens. The rest is for the video and the form, which come last
+ONE_NIGHT = 12 * 60 * 60  # seconds that a run waits for the last call at most
 LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
 TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't say what it used. Read its transcript if limits matter more
 LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
@@ -264,6 +266,16 @@ def ask_agents(project, step, agents, resting):
     return problem
 
 
+def can_answer(agent):
+    """One tiny question. If the agent answers it, the internet, the sign-in and the limit are fine."""
+    from allnighter.agent_model import ask_agent
+
+    try:
+        return bool(ask_agent(agent, "Answer with the word OK.", timeout=60))
+    except (RuntimeError, ValueError):
+        return False
+
+
 def set_aside(project, task_id, answer):
     """An agent tried this task twice. A person must look at it, and the others go on."""
     task = get(project, f"task/{task_id}")
@@ -294,6 +306,7 @@ def join_team_work(project, person):
             run_git(project, "merge", "--abort")
             print(f"{friend}'s work \"{one_line(task['title'], 80)}\" changes the same lines as ours, or a file with changes that aren't committed here, so I left it out. An agent hears about it in its next step.", flush=True)
         else:
+            Path(project, ".allnighter", "untested_join").touch()  # push.py tests it before it reaches the others
             print(f"Joined {friend}'s finished work: {one_line(task['title'], 80)}", flush=True)
 
 
@@ -373,7 +386,7 @@ def run(project, agents, person, rounds, hours, max_tokens, goal=0, skip=()):
     night = SimpleNamespace(
         builders=builders, person=person, rounds=rounds, give_up=time.time() + hours * 3600, hours=hours, max_tokens=max_tokens, used=0, number=0,
         crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip={*skip}, left_out={*skip},
-        goal=goal, working="", watched=0, before=count_usage(project, person),
+        goal=goal, again=False, quick={}, working="", watched=0, before=count_usage(project, person),
     )
     if "claude" in builders and os.environ.get("ANTHROPIC_API_KEY"):
         print("ANTHROPIC_API_KEY is set on this laptop, so Claude Code charges that key and not your plan. If you don't want that, remove it and start again.", flush=True)
@@ -412,7 +425,12 @@ def do_round(project, night):
     step, owner = choose_free_step(board, read_rows(project), get_code_version(project), night.person, skip)
     is_climbing = bool(night.goal) and "brief" in board and get_phase(board["brief"]) == "build"
     if step == "done" and not owner and not is_climbing:
-        if missing := sorted(night.skip - night.left_out):
+        if (missing := sorted(night.skip - night.left_out)) and not night.again and night.rounds > 1:
+            night.again, night.skip = True, {*night.left_out}  # what failed may have been the internet
+            night.idle.clear()
+            night.tries.clear()
+            return ""
+        if missing:
             return f"What could be done is done, but it isn't ready. These steps didn't work: {', '.join(missing)}. The reasons stand above. Start them again on the page, or check yourself that you can submit without them."
         return "Everything is ready. Check the submission yourself, then submit it."
     if step == "over":
@@ -431,15 +449,31 @@ def do_round(project, night):
     if step == "choose" and night.rounds > 1 and (own := get(project, "ours")):
         go_on_with_own_idea(project, own["name"], night.person)
         return ""
-    if needs_a_person(project, step):
+    if needs_a_person(project, step) and (step != "choose" or night.rounds == 1):
         return NEEDS_A_PERSON[step]
     if stop_file(project).exists():
         return "Stopped, because you asked for it."
-    if time.time() > night.give_up:
-        return f"{night.hours} hours are over."
     night.used = count_usage(project, night.person) - night.before
     if night.used >= night.max_tokens:
         return f"The token limit is reached: {night.used:,} of {night.max_tokens:,}."
+    is_enough = time.time() > night.give_up or night.used >= FOR_THE_END * night.max_tokens
+    ending = bool(night.goal) and has_plan(board) and needs_ending(board, skip)
+    if ending and is_enough and 0 < get_last_call(board["brief"]) - time.time() < ONE_NIGHT:
+        if night.waiting_for != "the end":
+            print(f"Your limit is nearly reached. I keep the rest for the video and the form, and go on at {format_date(get_last_call(board['brief']))}. Waiting costs nothing. Press Stop if you want to do them yourself.", flush=True)
+            night.waiting_for = "the end"
+        pause(project, LOOK_AGAIN)
+        fetch_everything(project)
+        return ""
+    if time.time() > night.give_up and not (ending and is_last_call(board)):
+        return f"{night.hours} hours are over."
+    if step == "choose":
+        if night.waiting_for != "choose":
+            print(NEEDS_A_PERSON["choose"] + ". I wait, and go on by myself then.", flush=True)
+            night.waiting_for = "choose"
+        pause(project, LOOK_AGAIN)
+        fetch_everything(project)
+        return ""
     if owner:
         return wait_for(project, night, step, owner)
     if step == "done":
@@ -513,6 +547,11 @@ def scan_alone(project, night):
     night.skip.add("hunt")
     scan(project)
     return ""
+
+
+def needs_ending(board, skip):
+    """Without video and form there is nothing to hand in, whatever limit is reached."""
+    return "video" not in skip and is_missing(board, "video") or is_missing(board, "submission") or "final" not in board
 
 
 def wait_for(project, night, step, owner):
@@ -589,6 +628,11 @@ def let_agent_work(project, night, step, agent, started, name):
     if result["out_of_usage"] or result.get("failed"):
         night.resting[agent] = time.time() + (REST if result["out_of_usage"] else min(REST, night.failures[agent] * SHORT_REST))
         if result["out_of_usage"] or minutes < LONG_TRY:
+            for task_id in held if step == "build" and not result["out_of_usage"] else ():
+                night.quick[task_id] = night.quick.get(task_id, 0) + 1
+                if night.quick[task_id] >= 3 and can_answer(agent):  # so the task is what it can't do, and not the internet
+                    set_aside(project, task_id, result["answer"])
+                    night.resting.clear()
             return ""
 
     if night.rounds == 1 and look_at_result() == before:  # a person started this one step, and "Finished" would be a lie
