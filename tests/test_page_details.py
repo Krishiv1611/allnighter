@@ -146,6 +146,8 @@ def test_a_new_project_asks_for_a_team_first_and_hides_the_stages(project, real_
         page.go(name)
         page.get_by_role("button", name="Join the team").wait_for()
         assert choice.bounding_box()["y"] < 400
+    page.evaluate("showEverything({ ...structuredClone(plan), installed: ['claude'] })")
+    assert page.get_by_role("button", name=re.compile("alone|solo")).count() == 1  # with one agent there is nothing to choose, so it isn't offered twice
     names = page.locator("#pages a:visible b")
     assert names.all_inner_texts() == ["Tonight", "Team", "Agents"]
     page.get_by_role("button", name="Show the nine stages").click()
@@ -171,3 +173,65 @@ def test_the_chat_stands_beside_the_page_and_not_on_it(real_page):  # noqa: F811
         for button in page.locator("main button:visible").all():
             box = button.bounding_box()
             assert box["x"] + box["width"] <= chat["x"], f"{button.inner_text()} at {width}"
+
+
+def test_a_window_does_what_it_said_although_the_page_went_on(real_page):  # noqa: F811
+    """The browser's own windows stopped the page. Ours don't, so the next step or the task can change while a person reads the question."""
+    page, sent = real_page, []
+    page.route("**/api/plan/*", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={}))
+    page.route("**/api/room/share", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={"id": 1}))
+    page.go("tonight")
+    page.locator("#start-step").wait_for()
+
+    def change(before, press, after, button):
+        page.evaluate("(changes) => showEverything({ ...structuredClone(plan), ...changes })", before)
+        page.evaluate(press)
+        page.evaluate("(changes) => showEverything({ ...structuredClone(plan), ...changes })", after)
+        answer(page, button)
+        page.wait_for_timeout(50)
+        return sent.pop()
+
+    skipped = change({"step": "video", "can_skip": True}, "find('skip-step').click()", {"step": "submit"}, "Skip this step")
+    assert skipped == {"step": "video"}
+    freed = change({"step": "video", "holder": "ravi/codex"}, "find('free-step').click()", {"step": "submit", "holder": "asha/claude"}, "Take this step over")
+    assert freed == {"name": "video", "holder": "ravi/codex"}
+    page.evaluate("() => { shownTask = 3; shownGoal = 'The login'; shareHandoff(); shownTask = 4; }")
+    assert "The login" in answer(page, "Share the task")
+    page.wait_for_timeout(50)
+    assert sent == [{"task": 3}]
+
+
+def test_a_form_shows_why_it_did_not_work(real_page):  # noqa: F811
+    """The reason stood below the window, so the button seemed to do nothing."""
+    page = real_page
+    page.route("**/api/plan/note", lambda route: route.fulfill(status=400, json={"detail": "Write what you decided."}))
+    page.go("team")
+    field = page.get_by_label("Every agent of the team hears this")
+    field.fill("Use blue")
+    size = {"width": 1280, "height": int(field.bounding_box()["y"] + field.bounding_box()["height"]) + 4}
+    page.set_viewport_size(size)  # the field is the last thing in the window
+    page.keyboard.press("Enter")
+    reason = page.get_by_text("Write what you decided.")
+    reason.wait_for()
+    box = reason.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= size["height"]
+
+
+def test_gits_own_words_are_one_click_away(real_page):  # noqa: F811
+    """"fatal: '...' does not appear to be a git repository" says nothing to somebody at 3 a.m."""
+    page, problem = real_page, "fatal: 'nowhere.git' does not appear to be a git repository"
+
+    def answer_changed(route):
+        project = route.fetch().json()
+        route.fulfill(json={**project, "team": {"repository": "asha/team", "last_saved": None, "problem": problem}})
+
+    page.route("**/api/project", answer_changed)
+    page.go("agents")
+    team = page.locator("#team")
+    team.get_by_text("couldn't reach the team's repository").wait_for()
+    assert not team.get_by_text("fatal:").is_visible()
+    team.get_by_text("What Git said").click()
+    assert team.get_by_text("fatal:").is_visible()
+    problem = "asha/team isn't private, so Allnighter sent nothing."
+    page.evaluate("refresh()")
+    team.get_by_text("Team: not up to date. asha/team isn't private, so Allnighter sent nothing.").wait_for()

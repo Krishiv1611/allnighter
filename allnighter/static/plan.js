@@ -500,6 +500,7 @@ function showPeople() {
   find("repository").placeholder = plan.repository.split("/")[1] || plan.name;
   find("member-form").hidden = Boolean(solo);
 
+  find("solo").hidden = !solo && !hasTeam && plan.installed.length < 2; // the box at the top asks the same
   find("solo-text").textContent = solo ? `You're playing solo with ${getAgentName(solo)}. The plan fits one person, nobody has to vote, and your other agents get no work here.`
     : hasTeam ? "This project is shared with a team. To play it alone, first leave the team in a terminal: allnighter team off"
     : "One person and one agent. The plan gets smaller, nobody has to vote, and only the agent that you choose works.";
@@ -600,8 +601,10 @@ find("all-rivals").addEventListener("click", async () => {
   find("all-rivals").scrollIntoView({ block: "nearest" });
 });
 find("free-step").addEventListener("click", async () => {
-  if (await askPerson(`Has ${describeHolder(plan.holder).replace("Your", "your")} stopped?`, "Take this step over", "Then the step is free again, and you can start it here.")) act("free", { name: plan.step, holder: plan.holder });
+  const { step, holder } = plan; // the page goes on while the person reads the question
+  if (await askPerson(`Has ${describeHolder(holder).replace("Your", "your")} stopped?`, "Take this step over", "Then the step is free again, and you can start it here.")) act("free", { name: step, holder });
 });
 find("skip-step").addEventListener("click", async () => {
-  if (await askPerson(`Skip the step "${STEPS[plan.step][0]}"?`, "Skip this step", "The whole team goes on without it. You can still do it later.")) act("skip", { step: plan.step });
+  const { step } = plan;
+  if (await askPerson(`Skip the step "${STEPS[step][0]}"?`, "Skip this step", "The whole team goes on without it. You can still do it later.")) act("skip", { step });
 });

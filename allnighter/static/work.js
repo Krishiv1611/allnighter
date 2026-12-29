@@ -145,7 +145,14 @@ function showTeam(team) {
   if (team === null) return;
   const time = team.last_saved ? new Date(team.last_saved * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
   const saved = time ? `last saved ${time}` : "nothing saved yet";
-  find("team").textContent = team.problem ? `Team: not up to date. ${team.problem}` : `Team ${team.repository}: ${saved}`;
+  const isGits = /\b(fatal|error|remote):/i.test(team.problem); // Git's own words help only whoever knows Git
+  redraw("team", team, () => {
+    if (!team.problem) return [`Team ${team.repository}: ${saved}`];
+    if (!isGits) return [`Team: not up to date. ${team.problem}`];
+    const more = makeElement("details");
+    more.append(makeElement("summary", "", "What Git said"), makeElement("p", "detail", team.problem));
+    return ["Team: not up to date. This laptop couldn't reach the team's repository on GitHub. Check the internet, and that you may still open it. Allnighter tries again by itself.", more];
+  });
   find("team").className = team.problem ? "careful" : "hint";
 }
 
@@ -240,10 +247,11 @@ function showRoom(room) {
 }
 
 async function shareHandoff() {
+  const task = shownTask; // the page can show another one by the time the person says yes
   const missing = codeIsUnpushed ? "\n\nSome of your code isn't on GitHub yet, so friends may be missing it." : "";
   if (!await askPerson("Share this task with the room?", "Share the task", `Everyone in the room will see it:\n\n"${shownGoal.slice(0, 200)}"${missing}`)) return;
   try {
-    const answer = await sendToAllnighter("room/share", { task: shownTask });
+    const answer = await sendToAllnighter("room/share", { task });
     find("share-result").textContent = `Shared as handoff #${answer.id}.`;
   } catch (error) {
     find("share-result").textContent = error.message;

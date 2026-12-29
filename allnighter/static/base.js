@@ -204,13 +204,10 @@ function connectForm(id, path, makeData, doneText) {
     if (isSending) return; // two quick presses of Enter are one message
     const button = event.submitter || form.querySelector("button");
     isSending = true; // also while the page asks something
-    const data = await makeData(form.elements);
-    if (!data) { // the person changed their mind
-      isSending = false;
-      return;
-    }
-    button.disabled = true;
     try {
+      const data = await makeData(form.elements);
+      if (!data) return; // the person changed their mind
+      button.disabled = true;
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
       result.textContent = doneText || answer.said;
@@ -219,8 +216,10 @@ function connectForm(id, path, makeData, doneText) {
     } catch (error) {
       result.className = "result bad";
       result.textContent = error.message;
+    } finally {
+      isSending = button.disabled = false;
     }
-    isSending = button.disabled = false;
+    if (result.textContent) result.scrollIntoView({ block: "nearest" }); // a form at the edge of the window seemed to do nothing
     refresh();
   });
 }
