@@ -1,11 +1,12 @@
 """Two people change the same project. Git really saves and compares; local repositories stand in for GitHub."""
 import json
+import shutil
 import time
 from pathlib import Path
 
 import pytest
 
-from allnighter import push, team_sync, together
+from allnighter import plan_page, push, team_save, team_sync, together
 from allnighter.board import put, read_board, read_rows
 from allnighter.people import describe_people, describe_team_now, say_doing
 from allnighter.push import push_work
@@ -15,7 +16,7 @@ from allnighter.tasks import find_tasks
 from allnighter.team_save import claim_work, list_saves, make_commit
 from allnighter.team_sync import allnighter_file, fetch_everything, has_unsaved_changes, read_state, read_team, save_for_team
 from allnighter.together import describe_together, read_theirs
-from tests.helpers import record, run_git, run_hook
+from tests.helpers import read_note, record, run_git, run_hook
 from tests.test_team import api, both_in_team, join  # noqa: F401 (fixtures)
 
 REAL_MESSAGES = Path(__file__).parent / "real_messages"
@@ -255,6 +256,70 @@ def test_a_file_of_a_task_that_a_teammate_does_is_named_once(menu, quiet_backgro
     assert edit_message(asha, "claude", session="a2") == ""
 
 
+def run_command(folder, session="a1"):
+    """What the agent hears after a command, and not after an edit."""
+    return read_note(run_hook(folder, "claude", "PostToolUse", {"session_id": session, "tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {"stdout": "", "stderr": ""}}))
+
+
+def test_the_agent_hears_it_also_if_the_news_comes_after_its_edit(menu, quiet_background):
+    """Both edit in the same minute. Or an agent changes the file with a command, which looks like no edit."""
+    krish, asha = menu
+    change(krish, 5, "krish")
+    share(krish)
+    change(asha, 5, "asha")
+    assert edit_message(asha, "claude") == ""  # nobody knows it yet
+    share(asha)
+    fetch_everything(asha)
+    note = run_command(asha)
+    assert "krish changed the same lines of menu.py" in note
+    assert run_command(asha) == ""  # once is enough
+
+
+def test_a_file_that_was_only_moved_is_no_alarm(menu, quiet_background):
+    krish, asha = menu
+    run_git(krish, "mv", "menu.py", "dishes.py")
+    share(krish, asha)
+    change(asha, 5, "asha")
+    assert edit_message(asha, "claude") == "" and find_clashes(asha) == []  # Git puts our line into the moved file
+    (krish / "dishes.py").unlink()
+    share(krish, asha)
+    assert len(find_clashes(asha)) == 1  # deleted, and that is a conflict
+
+
+def test_a_project_inside_a_bigger_repository_is_watched_too(menu, quiet_background):
+    krish, asha = menu
+    for folder in menu:
+        (folder / "web").mkdir()
+        (folder / "web" / "menu.py").write_text(MENU)
+    run_git(krish, "add", "-A")
+    run_git(krish, "commit", "-qm", "web")
+    run_git(krish, "push", "-q", "origin", "HEAD:main")
+    shutil.rmtree(asha / "web")
+    run_git(asha, "pull", "-q", "origin", "main")
+    for folder in menu:
+        shutil.copytree(folder / ".allnighter", folder / "web" / ".allnighter")
+    krish, asha = krish / "web", asha / "web"
+    change(krish, 5, "krish")
+    share(krish, asha)
+    change(asha, 5, "asha")
+    note = edit_message(asha, "claude")
+    assert "krish changed the same lines of menu.py" in note
+    command = note.split("git show ")[1].split()[0].rstrip(".")
+    assert "krish" in together.git(asha, "show", command)
+
+
+def test_a_clock_that_runs_ahead_does_not_hide_a_clash(menu, quiet_background, monkeypatch):
+    krish, asha = menu
+    change(krish, 5, "krish")
+    now = time.time
+    monkeypatch.setattr(time, "time", lambda: now() + 600)
+    share(krish)
+    monkeypatch.undo()
+    fetch_everything(asha)
+    change(asha, 5, "asha")
+    assert "krish changed the same lines" in edit_message(asha, "claude")
+
+
 def test_without_a_team_nothing_changes(krish):
     assert edit_message(krish, "claude", name="app.py") == ""
     assert not allnighter_file(krish, "theirs.json").exists()
@@ -274,6 +339,24 @@ def test_a_person_can_keep_it_to_themself(menu):
     assert list_saves(asha)[0]["files"] == []  # their agents still can go on with the work, but nobody sees the files
     change(krish, 6, "by hand")
     assert not has_unsaved_changes(krish)
+    record(krish, "stopped", "its usage limit", session="k1")
+    share(krish, asha)
+    assert read_theirs(asha)[0]["goal"] == ""  # it is what they asked their agent
+
+
+def test_what_somebody_asks_their_agent_is_only_shown_if_they_share(menu, quiet_background):
+    krish, asha = menu
+    put(krish, "person/krish", {"agents": ["claude"]})
+    for is_quiet, expected in ((False, "Claude Code: Fix the menu"), (True, "Claude Code: something that they don't show")):
+        write_settings(krish, {**read_settings(krish), "quiet": is_quiet})
+        run_hook(krish, "claude", "UserPromptSubmit", {"session_id": f"k-{is_quiet}", "prompt": "Fix the menu"})
+        share(krish, asha)
+        assert look(asha)["teammates"][0]["text"] == expected
+    write_settings(krish, {**read_settings(krish), "quiet": False})
+    run_hook(krish, "claude", "UserPromptSubmit", {"session_id": "k3", "prompt": "Write to my landlord"})
+    plan_page.show_my_work(krish, False)  # the switch counts at once, and not only for the next request
+    share(krish, asha)
+    assert "landlord" not in json.dumps(look(asha))
 
 
 # ---------- News travels faster ----------
@@ -289,6 +372,18 @@ def test_the_first_change_after_a_pause_is_sent_soon(krish, monkeypatch, saved_a
     monkeypatch.setattr("sys.argv", ["team_sync.py", str(krish), "60"])
     team_sync.main()
     assert slept[0] == pytest.approx(expected, abs=1)
+
+
+def test_all_saves_of_a_laptop_are_one_push(menu, monkeypatch):
+    """GitHub advises at most 6 pushes a minute, and three laptops share one repository."""
+    krish, asha = menu
+    for session, agent in (("k1", "claude"), ("k2", "codex")):
+        record(krish, "prompt", f"Work of {agent}", session=session, agent=agent)
+        record(krish, "edit", f"{agent}.py", session=session, agent=agent)
+    pushes, real = [], team_save.git
+    monkeypatch.setattr(team_save, "git", lambda project, *words, **options: words[0] == "push" and pushes.append(words) or real(project, *words, **options))
+    share(krish, asha)
+    assert len(pushes) == 1 and {save["goal"] for save in list_saves(asha)} == {"Work of claude", "Work of codex"}
 
 
 def test_many_saves_are_read_with_one_git(menu, repositories, monkeypatch):
@@ -333,6 +428,28 @@ def test_work_that_breaks_only_together_is_not_pushed(renamed, repositories):
     assert read_board(asha)["push/asha"]["solvable"]  # an agent gets it as its next step
 
 
+def test_a_join_whose_tests_never_ended_is_tested_with_the_next_push(renamed, repositories, monkeypatch):
+    """The program was killed in between. The next push found the join done already, and sent broken code to everybody."""
+    _, asha = renamed
+    on_github = together.git(repositories["project"], "rev-parse", "main")
+    with monkeypatch.context() as patch:
+        patch.setattr(push, "find_problem", lambda project: (_ for _ in ()).throw(KeyboardInterrupt))
+        with pytest.raises(KeyboardInterrupt):
+            push_work(asha, "asha")
+    said = push_work(asha, "asha")
+    assert said.startswith("Not pushed.") and "cannot import name 'login'" in said
+    assert together.git(repositories["project"], "rev-parse", "main") == on_github
+    (asha / "test_all.py").write_text("import app\n")
+    run_git(asha, "commit", "-qam", "repaired")
+    assert push_work(asha, "asha").startswith("Pushed 2 commits")
+
+
+def test_the_reason_is_not_lost_between_decorations():
+    noise = "=" * 70 + " short test summary info " + "=" * 70
+    said = push.describe_problem(f"E   ImportError: cannot import name 'login'\n{noise}\nERROR test_all.py\n{'!' * 90}\n{'=' * 30} 1 error in 0.10s {'=' * 30}\n")
+    assert said == "E ImportError: cannot import name 'login' ERROR test_all.py"
+
+
 def test_a_test_that_failed_before_stops_nobody(renamed, repositories):
     _, asha = renamed
     (asha / "test_all.py").write_text("raise SystemExit('needs a key')\n")
@@ -374,7 +491,7 @@ def test_the_page_says_who_changes_what_and_who_should_look(menu):
     [person] = seen["teammates"]
     assert (person["name"], person["files"], person["more"], person["by_hand"]) == ("krish", ["menu.py"], 0, False)
     assert time.time() - person["saved"] < 60
-    assert seen["clashes"][0]["text"] == "krish and you changed the same lines of menu.py: line 5. krish began first, so your change should fit in. Your agent hears this by itself."
+    assert seen["clashes"][0]["text"] == "krish and you changed the same lines of menu.py: line 5. krish began first, so your change should fit in. If your agent is at work, it hears this by itself."
     assert seen["shares"] is True
 
 
@@ -389,6 +506,49 @@ def test_the_page_names_work_that_stopped(menu):
     [person] = look(asha)["teammates"]
     assert person["state"] == "stopped"
     assert person["text"] == "Claude Code stopped at its usage limit: Change the menu"
+
+
+def test_stopped_work_does_not_disappear_when_they_type_a_line(menu):
+    krish, asha = menu
+    put(krish, "person/krish", {"agents": ["claude"]})
+    record(krish, "prompt", "Change the menu", session="k1")
+    record(krish, "edit", "menu.py", session="k1")
+    record(krish, "stopped", "its usage limit", session="k1")
+    change(krish, 5, "krish")
+    share(krish, asha)
+    change(krish, 9, "by hand")
+    share(krish, asha)
+    [person] = look(asha)["teammates"]
+    assert person["state"] == "stopped" and person["task"] == str(find_tasks(read_events(krish))[0]["id"])
+
+
+def test_a_closed_laptop_does_not_look_like_work(menu, monkeypatch):
+    """A claimed task lasts 45 minutes, so the page went on saying "working" for that long."""
+    krish, asha = menu
+    put(krish, "person/krish", {"agents": ["claude"]})
+    put(asha, "task/7", {"title": "Read a photo", "status": "open", "files": [], "order": 1, "kind": "feature"})
+    put(krish, "claim/7", "krish/claude")
+    share(krish, asha)
+    assert look(asha)["teammates"][0]["state"] == "working"
+    later = time.time() + 13 * 60
+    monkeypatch.setattr(together.time, "time", lambda: later)
+    [person] = look(asha)["teammates"]
+    assert (person["state"], person["text"]) == ("no news", "Claude Code: Read a photo")
+
+
+def test_files_that_somebody_only_pulled_are_not_shown_as_theirs(menu):
+    krish, asha = menu
+    (krish / "photo.py").write_text("x = 1\n")
+    run_git(krish, "add", "-A")
+    run_git(krish, "commit", "-qm", "photo")
+    run_git(krish, "push", "-q", "origin", "HEAD:main")
+    run_git(asha, "pull", "-q", "origin", "main")
+    put(asha, "person/asha", {"agents": []})
+    change(asha, 5, "asha")
+    (krish / "photo.py").write_text("x = 1\n")
+    run_git(krish, "checkout", "-q", "HEAD~1")  # krish doesn't have photo.py any more, and asha only pulled it
+    share(asha, krish)
+    assert look(krish, "krish")["teammates"][0]["files"] == ["menu.py"]
 
 
 def test_unfinished_work_of_a_closed_laptop_can_be_continued(menu, monkeypatch):

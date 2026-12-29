@@ -1,8 +1,8 @@
 // The strip on top of every page: what each teammate does right now, and where our changes don't fit together.
 // News from another laptop takes about a minute, so each line says how old it is.
 
-const OLD_NEWS = 5 * 60; // seconds. Every minute is normal
-const STATES = { working: "working", here: "here", away: "away", stopped: "stopped", invited: "invited" };
+const OLD_NEWS = 3 * 60; // seconds. Every minute is normal
+const STATES = { working: "working", here: "here", away: "away", stopped: "stopped", invited: "invited", "no news": "no news" };
 const openMates = new Set(); // remembers whose details the person opened
 
 // The text gets older by itself, without drawing the list again.
@@ -49,7 +49,7 @@ function makeMate(mate) {
   if (time) summary.append(makeAge(time));
   const facts = [
     mate.last && `Their agent ${mate.last}.`,
-    mate.files.length ? "These files have changes that you don't have yet." : mate.shares ? "No changes that you don't have." : "They don't show which files they change.",
+    mate.files.length ? "These files have changes that you don't have yet." : mate.shares ? "No changes that you don't have." : "They don't show what they change.",
     mate.state === "invited" && "They have to accept GitHub's invitation first.",
   ];
   details.append(summary, makeElement("p", "detail", facts.filter(Boolean).join(" ")));
@@ -65,13 +65,17 @@ function showTogether() {
   find("together").hidden = Boolean(plan.solo) || !teammates.length;
   find("shares-row").hidden = !plan.has_team;
   find("shares").checked = shares;
-  redraw("clashes", clashes, () => clashes.map((clash) => makeElement("li", "", clash.text)));
+  redraw("clashes", clashes, () => clashes.map((clash) => {
+    const item = makeElement("li", "", `${clash.text} `);
+    item.append(makeAge(clash.saved));
+    return item;
+  }));
   redraw("mates", [teammates, plan.people.map((person) => person.work)], () => teammates.map(makeMate));
   const doing = plan.people[0].doing;
   find("doing-title").textContent = doing ? `You: ${doing}` : "What are you doing by hand?";
   find("doing-clear").hidden = !doing;
   const age = Date.now() / 1000 - news;
-  find("together-old").textContent = plan.has_team && news && age > OLD_NEWS ? `This laptop last heard from the team ${describeAgo(news)}. Check the internet.` : "";
+  find("together-old").textContent = plan.has_team && news && age > OLD_NEWS ? `No contact with GitHub for ${describeDuration(age)}. What you see here can be old.` : "";
   showAges();
 }
 

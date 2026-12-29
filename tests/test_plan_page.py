@@ -715,7 +715,7 @@ def add_teammates(page, clash=""):
     def answer(route):
         plan = route.fetch().json()
         plan["people"] += [{**person, "name": "asha", "work": work, "status": "working"}, {**person, "name": "ravi"}]
-        plan["together"] = {"teammates": mates, "clashes": [{"text": clash}] if clash else [], "news": now - 900, "shares": True}
+        plan["together"] = {"teammates": mates, "clashes": [{"text": clash, "saved": now - 125}] if clash else [], "news": now - 900, "shares": True}
         plan["tasks"][0]["holder"] = "asha/claude"
         plan["has_team"] = True
         route.fulfill(json=plan)
@@ -734,8 +734,8 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
         seen = asha.locator("summary").inner_text()
         assert all(words in seen for words in ("asha", "working", "Claude Code: Read a photo of a menu", "menu.py, <b>न.py and 2 more", "2 min ago")), "files are text, never HTML"
         assert "live" not in page.locator("#together").inner_text().lower(), "news from another laptop is always a little old"
-        assert page.locator("#clashes").inner_text() == "asha and you changed the same lines of menu.py: line 5."
-        assert "last heard from the team 15 min ago" in page.locator("#together-old").inner_text()
+        assert page.locator("#clashes").inner_text() == "asha and you changed the same lines of menu.py: line 5. 2 min ago"
+        assert "No contact with GitHub for 15 min" in page.locator("#together-old").inner_text()
     asha.locator("summary").click()
     page.evaluate("refresh()")
     assert "Their agent edited menu.py." in asha.locator("p").inner_text(), "it stays open"
@@ -758,7 +758,7 @@ def test_a_person_tells_the_team_what_they_do_by_hand_and_can_stop_sharing(proje
     page.get_by_text("You: The login <page>").wait_for()
     page.get_by_role("button", name="I'm done with it").click()
     page.get_by_text("What are you doing by hand?").wait_for()
-    page.get_by_label("My teammates see which files I change").uncheck()
+    page.get_by_label("My teammates see what I ask my agents").uncheck()
     wait_for(lambda: read_settings(project)["quiet"])
 
 

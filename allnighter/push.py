@@ -35,19 +35,33 @@ def contains(project, newer, older):
 
 def join_newer_work(project, branch, theirs):
     """What teammates pushed since then becomes part of our branch."""
+    untested = Path(project, ".allnighter", "untested_join")  # stays if something ends the tests, or if Git can't undo the join
     if contains(project, "HEAD", theirs):
+        if untested.exists():
+            if problem := find_problem(project):
+                raise Solvable(f"GitHub's newer work is joined with ours here, and this fails: {describe_problem(problem)} Repair it, test it and commit it. Then run: allnighter push")
+            untested.unlink()
         return
     before = git(project, "rev-parse", "HEAD")
+    untested.touch()
     if run_git(project, "merge", "--no-edit", theirs) is None:
         run_git(project, "merge", "--abort")
+        untested.unlink()
         raise Solvable(f"GitHub has newer work that changes the same lines, or files with changes that aren't committed here. Commit those first, then run: git merge origin/{branch}, solve it, test it and commit it. Then run: allnighter push")
     print("Testing our work together with GitHub's newer work.", flush=True)
     if problem := find_problem(project):
         git(project, "reset", "--quiet", "--merge", before)  # changes that aren't committed stay
+        untested.unlink()
         if find_problem(project):  # it failed without their work too, so waiting would help nobody
             git(project, "merge", "--no-edit", theirs)
             return
-        raise Solvable(f"GitHub has newer work. Git can join it with ours, but then this fails: {one_line(problem[-300:], 300)} Run: git merge origin/{branch}, repair it, test it and commit it. Then run: allnighter push")
+        raise Solvable(f"GitHub has newer work. Git can join it with ours, but then this fails: {describe_problem(problem)} Run: git merge origin/{branch}, repair it, test it and commit it. Then run: allnighter push")
+    untested.unlink()
+
+
+def describe_problem(problem):
+    """The end says why it failed. Lines such as "=== short test summary ===" would leave no room for the reason."""
+    return one_line(" ".join(line for line in problem.splitlines() if not re.match(r"\s*([=!_^~-])\1\1", line))[-300:], 300)
 
 
 def find_problem(project):

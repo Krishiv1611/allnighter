@@ -64,10 +64,12 @@ def check_unpushed_commits(project, place):
         )
 
 
-def send_work(project, team_url, me, task_id):
-    place = f"refs/allnighter/{me}/{task_id}"
-    check_unpushed_commits(project, place)
-    git(project, "push", "--no-verify", "--force", team_url, f"{place}:{place}")
+def send_work(project, team_url, me, *task_ids):
+    """All in one push, because GitHub doesn't like many."""
+    places = [f"refs/allnighter/{me}/{task_id}" for task_id in task_ids]
+    for place in places:
+        check_unpushed_commits(project, place)
+    git(project, "push", "--no-verify", "--force", team_url, *(f"{place}:{place}" for place in places))
 
 
 def delete_save(project, team_url, me, task_id):

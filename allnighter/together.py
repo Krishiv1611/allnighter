@@ -12,7 +12,7 @@ import time
 import zlib
 from pathlib import Path
 
-from allnighter.board import read_board, read_rows
+from allnighter.board import ACTIVE_LASTS, read_board, read_rows
 from allnighter.code_version import list_changed_names, run_git
 from allnighter.git_tools import git
 from allnighter.hackathon import find_holder, one_line, read_tasks, share_files
@@ -27,11 +27,11 @@ from allnighter.team_sync import allnighter_file, read_json, read_state, read_te
 
 WHOLE_FILE = {"first": 1, "last": 1}
 PLACE = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-OPTIONS = ["-U0", "--no-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
+OPTIONS = ["-U0", "--relative", "--no-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]
 STILL_CHANGING = 10 * 60  # seconds since the last save
 CLASH = (
     "Allnighter: {person} changed the same lines of {file} and began first: {lines} in your copy. Joining both would be a conflict. "
-    "See their unfinished version with: git show {commit}:{file}. If your change can stand on other lines, put it there. "
+    "See their unfinished version with: git show {commit}:./{file}. If your change can stand on other lines, put it there. "
     "If not, go on, and say so in your last sentence. Don't copy their code, because it isn't finished."
 )
 RESERVED = "Allnighter: {file} belongs to the task \"{title}\", which {person}'s {agent} is doing right now. Change only what you need there."
@@ -73,12 +73,17 @@ def touch(ours, theirs):
 
 def save_theirs(project, me):
     """After a fetch: what the newest save of each teammate's folder changed. The hook then has it ready."""
-    newest = {}
+    newest, by_agent = {}, {}
     for name, commit, save in read_commits(project, "refs/allnighter-team"):
         person, _, task = name.partition("/")
         place = person, save.get("place", "")
         if person.lower() != me.lower() and save.get("saved", 0) > newest.get(place, {"saved": 0})["saved"]:
             newest[place] = {**save, "person": person, "task": task, "commit": commit}
+        if task.isdecimal() and save.get("saved", 0) > by_agent.get(place, {"saved": 0})["saved"]:
+            by_agent[place] = {**save, "task": task}
+    for place, save in newest.items():
+        if not save["task"].isdecimal() and by_agent.get(place, {}).get("stopped"):  # they typed something since, and the agent's work still waits
+            save.update({key: by_agent[place].get(key, "") for key in ("task", "agent", "goal", "stopped")})
     claims, theirs = read_messages(project, "refs/allnighter-team-claims", ["by"]), []
     for save in newest.values():
         taken_by = claims.get((save["person"], int(save["task"])), {}).get("by", "") if save["task"].isdecimal() else ""
@@ -87,7 +92,7 @@ def save_theirs(project, me):
         if not is_ours and not save.get("quiet") and time.time() - save["saved"] < ONE_DAY:
             base = (run_git(project, "merge-base", "HEAD", save["commit"]) or "").strip()
         theirs.append({
-            **{key: save.get(key, "") for key in ("person", "task", "commit", "agent", "saved", "stopped", "quiet", "last")}, "goal": one_line(save.get("goal", ""), 100),
+            **{key: save.get(key, "") for key in ("person", "task", "commit", "agent", "saved", "stopped", "quiet", "last")}, "goal": "" if save.get("quiet") else one_line(save.get("goal", ""), 100),
             "since": save.get("since", {}), "taken_by": taken_by, "base": base, "files": read_changes(project, base, save["commit"]) if base else {},
         })
     write_json(allnighter_file(project, "theirs.json"), theirs)
@@ -125,18 +130,19 @@ def find_clashes(project, names=None):
         return []
     me, since, still_open = read_team(project)["me"], read_state(project).get("since", {}), names or list_changed_names(project)
     for name, clash in clashes.items():
-        began = since.get(name, now) if name in still_open else 0  # work that is committed goes first
+        began = since.get(name, float("inf")) if name in still_open else 0  # work that is committed goes first, and what isn't saved yet comes last
         clash["we_began"] = (began, me) < (clash.pop("began"), clash["person"])
     return list(clashes.values())
 
 
 def is_real(project, clash):
     """False if the work is being joined right now, or was joined already. Then the save that we compared with is old news."""
-    version = (run_git(project, "rev-parse", "--verify", "--quiet", f"{clash['commit']}:{clash['file']}") or "").strip()  # Git's name for what is in their file
+    version = (run_git(project, "rev-parse", "--verify", "--quiet", f"{clash['commit']}:./{clash['file']}") or "").strip()  # Git's name for what is in their file
     if is_in_the_middle(project):
         return False
     if not version:
-        return True  # they deleted it
+        moved = git(project, "diff", "--relative", "-M", "--diff-filter=R", "--name-status", clash["base"], clash["commit"])
+        return f"\t{clash['file']}\t" not in moved  # they deleted it. If they only moved it, Git joins both by itself
     is_same = (run_git(project, "hash-object", "--", clash["file"]) or "").strip() == version
     return not is_same and not run_git(project, "log", "-1", "--format=%h", f"--find-object={version}", f"{clash['base']}..HEAD")
 
@@ -158,12 +164,18 @@ def find_reserved(project, me, name):
 
 
 def make_edit_note(project, session_id, folder):
-    """If the last thing that this conversation did was an edit: what a teammate does in that file, or "". It hears the same only once."""
+    """What a teammate does in the files that this conversation has just edited, and in those that both of us change. It hears the same only once.
+
+    Also after a command, because an agent can change files with one, and because the news can arrive after the edit.
+    """
     team = read_team(project)
     event = read_last_event(project, session_id) if team else None
-    if event is None or event["kind"] != "edit":
+    if event is None or event["kind"] not in ("edit", "command"):
         return ""
-    paths = [Path(folder, name).resolve() for name in event["text"].split(", ")]
+    edited = [Path(folder, name) for name in event["text"].split(", ")] if event["kind"] == "edit" else []
+    theirs = {name for save in read_theirs(project) for name in save["files"]}
+    both = sorted(theirs & set(read_state(project).get("since", {})))
+    paths = list(dict.fromkeys(path.resolve() for path in [*edited, *(Path(project, name) for name in both)]))
     names = [path.relative_to(Path(project).resolve()).as_posix() for path in paths if path.is_relative_to(Path(project).resolve())]
     clashes, notes = {clash["file"]: clash for clash in find_clashes(project, names)}, []
     for name in names:
@@ -184,7 +196,7 @@ def make_edit_note(project, session_id, folder):
 def describe_teammate(person, theirs):
     """What a teammate does, in words, and which files they have that we don't. theirs: the newest save of each of their folders."""
     save = max(theirs, key=lambda save: save["saved"], default={"saved": None, "task": "", "agent": "", "stopped": "", "taken_by": "", "goal": "", "files": {}, "since": {}, "quiet": False})
-    files = sorted(save["files"], key=lambda name: save["since"].get(name, 0), reverse=True)  # the newest first
+    files = sorted(save["since"], key=save["since"].get, reverse=True)  # the newest first, and without what they only pulled
     is_changing = save["saved"] and time.time() - save["saved"] < STILL_CHANGING
     by_hand = not person["work"] and bool(person["doing"] or files and not save["agent"])
     is_free = save["task"].isdecimal() and not save["taken_by"]  # somebody can go on with it
@@ -199,6 +211,8 @@ def describe_teammate(person, theirs):
         state, text = "stopped", f"{name_agent(save['agent'])} stopped at {save['stopped']}: {save['goal']}" if save["stopped"] else f"Away, and this is unfinished: {save['goal']}"
     elif by_hand and is_changing:
         state, text = "working", "Changes files by hand"
+    if state == "working" and time.time() - max(person["seen"] or 0, save["saved"] or 0) > ACTIVE_LASTS:
+        state = "no news"  # a claimed task lasts 45 minutes, also when the laptop is closed
     return {
         "name": person["name"], "state": state, "text": text, "files": files[:3], "more": len(files[3:]), "by_hand": by_hand,
         "task": save["task"] if is_left and not person["work"] else "", "agent": save["agent"], "last": save.get("last", ""),
@@ -208,7 +222,7 @@ def describe_teammate(person, theirs):
 
 def describe_clash(clash):
     who, other = ("You", clash["person"]) if clash["we_began"] else (clash["person"], "you")
-    fits = f"{other}'s change should fit in" if clash["we_began"] else "your change should fit in. Your agent hears this by itself"
+    fits = f"{other}'s change should fit in" if clash["we_began"] else "your change should fit in. If your agent is at work, it hears this by itself"
     return {**clash, "text": f"{clash['person']} and you changed the same lines of {clash['file']}: {describe_lines(clash)}. {who} began first, so {fits}."}
 
 

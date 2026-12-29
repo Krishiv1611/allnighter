@@ -104,7 +104,7 @@ Votes, tasks, decisions and scores reach the others within about half a minute, 
 - **Both of you change the same lines?** Then the page says so before anybody commits, and names who began first. The agent of the other one hears it right after its edit, and puts its change elsewhere if it can. Different lines of one file are no reason for a warning.
 - **Somebody's agent reached its limit, or their laptop is closed?** Press **Go on with it**. Their unfinished work comes into a folder of its own, and your agent goes on there. Everybody sees that you have it.
 - **You do something without an agent?** Write it down there, so that nobody and no agent does the same. It ends by itself after 4 hours.
-- **You don't want to show your files?** Switch it off on the page **Team**.
+- **You don't want to show this?** Switch it off on the page **Team**. Then the others see only the steps of your common plan.
 
 The page **Tonight** also shows for how long each one works, and research, talks with an agent and work in an agent's own terminal too. Below it stands what just happened: a finished task, a finding, a new rank, a broken check. Your agents know it too, so they don't start the same thing. The page **Team** also shows who is online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
 

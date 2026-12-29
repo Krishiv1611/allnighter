@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from allnighter.agents import make_answer, make_event, make_refusal, read_message
-from allnighter.board import renew, say_active, say_done
+from allnighter.board import NOT_SHOWN, renew, say_active, say_done
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
 from allnighter.hackathon import one_line
@@ -25,7 +25,7 @@ from allnighter.notes import get_role, hear, make_activity_note, make_note, may_
 from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
 from allnighter.secrets_filter import hide_secrets
-from allnighter.settings import find_project, get_test_commands
+from allnighter.settings import find_project, get_test_commands, read_settings
 from allnighter.storage import read_events, read_first_prompt, save_event
 from allnighter.tasks import NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_turns
 from allnighter.team_sync import fetch_if_old, read_team, start_saving
@@ -117,7 +117,9 @@ def handle_prompt(project, event):
 
     save_event(project, event)  # first, so a slow network or a problem can't lose the request
     team = read_team(project)
-    say_active(project, team["me"] if team else "me", get_lane(project, event["agent"], event["session_id"]), one_line(event["text"].rpartition(NAMES_STEP)[2], 100))
+    is_shown = NAMES_STEP in event["text"] or not read_settings(project)["quiet"]  # a step's name is in the plan anyway
+    what = one_line(event["text"].rpartition(NAMES_STEP)[2], 100) if is_shown else NOT_SHOWN
+    say_active(project, team["me"] if team else "me", get_lane(project, event["agent"], event["session_id"]), what)
     if team:
         start_saving(project)
         fetch_if_old(project)

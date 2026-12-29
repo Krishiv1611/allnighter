@@ -152,6 +152,16 @@ def renew(project, holder, after, lasts):
             put(project, key, holder)
 
 
+NOT_SHOWN = "something that they don't show"
+
+
+def hide_words(project, person):
+    """The person doesn't share any more what they ask their agents. The name of a step stays, because it is in the plan."""
+    for key, row in read_rows(project).items():
+        if key.startswith(f"active/{person}/") and isinstance(row["value"], dict):
+            put(project, key, {**row["value"], "what": NOT_SHOWN})
+
+
 def say_active(project, person, who, what=""):
     """Tell the team that this person's app or agent is at work, and what it does. Called often, so it writes only news, or every few minutes.
 

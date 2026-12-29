@@ -207,7 +207,8 @@ Every save already holds the complete folder of a teammate. So Git can compare: 
 
 - **Who is told?** Only the one who began later, because otherwise both would step aside. Each save says since when a file is being changed.
 - **When?** The page asks every few seconds. An agent hears it from its hook, right after its edit, and only once. Git starts only if a teammate changed the very file that was edited, so most edits cost nothing extra.
-- **How old is the news?** An edit reaches the others after about a minute, because it is saved at most once a minute and fetched every 20 seconds. That is why the page always says how old it is.
+- **How old is the news?** In our tests, an edit reached the other page after 44 seconds, and after 68 at worst, because it is saved at most once a minute and fetched every 20 seconds. GitHub's own time comes on top. That is why the page always says how old it is.
+- **How exact is it?** We compared it with Git itself: of 600 files that both sides changed at random, `git merge` failed on 144, and exactly those got a warning. A warning for every file that both change would have been wrong for the other 456.
 
 ## How a hackathon runs
 
@@ -423,6 +424,8 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - The terminal inside the page works on Windows only.
 - The warning about the same lines compares places in files. Two changes that don't touch can still break each other, and the tests before each push are there for that.
 - A teammate without an open app and without a working agent sends nothing, so changes made by hand are seen only while the app is open.
+- Somebody who changes a file once more, pushes it and closes the laptop within the same minute can cause a wrong warning for up to a day, because their last save is older than what they pushed.
+- Two changes that break each other are noticed at the push only if a test covers them.
 - A rival's proof is found with patterns in its README. Unusual words are missed, and a claim can be untrue.
 - The check for buttons that do nothing looks only at the first page, and only at real buttons.
 - Removing a teammate takes away the team's private repository. What is on their laptop already stays there.

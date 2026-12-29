@@ -16,7 +16,7 @@ from allnighter import evidence
 from allnighter.adopt import hand_over
 from allnighter.agent_window import open_from_page
 from allnighter.agents import AGENTS, leave_out
-from allnighter.board import ME, get, list_values, make_board, put, read_board, read_rows
+from allnighter.board import ME, get, hide_words, list_values, make_board, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
@@ -274,6 +274,13 @@ def get_text(data, name, limit=MAX_WORDS):
     return text.strip()
 
 
+def show_my_work(project, is_shown):
+    """If teammates see what I ask my agents, and which files I change."""
+    write_settings(project, {**read_settings(project), "quiet": not is_shown})
+    if not is_shown:
+        hide_words(project, get_person(project))
+
+
 def get_limits(data, hours, tokens):
     """How long agents may work alone, and how many new tokens they may use. hours, tokens: if the person said nothing."""
     try:
@@ -498,7 +505,7 @@ def add_plan(app, project, worker, our_page_only):
         "recording": lambda data: save_recording(project, get_text(data, "id", 16), get_text(data, "sound", 50_000_000)),
         "model": lambda data: save_choice(get_text(data, "agent", 20), get_text(data, "kind", 20), get_text(data, "model", 100), get_text(data, "effort", 20)),
         "push": lambda data: put(project, "no_push", None if data.get("on") else True),
-        "quiet": lambda data: write_settings(project, {**read_settings(project), "quiet": not data.get("on")}),
+        "quiet": lambda data: show_my_work(project, bool(data.get("on"))),
         "doing": lambda data: say_doing(project, get_person(project), get_text(data, "text", 120)),
         "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),

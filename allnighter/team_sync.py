@@ -143,7 +143,8 @@ def save_for_team(project):
         if repository.get("id") != team.get("id", repository.get("id")):  # this name belongs to another project by now
             raise ValueError(f"{team['repository']} is another repository now, so Allnighter sent nothing. It finds the new address in a few minutes, while the app is open.")
         state["board_sent"] = send_board(project, team["url"], team["me"], state.get("board_sent", 0))
-        for task, last_event in unsent:
+        names = [task["id"] for task, _ in unsent]
+        for task, _ in unsent:
             if read_team(project) is None:  # the person has just turned it off
                 return True
             handoff = make_shared_handoff(project, task["id"])
@@ -154,12 +155,13 @@ def save_for_team(project):
             handoff.update(describe_folder(project, team["me"], state))
             handoff["last"] = "" if handoff.get("quiet") else describe_last(task["events"])
             save_work(project, team["me"], task["id"], handoff)
-            send_work(project, team["url"], team["me"], task["id"])
-            state["sent"][str(task["id"])] = last_event
         if by_hand:  # no agent did it, so there is no task. One save for each folder is enough, and nobody can take it over
             name = f"now-{my_place(project, team['me']).partition('/')[2]}"
             save_work(project, team["me"], name, {"goal": "", "text": "", "last_active": time.time(), **describe_folder(project, team["me"], state)})
-            send_work(project, team["url"], team["me"], name)
+            names.append(name)
+        if names:
+            send_work(project, team["url"], team["me"], *names)
+        state["sent"].update({str(task["id"]): last_event for task, last_event in unsent})
         state["folder"] = folder
         remove_joined_tasks(project, team, state["sent"])
         state.update(last_saved=time.time(), problem="")
