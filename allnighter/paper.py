@@ -26,9 +26,14 @@ def print_pdf(source, target):
         page = browser.new_page()
         page.goto(Path(source).resolve().as_uri(), wait_until="load")
         wide = page.evaluate("[...document.querySelectorAll('section')].filter((slide) => slide.scrollWidth > slide.clientWidth + 1 || slide.scrollHeight > slide.clientHeight + 1).length")
+        slides = page.locator("section").count()
         page.pdf(path=target, print_background=True, prefer_css_page_size=True)
         page.close()
-    return f"On {wide} pages something is cut off. Shorten it there" if wide else ""
+    if wide:
+        return f"On {wide} pages something is cut off. Shorten it there"
+    if slides and count_pages(target) != slides:  # one line too much moves every later slide
+        return f"{slides} slides became {count_pages(target)} pages, so they are shifted. Use the <style> from allnighter how paper, and put nothing outside of the sections (a document has no <section>)"
+    return ""
 
 
 def save_paper(project, what, file, person="me"):

@@ -1,4 +1,5 @@
 """Rounds, slides, a start, a team size and a live final: what real hackathons have beside their one deadline."""
+import re
 import time
 from datetime import datetime, timezone
 
@@ -6,7 +7,7 @@ import pytest
 
 from allnighter import dates
 from allnighter.board import get, put, read_board
-from allnighter.hack_commands import make_step_text
+from allnighter.hack_commands import STEPS, make_step_text
 from allnighter.hackathon import HOUR, change_deadline, check_form, choose_step, list_waiting, read_tasks, save
 from allnighter.paper import count_pages, save_paper
 from allnighter.push import push_work
@@ -104,6 +105,18 @@ def test_slides_are_printed_counted_and_kept(project):  # noqa: F811
         save_paper(project, SLIDES["what"], make_slides(project, 3))
     with pytest.raises(ValueError, match="cut off"):
         save_paper(project, SLIDES["what"], make_slides(project, 1, "word<br>" * 60))
+
+
+def test_shifted_slides_are_refused_and_our_own_layout_fits(project):  # noqa: F811
+    pytest.importorskip("playwright")
+    set_brief(project, hand_ins=[{"what": "Slides", "form": "pdf"}])
+    style = re.search(r"<style>.*?</style>", (STEPS / "paper.md").read_text(encoding="utf-8"))[0]
+    source = project / ".allnighter" / "slides.html"
+    source.write_text(style + "<section><h1>Hello</h1></section>" * 4)
+    assert "4 pages" in save_paper(project, "Slides", ".allnighter/slides.html")
+    source.write_text(style.replace("padding: 64px; overflow: hidden;", "") + "<section><h1>Hello</h1></section>" * 4)
+    with pytest.raises(ValueError, match="4 slides became"):
+        save_paper(project, "Slides", ".allnighter/slides.html")
 
 
 def test_a_wrong_or_missing_file_is_refused(project):  # noqa: F811
