@@ -59,7 +59,7 @@ This is where your team steers a hackathon. Every stage has its own page, and ev
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
 | **Build** | Give tasks to people and agents, and see which ones are done. |
-| **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. When the project is online, save its link here: the agents put it into the README and the answers. |
+| **Check** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. **Put it online** publishes the project on GitHub Pages or Vercel, and the agents put its link into the README and the answers. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
 | **Rank** | Your place, how your score changed, and where points are missing. |
 | **Video** | The finished video, and every scene as a picture. |
@@ -468,6 +468,7 @@ You don't need these every day.
 | `allnighter talk "..."` | Says something to an agent, also while another one works |
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
 | `allnighter features-until 1` | New features stop this many hours before the deadline. `0`: they never do |
+| `allnighter host` | Puts the project online: plain pages of a public repository on GitHub Pages, everything else on Vercel. It asks first, and newer versions follow after each passed check |
 | `allnighter online <link>` | Saves the link that judges open, for the README and the answers |
 | `allnighter show idea` | Prints a part of the plan |
 | `allnighter run --test` | Lets agents try to break the project now |

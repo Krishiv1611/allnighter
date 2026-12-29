@@ -21,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from allnighter.agents import AGENTS, describe_line
-from allnighter.board import ME, add_number, get, list_values, put, read_board, read_rows, release, say_active, say_done, say_stopped
+from allnighter.board import ME, add_usage, book_spent, get, list_values, put, read_board, read_rows, release, say_active, say_done, say_stopped
 from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
@@ -35,6 +35,7 @@ from allnighter.git_tools import git, hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
 from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_last_call, get_phase, has_plan, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
+from allnighter.hosting import update_online
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.locks import is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
@@ -220,17 +221,13 @@ def pick_tester(project, agents, resting):
     return min(sort_judges(project, ready), key=did.count, default=None)
 
 
-NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/")
+NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/", "hosting")
 
 
 def look(project):
     """Changes whenever our agent really changed the code or the plan. A note alone, such as "I can't do this", is no progress,
     and what teammates or our own researchers write meanwhile says nothing about our agent."""
     return get_code_version(project), max((row["time"] for key, row in read_rows(project).items() if row["person"] == ME and not key.startswith(NO_PROGRESS)), default=0)
-
-
-def add_usage(project, person, agent, tokens):
-    add_number(project, f"usage/{person}/{agent}", tokens)
 
 
 def count_usage(project, person):
@@ -495,6 +492,8 @@ def do_round(project, night):
         say_active(project, night.person, "allnighter", "Builds the project, runs its tests and tries the demo")
         try:
             print(describe_checks(run_checks(project)) if step == "check" else describe_final(run_final_check(project)))
+            if said := update_online(project, night.person):
+                print(said, flush=True)
         finally:
             say_done(project, night.person, "allnighter")
         return ""
@@ -585,16 +584,12 @@ def watch(project, night, board):
 
 
 def ask_for_step(project, night, step):
-    from allnighter.agent_model import spent  # loads LangChain, so wait until we need it
-
-    before = len(spent)
     try:
         problem = ask_agents(project, step, night.builders, night.resting)
     except (RuntimeError, ValueError) as error:
         print(error)
         problem = str(error)
-    for agent, tokens in spent[before:]:
-        add_usage(project, night.person, agent, tokens)
+    book_spent(project, night.person)
     if problem and night.rounds == 1:  # a person started this one step, and waits for its result
         raise ValueError(problem)
     if OUT_OF_USAGE.search(problem):

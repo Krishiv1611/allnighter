@@ -10,7 +10,7 @@ import secrets
 import time
 
 from allnighter.agents import AGENTS
-from allnighter.board import list_values, put, read_board, read_rows, say_active, say_done
+from allnighter.board import book_spent, list_values, put, read_board, read_rows, say_active, say_done
 from allnighter.competitors import mark_as_data
 from allnighter.hackathon import describe_time, find_holder, get_phase, list_open_findings, one_line
 from allnighter.locks import take
@@ -95,15 +95,14 @@ def add_finding(project, text, person):
 
 def research(project, agents, topic, person, angle=""):
     """Let an agent look into it, or the next one if it can't. Returns the finding."""
-    from allnighter.agent_model import ask_agent, spent  # loads LangChain, so wait until we need it
-    from allnighter.autopilot import add_usage
+    from allnighter.agent_model import ask_agent  # loads LangChain, so wait until we need it
     from allnighter.explore import check_needs
 
     if not topic.strip():
         raise ValueError("Write what you want to know first.")
     question = QUESTION.format(facts=describe_us(read_board(project)), topic=topic.strip())
     for number, agent in enumerate(agents, 1):
-        lane, before = f"{agent}+{'scout' if angle else 'research'}-{secrets.token_hex(2)}", len(spent)
+        lane = f"{agent}+{'scout' if angle else 'research'}-{secrets.token_hex(2)}"
         say_active(project, person, lane, f"Research: {one_line(topic, 100)}")
         print(f"{AGENTS[agent]['name']} looks for: {one_line(topic, 150)}", flush=True)
         try:
@@ -115,8 +114,7 @@ def research(project, agents, topic, person, angle=""):
             print(f"  {error}", flush=True)
         finally:
             say_done(project, person, lane)
-            for _, tokens in spent[before:]:
-                add_usage(project, person, agent, tokens)
+            book_spent(project, person)
     found["facts"] = check_needs([{"need": found["facts"]}])[0]["need"]
     finding_id = save_finding(project, topic, found, person, agent, angle)
     return {**read_board(project)[f"finding/{finding_id}"], "id": finding_id}

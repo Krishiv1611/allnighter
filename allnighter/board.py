@@ -9,6 +9,7 @@ The hook reads the board, so this file needs only Python's standard library.
 import hashlib
 import json
 import platform
+import sys
 import time
 from contextlib import closing
 from pathlib import Path
@@ -72,6 +73,17 @@ def add_number(project, key, number):
         row = connection.execute("SELECT value FROM board WHERE key = ?", (key,)).fetchone()
         connection.execute(SAVE_OURS, (key, json.dumps((json.loads(row["value"]) or 0 if row else 0) + number), ME, time.time()))
         connection.commit()
+
+
+def add_usage(project, person, agent, tokens):
+    add_number(project, f"usage/{person}/{agent}", tokens)
+
+
+def book_spent(project, person):
+    """Count the questions that Python asked agents, whichever command did it. Emptied here, so nothing counts twice."""
+    model = sys.modules.get("allnighter.agent_model")  # it's slow to load, and without it nobody asked anything
+    while model and model.spent:
+        add_usage(project, person, *model.spent.pop(0))
 
 
 def read_rows(project):

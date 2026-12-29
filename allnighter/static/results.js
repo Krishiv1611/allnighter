@@ -41,7 +41,13 @@ function showCheck() {
     ...check.skipped.map((text) => makeChecked("Unknown", "Skipped", text)),
   ], check.problems.length + 6) : []));
   find("online-block").hidden = !plan.demo && !plan.online;
-  redraw("online-text", [plan.online, plan.demo], () => (plan.online ? ["Judges get ", makeLink(plan.online, plan.online), ". The agents put it into the README and the answers."] : [`So far the project works only on a laptop: ${plan.demo}. Put it online, then paste its link here.`]));
+  const { hosting } = plan;
+  const isOurs = !hosting?.by || ["me", plan.me].includes(hosting.by);
+  const follows = !hosting?.commit ? "" : hosting.host === "pages" ? " Each push goes there by itself." : ` Newer versions go there by themselves after a passed check on ${isOurs ? "this laptop" : `${hosting.by}'s laptop`}.`;
+  redraw("online-text", [plan.online, plan.demo, hosting, plan.me], () => (plan.online ? ["Judges get ", makeLink(plan.online, plan.online), `. The agents put it into the README and the answers.${follows}`] : [`So far the project works only on a laptop: ${plan.demo}. Allnighter can put it on GitHub Pages or Vercel, whichever fits.`]));
+  find("host").hidden = !isOurs || hosting?.host === "pages" || Boolean(plan.online && !hosting);
+  find("host").textContent = hosting?.commit ? "Put the newest version online" : "Put it online";
+  find("host").disabled = isJobRunning();
   find("shots-text").textContent = pictures.desktop || pictures.phone ? "Python clicked through the demo and took these at its end." : "After a check, pictures of the demo on a computer and on a phone appear here.";
   redraw("shots", [pictures.desktop, pictures.phone], () => [
     ...(pictures.desktop ? [makePicture("desktop", "Our project on a computer")] : []),
@@ -370,6 +376,11 @@ function showJob() {
 
 connectForm("evidence-form", "plan/evidence", (fields) => ({ claim: fields.claim.value, proof: fields.proof.value, task: fields.task.value }), "Checked and saved. See the result next to it.");
 connectForm("online-form", "plan/online", (fields) => ({ link: fields.link.value }));
+connectStart("host", "host-result", async () => {
+  const { name, keys } = JSON.parse(await ask("/api/host"));
+  const more = `Everybody on the internet can open it then.${name === "Vercel" ? " If you aren't signed in to Vercel, a window opens for that. The free plan is enough." : ""}${keys.length ? ` These settings from your .env are copied to your Vercel account, because the project needs them: ${keys.join(", ")}. Visitors can use the project with them, so they can use up your credits.` : ""}`;
+  return await askPerson(`Put the project on ${name}?`, "Put it online", more) && { what: "host", keys };
+});
 connectForm("submitted-form", "plan/submitted", (fields) => ({ link: fields.link.value }));
 find("submitted-undo").addEventListener("click", () => act("submitted", { undo: true }));
 connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Now give it to an agent above.");

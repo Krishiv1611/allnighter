@@ -149,3 +149,18 @@ def test_an_answer_in_another_form_is_read_as_far_as_possible():
     """One sentence instead of a list became three pieces of advice with one letter each."""
     found = research.read_answer('{"summary": "yes", "facts": 5, "so": "Show the source"}')
     assert (found["facts"], found["so"]) == ([], ["Show the source"])
+
+
+def test_questions_of_a_single_command_count_once(project, monkeypatch, capsys):
+    from allnighter import council
+    from allnighter.cli import main
+
+    def ask(*_):
+        agent_model.spent.append(("claude", 700))
+        raise RuntimeError("no answer")  # it cost something anyway
+
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(council, "ask_council", ask)
+    before = sum(list_values(read_board(project), "usage").values())
+    assert main(["council"]) == 1 and main(["show", "brief"]) is not None
+    assert sum(list_values(read_board(project), "usage").values()) == before + 700

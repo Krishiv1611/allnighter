@@ -8,7 +8,7 @@ from allnighter.board import get, put, read_board
 from allnighter.git_tools import git
 from allnighter.hack_commands import describe_waiting, make_step_text, run_done, run_push
 from allnighter.hackathon import read_tasks
-from allnighter.push import push_work, take_stuck_push
+from allnighter.push import get_newer_work, push_work, take_stuck_push
 from allnighter.shared_handoff import has_unshared_code
 from tests.helpers import run_git
 from tests.test_hackathon import TASK, prepare
@@ -202,3 +202,17 @@ def test_a_person_can_turn_it_off(krish, repositories, capsys):
     run_push(krish, SimpleNamespace(on=True, off=False, late=False))
     run_push(krish, SimpleNamespace(on=False, off=False, late=False))
     assert "Pushed 1 commit" in capsys.readouterr().out and on_github(repositories) != before
+
+
+def test_a_step_begins_with_the_newest_work_of_teammates(krish, asha):
+    commit(asha, "login.py", "login = 1\n")
+    push_work(asha, "asha")
+    (krish / "app.py").write_text("half done\n")
+    get_newer_work(krish)
+    assert (krish / "login.py").exists() and (krish / "app.py").read_text() == "half done\n"
+
+    commit(asha, "app.py", "asha = 1\n")
+    push_work(asha, "asha")
+    before = git(krish, "rev-parse", "HEAD")
+    get_newer_work(krish)  # it would overwrite the half-done file
+    assert git(krish, "rev-parse", "HEAD") == before and (krish / "app.py").read_text() == "half done\n"

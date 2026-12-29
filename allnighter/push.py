@@ -120,6 +120,18 @@ def send(project):
                 raise
 
 
+def get_newer_work(project):
+    """An agent that begins with old code meets the changes of its teammates only at the push. Files that somebody changed here stay as they are."""
+    branch = (run_git(project, "branch", "--show-current") or "").strip()
+    if get(project, "no_push") or not branch or run_git(project, "remote", "get-url", "origin") is None or is_in_the_middle(project):
+        return
+    try:
+        git(project, "fetch", "--quiet", "origin")
+    except ValueError:  # no internet, or no sign-in. The push says it
+        return
+    run_git(project, "merge", "--ff-only", "--quiet", f"refs/remotes/origin/{branch}")  # changes nothing if we have commits of our own
+
+
 def get_head(project):
     return (run_git(project, "rev-parse", "HEAD") or "").strip()
 

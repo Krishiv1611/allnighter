@@ -9,8 +9,8 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from allnighter.agents import AGENTS
-from allnighter.autopilot import STEP_TIMEOUT, add_usage, only_one, run_prompt, stop_file
-from allnighter.board import get, list_values, put, read_board, read_rows, say_done
+from allnighter.autopilot import STEP_TIMEOUT, only_one, run_prompt, stop_file
+from allnighter.board import add_usage, get, list_values, put, read_board, read_rows, say_done
 from allnighter.code_version import get_code_version
 from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_text
 from allnighter.hackathon import choose_step, describe_freeze, describe_time, one_line, read_tasks

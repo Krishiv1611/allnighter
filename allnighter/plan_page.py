@@ -30,6 +30,7 @@ from allnighter.hackathon import (
     SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
     is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, skip_step,
 )
+from allnighter.hosting import describe_hosting
 from allnighter.jobs import Worker
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.locks import set_free
@@ -243,6 +244,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "tasks": describe_tasks(rows, board),
         "next_task": next((task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True) if not find_holder(rows, task["id"])), ""),
         "online": find_online(board),
+        "hosting": board.get("hosting"),
         "submitted": board.get("submitted"),
         "stage": board.get("stage"),
         "begins": get_begin(brief or {}),
@@ -358,6 +360,9 @@ def start_job(project, worker, data):
         return worker.start("replan", [["run", "--plan", "--agents", get_agent(project, data)]], forget)
     if what == "scan" and "link" in data:
         return worker.start("scan", [["scan", "--from", get_list(project, data)]])
+    if what == "host":
+        keys = [name for name in data.get("keys") or [] if re.fullmatch(r"\w+", str(name))]
+        return worker.start("host", [["host", "--yes", f"--keys={','.join(keys)}"]])
     if what not in JOBS:
         raise ValueError("The page can't start that.")
     worker.start(what, [JOBS[what]])
@@ -568,6 +573,13 @@ def add_plan(app, project, worker, our_page_only):
     @app.get("/api/rivals")
     def show_rivals():
         return describe_rivals(read_board(project))
+
+    @app.get("/api/host")
+    def show_hosting():
+        try:
+            return describe_hosting(project)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
 
     @app.get("/api/file/{name}")
     def show_file(name: str):

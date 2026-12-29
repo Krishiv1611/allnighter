@@ -1033,3 +1033,18 @@ def test_the_page_knows_which_task_a_teammate_left(project, worker, monkeypatch)
     monkeypatch.setattr(plan_page, "describe_together", lambda *_: {"teammates": [mate, {**mate, "task": "", "name": "ravi"}], "clashes": [], "news": None, "shares": True})
     plan = see(open_app(project, worker))
     assert [mate["planned"] for mate in plan["together"]["teammates"]] == [task["id"], ""] and plan["next_task"] == task["id"]
+
+
+def test_putting_it_online_asks_first_and_names_the_keys(project, worker, real_page, monkeypatch):
+    monkeypatch.setattr(plan_page, "describe_hosting", lambda _: {"host": "vercel", "name": "Vercel", "keys": ["MENU_KEY"]})
+    put(project, "demo", {"start": "x", "url": "http://localhost:3000", "steps": []})
+    real_page.go("check")
+    real_page.click("#host")
+    assert "MENU_KEY" in real_page.inner_text("dialog")
+    real_page.click("dialog >> text=Cancel")
+    real_page.wait_for_selector("#host:enabled")
+    assert worker.started is None
+    real_page.click("#host")
+    real_page.click("dialog button.main")
+    wait_for(lambda: worker.started)
+    assert worker.started == [["host", "--yes", "--keys=MENU_KEY"]]

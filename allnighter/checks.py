@@ -233,7 +233,7 @@ def check_demo(project, board):
     if not demo:
         return [], ["the demo, because nobody saved its steps. Use: allnighter save demo <file>"], ask_for_clips(project, board)
     print(f"  the demo at {demo['url']}...", flush=True)
-    person = [f"{ONLY_HERE}: {demo['url']}. Put the project online, then paste its link on the page Check, or save it with: allnighter online <link>"] if not find_online(board) else []
+    person = [f"{ONLY_HERE}: {demo['url']}. Press \"Put it online\" on the page Check. Or paste a link there that you made yourself"] if not find_online(board) else []
     try:
         if old := find_old_server(project, demo["url"]):
             return [f"Demo: the app at {demo['url']} was started before the newest code, so this check would show the old one. Stop it (process {old}), then check again. Allnighter starts it by itself"], [], person

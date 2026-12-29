@@ -9,7 +9,7 @@ from pathlib import Path
 
 from allnighter.adopt import describe_better, describe_handover, describe_ours, hand_over
 from allnighter.agents import AGENTS, leave_out
-from allnighter.board import ME, get, list_values, put, read_board, read_rows
+from allnighter.board import ME, book_spent, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
@@ -25,7 +25,7 @@ from allnighter.models import KINDS, STEPS as MODEL_STEPS
 from allnighter.dates import describe_due, format_date, get_begin, is_final_ahead, list_papers
 from allnighter.own_app import find_online
 from allnighter.people import describe_team_now, play_solo, play_together
-from allnighter.push import describe_problem, find_problem, push_work, take_stuck_push
+from allnighter.push import describe_problem, find_problem, get_newer_work, push_work, take_stuck_push
 from allnighter.research import VERDICTS, add_finding, ask_for_plan, decide, describe_finding, describe_findings, research, scout
 from allnighter.settings import read_settings
 from allnighter.sponsors import describe_sponsors
@@ -481,6 +481,7 @@ def make_step_text(project, agent, take=False, skip=()):
     person = get_person(project)
     if text := take_stuck_push(project, person):
         return text
+    get_newer_work(project)
     step, task, owner = take_next(project, person, agent, take, skip)
     board = read_board(project)
     if step == "early":
@@ -771,6 +772,10 @@ def run_check(project, options):
         return 1 if result["problems"] else 0
     result = run_checks(project)
     print(describe_checks(result))
+    from allnighter.hosting import is_agent, update_online
+
+    if not is_agent() and (said := update_online(project, get_person(project))):  # an agent's own step must not wait for a host
+        print(said)
     share(project)
     return 1 if result["problems"] else 0
 
@@ -856,6 +861,21 @@ def run_online(project, options):
     from allnighter.final_check import save_online
 
     print(save_online(project, options.link))
+    share(project)
+
+
+def run_host(project, options):
+    from allnighter.hosting import describe_hosting, is_agent, put_online
+
+    is_first = not (get(project, "hosting") or {}).get("commit")
+    if is_first and (is_agent() or not options.yes):
+        plan = describe_hosting(project)
+        keys = f" These settings from .env are copied to your account there: {', '.join(plan['keys'])}." if plan["keys"] else ""
+        asks = "Only a person starts this. Tell the user: press \"Put it online\" on the page Check." if is_agent() else "If you want that: allnighter host --yes"
+        print(f"The project would go to {plan['name']}, and then everybody on the internet can open it.{keys} {asks}")
+        return
+    keys = [] if is_agent() else options.keys.split(",") if options.keys is not None else describe_hosting(project)["keys"]
+    print(put_online(project, get_person(project), list(filter(None, keys)), can_ask=not is_agent()))
     share(project)
 
 
@@ -1066,7 +1086,15 @@ def add_commands(commands, get_project):
     """Add every command of this file. get_project finds the project that we are in."""
     def add(name, run, text):
         command = commands.add_parser(name, help=text)
-        command.set_defaults(run=lambda options: run(get_project(), options) or 0)
+
+        def run_here(options):
+            project = get_project()
+            try:
+                return run(project, options) or 0
+            finally:
+                book_spent(project, get_person(project))
+
+        command.set_defaults(run=run_here)
         return command
 
     new = commands.add_parser("new", help="start a web app with login, database and deployment ready")
@@ -1147,6 +1175,9 @@ def add_commands(commands, get_project):
     paper.add_argument("file", help="an HTML page to print, or a finished file")
     add("early", run_early, "a person says that the rules allow code from before the start").add_argument("--undo", action="store_true")
     add("online", run_online, "save the link that judges open").add_argument("link")
+    hosting = add("host", run_host, "put the project online, on GitHub Pages or Vercel")
+    hosting.add_argument("--yes", action="store_true", help="yes, everybody may open it")
+    hosting.add_argument("--keys", help="copy only these settings from .env, with commas between them")
     handing_in = add("submitted", run_submitted, "say that you handed in the entry on the hackathon's own page")
     handing_in.add_argument("link", nargs="?", default="", help="the entry's own page, if it has one")
     handing_in.add_argument("--undo", action="store_true")

@@ -1039,6 +1039,11 @@ def find_waiting(board, version):
     waiting += [("team", text) for text in describe_missing_keys(board)]
     if trouble := board.get("online_trouble"):
         waiting.insert(0, ("check", f"Judges can't open the live project since {format_date(trouble['since'])}: {trouble['link']} {trouble['text']}. Look at your host now"))
+    hosting = board.get("hosting") or {}
+    if hosting.get("problem"):
+        waiting.append(("check", f"The live project is still an older version. {hosting['problem']}"))
+    if hosting.get("missing"):
+        waiting.append(("check", f"The live project lacks settings that the code uses by now: {', '.join(hosting['missing'])}. To copy them there, press \"Put the newest version online\""))
     if handing_in := describe_handing_in(board):
         waiting.insert(0, ("submit", handing_in))
     if board.get("names") and not board.get("title") and phase != "over":

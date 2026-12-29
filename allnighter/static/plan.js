@@ -35,7 +35,7 @@ const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", first: "Your agents go for first place", replan: "An agent makes the plan better", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", test: "Agents try to break the project", preview: "Making preview pictures", video: "Making the video",
   explore: "Looking for the idea that wins", council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a stranger would",
-  eyes: "A stranger looks at it", team: "Sharing this project with your team",
+  eyes: "A stranger looks at it", host: "Putting the project online", team: "Sharing this project with your team",
 };
 const WITHOUT_AGENT = { explore: "Look for ideas", check: "Run the check", rank: "Compare us now", council: "Ask the council", eyes: "Let a stranger look", final: "Look as a stranger would" }; // Python starts these itself
 
@@ -605,7 +605,8 @@ function connectStart(buttonId, resultId, makeData) {
     find(buttonId).disabled = true;
     find(resultId).textContent = "";
     try {
-      await sendToAllnighter("plan/start", await makeData());
+      const data = await makeData();
+      if (data) await sendToAllnighter("plan/start", data); // otherwise the person changed their mind
     } catch (error) {
       find(resultId).textContent = error.message;
     }
