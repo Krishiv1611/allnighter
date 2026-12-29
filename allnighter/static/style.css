@@ -348,7 +348,7 @@ summary { width: fit-content; padding: 6px 0; color: var(--accent); font-weight:
 .status.Failed { color: var(--bad); background: var(--bad-soft); }
 .shots { display: flex; align-items: start; gap: 18px; margin-top: 16px; }
 .shots img { min-width: 0; max-height: 420px; border: 5px solid var(--night); border-radius: 12px; }
-.terminal { margin-top: 10px; padding: 12px 16px; border-radius: 10px; background: var(--night); color: #f7f4ff; }
+.command-line { margin-top: 10px; padding: 12px 16px; border-radius: 10px; background: var(--night); color: #f7f4ff; }
 video, #overview { display: block; width: 100%; max-width: 1040px; max-height: 70vh; margin: 16px 0; border-radius: 14px; background: var(--night); }
 .voice { width: min(100%, 420px); margin-top: 12px; }
 .voice select { width: 100%; }
@@ -490,7 +490,16 @@ th.number, td.number { padding-right: 20px; }
 .talk-open:hover:enabled { background: #fff0a0; }
 .talk-open.has-news { background: #7fe0c3; box-shadow: 0 4px 0 #3f8a74, 0 10px 24px rgb(0 0 0 / 0.35); }
 .talk { position: fixed; inset: 0 0 var(--job-height, 0px) auto; z-index: 4; display: flex; flex-direction: column; gap: 14px; width: min(430px, 100vw); padding: 20px; background: var(--night); box-shadow: -12px 0 40px rgb(0 0 0 / 0.4); }
-body:has(#talk:not([hidden])) #job details { display: none; } /* its long text would leave no room for the chat */
+.terminal-panel { position: fixed; inset: 0 0 var(--job-height, 0px) auto; z-index: 4; display: flex; flex-direction: column; gap: 10px; width: min(780px, 100vw); padding: 16px 20px; background: #16161a; box-shadow: -12px 0 40px rgb(0 0 0 / 0.4); }
+.terminal-panel header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.terminal-panel header #terminal-state { flex: 1; }
+.terminal-panel [aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+.terminal-screen { flex: 1; min-height: 0; overflow: hidden; }
+.terminal-box { height: 100%; }
+.terminal-show { bottom: calc(80px + var(--job-height, 0px)); }
+body:has(#terminal:not([hidden])) .talk-open { right: calc(min(780px, 100vw) + 24px); }
+@media (max-width: 1100px) { body:has(#terminal:not([hidden])) .talk-open { display: none; } }
+body:has(:is(#talk, #terminal):not([hidden])) #job details { display: none; } /* its long text would leave no room for the chat */
 .talk header { display: flex; align-items: baseline; justify-content: space-between; }
 .talk ul { flex: 1; display: grid; align-content: start; gap: 22px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .talk li { display: grid; gap: 10px; }

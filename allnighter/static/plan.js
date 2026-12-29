@@ -531,7 +531,7 @@ find("start-team").addEventListener("click", async () => {
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
 connectStart("start-council", "council-result", () => ({ what: "council" }));
 connectStart("start-build", "build-result", () => ({ what: "build", agent: getChosenAgent() }));
-find("start-together").addEventListener("click", () => act("open", { agent: getChosenAgent(), together: true }));
+find("start-together").addEventListener("click", () => openAgent({ agent: getChosenAgent(), together: true }));
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
 find("start-fresh").addEventListener("click", async () => {
   if (!confirm(`Put the plan of ${plan.brief.name} away for the whole team? The code stays. Rules, rivals, ideas, tasks, proof and the video move into .allnighter/old.`)) return;

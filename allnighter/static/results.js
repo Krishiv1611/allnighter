@@ -333,7 +333,7 @@ connectStart("start-final", "final-result", () => ({ what: "final" }));
 connectStart("start-preview", "video-result", () => ({ what: "preview" }));
 connectStart("start-video", "video-result", () => ({ what: "video" }));
 find("job-stop").addEventListener("click", () => act("stop", {}));
-find("job-open").addEventListener("click", () => act("open", { last_step: true }));
+find("job-open").addEventListener("click", () => openAgent({ last_step: true }));
 find("job-close").addEventListener("click", () => {
   closedJob = plan.job.started;
   showJob();

@@ -375,7 +375,7 @@
           </form>
           <h3>Prove that it runs for hours</h3>
           <p class="hint">Your agent can start this, or you in a terminal, with your command at the end.</p>
-          <pre class="terminal" tabindex="0">allnighter evidence run "Ran alone for 6 hours" --hours 6 --background -- python agent.py</pre>
+          <pre class="command-line" tabindex="0">allnighter evidence run "Ran alone for 6 hours" --hours 6 --background -- python agent.py</pre>
         </section>
       </div>
     </div>
@@ -550,6 +550,7 @@
         <h2 id="agents-title">Your agents</h2>
         <p class="hint">Open one to ask or change anything, as you always do. Allnighter records it, so the others hear about it.</p>
         <ul id="agents" class="rows"></ul>
+        <label class="check"><input id="own-window" type="checkbox"> Open agents in a window of their own, and not inside this page</label>
         <p id="team" class="hint" role="status" hidden></p>
         <details>
           <summary>Make a role of your own</summary>
@@ -696,6 +697,20 @@
   </main>
 
   <!-- ==================== Talk to an agent, on every page ==================== -->
+  <!-- ==================== The agents' real terminals ==================== -->
+  <button id="terminal-show" class="talk-open terminal-show" type="button" hidden></button>
+  <aside id="terminal" class="terminal-panel dark" aria-labelledby="terminal-title" hidden>
+    <header>
+      <h2 id="terminal-title"></h2>
+      <div id="terminal-tabs" class="inline"></div>
+      <span id="terminal-state" class="detail" role="status"></span>
+      <button id="terminal-hide" class="quiet" type="button">Hide</button>
+      <button id="terminal-end" class="quiet" type="button">End it</button>
+    </header>
+    <div id="terminal-screen" class="terminal-screen"></div>
+    <p class="detail">It goes on while it's hidden. With the keyboard, F6 leaves the terminal.</p>
+  </aside>
+
   <button id="talk-open" class="talk-open" type="button">Talk to an agent</button>
   <aside id="talk" class="talk dark" aria-labelledby="talk-title" hidden>
     <header>
@@ -716,6 +731,7 @@
   <script src="/static/base.js"></script>
   <script src="/static/pages.js"></script>
   <script src="/static/work.js"></script>
+  <script src="/static/terminal.js"></script>
   <script src="/static/plan.js"></script>
   <script src="/static/idea.js"></script>
   <script src="/static/findings.js"></script>

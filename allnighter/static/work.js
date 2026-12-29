@@ -139,7 +139,7 @@ function showAgents(agents, roles) {
     row.append(
       makeElement("b", "", agent.name),
       makeElement("span", agent.last_heard ? "detail connected" : "detail", describeAgent(agent)),
-      ...(agent.here ? [makeButton("Open", () => act("open", { agent: agent.id }))] : []),
+      ...(agent.here ? [makeButton("Open", () => openAgent({ agent: agent.id }))] : []),
       makeRoleMenu(agent, roles),
     );
     return row;
@@ -292,7 +292,7 @@ async function copyCommand() {
 
 find("copy").addEventListener("click", copyCommand);
 find("share").addEventListener("click", shareHandoff);
-find("open-conversation").addEventListener("click", () => act("open", { task: shownTask }));
+find("open-conversation").addEventListener("click", () => openAgent({ task: shownTask }));
 find("tasks").addEventListener("change", (event) => {
   chosenTask = event.target.value;
   event.target.blur();

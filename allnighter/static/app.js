@@ -39,7 +39,7 @@ function showEverything(newPlan) {
   find("project-name").textContent = plan.name;
   for (const show of [
     showJob, showTime, showNow, placeNow, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
-    showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showNotes, showRoles, showModels, showTalk,
+    showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showNotes, showRoles, showModels, showTalk, showTerminals,
   ]) show();
 }
 

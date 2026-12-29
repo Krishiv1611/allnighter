@@ -46,6 +46,7 @@ from allnighter.talk import describe_talk, list_messages, say, stop_answer
 from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
+from allnighter.terminal import Terminal, Terminals, add_terminals
 from allnighter.together import describe_together
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
 
@@ -455,6 +456,8 @@ def add_plan(app, project, worker, our_page_only):
     """Add the plan's addresses to the page's server."""
     talks = {}  # {ID of a message: the Worker that waits for its answer}
     searches = {}  # {ID: (what somebody wants to know, the Worker that looks for it)}
+    terminals = Terminals()
+    add_terminals(app, terminals)
     actions = {
         "talk": lambda data: start_talk(project, worker, talks, data),
         "talk/stop": lambda data: stop_talk(project, talks, data),
@@ -468,7 +471,8 @@ def add_plan(app, project, worker, our_page_only):
         "finding/decide": lambda data: decide(project, data.get("id"), data.get("verdict"), get_text(data, "why", 300), get_person(project)),
         "replan": lambda data: need_no_talk(project, talks) or plan_again(project, worker, data),
         "name": lambda data: vote(project, get_person(project), get_text(data, "name", 60)),
-        "open": lambda data: open_from_page(project, worker.job, data),
+        "open": lambda data: open_from_page(project, worker, terminals, data),
+        "terminal/end": lambda data: terminals.end(get_text(data, "id", 20)),
         "read": lambda data: start_reading(project, worker, data),
         "about": lambda data: put(project, f"about/{get_person(project)}", get_text(data, "text")),
         "adopt": lambda data: hand_over(project, get_text(data, "text")),
@@ -507,12 +511,13 @@ def add_plan(app, project, worker, our_page_only):
             try_to(stop_answer, project, message)
         for _, search in searches.values():
             try_to(search.stop)
+        try_to(terminals.end_all)
 
     app.state.stop_others = stop_others
 
     @app.get("/api/plan")
     def show_plan():
-        return describe_plan(project, worker, talks, searches)
+        return {**describe_plan(project, worker, talks, searches), "terminals": terminals.describe()}
 
     @app.get("/api/models")
     def show_models():
@@ -539,4 +544,4 @@ def add_plan(app, project, worker, our_page_only):
         except (ValueError, TypeError, OSError, RuntimeError) as error:
             raise HTTPException(400, str(error))
         share(project)
-        return {"saved": True, "said": said if isinstance(said, str) else ""}
+        return {"saved": True, "said": said if isinstance(said, str) else "", "terminal": said.id if isinstance(said, Terminal) else ""}

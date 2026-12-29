@@ -53,6 +53,7 @@ function showTalk() {
 }
 
 function openTalk(isOpen) {
+  if (isOpen && !find("terminal").hidden) hideTerminal(); // both have the same place
   find("talk").hidden = !isOpen;
   find("talk-open").hidden = isOpen;
   if (plan) showTalk();
