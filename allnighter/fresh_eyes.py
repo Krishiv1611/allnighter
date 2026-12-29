@@ -13,6 +13,7 @@ from allnighter.board import get, put, read_board
 from allnighter.code_version import get_code_version
 from allnighter.competitors import make_own_card
 from allnighter.hackathon import add_tasks, get_phase, needs_fresh_eyes, one_line
+from allnighter.human_judges import describe_judges
 from allnighter.locks import only_one_member
 
 MOST = 3  # weaknesses
@@ -27,11 +28,14 @@ Look at these pictures in the current folder first: {pictures}. {shown}
 How you judge:
 {criteria}
 
+{judges}
+
 {text}
 
 Then be honest, because the team can still fix it. Name only what you really see, and the weaknesses that would cost the most points first.
 Answer with only this JSON:
 {{"what": "what it is, at most 20 words", "who": "who it is for, or unclear", "confused": "what confused you most, at most 25 words, or nothing",
+ "retell": "an hour and twenty projects later, another judge asks which one this was. What do you really say? At most 20 words",
  "weaknesses": [{{"problem": "at most 25 words", "fix": "what to change, at most 25 words"}}]}}  (at most {most})"""
 
 
@@ -47,7 +51,7 @@ def read_eyes(text):
     try:
         answer = json.loads(match[0])
         weaknesses = [{"problem": one_line(item["problem"], 250), "fix": one_line(item["fix"], 250)} for item in answer["weaknesses"][:MOST]]
-        return {**{name: one_line(answer.get(name) or "", 250) for name in ("what", "who", "confused")}, "weaknesses": weaknesses}
+        return {**{name: one_line(answer.get(name) or "", 250) for name in ("what", "who", "confused", "retell")}, "weaknesses": weaknesses}
     except (TypeError, KeyError, ValueError, AttributeError):
         raise ValueError("The answer wasn't complete. Please run it again.")
 
@@ -68,7 +72,7 @@ def look_with_fresh_eyes(project, agent, what=""):
     question = QUESTION.format(
         pictures=", ".join(path.name for path in pictures), shown=SHOWN[what], most=MOST,
         criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in board["brief"]["criteria"]),
-        text=make_own_card(project)["readme"] if what == "app" else read_story(project),
+        judges=describe_judges(board), text=make_own_card(project)["readme"] if what == "app" else read_story(project),
     )
     seen = {**read_eyes(ask_agent(agent, question, pictures, timeout=300, think=True, step="eyes")), "time": time.time(), "agent": agent, "code_version": get_code_version(project)}
     put(project, "eyes", {**(get(project, "eyes") or {}), what: seen})
@@ -82,6 +86,7 @@ def look_with_fresh_eyes(project, agent, what=""):
 
 def describe_eyes(what, seen):
     lines = [f"A stranger looked at the {what}.", f"What it is: {seen['what']}", f"Who it is for: {seen['who']}", f"What confused them: {seen['confused']}"]
+    lines += [f"What they would tell another judge an hour later: {seen['retell']}"] if seen.get("retell") else []
     lines += [f"- {item['problem']} Better: {item['fix']}" for item in seen["weaknesses"]]
     if what == "app" and seen["weaknesses"]:
         lines.append("These are now tasks. Drop one if it's wrong.")

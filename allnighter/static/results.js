@@ -21,7 +21,7 @@ function showEyes(what) {
     if (!seen?.what) return [];
     const list = makeElement("ul", "list");
     list.append(...seen.weaknesses.map((item) => makeChecked("Outdated", "Unclear", item.problem, `Better: ${item.fix}`)));
-    return [makeElement("p", "", `${seen.what} For: ${seen.who}`), makeElement("p", "detail", `What confused them: ${seen.confused || "nothing"}`), list];
+    return [makeElement("p", "", `${seen.what} For: ${seen.who}`), makeElement("p", "detail", `What confused them: ${seen.confused || "nothing"}`), ...(seen.retell ? [makeElement("p", "detail", `What they would tell another judge an hour later: ${seen.retell}`)] : []), list];
   });
 }
 

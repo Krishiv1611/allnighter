@@ -645,7 +645,7 @@ def loop(project, monkeypatch):
         return calls["agent"](name)
 
     monkeypatch.setattr(autopilot, "run_agent", run_agent)
-    monkeypatch.setattr(autopilot, "run_checks", lambda project: put(project, "check", {"code_version": "never", "problems": []}) or {"passed": [], "problems": [], "skipped": []})
+    monkeypatch.setattr(autopilot, "run_checks", lambda project: put(project, "check", {"code_version": "never", "problems": []}) or {"passed": [], "problems": [], "skipped": [], "person": [], "pictures": []})
     calls["run"] = lambda **changes: autopilot.run(project, ["claude", "codex"], "me", **{"rounds": 10, "hours": 1, "max_tokens": 1000, **changes})
     return calls
 

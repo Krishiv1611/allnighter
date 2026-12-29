@@ -465,6 +465,26 @@ def test_an_idea_that_people_remember_beats_one_that_only_fills_the_criteria(pro
     assert "a judge would tell the others: the red menu" in said and "a judge would doubt: is it right?" in said
 
 
+def test_a_stranger_tells_us_what_people_will_remember(project, monkeypatch):
+    from allnighter import evidence_plan, fresh_eyes
+    from allnighter.hack_commands import FACTS
+
+    save(project, "brief", BRIEF)
+    finish_research(project)
+    put(project, "idea", {**IDEA, "moment": "the photo turns red"})
+    folder = project / ".allnighter" / "check"
+    folder.mkdir()
+    (folder / "desktop.png").write_bytes(b"")
+    asked = []
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, *_, **__: asked.append(question) or json.dumps(
+        {"what": "a form", "who": "unclear", "confused": "nothing", "retell": "another form for menus", "weaknesses": []}))
+    assert "another judge an hour later: another form for menus" in fresh_eyes.describe_eyes(*fresh_eyes.look_with_fresh_eyes(project, "claude", "app"))
+    board = read_board(project)
+    assert "A school's head" in asked[0] and "A school's head" in evidence_plan.make_plan_question(project, board)
+    improve = FACTS["improve"](project, board)
+    assert "another form for menus" in improve and "the photo turns red" in improve
+
+
 def test_an_idea_says_what_a_judge_sees_first(project):
     save(project, "brief", BRIEF)
     with pytest.raises(ValueError, match="moment"):

@@ -260,9 +260,18 @@ def describe_improve(project, board):
         f"{hours:.0f} hours until new features stop, so one change may take at most {max(0.5, hours / 4):.1f} hours.",
         mark_as_data(describe_ranking(board["ranking"])) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
         describe_rounds(board),
+        compare_memory(board),
         "Tasks so far, so don't repeat them: " + "; ".join(tasks),
         describe_findings(board),
     ]))
+
+
+def compare_memory(board):
+    """What a stranger remembered of our screen, beside what we want people to remember."""
+    retold, moment = (board.get("eyes") or {}).get("app", {}).get("retell"), (board.get("idea") or {}).get("moment")
+    if not retold or not moment:
+        return ""
+    return f'A stranger who saw our screen would tell another judge: "{retold}" We want them to tell: "{moment}" If that isn\'t the same thing, make our moment clearer and earlier before you add anything.'
 
 
 def describe_rounds(board):

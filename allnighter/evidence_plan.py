@@ -14,6 +14,7 @@ from allnighter.board import get, list_values, put, read_board
 from allnighter.competitors import mark_as_data, read_json
 from allnighter.evidence import describe_evidence, is_running
 from allnighter.hackathon import HOUR, add_tasks, get_freeze_time, needs_proof_plan, one_line, read_tasks
+from allnighter.human_judges import describe_judges
 from allnighter.locks import only_one_member
 from allnighter.proof_kinds import KINDS, get_kind
 
@@ -34,6 +35,7 @@ A strict judge asks: who checked this, compared with what, and can I repeat it?
 - Nothing that costs the team money. Who helps does it unpaid, so ask for little of their time.
 
 Criteria: {criteria}
+{judges}
 Rules: {rules}
 Project: {idea}
 What winners did: {lessons}
@@ -100,7 +102,7 @@ def make_plan_question(project, board, answer="Answer with only"):
         count=SUGGESTIONS, hours=hours, answer=answer, names="; ".join(f"{kind} ({meaning})" for kind, meaning in KINDS.items()),
         kinds=f"Strong rivals now show this, and we don't: {', '.join(missing)}. Suggest at least two proofs of each of these kinds." if missing else "Use at least 4 of the kinds.",
         criteria="; ".join(f"{item['name']} {100 * item['weight'] / total:.0f}% ({item.get('means', '')})" for item in brief["criteria"]),
-        rules="; ".join(filter(None, [*brief["must"], brief.get("old_code"), brief.get("ai_use"), brief.get("judging")]))[:1500],
+        rules="; ".join(filter(None, [*brief["must"], brief.get("old_code"), brief.get("ai_use")]))[:1500], judges=describe_judges(board),
         idea=json.dumps({name: idea[name] for name in ("name", "one_line", "user", "main_path", "ai_role", "different", "evidence") if idea.get(name)}, ensure_ascii=False),
         planned="; ".join(f"{task['title']} ({one_line(task['done_when'], 120)})" for task in read_tasks(board).values() if task["kind"] == "evidence" and task["status"] == "open") or "nothing",
         lessons="; ".join((board.get("winners") or {}).get("lessons", []))[:1000] or "unknown", ours=describe_evidence(project)[:1500],

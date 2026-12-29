@@ -190,9 +190,13 @@ It also looks for a stronger version of your idea. Yours is judged together with
 No other step decides as much, so it may take 12% of the whole time, for example almost 3 hours of a day.
 
 1. **What the rivals build.** One agent reads the projects of up to 100 rivals at once, also what they say they couldn't do. You see what too many build, and what nobody solves.
-2. **Many ideas.** Four searches start from different places: the people you can reach, the gaps between rivals, why earlier winners won, and the sponsors' tools or what became possible lately. If you have an idea already, one search improves yours. The council judges all of them.
-3. **Tests for the best five.** An agent looks for real people who have the problem and copies their words with the link. Python opens each link and tells you if the words aren't there. The agent also opens the closest rivals' code and tries the riskiest part.
-4. **Your choice** between three ideas, each with its quotes, its closest rival and what was tried.
+2. **Who judges.** Before that, an agent finds out who decides, how they see each entry and for how long, and what they care about, from what they publish about their work. If nobody is named, it says that it is a guess.
+3. **Many ideas.** Five searches start from different places: the people you can reach, the gaps between rivals, what these judges know from their own work and see too rarely, why earlier winners won, and the sponsors' tools or what became possible lately. If you have an idea already, one search improves yours.
+4. **Two measures.** The council gives each idea points on the hackathon's criteria. Then it judges again as a tired person who saw forty entries: would they remember it in the evening, and argue for it? The criteria count 70%, the person 30%. That share is our guess. You see both numbers, the sentence with which a judge would tell others about it, and what they would doubt.
+5. **Tests for the best five.** An agent looks for real people who have the problem and copies their words with the link. Python opens each link and tells you if the words aren't there. The agent also opens the closest rivals' code and tries the riskiest part.
+6. **Your choice** between three ideas, each with its "moment", what a judge sees working in the first 30 seconds, its quotes, its closest rival and what was tried.
+
+The plan, the video, the form and our own jury get the same facts about the judges. After the first check, an agent that has never seen the project looks at its pictures and says what it would tell another judge an hour later. If that isn't your moment, the next improvement begins there.
 
 Tell it what you know well first, on the page **Idea** or with `allnighter about "My sister is a vet"`. Several past winners solved a problem from their own work or family.
 
@@ -461,6 +465,7 @@ You don't need these every day.
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
 | `allnighter talk "..."` | Says something to an agent, also while another one works |
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
+| `allnighter features-until 1` | New features stop this many hours before the deadline. `0`: they never do |
 | `allnighter show idea` | Prints a part of the plan |
 | `allnighter run --test` | Lets agents try to break the project now |
 | `allnighter research` | Shows what the team found out, and nobody has decided about yet |
@@ -556,6 +561,8 @@ What teammates see of each other was tested with three copies of a project, thre
 The terminal inside the page was tested on one Windows laptop: Claude Code and Antigravity draw correctly in it, and keys arrive. Nobody has worked in it for hours, and no real task was done in it yet.
 
 The Windows app was tested on one Windows 11 laptop. Setup installed it in 23 seconds into a folder with a space in its name, updated it, and removed it again without a trace in the PATH. The app opened a sample project, a real hook recorded a message in 0.2 seconds, and its **Install** buttons put Codex and Antigravity on the laptop. Not tested yet: other laptops, Windows 10, and how a virus scanner reacts to the setup.
+
+What happens near the deadline was tested with 1.4 million random situations of a team: the video never came while something was still open, and never too late, also when features are built to the end. Not tested yet: how well a real agent finds out who judges, whether the second measure chooses better ideas, and a real evening in which a team builds up to the deadline.
 
 These were real sessions on Windows. macOS and Linux haven't been tested, and posting a real handoff on a pull request hasn't either.
 

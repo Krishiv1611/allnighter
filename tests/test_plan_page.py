@@ -757,7 +757,7 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
     ravi = page.locator("#mates li").nth(1)
     assert "Save \"two\" allergies & more" in ravi.inner_text() and asha.get_by_role("button").count() == 0
     ravi.get_by_role("button", name="Go on with it").click()
-    assert "Go on with what ravi left unfinished?" in answer(page, "Go on with it")
+    assert "Go on with ravi's work: Save two allergies?" in answer(page, "Go on with it")
     wait_for(lambda: sent)
     assert sent == [{"agent": "claude", "person": "ravi", "continue_task": "7", "here": True}]
 
