@@ -169,7 +169,7 @@ def try_demo(project, demo):
     pictures.mkdir(parents=True, exist_ok=True)
     problems, weak = [], []
     steps = [{"go": "/"}, *demo["steps"]]
-    with open_browser() as browser:
+    with open_browser(project) as browser:
         for size, (width, height) in SIZES.items():
             page = browser.new_page(viewport={"width": width, "height": height})
             errors = []

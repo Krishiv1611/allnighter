@@ -173,3 +173,13 @@ def test_a_laptop_that_slept_gives_up_what_a_teammate_took(project, monkeypatch)
     began = time.time()
     result, _ = run_stand_in(project, monkeypatch, "time.sleep(30)")
     assert time.time() - began < 15 and result["failed"]
+
+
+def test_an_agent_stops_when_a_teammate_took_its_step_over(project, monkeypatch):
+    """Both went on, and changed the same code. The laptop doesn't have to sleep for that."""
+    monkeypatch.setattr(autopilot, "LOOK_FOR_OWNER", 0.3)
+    put(project, "claim/abc", "me/claude")
+    monkeypatch.setattr(autopilot, "is_lost", lambda _, name: name == "abc")
+    began = time.time()
+    result, _ = run_stand_in(project, monkeypatch, "time.sleep(30)")
+    assert time.time() - began < 15 and result["taken"] and "teammate took this over" in result["answer"]

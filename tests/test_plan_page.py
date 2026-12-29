@@ -36,8 +36,8 @@ class FakeWorker(Worker):
     """Remembers what would run."""
     started = None
 
-    def start(self, name, commands):
-        self.started = commands
+    def start(self, name, commands, if_unfinished=None):
+        self.started, self.if_unfinished = commands, if_unfinished
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ def see(app):
     """What the page gets, without what the rules ask of people from the first hour."""
     plan = app.get("/api/plan").json()
     plan["tasks"] = [task for task in plan["tasks"] if task["kind"] != "submit"]
-    plan["waiting"] = [item for item in plan["waiting"] if "as a draft" not in item["text"]]
+    plan["waiting"] = [item for item in plan["waiting"] if "Open the form" not in item["text"]]
     return plan
 
 
@@ -363,6 +363,19 @@ def test_work_runs_in_order_and_stops_after_a_failure(project):
     assert [note["text"] for key, note in read_board(project).items() if key.startswith("note/")] == ["first"]
 
 
+def test_a_wish_that_was_stopped_does_not_stay_the_next_step(project):
+    """A stopped search for rivals began again with every round, for the whole team."""
+    prepare(project, TASK)
+    put(project, "hunt", {"time": 5})
+    worker = FakeWorker(project)
+    press(open_app(project, worker), "start", what="hunt", agent="claude")
+    put(project, "hunt", "again")  # what this command does first
+    real = Worker(project)
+    real.start("hunt", [["choose", "no such idea"]], worker.if_unfinished)
+    wait_for(lambda: get(project, "hunt") == {"time": 5})
+    assert real.describe()["result"] == "failed" and see(open_app(project))["step"] == "build"
+
+
 def test_only_one_job_runs_and_it_can_be_stopped(project):
     worker = Worker(project)
     alive = project / "alive.txt"
@@ -382,6 +395,50 @@ def test_only_one_job_runs_and_it_can_be_stopped(project):
     time.sleep(0.4)
     assert alive.stat().st_size == size  # also the program that our program had started
     assert not any(key.startswith("note/") for key in read_board(project))
+
+
+def test_the_page_names_what_runs_and_not_what_comes_next(project):
+    prepare(project, TASK)
+    put(project, "proof_plan", None)
+    worker = FakeWorker(project)
+    app = open_app(project, worker)
+    assert see(app)["step"] == "evidence"
+    task_id = next(key for key in read_board(project) if key.startswith("task/") and get(project, key)["kind"] == "feature").removeprefix("task/")
+    worker.job = {"name": "step", "started": time.time(), "ended": None, "result": ""}
+    worker.log.write_text("", encoding="utf-8")
+    claim(project, f"claim/{task_id}", "me/claude", 60)
+    plan = see(app)
+    assert (plan["step"], plan["holder"], plan["job"]["step"]) == ("build", "", "build")
+
+
+def test_building_can_start_while_a_plan_for_proof_is_missing(project, worker):
+    prepare(project, TASK)
+    put(project, "proof_plan", None)
+    press(open_app(project, worker), "start", what="build", agent="claude")
+    assert worker.started == [["run", "--rounds", "1", "--build", "--agents", "claude"]]
+
+
+def test_a_long_message_arrives_complete_and_a_longer_one_is_refused(project, monkeypatch):
+    """The page cut a pasted plan at 4,000 characters without a word."""
+    monkeypatch.setattr(plan_page, "Worker", FakeWorker)
+    app, text = open_app(project), "Our plan. " * 2000 + "The end."
+    assert "31,000 characters, and at most 30,000 fit here. Save it as a file" in press(app, "talk", 400, text="x" * 31_000, agent="claude")["detail"]
+    press(app, "talk", text=text, agent="claude")
+    assert next(value for key, value in read_board(project).items() if key.startswith("talk/"))["text"] == text
+    page = app.get("/").text
+    for field in ("talk-text", "topic", "finding"):
+        assert "maxlength" not in page.partition(f'id="{field}"')[2].partition(">")[0], "the browser would cut it silently"
+
+
+def test_two_members_do_not_search_for_rivals_at_once(both_in_team, repositories):  # noqa: F811
+    krish, asha = both_in_team
+    prepare(krish, TASK)
+    claim(krish, "claim/hunt", "krish/claude", 60)
+    sync(krish, repositories)
+    sync(asha, repositories)
+    worker = FakeWorker(asha)
+    assert "krish's agent is searching right now" in press(open_app(asha, worker), "start", 400, what="hunt", agent="claude")["detail"]
+    assert worker.started is None
 
 
 def test_proof_needs_words_and_a_place(project):

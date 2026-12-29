@@ -184,10 +184,14 @@ def add_tasks(project, tasks):
     return names
 
 
+IS_FINAL = re.compile(r"once submitted|after submi|(?:is|are) final|(?:can't|cannot|can not|may not|no longer) be (?:changed|edited)", re.IGNORECASE)
+
+
 def add_people_tasks(project, brief):
     """What the rules ask of people and no agent can do. They see it from the first hour, because it can't be rescued at the end."""
     known = {task["title"] for task in read_tasks(read_board(project)).values()}
-    draft = {"title": "Create our entry on the hackathon's page now, and keep it as a draft", "done_when": "The draft names everybody in the team"}
+    warning = next((f". The rules say: {rule}" for rule in brief["must"] if IS_FINAL.search(rule)), "")
+    draft = {"title": "Open the form for our entry now, and copy its fields", "done_when": f"Every field with its limit stands in .allnighter/form.md. Save a draft only if the page clearly offers one, and never press Submit yet{warning}"}
     credits = [
         {"title": f"Get the credits for {item['tool']}: {item['credits']}", "done_when": "The credits are in the account, and its key is in the project's .env. Some sponsors need days to approve them" + (f". Get them here: {item['claim']}" if item.get("claim") else "")}
         for item in brief.get("sponsors", []) if item.get("credits")
@@ -749,10 +753,12 @@ def find_waiting(board, version):
     """What only a person can do, as (the app's page for it, text). It never holds up the agents, so it has to be easy to see."""
     if "brief" not in board:
         return []
-    tasks, check, final = sorted(read_tasks(board).values(), key=lambda task: task["order"]), board.get("check") or {}, board.get("final") or {}
+    # First what the main path waits for, then what has a date, and last what is only about handing in.
+    urgency = lambda task: (not task.get("first"), task["kind"] == "submit" and not task.get("until"), task["order"])  # noqa: E731
+    tasks, check, final = sorted(read_tasks(board).values(), key=urgency), board.get("check") or {}, board.get("final") or {}
     phase = get_phase(board["brief"])
     waiting = [
-        ({"evidence": "proof", "submit": "submit"}.get(task["kind"], "build"),
+        ("proof" if task.get("proof_kind") else "build",  # there it can be marked as done
          f"{task['title']}. Done when: {task['done_when']}{'. Until: ' + str(task['until']) if task.get('until') else ''}")
         for task in tasks if task["status"] == "open" and task.get("by_hand")
     ]

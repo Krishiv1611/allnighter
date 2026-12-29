@@ -70,7 +70,7 @@ function redraw(id, data, makeChildren, element = find(id)) {
 function makeOption(value, text, selected) {
   const option = makeElement("option", "", text);
   option.value = value;
-  option.selected = selected;
+  option.selected = option.defaultSelected = selected; // a form that is emptied goes back to it
   return option;
 }
 
@@ -103,7 +103,7 @@ function connectForm(id, path, makeData, doneText) {
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
       result.textContent = doneText || answer.said;
-      form.reset();
+      if (path !== "plan/read") form.reset(); // reading can still fail, and then the person needs what they pasted
       document.activeElement.blur();
     } catch (error) {
       result.className = "result bad";

@@ -148,7 +148,7 @@ function showStates() {
     const state = document.querySelector(`#page-${page} .state`);
     state.hidden = page === current?.page;
     if (state.hidden) continue;
-    const link = makeElement("a", "", current ? `The next step is ${current.name}` : plan.waiting.length ? "See what waits for you" : "Everything is ready");
+    const link = makeElement("a", "", current ? `Next: ${STEPS[plan.step][0].replace(/^./, (letter) => letter.toLowerCase())}` : plan.waiting.length ? "See what waits for you" : "Everything is ready");
     link.href = current ? `#/${current.page}` : "#/tonight";
     redraw(`state-${page}`, [isEarned, link.textContent], () => [isEarned ? "This stage has its sticker. " : "This stage isn't finished yet. ", link], state);
   }

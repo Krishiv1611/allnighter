@@ -18,7 +18,7 @@ STEP: Read the hackathon.
  "old_code": "what the rules say about code written before the start", "ai_use": "what they say about AI tools: allowed, must be named, limits",
  "people": [{"title": "what only a person can do before the end, such as: everyone registers", "until": "Sat 30 Jan, 18:00, or empty"}], "ai_judges": "yes, no or unknown", "target": 3}
 
-If the rules give no weights, use 1 for each. A quote for a criterion must contain its weight. The draft of our entry and the upload of the video needn't be in "people", because Allnighter adds them. "frontend" is true if judges will see a user interface.
+If the rules give no weights, use 1 for each. A quote for a criterion must contain its weight. The draft of our entry and the upload of the video needn't be in "people", because Allnighter adds them, and so are the credits. What only winners must do doesn't belong there either, so tell the user about it at the end. "frontend" is true if judges will see a user interface.
 
 "sponsors" decides what we build, so look for every sponsor, partner and resource page, also for free credits, coupon codes and trial keys. "counts" is "must" if the rules demand the tool, "criterion" if judges score its use, "prize" if it has its own prize, and "no" if it is only offered.
 

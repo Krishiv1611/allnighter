@@ -162,13 +162,13 @@
         <div>
           <form id="research-form">
             <label for="topic">What should an agent look into?</label>
-            <textarea id="topic" name="topic" rows="3" maxlength="1000" placeholder="Which free dataset could prove that our captions are right?" required></textarea>
+            <textarea id="topic" name="topic" rows="3" placeholder="Which free dataset could prove that our captions are right?" required></textarea>
             <button id="research-button">Look into it</button>
             <p class="hint">It searches the web beside everything else that runs, and brings links. It can't change the project.</p>
           </form>
           <form id="finding-form">
             <label for="finding">Do you know something that helps?</label>
-            <textarea id="finding" name="text" rows="2" maxlength="1500" placeholder="The jury's lead runs a school for the deaf" required></textarea>
+            <textarea id="finding" name="text" rows="2" placeholder="The jury's lead runs a school for the deaf" required></textarea>
             <button>Tell the team</button>
           </form>
         </div>
@@ -274,6 +274,7 @@
       <p id="tasks-empty" class="empty">No tasks yet. Choose an idea first. Then an agent splits it into tasks.</p>
       <section id="tasks-block" aria-label="Tasks" hidden>
         <div class="progress"><b id="progress-text"></b><div class="bar" aria-hidden="true"><i id="progress-bar"></i></div></div>
+        <div id="build-now" class="buttons"><button id="start-build" type="button">Build the next task</button><span id="build-result" class="result" role="status"></span></div>
         <div id="task-list" class="board"></div>
         <details>
           <summary>Add a task</summary>
@@ -521,7 +522,7 @@
           <h2 id="notes-title">Decisions</h2>
           <form id="note-form">
             <label for="note">Every agent of the team hears this with its next message</label>
-            <input id="note" name="text" maxlength="500" placeholder="The API lives at /api" required>
+            <input id="note" name="text" placeholder="The API lives at /api" required>
             <button>Save decision</button>
           </form>
           <ul id="notes" class="notes"></ul>
@@ -701,7 +702,7 @@
     <ul id="talk-list" aria-live="polite"></ul>
     <form id="talk-form">
       <label for="talk-text">What do you want?</label>
-      <textarea id="talk-text" name="text" rows="3" maxlength="4000" required></textarea>
+      <textarea id="talk-text" name="text" rows="3" required></textarea>
       <div class="talk-send">
         <select id="talk-agent" name="agent" aria-label="Who answers"></select>
         <button>Send</button>

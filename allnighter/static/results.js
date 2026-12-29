@@ -304,7 +304,8 @@ function showJob() {
   const ends = { finished: "Finished", stopped: "Stopped", failed: foundProblems ? "Finished, and found problems" : "It didn't work" };
   const time = describeDuration((job.ended || Date.now() / 1000) - job.started);
   find("job").className = `job dark ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
-  find("job-title").textContent = job.ended ? `${ends[job.result]} after ${time}` : `${JOB_NAMES[job.name]}, ${time}`;
+  const what = STEPS[job.step]?.[0] || JOB_NAMES[job.name];
+  find("job-title").textContent = job.ended ? `${what}: ${ends[job.result].toLowerCase()} after ${time}` : `${what}, ${time}`;
   find("job-last").textContent = job.lines.findLast((line) => line.trim()) || "";
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;

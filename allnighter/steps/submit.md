@@ -1,7 +1,7 @@
 STEP: Prepare the submission. The user submits it, never you.
 
 1. README, in this order: name and one line, video and live link, a screenshot, the problem and its user, verified evidence with links, what it does, how it works, how to run it (test these steps), limits in 2 or 3 lines, license. The first 2,000 characters decide, so evidence comes early. Remove every claim that the code can't show, and every number that no recorded proof shows.
-2. Write .allnighter/submission.md with the answer to each field of the form. Use each criterion's own words once, next to its proof. Say for each prize we enter, and for each sponsor's tool that judges score, what it does in the main path, why nothing else would do, and in which file.
+2. Write .allnighter/submission.md with the answer to each field of the form. If .allnighter/form.md is there, it holds the real fields and their limits. Use each criterion's own words once, next to its proof. Say for each prize we enter, and for each sponsor's tool that judges score, what it does in the main path, why nothing else would do, and in which file.
 3. Write .allnighter/submission.json with how each requirement below is met, copied word for word, and run: allnighter save submission .allnighter/submission.json
    {"must": {"<requirement>": "a link with https://, a file, or a short true answer"}}
 4. If judges meet the team live, also write .allnighter/pitch.md:

@@ -209,6 +209,19 @@ def test_the_check_starts_the_app_and_stops_it_again(project):
     assert not answers(f"http://localhost:{port}")
 
 
+def test_a_product_that_needs_a_camera_can_be_checked(project):
+    """Nobody could test or film a product that begins with a camera."""
+    pytest.importorskip("playwright")
+    port = find_free_port(8990)
+    write_settings(project, {"start_command": f'"{sys.executable}" -c "import http.server, os; http.server.test(http.server.SimpleHTTPRequestHandler, port=int(os.environ[\'PORT\']))"'})
+    (project / "index.html").write_text("""<meta name="viewport" content="width=device-width"><h1>Sign</h1><video id="v" width="200" autoplay muted></video><p id="said"></p><script>
+        navigator.mediaDevices.getUserMedia({video: true, audio: true}).then((stream) => { v.srcObject = stream; v.onplaying = () => { said.textContent = "Camera on"; }; }, (error) => { said.textContent = error.name; });
+    </script>""")
+    save(project, "demo", {"url": f"http://localhost:{port}", "steps": [{"see": "Camera on"}]})
+    result = checks.run_checks(project)
+    assert "the demo, on a computer and on a phone" in result["passed"], result
+
+
 def test_a_test_that_never_ends_is_stopped(project, monkeypatch):
     monkeypatch.setattr(checks, "COMMAND_TIMEOUT", 1)
     started = time.time()
@@ -689,6 +702,13 @@ def clock(monkeypatch):
     return clock
 
 
+def test_building_does_not_wait_for_a_plan_for_proof(project, loop):
+    put(project, "proof_plan", None)
+    loop["agent"] = lambda name: put(project, "demo", 1) or {"tokens": 1, "answer": "ok", "out_of_usage": False}
+    loop["run"](rounds=1, skip=("evidence", "name"))
+    assert loop["title"] == TASK["title"] and {"evidence", "name"} <= loop["skip"]
+
+
 def test_an_outage_does_not_end_the_night(project, loop, clock):
     """The internet is gone for a while. Nobody gives up on the step, and the work goes on afterwards."""
     back = clock["now"] + 20 * 60
@@ -782,7 +802,7 @@ def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monke
         "import json, subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'])\nprint(json.dumps({'result': 'ok', 'usage': {'input_tokens': 7}}))")
     monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt, step: ([sys.executable, "agent.py"], prompt))
     started = time.time()
-    assert autopilot.run_agent(project, "claude", set()) == {"tokens": 7, "answer": "ok", "failed": False, "slept": 0, "out_of_usage": False}
+    assert autopilot.run_agent(project, "claude", set()) == {"taken": False, "tokens": 7, "answer": "ok", "failed": False, "slept": 0, "out_of_usage": False}
     assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
 
 
@@ -824,7 +844,7 @@ sys.stdout.flush()
 time.sleep(0.6)
 print('"input": {{"file_path": ' + json.dumps(os.path.join(os.getcwd(), "app.py")) + '}}}}]}}}}')
 print(json.dumps({{"type": "result", "result": "seen" if os.path.exists("seen.txt") else "nobody saw it", "usage": {{"input_tokens": 7}}}}))""")
-    assert result == {"tokens": 7, "answer": "seen", "failed": False, "slept": 0, "out_of_usage": False}
+    assert result == {"taken": False, "tokens": 7, "answer": "seen", "failed": False, "slept": 0, "out_of_usage": False}
     assert said == ["  I read the menu", "  Edit app.py"]
 
 

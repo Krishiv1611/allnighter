@@ -5,6 +5,7 @@ A demo is a list of steps:
   {"see": "Welcome back"}  {"scroll": 600}  {"wait": 1.5}
 """
 from contextlib import contextmanager
+from pathlib import Path
 
 STEP_TIMEOUT = 15_000  # milliseconds
 MOST_WAIT = 60  # seconds
@@ -12,8 +13,12 @@ INSTALL = 'This needs the browser tools. Install them with: uv tool install "all
 
 
 @contextmanager
-def open_browser():
-    """Use Chrome or Edge if there is one, so nothing has to be downloaded."""
+def open_browser(project=None):
+    """Use Chrome or Edge if there is one, so nothing has to be downloaded. It has a camera and a microphone, which play a test
+    picture and a beep. A clip in the project's .allnighter/camera.mjpeg takes the place of the picture."""
+    camera = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
+    if project and (clip := Path(project).resolve() / ".allnighter" / "camera.mjpeg").exists():
+        camera.append(f"--use-file-for-fake-video-capture={clip}")
     try:
         from playwright.sync_api import Error, sync_playwright
     except ImportError:
@@ -21,7 +26,7 @@ def open_browser():
     with sync_playwright() as playwright:
         for channel in ("chrome", "msedge", None):
             try:
-                browser = playwright.chromium.launch(channel=channel)
+                browser = playwright.chromium.launch(channel=channel, args=camera)
                 break
             except Error:
                 continue

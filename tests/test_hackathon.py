@@ -11,7 +11,7 @@ from allnighter.git_tools import EMPTY_FOLDER
 from allnighter.hack_commands import describe_missing_work, make_step_text
 from allnighter.hackathon import (
     HOUR, WORK_LASTS, add_note, add_tasks, change_deadline, check_brief, choose_idea, choose_step, describe_status, finish_task, get_phase, hunt_again, is_old,
-    is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
+    find_waiting, is_stuck, list_open_tasks, list_skipped, list_waiting, make_board_note, read_tasks, save, share_files, skip_step, take_next,
 )
 from allnighter.team_save import make_commit
 from allnighter.testing import LOOKS
@@ -297,6 +297,16 @@ def test_what_only_a_person_can_do_never_blocks_the_agents(project):
     assert "ONLY THE USER CAN DO THIS" in make_step_text(project, "claude") and "Put it online" in make_step_text(project, "claude")
 
 
+def test_the_most_urgent_thing_for_a_person_comes_first(project):
+    """It was the 9th of 11, and each link led to a page where nobody could mark it as done."""
+    save(project, "brief", {**BRIEF, "must": ["The entry is final once submitted"], "people": [{"title": "Sign the consent form", "until": "Fri"}, {"title": "Print the poster"}]})
+    add_tasks(project, [{**TASK, "title": "Ask a friend", "by_hand": True}, {**TASK, "title": "Get the API key", "by_hand": True, "first": True, "until": "Wed 12:00"}])
+    waiting = find_waiting(shared.read_board(project), "v1")
+    assert [text.split(".")[0] for _, text in waiting] == ["Get the API key", "Sign the consent form", "Ask a friend", "Open the form for our entry now, and copy its fields", "Print the poster"]
+    assert {page for page, _ in waiting} == {"build"}
+    assert "never press Submit yet. The rules say: The entry is final once submitted" in waiting[3][1]
+
+
 def test_a_finished_task_stays_finished_when_someone_edits_it(project):
     prepare(project, TASK)
     task_id, old = next((key, value) for key, value in shared.list_values(shared.read_board(project), "task").items())
@@ -397,7 +407,7 @@ def test_people_hear_from_the_start_what_only_they_can_do(project):
     save(project, "brief", brief)
     save(project, "brief", brief)  # a corrected brief adds nothing twice
     waiting = list_waiting(shared.read_board(project), "v1")
-    assert len(waiting) == 2 and "draft" in waiting[0] and waiting[1].startswith("Everyone registers") and "Until: Sat 30 Jan" in waiting[1]
+    assert len(waiting) == 2 and waiting[0].startswith("Everyone registers") and "Until: Sat 30 Jan" in waiting[0] and "never press Submit yet" in waiting[1]
     prepare(project)
     assert choose_step(shared.read_board(project), "v1") == "plan"  # these are no plan
 

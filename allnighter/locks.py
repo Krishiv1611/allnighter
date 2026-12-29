@@ -140,6 +140,8 @@ def hold(project, name):
         owner = take(project, team, name, f"{person}/allnighter")
         if owner != f"{person}/allnighter":
             raise ValueError(f"{owner.partition('/')[0]} is doing this right now, and only one member at a time can. You see the result here as soon as it's ready.")
+        if team:
+            start_saving(project, now=True)  # so that the others see it at once, and not in a few minutes
     is_over, holder = threading.Event(), find_holder(read_rows(project), name)
 
     def stay():  # judges with the highest effort can need longer than a lock lasts, and no hook speaks for Python

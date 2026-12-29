@@ -34,7 +34,7 @@ from allnighter.lessons import add_lesson, list_lessons
 from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
-from allnighter.people import add_member, describe_people, find_old_versions, play_solo, play_together, read_usual_team, remove_member
+from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member
 from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
@@ -50,6 +50,7 @@ from allnighter.voices import choose_voice, get_recording, list_scenes, make_sam
 
 MAX_RIVALS = 60  # that the page lists
 DECIDED = {"use": "put this into the plan", "park": "kept this for later", "reject": "left this out"}
+MAX_WORDS = 8000  # characters of a text that a person writes. They still fit into one command on Windows
 MOST_TALKS = 3  # messages that agents answer at the same moment, and as many questions that they look into
 PART_OF = {"adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit"}  # small steps inside a big one
 PICTURES = {
@@ -166,8 +167,13 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
     me = get_person(project)
     step, owner = choose_free_step(board, rows, version, me)  # what is left for us while teammates are busy
-    if owner:
+    if owner and step == "done":  # all that is left is with teammates. Say what the first of them does
         step = choose_step(board, version)
+    if worker.job and not worker.job["ended"]:  # what runs, and not what comes after it
+        doing = [work["step"].partition("-")[0] for work in find_work(rows, board, me) if work["step"] and not work["beside"]]
+        if doing:
+            step = worker.job["step"] = doing[0]
+            owner = ""
     check, pictures = board.get("check"), find_pictures(project)
     if "video" not in board or rows["video"]["person"] != ME:
         pictures.pop("video", None)  # an old file, from another idea or before a teammate made a newer one
@@ -255,10 +261,12 @@ def describe_rivals(board):
 
 # ---------- What the buttons do ----------
 
-def get_text(data, name, limit=2000):
+def get_text(data, name, limit=MAX_WORDS):
     text = data.get(name, "")
-    if not isinstance(text, str) or len(text) > limit:
-        raise ValueError(f'"{name}" must be a text with at most {limit} characters.')
+    if not isinstance(text, str):
+        raise ValueError(f'"{name}" must be a text.')
+    if len(text) > limit:
+        raise ValueError(f"This text has {len(text):,} characters, and at most {limit:,} fit here." + (" Save it as a file in the project, and write the file's name here." if limit >= MAX_WORDS else ""))
     return text.strip()
 
 
@@ -282,21 +290,30 @@ def get_agent(project, data):
 def start_job(project, worker, data):
     """Let agents or Python work. Only these fixed commands can be started from the page."""
     what = data.get("what")
-    if what == "step":
-        return worker.start("step", [["run", "--rounds", "1", "--agents", get_agent(project, data)]])
+    wish = {"hunt": "hunt", "test": "test_again", "replan": "replan"}.get(what)
+    before = get(project, wish) if wish else None
+
+    def forget():
+        """It was stopped or it failed, so the plan of the whole team goes on where it was."""
+        put(project, wish, None if before == "again" else before)
+
+    if what in ("step", "build"):
+        return worker.start("step", [["run", "--rounds", "1", *(["--build"] if what == "build" else []), "--agents", get_agent(project, data)]])
     if what == "hunt":
-        agent = get_agent(project, data)
-        return worker.start("hunt", [["run", "--hunt", *([] if AGENTS[agent].get("without_github") else ["--agents", agent])]])  # then another one does it
+        agent, holder = get_agent(project, data), find_holder(read_rows(project), "hunt")
+        if holder.partition("/")[0] not in ("", get_person(project)):
+            raise ValueError(f"{holder.partition('/')[0]}'s agent is searching right now, and one search at a time is enough. What it finds appears here by itself.")
+        return worker.start("hunt", [["run", "--hunt", *([] if AGENTS[agent].get("without_github") else ["--agents", agent])]], forget)  # then another one does it
     if what == "test":
-        return worker.start("test", [["run", "--test"]])
+        return worker.start("test", [["run", "--test"]], forget)
     if what == "loop":
         hours, tokens = get_limits(data, 3, TOKENS)
         return worker.start("loop", [["run", "--hours", str(hours), "--max-tokens", str(tokens)]])
     if what == "first":
         return worker.start("first", [make_command(*get_limits(data, HOURS, TOKENS))])
     if what == "replan":
-        return worker.start("replan", [["run", "--plan", "--agents", get_agent(project, data)]])
-    if what == "scan" and (data.get("link") or data.get("pasted")):
+        return worker.start("replan", [["run", "--plan", "--agents", get_agent(project, data)]], forget)
+    if what == "scan" and "link" in data:
         return worker.start("scan", [["scan", "--from", get_list(project, data)]])
     if what not in JOBS:
         raise ValueError("The page can't start that.")
@@ -370,7 +387,7 @@ def start_talk(project, worker, talks, data):
     """Each message gets an agent of its own, so the answer doesn't wait for the step that runs."""
     if sum(not talk.job["ended"] for talk in talks.values()) >= MOST_TALKS:
         raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
-    message = say(project, get_text(data, "text", 4000), get_text(data, "page", 20), get_text(data, "agent", 20))
+    message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20))
     talks[message] = Worker(project, f"talk/{message}.log", beside="chat")
     is_busy = worker.job and not worker.job["ended"]
     talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy else [])]])
@@ -380,7 +397,7 @@ def start_research(project, searches, data):
     """It changes no code, so it goes on beside everything else."""
     if sum(not worker.job["ended"] for _, worker in searches.values()) >= MOST_TALKS:
         raise ValueError(f"{MOST_TALKS} agents look into something already. Wait for one of them, or stop one.")
-    topic = get_text(data, "topic", 1000)
+    topic = get_text(data, "topic")
     if not topic:
         raise ValueError("Write what you want to know first.")
     agent, search_id = get_agent(project, data), secrets.token_hex(3)
@@ -447,7 +464,7 @@ def add_plan(app, project, worker, our_page_only):
         "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project), bool(data.get("change"))),
         "task": lambda data: add_task(project, data),
         "task/change": lambda data: change_task(project, data),
-        "note": lambda data: add_note(project, get_text(data, "text", 500)),
+        "note": lambda data: add_note(project, get_text(data, "text")),
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
         "evidence/stop": lambda data: evidence.stop_run(project, get_text(data, "id", 40)),

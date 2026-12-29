@@ -12,7 +12,7 @@ from allnighter.board import ME, get, list_values, put, read_board, read_rows
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_phase, get_start,
+    NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, check_brief, choose_idea, count_idle_rounds, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, get_phase, get_start,
     get_total_time, has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, skip_step, take_next,
 )
 from allnighter.first_place import HOURS, start_goal, stop_goal
@@ -463,7 +463,7 @@ def run_read(project, options):
     from allnighter.sources import read_sources
 
     if not read_sources(project, options.places):
-        raise ValueError("Nothing could be read.")
+        raise ValueError("No page could be read. Open it in your browser, copy its text, and paste it on the page Rules, under \"The page doesn't let programs read it?\"")
     print("Saved as text, without the lines that repeat. Next, tell an agent: do the next hackathon step")
 
 
@@ -872,7 +872,7 @@ def run_loop(project, options):
     if options.test:
         ask_for_round(project)
         options.rounds = len(LOOKS)
-    print(run(project, agents, get_person(project), options.rounds, options.hours or (HOURS if options.first else 3), options.max_tokens, goal))
+    print(run(project, agents, get_person(project), options.rounds, options.hours or (HOURS if options.first else 3), options.max_tokens, goal, NOT_BLOCKING if options.build else ()))
     if options.rounds > 1 and (waiting := list_waiting(read_board(project), get_code_version(project))):
         print("Only you can do this:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting))
     share(project)
@@ -1074,6 +1074,7 @@ def add_commands(commands, get_project):
     loop.add_argument("--stop", action="store_true", help="end the run in this folder, also one whose window is closed")
     loop.add_argument("--first", action="store_true", help="go for first place with the whole team: research, build, test and compare until we lead. With --stop, end it for everybody")
     loop.add_argument("--plan", action="store_true", help="make the plan better with what the team found out, and nothing else")
+    loop.add_argument("--build", action="store_true", help="do the next task now, although a proof plan or a name is still missing")
     loop.add_argument("--hunt", action="store_true", help="let an agent look for more rivals now, and nothing else")
     loop.add_argument("--test", action="store_true", help="let agents try to break the project now, in three sessions")
     loop.add_argument("--hours", type=float, help="3, or 6 with --first")

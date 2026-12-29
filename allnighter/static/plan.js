@@ -396,6 +396,9 @@ function showPlanTasks() {
   const open = tasks.filter((task) => task.status === "open");
   find("progress-text").textContent = tasks.length ? `${done.length} of ${tasks.length} tasks done` : "No tasks yet";
   find("progress-bar").style.width = `${tasks.length ? (done.length / tasks.length) * 100 : 0}%`;
+  // While a plan for proof or a name is still missing, building can go on already.
+  find("build-now").hidden = !open.some((task) => !task.holder && !task.by_hand) || !["evidence", "name", "build"].includes(plan.step);
+  find("start-build").disabled = isJobRunning() || !getChosenAgent();
   const groups = [
     ["Free to take", open.filter((task) => !task.holder && !task.by_hand), "Every free task is taken."],
     ["Being done now", open.filter((task) => task.holder), "Nobody has started one."],
@@ -481,9 +484,9 @@ function connectStart(buttonId, resultId, makeData) {
   });
 }
 
-connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }), "Reading it now.");
+connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }));
 connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Now let an agent suggest ideas.");
-connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: fields.tokens.value }), "Started.");
+connectForm("loop-form", "plan/start", (fields) => ({ what: "loop", hours: fields.hours.value, tokens: fields.tokens.value }));
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
 connectForm("deadline-form", "plan/deadline", (fields) => ({ deadline: new Date(fields.deadline.value).toISOString() }), "Saved. Every agent works towards the new deadline.");
 connectForm("note-form", "plan/note", (fields) => ({ text: fields.text.value }), "Saved.");
@@ -511,6 +514,7 @@ find("start-team").addEventListener("click", async () => {
   refresh();
 });
 connectStart("start-step", "start-result", () => ({ what: plan.step in WITHOUT_AGENT ? plan.step : "step", agent: getChosenAgent() }));
+connectStart("start-build", "build-result", () => ({ what: "build", agent: getChosenAgent() }));
 find("start-together").addEventListener("click", () => act("open", { agent: getChosenAgent(), together: true }));
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
 find("start-fresh").addEventListener("click", async () => {

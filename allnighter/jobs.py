@@ -22,17 +22,17 @@ class Worker:
         self.process = None
         self.job = None  # {"name", "started", "ended", "result"}
 
-    def start(self, name, commands):
-        """Run these `allnighter` commands one after another. The next one starts only if the last one worked."""
+    def start(self, name, commands, if_unfinished=None):
+        """Run these `allnighter` commands one after another. The next one starts only if the last one worked. if_unfinished: what to do if one didn't."""
         with self.lock:
             if self.job and not self.job["ended"]:
                 raise ValueError("Something is already running. Wait for it, or stop it first.")
             self.log.parent.mkdir(exist_ok=True)
             self.log.write_text("", encoding="utf-8")  # first, because the page reads it as soon as there is a job
             self.job = {"name": name, "started": time.time(), "ended": None, "result": ""}
-        threading.Thread(target=self.run, args=[self.job, commands], daemon=True).start()
+        threading.Thread(target=self.run, args=[self.job, commands, if_unfinished], daemon=True).start()
 
-    def run(self, job, commands):
+    def run(self, job, commands, if_unfinished=None):
         environment = {**os.environ, "PYTHONUNBUFFERED": "1"}
         result = "failed"  # also if a program can't even start
         try:
@@ -51,6 +51,8 @@ class Worker:
         finally:
             job["result"] = job["result"] or result
             job["ended"] = time.time()
+            if if_unfinished and job["result"] != "finished":
+                if_unfinished()
 
     def stop(self):
         with self.lock:

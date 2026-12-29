@@ -41,7 +41,7 @@ def browse(project, steps, address="", is_phone=False):
     width, height = SIZES["phone" if is_phone else "desktop"]
     lines, troubles = [], []
     try:
-        with running(project, address), open_browser() as browser:
+        with running(project, address), open_browser(project) as browser:
             page = browser.new_page(viewport={"width": width, "height": height})
             page.on("pageerror", lambda error: troubles.append(f"error in the page: {error}"))
             page.on("console", lambda message: troubles.append(f"console: {message.text}") if message.type == "error" else None)

@@ -407,7 +407,7 @@ def make_preview(project, story):
     folder.mkdir(parents=True, exist_ok=True)
     hints = []
     has_demo = any(job["scene"]["show"] == "demo" for job in jobs)
-    with running(project, address) if has_demo else nullcontext(), open_browser() as browser:
+    with running(project, address) if has_demo else nullcontext(), open_browser(project) as browser:
         for number, job in enumerate(jobs):
             scene, job["folder"] = job["scene"], folder
             job["words"] = guess_words(scene.get("say", ""))
@@ -468,7 +468,7 @@ def make_video(project, story, silent=False):
             read_clip(job, project / job["scene"]["file"])
     demos = [job for job in new if job["scene"]["show"] == "demo"]
     if demos:  # one after another, because they use the same running project
-        with running(project, address), open_browser() as browser:
+        with running(project, address), open_browser(project) as browser:
             for job in demos:
                 print(f"  Recording: {job['scene'].get('say', '')[:60]}", flush=True)
                 add_recording(job, *record_demo(browser, address, job["scene"], job["folder"], story.get("pointer", "rgba(255, 200, 61, .85)")))

@@ -54,6 +54,7 @@ SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails ag
 LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
 TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't say what it used. Read its transcript if limits matter more
 LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
+LOOK_FOR_OWNER = 20  # seconds between two looks if a teammate has taken over what an agent of ours does
 SLEPT = 60  # seconds between two looks at a running agent. More means that the laptop slept
 OUT_OF_USAGE = re.compile(
     r"(usage|session|weekly|rate).?limit|hit your .{0,20}limit|limit reached|out of .{0,20}usage|quota|credit balance|too many requests"
@@ -140,7 +141,7 @@ def run_prompt(project, agent, prompt, step, should_stop):
     command, text = make_command(agent, prompt, step)
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     # It is opened twice, because the agent's place for writing and our place for reading would be the same otherwise.
-    ours, slept = list_own(project, agent), 0
+    ours, slept, is_taken, next_look = list_own(project, agent), 0, False, time.time() + LOOK_FOR_OWNER
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, open(Path(folder, "output"), "wb") as file, open(Path(folder, "output"), "rb") as reader:
         process = subprocess.Popen(
             command, cwd=project, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
@@ -161,8 +162,10 @@ def run_prompt(project, agent, prompt, step, should_stop):
                 if gap > SLEPT:  # the laptop slept, and the agent goes on now. That isn't its fault
                     slept, late = slept + gap, late + gap
                     fetch_everything(project)
-                    if any(is_lost(project, name) for name in ours):
-                        print("  This laptop slept, and a teammate does this step by now. So I stop here.", flush=True)
+                if gap > SLEPT or last > next_look:
+                    next_look = last + LOOK_FOR_OWNER
+                    is_taken = any(is_lost(project, name) for name in ours)
+                    if is_taken:
                         break
         finally:  # also when the person presses Ctrl+C
             was_stopped = process.poll() is None
@@ -177,8 +180,8 @@ def run_prompt(project, agent, prompt, step, should_stop):
     failed = process.returncode != 0 or not answer
     if was_stopped:
         tokens = tokens or TIMEOUT_TOKENS
-        answer = "It was stopped." if should_stop() else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
-    return {"tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "slept": slept, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
+        answer = "It was stopped." if should_stop() else "A teammate took this over, so it stops here." if is_taken else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
+    return {"taken": is_taken, "tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "slept": slept, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
 
 
 def needs_a_person(project, step):
@@ -355,7 +358,7 @@ def scouting(project, night):
         say_stopped(project, night.person, started, lambda who: "+scout" in who)
 
 
-def run(project, agents, person, rounds, hours, max_tokens, goal=0):
+def run(project, agents, person, rounds, hours, max_tokens, goal=0, skip=()):
     """Returns why it stopped. Whatever fails on the way, it should still reach the video and the submission.
 
     goal: when the team pressed "Go for first place". Then the run goes on until we lead.
@@ -365,7 +368,7 @@ def run(project, agents, person, rounds, hours, max_tokens, goal=0):
         raise ValueError("Every step writes files, but none of these agents may edit. Give one a role that can: allnighter on --role claude=builder")
     night = SimpleNamespace(
         builders=builders, person=person, rounds=rounds, give_up=time.time() + hours * 3600, hours=hours, max_tokens=max_tokens, used=0, number=0,
-        crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip=set(),
+        crashes=0, waiting_for="", last_step="", same_check=0, resting={}, failures={}, rounds_done={}, tries={}, idle={}, skip={*skip},
         goal=goal, working="", watched=0, before=count_usage(project, person),
     )
     if "claude" in builders and os.environ.get("ANTHROPIC_API_KEY"):
@@ -561,6 +564,8 @@ def let_agent_work(project, night, step, agent, started, name):
 
     if result.get("failed") and night.rounds == 1:
         raise ValueError(f"{AGENTS[agent]['name']} didn't finish: {one_line(result['answer'], 300)}")
+    if result.get("taken"):
+        return ""
     # The internet is gone, nobody is signed in, or a limit is reached. That says nothing about the step, so it's no try.
     night.failures[agent] = night.failures.get(agent, 0) + 1 if result.get("failed") else 0
     if result["out_of_usage"] or result.get("failed"):

@@ -137,6 +137,13 @@ def test_hold_lets_only_one_person_rank(both_in_team):
         pass
 
 
+def test_teammates_see_at_once_what_python_does_itself(both_in_team, monkeypatch):
+    saves = []
+    monkeypatch.setattr("allnighter.team_sync.start_saving", lambda project, now=False: saves.append(now))
+    with hold(both_in_team[0], "council"):
+        assert saves == [True]
+
+
 def test_a_step_that_a_teammate_has_just_finished_is_not_done_twice(both_in_team):
     from tests.test_hackathon import BRIEF
     from allnighter.hackathon import save, skip_step
