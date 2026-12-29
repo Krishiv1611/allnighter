@@ -48,7 +48,9 @@ def save_online(project, link):
     link = complete_link(link)
     if is_local(link):
         raise ValueError("Only this laptop can open this address. Put the project online first, and paste the link that you get there.")
-    put(project, "online", link)
+    if get(project, "online") != link:
+        put(project, "online", link)
+        put(project, "final", None)  # the last look didn't know it, so the README and the answers may still miss it
     trouble = open_link(link)
     return f"Saved, but {link} {trouble}. Open it in a private browser window, as a judge would." if trouble else "Saved. A stranger can open it."
 

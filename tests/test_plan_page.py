@@ -823,7 +823,7 @@ def test_two_quick_presses_of_enter_are_one_message(project, real_page, monkeypa
     assert len([key for key in read_board(project) if key.startswith("talk/")]) == 1
 
 
-def test_the_reason_of_a_failure_is_readable_and_says_what_to_do(project, worker, real_page):
+def test_the_reason_of_a_failure_is_readable_and_says_what_to_do(project, worker, real_page, monkeypatch):
     """The bar cut the only sentence that mattered: "Claude Code didn't finish: You've hit your session li..." """
     reason = "Claude Code didn't finish: You've hit your session limit. It resets at 3:30 am in your own time zone, and until then no other request of this account works either."
     worker.log.write_text(f"{reason}\n", encoding="utf-8")
@@ -832,8 +832,12 @@ def test_the_reason_of_a_failure_is_readable_and_says_what_to_do(project, worker
     page.go("build")
     last = page.locator("#job-last")
     last.wait_for()
-    assert last.inner_text() == f"{reason} Choose another agent, or try again when the limit is over."
+    assert last.inner_text() == f"{reason} Try again when the limit is over, or let a teammate's agent do it.", "there is no other agent on this laptop"
     assert last.evaluate("line => line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight"), "nothing is cut off"
+    monkeypatch.setattr(hack_commands, "list_installed_agents", lambda: ["claude", "antigravity"])
+    page.reload()
+    last.wait_for()
+    assert last.inner_text() == f"{reason} Choose another agent, or try again when the limit is over."
 
 
 def test_nothing_lies_on_the_buttons_of_what_runs_now(project, worker, real_page):

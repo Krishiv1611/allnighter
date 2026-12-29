@@ -1054,7 +1054,12 @@ def test_the_live_link_belongs_into_the_readme_and_the_answers(project, monkeypa
     assert any("only works on a laptop" in text for text in list_waiting(read_board(project), "v"))
     with pytest.raises(ValueError, match="Only this laptop"):
         final_check.save_online(project, "http://127.0.0.1:3000")
+    put(project, "final", {"code_version": "v", "problems": []})
     assert final_check.save_online(project, "menu.example.app") == "Saved. A stranger can open it."
+    assert get(project, "final") is None, "the last look didn't know this link, so somebody has to look again"
+    put(project, "final", {"code_version": "v", "problems": []})
+    final_check.save_online(project, "https://menu.example.app")
+    assert get(project, "final"), "nothing is new"
     board = read_board(project)
     assert not any("only works on a laptop" in text for text in list_waiting(board, "v")) and board["demo"]["url"] == "http://localhost:3000"
     assert "The live link, for the README and the form: https://menu.example.app" in describe_submit(project, board)
