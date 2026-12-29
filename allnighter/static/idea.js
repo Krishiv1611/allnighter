@@ -84,7 +84,7 @@ function makeIdea(idea) {
   const more = makeElement("details");
   const moreFacts = makeElement("dl", "facts");
   moreFacts.append(...makeFacts([
-    ["What rivals can't do", idea.different], ["Closest rivals", describeClosest(idea)], ["Exists already", council.exists], ["What we tried", idea.tried],
+    ["Why nobody asked for it", idea.wonder && "It wants to astonish and solves no problem. An agent has seen its moment work."], ["What rivals can't do", idea.different], ["Closest rivals", describeClosest(idea)], ["Exists already", council.exists], ["What we tried", idea.tried],
     ["Biggest risk", idea.risk], ["What a judge would doubt", council.doubt], ["Test this first", council.test_first], ["Proof we can get", idea.evidence.join("; ")],
   ]));
   more.append(makeElement("summary", "", "Rivals, risk and proof"), moreFacts);
