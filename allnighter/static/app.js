@@ -2,6 +2,8 @@
 
 const REFRESH_EVERY = 4000; // milliseconds
 let lastWork = "";
+let newestQuestion = 0;
+const NOT_THERE = "Allnighter doesn't answer";
 
 function getPage() {
   const page = location.hash.slice(2); // "#/rules", because "#rules" would jump to an element with that name
@@ -42,15 +44,18 @@ function showEverything(newPlan) {
 }
 
 async function ask(path) {
-  const response = await fetch(path);
+  const response = await fetch(path).catch(() => { throw new Error(NOT_THERE); });
   if (response.status === 404) chosenTask = null; // this task was deleted
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return response.text();
 }
 
 async function refresh() {
+  const question = ++newestQuestion;
   try {
-    showEverything(JSON.parse(await ask("/api/plan")));
+    const newPlan = await ask("/api/plan");
+    if (question !== newestQuestion) return; // an old answer would take back for a moment what the person has just done
+    showEverything(JSON.parse(newPlan));
     if (getPage() === "agents") {
       const work = await ask(chosenTask ? `/api/project?task=${chosenTask}` : "/api/project");
       if (work !== lastWork) showProject(JSON.parse(work)); // only redraw when something changed
@@ -58,8 +63,10 @@ async function refresh() {
     }
     find("connection").textContent = "";
   } catch (error) {
-    if (!(error instanceof TypeError) || !/fetch/i.test(error.message)) console.error(error);
-    find("connection").textContent = "Not connected. Run: allnighter open";
+    const isThere = error.message !== NOT_THERE;
+    if (isThere) console.error(error);
+    find("connection").textContent = isThere ? "Something on this page went wrong. It tries again by itself."
+      : startPort ? "Allnighter was closed. Open it again from the Start menu." : "Not connected. Run: allnighter open";
   }
 }
 
@@ -84,7 +91,8 @@ if (startPort) {
   find("all-projects").href = `http://127.0.0.1:${startPort}/`;
   find("all-projects").addEventListener("click", () => { isLeaving = true; });
   window.addEventListener("beforeunload", (event) => {
-    if (!isLeaving && plan && isJobRunning()) event.preventDefault(); // closing the window would stop the agents
+    const isBusy = plan && (isJobRunning() || plan.talk.some(({ state }) => state === "working") || plan.searches.some(({ problem }) => !problem));
+    if (!isLeaving && isBusy) event.preventDefault(); // closing the window stops these agents
   });
 }
 showPage();

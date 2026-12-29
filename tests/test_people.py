@@ -9,8 +9,10 @@ from allnighter.board import claim, get, put, read_board, read_rows, say_active
 from allnighter.cli import main
 from allnighter.hackathon import read_tasks, save
 from allnighter.lessons import add_lesson, list_lessons, share_lessons
+from allnighter.locks import take
 from allnighter.people import add_member, describe_people, play_solo, remove_member
 from allnighter.setup_project import turn_on
+from allnighter.team_sync import read_team
 from tests.helpers import run_hook
 from tests.test_hackathon import BRIEF, PROPOSED, TASK, prepare
 from tests.test_plan_page import open_app, press, see
@@ -122,6 +124,17 @@ def test_a_teammate_is_invited_and_removed_on_github(both_in_team, api, monkeypa
     assert deleted and all("shop-allnighter/" in call for call in deleted)  # the project's own repository stays as it is
     assert "still open krish/shop" in said and "ravi" not in look(krish, "krish")
     assert next(task for task in read_tasks(read_board(krish)).values() if task["kind"] == "feature")["person"] == ""
+
+
+def test_whoever_is_removed_blocks_no_step(both_in_team, repositories):
+    """Their lock on GitHub stayed, so nobody could take their step for 45 minutes."""
+    krish, asha = both_in_team
+    assert take(asha, read_team(asha), "video", "asha/claude") == "asha/claude"
+    sync(asha, repositories)
+    sync(krish, repositories)
+    remove_member(krish, "asha")
+    sync(krish, repositories)
+    assert take(krish, read_team(krish), "video", "krish/claude") == "krish/claude"
 
 
 def test_only_the_owner_invites_and_removes(both_in_team, api):

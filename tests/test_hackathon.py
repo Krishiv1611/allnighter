@@ -503,6 +503,20 @@ def test_a_clock_that_runs_ahead_cannot_win_twice(project, monkeypatch):
     assert shared.get(project, "idea") == "ours"
 
 
+@pytest.mark.parametrize("moves", [0, -5])
+def test_the_last_value_counts_although_the_clock_stands_still_or_goes_back(project, monkeypatch, moves):
+    """Windows' clock moves in steps of up to 16 ms, and is corrected now and then. A step that was given back in the same moment stayed taken."""
+    start = time.time()
+    monkeypatch.setattr(time, "time", lambda: start)
+    shared.claim(project, "claim/rank", "krish/claude", 60)
+    shared.add_number(project, "usage/krish/claude", 5)
+    monkeypatch.setattr(time, "time", lambda: start + moves)
+    shared.put(project, "claim/rank", "")
+    shared.add_number(project, "usage/krish/claude", 7)
+    assert (shared.get(project, "claim/rank"), shared.get(project, "usage/krish/claude")) == ("", 12)
+    assert shared.has_new_values(project, start), "the team hears about the later value"
+
+
 def put_on_github(project, place, rows):
     commit = make_commit(project, "asha", EMPTY_FOLDER, "Allnighter board\n\n" + json.dumps(rows))
     run_git(project, "update-ref", f"refs/allnighter-team-board/{place}", commit)

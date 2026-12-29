@@ -53,6 +53,14 @@ def test_antigravity_repeats_its_prompt_but_we_save_it_once(project):
     assert kinds == ["prompt", "command", "command", "edit", "edit"]
 
 
+def test_a_request_with_a_password_in_it_is_saved_once_too(project):
+    """We hide the password before saving. So the repeated request looked like a new one, and each of them began a new task."""
+    message = {"conversationId": "c1", "cwd": str(project), "invocationNum": 0, "lastUserInput": "Log in with password: hunter22"}
+    for _ in range(3):
+        assert run_hook("antigravity", "PreInvocation", json.dumps(message), project).returncode == 0
+    assert [event["text"] for event in read_events(project)] == ["Log in with password: [hidden]"]
+
+
 def test_only_test_commands_get_a_code_version(project):
     send_real_messages("claude", project)
 

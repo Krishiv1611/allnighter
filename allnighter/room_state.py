@@ -7,6 +7,7 @@ import json
 import time
 from pathlib import Path
 
+from allnighter.settings import write_file
 from allnighter.shared_handoff import make_received_text
 
 TOO_OLD = 60  # seconds
@@ -24,11 +25,7 @@ def read_room(project):
 
 
 def write_room(project, room):
-    # Write a second file and swap it in, so the hook never reads half a file.
-    path = state_path(project)
-    new_path = path.with_suffix(".new")
-    new_path.write_text(json.dumps(room), encoding="utf-8")
-    new_path.replace(path)
+    write_file(state_path(project), json.dumps(room))
 
 
 def one_line(text):
@@ -84,7 +81,7 @@ def list_friend_handoffs(project, since=0):
 
     saved = [path for path in room_folder(project).glob("*.json") if path.stat().st_mtime > since]
     saved.sort(key=lambda path: int(path.stem), reverse=True)
-    handoffs = [json.loads(path.read_text(encoding="utf-8")) for path in saved[:MAX_HANDOFFS]]
+    handoffs = [{**json.loads(path.read_text(encoding="utf-8")), "id": int(path.stem)} for path in saved[:MAX_HANDOFFS]]
     for handoff in handoffs:
         text = make_received_text(project, handoff, "in your room", "Get their branch from GitHub first.")
         (room_folder(project) / f"{handoff['id']}.md").write_text(text, encoding="utf-8")

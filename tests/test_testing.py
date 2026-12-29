@@ -170,7 +170,7 @@ def test_an_agent_may_search_the_web_only_when_it_is_asked_to(monkeypatch):
 
     commands = []
     monkeypatch.setattr(agent_model.shutil, "which", lambda program: program)
-    monkeypatch.setattr(agent_model.subprocess, "run", lambda command, **_: commands.append(command) or SimpleNamespace(stdout="ok", stderr="", returncode=0))
+    monkeypatch.setattr(agent_model, "run_program", lambda command, *_: commands.append(command) or SimpleNamespace(stdout="ok", stderr="", returncode=0))
     for agent in ("claude", "codex"):
         agent_model.ask_agent(agent, "Does this exist?", think=True, search=True)
         agent_model.ask_agent(agent, "Score this", think=True)

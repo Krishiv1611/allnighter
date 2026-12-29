@@ -10,7 +10,7 @@ from allnighter import github
 from allnighter.agents import AGENTS
 from allnighter.board import get, list_values, put, read_board, read_rows
 from allnighter.git_tools import git
-from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member
+from allnighter.people import add_member, describe_people, name_agent, read_usual_team, remove_member, take_name
 from allnighter.room_client import settings_path as room_settings_path
 from allnighter.settings import read_settings
 from allnighter.setup_project import keep_out_of_git, turn_on
@@ -108,6 +108,7 @@ def start_team(project, me, people, team_name, is_new):
     write_json(allnighter_file(project, "team.json"), {
         "repository": team_name, "url": f"https://github.com/{team_name}.git", "me": me,
     })
+    take_name(project, me)
     fetch_team(project, f"https://github.com/{team_name}.git")
     known = {person.lower() for person in list_values(read_board(project), "member")}
     for person in people:

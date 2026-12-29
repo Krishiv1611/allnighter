@@ -93,18 +93,28 @@ def answer(project, message_id, is_busy=False):
     return "\n".join(filter(None, [said, pushed]))
 
 
+def stop_answer(project, message_id):
+    """The person stopped the agent. The board remembers it, because the page may be closed and opened again."""
+    key = make_key(project, message_id)
+    message = get(project, key)
+    if message and "answer" not in message:
+        put(project, key, {**message, "answer": "You stopped it.", "failed": True, "ended": time.time()})
+
+
 def tell(project, text):
     """The agent that works right now hears this with its next action. See hear() in notes.py."""
     folder = told_folder(project)
     folder.mkdir(exist_ok=True)
-    (folder / f"{time.time_ns()}.txt").write_text(text, encoding="utf-8")
+    path = folder / f"{time.time_ns()}.new"
+    path.write_text(text, encoding="utf-8")
+    path.replace(path.with_suffix(".txt"))  # agents look for this name, so they never read half a message
     return "The agent that works right now hears it with its next action. If it's done already, the next one hears it."
 
 
 # ---------- What the agent sees ----------
 
 def describe_message(message):
-    said = f"\n  {AGENTS[message['agent']]['name']}: {one_line(message['answer'], 600)}" if message.get("answer") else "\n  (not answered yet)"
+    said = f"\n  {AGENTS[message['agent']]['name']}: {one_line(message['answer'], 600)}" if message.get("answer") and not message.get("failed") else "\n  (not answered)"
     return f"- They: {one_line(message['text'], 600)}{said}"
 
 
@@ -141,6 +151,6 @@ def describe_talk(project, workers):
         is_over = job["ended"] if job else time.time() - message["time"] > LASTS
         state = "failed" if message.get("failed") else "answered" if "answer" in message else "failed" if is_over else "working"
         last = job["lines"][-1].strip() if job and job["lines"] else ""
-        missing = "You stopped it." if job and job["result"] == "stopped" else f"It ended without an answer. {last}".strip()
+        missing = f"It ended without an answer. {last}".strip()
         talk.append({**message, "state": state, "doing": last if state == "working" else "", "answer": message.get("answer") or (missing if state == "failed" else "")})
     return talk

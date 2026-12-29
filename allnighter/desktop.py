@@ -18,6 +18,7 @@ from pathlib import Path
 HOME = Path.home() / ".allnighter"
 START_PORT, PROJECT_PORT = 8764, 8765
 SECONDS_TO_START = 30
+SECONDS_TO_STOP = 90  # after its window was closed
 # {id: (name, what for, its name in winget, the program, what to type to sign in, whether nothing works without it)}
 TOOLS = {
     "git": ("Git", "Saves every step of your project.", "Git.Git", "git", "", True),
@@ -39,6 +40,7 @@ print(filedialog.askdirectory(parent=window, title=sys.argv[1], mustexist=True))
 """
 
 servers = {}  # {a project's folder: (its server, its address)}
+opening = threading.Lock()
 
 
 # ---------- What this laptop has ----------
@@ -102,7 +104,10 @@ def describe_known_project(folder):
     from allnighter.board import read_board
 
     known = {"folder": folder, "name": Path(folder).name, "exists": Path(folder).is_dir(), "is_open": folder in servers}
-    board = read_board(folder) if known["exists"] else {}
+    try:
+        board = read_board(folder) if known["exists"] else {}
+    except Exception:  # its database is busy, for example. The other projects must still be there
+        board = {}
     brief = board.get("brief") or {}
     return {**known, "hackathon": brief.get("name", ""), "deadline": brief.get("deadline_time"), "idea": (board.get("idea") or {}).get("name", "")}
 
@@ -129,10 +134,17 @@ def find_top(folder):
 
 
 def open_project(folder, start_git, start_port):
+    """The same for two quick clicks: the second one waits, and gets the address of the first one."""
+    with opening:
+        return open_now(folder, start_git, start_port)
+
+
+def open_now(folder, start_git, start_port):
     """Connect the agents, and serve the project's pages. Returns their address."""
     from allnighter.cli import connect_agents
     from allnighter.code_version import run_git
     from allnighter.git_tools import git
+    from allnighter.repository import introduce_to_git
     from allnighter.web import find_free_port, make_server, run_server
 
     if shutil.which("git") is None:
@@ -142,8 +154,9 @@ def open_project(folder, start_git, start_port):
         if not start_git:
             return {"needs_git": project.name}
         git(project, "init", "-b", "main")
+    introduce_to_git(project)
     connect_agents(project)
-    if str(project) not in servers:
+    if str(project) not in servers or not servers[str(project)][0].thread.is_alive():
         port = find_free_port(PROJECT_PORT)
         server = make_server(project, port)
         thread = threading.Thread(target=run_server, args=[project, server])
@@ -319,6 +332,24 @@ def run_app():
             project_server.thread.join(20)  # it stops its agents, and tells the team that we left
 
 
+def open_app():
+    """Returns False if Allnighter runs, but has no window yet or any more: it starts right now, or its agents still stop."""
+    from allnighter.git_tools import hold_lock
+
+    address = HOME / "app.address"
+    try:
+        with hold_lock(HOME / "app.lock", "open"):
+            run_app()
+            return True
+    except ValueError as error:
+        if str(error) != "open":
+            raise
+    if address.exists():
+        open_window(address.read_text(encoding="utf-8"))
+        return True
+    return False
+
+
 def main():
     HOME.mkdir(exist_ok=True)
     if "--remove" in sys.argv:  # the uninstaller asks for this, because agents would call a program that is gone
@@ -338,17 +369,14 @@ def main():
             )
         return
 
-    from allnighter.git_tools import hold_lock
-
     try:
-        with hold_lock(HOME / "app.lock", "open"):
-            run_app()
+        give_up = time.time() + SECONDS_TO_STOP
+        while not open_app():
+            if time.time() > give_up:
+                raise ValueError("Allnighter is still stopping its agents. Please open it again in a minute.")
+            time.sleep(0.5)
     except ValueError as error:
-        if str(error) != "open":
-            show_problem(str(error))
-            return
-        wait_until((HOME / "app.address").exists)  # it may have started a second ago
-        open_window((HOME / "app.address").read_text(encoding="utf-8"))
+        show_problem(str(error))
     except Exception:
         show_problem(f"Allnighter couldn't start. The reason is in {HOME / 'app.log'}")
         raise

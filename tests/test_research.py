@@ -6,6 +6,7 @@ import pytest
 
 from allnighter import agent_model, explore, research
 from allnighter.board import list_values, put, read_board, read_rows
+from allnighter.cli import main
 from allnighter.code_version import get_code_version
 from allnighter.hack_commands import make_step_text
 from allnighter.hackathon import choose_step, make_board_note
@@ -62,6 +63,16 @@ def test_the_agent_hears_what_is_known_already_and_never_our_code(project, web):
     research.research(project, ["claude"], "Which dataset is free?", "me")
     research.research(project, ["claude"], "Who judges?", "me")
     assert "Which dataset is free?" in web["questions"][1] and "x = 1" not in web["questions"][1] and "Impact" in web["questions"][1]
+
+
+def test_the_question_from_the_page_reaches_the_agent(project, monkeypatch, capsys):
+    """The page writes the question after two dashes, so that "--version" is no option. The command never read it there: it said that nothing is new, and the question was gone."""
+    asked = []
+    monkeypatch.chdir(project)
+    monkeypatch.setattr("allnighter.hack_commands.research", lambda project, agents, topic, person: asked.append((agents, topic)) or {"topic": topic, "summary": "Yes", "facts": [], "so": [], "unsure": ""})
+    for words in (["--", "--version of what?"], ["Who judges?"]):
+        assert main(["research", "--agents", "claude", *words]) == 0
+    assert asked == [(["claude"], "--version of what?"), (["claude"], "Who judges?")]
 
 
 def test_the_next_agent_tries_if_one_cannot(project, web, monkeypatch):
@@ -132,3 +143,9 @@ def test_scouts_rest_when_nobody_uses_what_they_found(project, web):
     for number in range(research.MOST_OPEN):
         research.add_finding(project, f"Fact {number}", "me")
     assert research.find_angles(read_board(project), {}) == []
+
+
+def test_an_answer_in_another_form_is_read_as_far_as_possible():
+    """One sentence instead of a list became three pieces of advice with one letter each."""
+    found = research.read_answer('{"summary": "yes", "facts": 5, "so": "Show the source"}')
+    assert (found["facts"], found["so"]) == ([], ["Show the source"])

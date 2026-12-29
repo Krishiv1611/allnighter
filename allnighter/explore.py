@@ -21,6 +21,7 @@ from allnighter.competitors import fetch_cards, mark_as_data
 from allnighter.council import judge_ideas
 from allnighter.hackathon import describe_time, find_search, one_line
 from allnighter.locks import hold
+from allnighter.sources import NO_ANSWER
 from allnighter.sponsors import describe_sponsors, list_focus, mentions
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
@@ -310,7 +311,7 @@ def find_real_address(link):
         return link
     try:
         address = httpx.head(link, timeout=10).headers.get("location", "")
-    except httpx.HTTPError:
+    except NO_ANSWER:
         return link
     return address if address.startswith(("https://", "http://")) else link
 

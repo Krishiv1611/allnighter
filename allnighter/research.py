@@ -59,19 +59,24 @@ def describe_us(board):
     ]))
 
 
+def make_list(value):
+    """Agents sometimes write one sentence where a list belongs."""
+    return value if isinstance(value, list) else [value] if value else []
+
+
 def read_answer(text):
     match = re.search(r"\{.*\}", text, re.DOTALL)
     try:
         answer = json.loads(match[0]) if match else {}
     except json.JSONDecodeError:
         answer = {}
-    facts = [item for item in answer.get("facts") or [] if isinstance(item, dict) and item.get("fact") and re.match(r"https?://", str(item.get("source")))]
+    facts = [item for item in make_list(answer.get("facts")) if isinstance(item, dict) and item.get("fact") and re.match(r"https?://", str(item.get("source")))]
     if not answer.get("summary"):
         raise ValueError("The answer wasn't complete.")
     return {
         "summary": one_line(answer["summary"], 400), "unsure": one_line(answer.get("unsure") or "", 250),
         "facts": [{"fact": one_line(item["fact"], 300), "quote": one_line(item.get("quote") or "", 300), "source": str(item["source"])[:500]} for item in facts[:5]],
-        "so": [one_line(item, 250) for item in answer.get("so") or [] if isinstance(item, str)][:3],
+        "so": [one_line(item, 250) for item in make_list(answer.get("so")) if isinstance(item, str)][:3],
     }
 
 
@@ -98,7 +103,7 @@ def research(project, agents, topic, person, angle=""):
         raise ValueError("Write what you want to know first.")
     question = QUESTION.format(facts=describe_us(read_board(project)), topic=topic.strip())
     for number, agent in enumerate(agents, 1):
-        lane, before = f"{agent}+research-{secrets.token_hex(2)}", len(spent)
+        lane, before = f"{agent}+{'scout' if angle else 'research'}-{secrets.token_hex(2)}", len(spent)
         say_active(project, person, lane, f"Research: {one_line(topic, 100)}")
         print(f"{AGENTS[agent]['name']} looks for: {one_line(topic, 150)}", flush=True)
         try:

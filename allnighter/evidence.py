@@ -29,6 +29,7 @@ from allnighter.git_tools import DETACHED, keep_awake, stop
 from allnighter.github import ask
 from allnighter.hackathon import add_tasks, finish_task, read_begin, read_tasks
 from allnighter.secrets_filter import hide_secrets
+from allnighter.sources import NO_ANSWER
 
 PULL_REQUEST = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -86,7 +87,7 @@ def check_proof(project, proof):
     if re.match(r"https?://", proof):
         try:
             answer = httpx.get(proof, timeout=20, follow_redirects=True)
-        except httpx.HTTPError as error:
+        except NO_ANSWER as error:
             return False, f"the page can't be reached ({type(error).__name__})"
         return None if answer.status_code < 400 else False, f"the page answered {answer.status_code}"
     root, path = Path(project).resolve(), (Path(project) / proof).resolve()
@@ -115,6 +116,8 @@ def finish(project, belongs, how):
 
 
 def add(project, claim, proof, task_id=""):
+    if not claim.strip() or not proof.strip():
+        raise ValueError("Say what it shows, and where a judge can see it: a link or a file.")
     belongs = find_task(project, task_id)
     known, how = check_proof(project, proof)
     evidence_id = secrets.token_hex(3)

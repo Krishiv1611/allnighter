@@ -14,10 +14,10 @@ SHOWN_LINES = 80
 
 
 class Worker:
-    def __init__(self, project, log="job.log", is_step=True):
+    def __init__(self, project, log="job.log", beside=""):
         self.project = Path(project)
         self.log = self.project / ".allnighter" / log
-        self.is_step = is_step  # the plan waits for it, so it must be free again when this job is stopped
+        self.beside = beside  # "chat" or "research" go on next to a step. Empty: it does the step, and the plan waits for it
         self.lock = threading.Lock()
         self.process = None
         self.job = None  # {"name", "started", "ended", "result"}
@@ -59,10 +59,15 @@ class Worker:
                 if self.process and self.process.poll() is None:
                     stop(self.process)
                 person = get_person(self.project)
-                if self.is_step:
+                if not self.beside:
                     release(self.project, f"{person}/", self.job["started"])  # the stopped agent can't do it
                 # If another window of this agent is open, it soon shows up again.
-                say_stopped(self.project, person, self.job["started"], lambda who: self.is_step == ("+chat" not in who))
+                say_stopped(self.project, person, self.job["started"], self.is_ours)
+
+    def is_ours(self, who):
+        """Is this one of the agents that we started? who: "claude" for a step, or such as "claude+chat" and "claude+research-1a2b"."""
+        what = who.partition("+")[2].partition("-")[0]
+        return what == self.beside or what == "scout" and not self.beside
 
     def describe(self):
         if self.job is None:

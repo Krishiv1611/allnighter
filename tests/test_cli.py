@@ -1,9 +1,15 @@
 import json
+import os
 import socket
+import subprocess
+import sys
 
 import pytest
 
+from allnighter.board import read_board
 from allnighter.cli import main, make_open_command
+from allnighter.hackathon import read_tasks
+from allnighter.setup_project import turn_on
 from allnighter.web import find_free_port
 from tests.helpers import record
 
@@ -152,3 +158,13 @@ def test_how_each_agent_is_opened(agent, role, expected):
     command = make_open_command(expected[0], agent, 12, role, may_edit=role == "builder")
     assert command[:-1] == expected
     assert command[-1].endswith(f"This is Allnighter task 12. Your role is {role.capitalize()}.")
+
+
+def test_every_language_arrives_through_a_pipe(tmp_path):
+    """Windows reads a pipe in an old alphabet, so an agent's tasks in Hindi were saved as other signs, or not at all."""
+    turn_on(tmp_path, ["pytest"], [])
+    tasks = [{"title": "मेनू पढ़ो 🍛", "done_when": "It's read", "kind": "fix", "first": True}]
+    environment = {name: value for name, value in os.environ.items() if name not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    done = subprocess.run([sys.executable, "-m", "allnighter.cli", "save", "tasks", "-"], cwd=tmp_path, env=environment, input=json.dumps(tasks, ensure_ascii=False).encode("utf-8"), capture_output=True)
+    assert done.returncode == 0, done.stdout.decode("utf-8")
+    assert [task["title"] for task in read_tasks(read_board(tmp_path)).values()] == ["मेनू पढ़ो 🍛"]

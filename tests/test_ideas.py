@@ -13,6 +13,7 @@ from allnighter.hackathon import HOUR, choose_idea, choose_step, follow_team, le
 from allnighter.settings import read_settings
 from tests.helpers import run_git
 from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK
+from tests.test_plan_page import open_app
 from tests.test_hackathon import project as project_with_code  # noqa: F401 (the fixture)
 
 OURS = {
@@ -336,6 +337,24 @@ def test_a_teammates_old_files_go_too(project):
     assert (project / ".allnighter" / "sources").exists()
 
 
+def test_a_file_that_is_in_use_waits_for_the_next_look(project):
+    """The page tried it every 4 seconds. Each time it failed with an error, and copied what it couldn't move."""
+    save(project, "brief", BRIEF)
+    video = project / ".allnighter" / "video"
+    video.mkdir()
+    (video / "final.mp4").write_bytes(b"old")
+    put(project, "hackathon", "abcd")
+    page = open_app(project)
+    with open(video / "final.mp4", "rb"):
+        for _ in range(3):
+            assert page.get("/api/plan").status_code == 200
+        if (video / "final.mp4").exists():  # Windows doesn't move a file that is open
+            assert not [*(project / ".allnighter" / "old").rglob("final.mp4")]
+            assert len([*(project / ".allnighter" / "old").iterdir()]) <= 1
+    page.get("/api/plan")
+    assert not video.exists() and len([*(project / ".allnighter" / "old").rglob("final.mp4")]) == 1
+
+
 # ---------- Models ----------
 
 @pytest.mark.parametrize("agent, quick, careful", [
@@ -349,7 +368,7 @@ def test_the_idea_gets_the_best_model_and_small_questions_a_cheap_one(monkeypatc
     commands = []
     monkeypatch.setattr(agent_model.shutil, "which", lambda program: program)
     monkeypatch.setattr(autopilot.shutil, "which", lambda program: program)
-    monkeypatch.setattr(agent_model.subprocess, "run", lambda command, **_: commands.append(command[1:4]) or type("Result", (), {"stdout": "yes", "returncode": 0})())
+    monkeypatch.setattr(agent_model, "run_program", lambda command, *_: commands.append(command[1:4]) or type("Result", (), {"stdout": "yes", "returncode": 0})())
     agent_model.ask_agent(agent, "Score this")
     agent_model.ask_agent(agent, "Find an idea", think=True)
     assert commands == [quick, careful]

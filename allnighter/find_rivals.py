@@ -543,7 +543,7 @@ def scan_if_old(project):
             if not is_old(brief, get(project, "scanned")["time"]):
                 return  # a teammate has just done it
             new = [rival["name"] for rival in scan(project) if rival["name"] not in before]
-    except ValueError as error:  # GitHub is away. That is no reason to stop
+    except Exception as error:  # GitHub is away, or answers something unexpected. That is no reason to stop
         print(f"  That didn't work: {error}", flush=True)
     else:
         print(f"  {len(new)} new" + (f", such as {', '.join(new[:3])}" if new else ""), flush=True)

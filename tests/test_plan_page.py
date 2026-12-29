@@ -1,17 +1,19 @@
 """The hackathon's plan on the page: its data, its buttons, the work it starts, and two teammates who use it together."""
 import json
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
 from allnighter import checks, hack_commands, plan_page, web
-from allnighter.board import claim, get, put, read_board, say_active
-from allnighter.hackathon import save
+from allnighter.board import claim, get, put, read_board, read_rows, say_active
+from allnighter.hackathon import read_begin, save
 from allnighter.jobs import Worker
 from allnighter.rival_lists import CLOSED
 from allnighter.setup_project import turn_on
@@ -92,6 +94,40 @@ def test_the_page_shows_who_works_on_what(project):
     assert see(app)["tasks"][0]["holder"] == "krish/codex"
 
 
+def test_the_page_says_who_did_it(both_in_team, monkeypatch):  # noqa: F811
+    """It showed "me the check found: ..." and "The video is on me's laptop"."""
+    monkeypatch.setattr(plan_page, "share", lambda project: None)
+    krish, _ = both_in_team
+    put(krish, "check", {"code_version": "x", "passed": [], "problems": ["it broke"], "skipped": []})
+    put(krish, "video", {"seconds": 60, "time": 1, "file": ".allnighter/video/final.mp4", "code_version": "x"})
+    plan = see(open_app(krish))
+    assert [(event["person"], event["text"]) for event in plan["events"]] == [("krish", "ran the check, and it found: it broke")]
+    assert plan["video"]["person"] == "krish"
+
+
+def test_an_old_file_is_not_shown_as_the_teams_video(project):
+    """After another idea, or a newer video by a teammate, the page said "undefined seconds" beside an old file."""
+    (project / ".allnighter" / "video").mkdir()
+    (project / ".allnighter" / "video" / "final.mp4").write_bytes(b"old")
+    app = open_app(project)
+    assert "video" not in see(app)["pictures"]
+    put(project, "video", {"seconds": 60, "time": 1, "file": ".allnighter/video/final.mp4", "code_version": "x"})
+    assert "video" in see(app)["pictures"]
+
+
+def test_news_that_arrive_while_the_page_is_made_do_no_harm(project, monkeypatch):
+    """The page read the board twice. If a note came in between, it said "Not connected"."""
+    def read_and_receive(project):
+        rows = read_rows(project)
+        put(project, "note/late", {"text": "Use blue", "time": 5})
+        put(project, "task/late", {**TASK, "status": "open", "order": 5})
+        return rows
+
+    monkeypatch.setattr(plan_page, "read_rows", read_and_receive)
+    app = open_app(project)
+    assert see(app)["notes"] == [] and see(app)["notes"][0]["text"] == "Use blue"
+
+
 # ---------- The buttons ----------
 
 def test_the_team_votes_and_then_chooses(project):
@@ -136,6 +172,17 @@ def test_a_person_can_free_what_a_crashed_agent_holds(project):
     press(app, "free", name=task_id)
     assert see(app)["tasks"][0]["holder"] == ""
     assert claim(project, f"claim/{task_id}", "me/claude", 60) == "me/claude"
+
+
+@pytest.mark.parametrize("name", ["test-user", "explore-1", "a1b2c3", "video"])
+def test_an_agent_that_has_stopped_gives_back_whatever_it_did(project, name):
+    """The page knows the step "test" or "build", but the lock belongs to one look or to one task. So the button did nothing for these steps."""
+    app = open_app(project)
+    claim(project, f"claim/{name}", "asha/claude", 60)
+    claim(project, "claim/rank", "asha/antigravity", 60)
+    press(app, "free", holder="asha/claude")
+    assert (get(project, f"claim/{name}"), get(project, "claim/rank")) == ("", "asha/antigravity")
+    assert "Nobody is doing this" in press(app, "free", 400, holder="asha/claude")["detail"]
 
 
 def test_a_step_can_be_skipped_on_the_page(project):
@@ -183,6 +230,25 @@ def test_wrong_input_is_explained_and_starts_nothing(project, worker, action, da
     prepare(project)
     assert press(open_app(project, worker), action, 400, **data)["detail"]
     assert worker.started is None
+
+
+def test_a_new_deadline_does_not_move_the_start(project):
+    """The page sends the time in UTC. The rules said only "30 January", which means midnight where the hackathon is."""
+    day = time.strftime("%Y-%m-%d", time.localtime(time.time() - 3 * 24 * 3600))
+    save(project, "brief", {**BRIEF, "begins": day, "deadline": "2099-01-31T17:00:00+05:30"})
+    start = read_begin(get(project, "brief"))
+    press(open_app(project), "deadline", deadline="2099-02-01T11:30:00.000Z")
+    brief = get(project, "brief")
+    assert (brief["deadline"], read_begin(brief)) == ("2099-02-01T17:00:00+05:30", start)
+
+
+def test_wrong_numbers_are_explained(project, worker):
+    prepare(project, TASK)
+    app = open_app(project, worker)
+    for what in ("loop", "first"):
+        assert "as a number" in press(app, "start", 400, what=what, hours="many", tokens="")["detail"]
+        press(app, "start", what=what, hours="2", tokens="1e6")
+        assert worker.started[0][-1] == "1000000"
 
 
 def test_the_page_shows_what_the_testers_and_the_jury_found(project):
@@ -316,6 +382,68 @@ def test_only_one_job_runs_and_it_can_be_stopped(project):
     time.sleep(0.4)
     assert alive.stat().st_size == size  # also the program that our program had started
     assert not any(key.startswith("note/") for key in read_board(project))
+
+
+def test_proof_needs_words_and_a_place(project):
+    app = open_app(project)
+    for claim, proof in ((" ", "README.md"), ("It works", " ")):
+        assert "what it shows" in press(app, "evidence", 400, claim=claim, proof=proof)["detail"]
+    assert see(app)["evidence"] == []
+
+
+def test_a_problem_with_a_file_is_explained(project, monkeypatch):
+    def fail(*_):
+        raise PermissionError(13, "Another program uses this file")
+
+    monkeypatch.setattr(plan_page, "open_from_page", fail)
+    assert "Another program uses this file" in press(open_app(project), "open", 400, agent="claude")["detail"]
+
+
+def test_what_was_stopped_is_not_shown_as_busy_and_the_rest_still_is(project):
+    """A stopped search stood on every teammate's page for 12 more minutes, and stopping a step hid the searches that went on."""
+    lanes = ("claude", "claude+scout-1a", "claude+chat", "claude+research-2b")
+    for beside, ended in (("", lanes[:2]), ("chat", lanes[2:3]), ("research", lanes[3:])):
+        for lane in lanes:
+            put(project, f"active/me/{lane}", False)
+            say_active(project, "me", lane, "something")
+        worker = Worker(project, "job.log", beside)
+        worker.job = {"name": "x", "started": 0, "ended": None, "result": ""}
+        worker.stop()
+        assert [lane for lane in lanes if not get(project, f"active/me/{lane}")] == [*ended], beside
+
+
+def test_closing_the_app_also_stops_the_agents_in_the_chat_and_the_research(project, monkeypatch):
+    """They went on in the background for up to 45 minutes, used tokens and changed the project, and nobody saw it."""
+    stopped = []
+    monkeypatch.setattr(plan_page, "Worker", FakeWorker)
+    monkeypatch.setattr(FakeWorker, "stop", lambda self: stopped.append(self.beside))
+    monkeypatch.setattr(web, "share", lambda project: None)
+    server = web.make_server(project, 8799)
+    app = TestClient(server.config.app, base_url="http://127.0.0.1", headers={"X-Allnighter": "1"})
+    press(app, "talk", text="Make it blue", agent="claude")
+    press(app, "research", topic="Who judges?", agent="claude")
+    monkeypatch.setattr(server, "run", lambda: None)
+    monkeypatch.setattr(web, "keep_in_sync", lambda *_: None)
+    web.run_server(project, server)
+    assert sorted(stopped) == ["chat", "research"]
+    message, = [value for key, value in read_board(project).items() if key.startswith("talk/")]
+    assert message["failed"], "and later nobody waits for this answer"
+
+
+def test_a_busy_database_does_not_end_the_exchange_with_the_team(project, monkeypatch):
+    """The thread that fetches ended for good, and the page looked as if everything was fine."""
+    server, seen = SimpleNamespace(should_exit=False, worker=None), []
+
+    def fetch(project):
+        seen.append(1)
+        server.should_exit = len(seen) == 2
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(web, "fetch_everything", fetch)
+    for name, seconds in (("SYNC_EVERY", 0), ("TEAM_EVERY", 0)):
+        monkeypatch.setattr(web, name, seconds)
+    web.keep_in_sync(project, server)
+    assert len(seen) == 2
 
 
 # ---------- Two teammates, each with their own page ----------
@@ -478,17 +606,116 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
         server.should_exit = True
 
 
+@pytest.fixture
+def real_page(project, worker):
+    """The page in a real browser. A test replaces what the server answers with real_page.route(...)."""
+    pytest.importorskip("playwright")
+    from allnighter.browser import open_browser
+
+    prepare(project, TASK)
+    put(project, "submission", {"text": "Our answers", "must": {}})
+    server = uvicorn.Server(uvicorn.Config(create_app(project, worker), port=0, log_level="error"))  # any free port, because these tests run side by side
+    threading.Thread(target=server.run, daemon=True).start()
+    wait_for(lambda: server.started)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    try:
+        with open_browser() as browser:
+            page = browser.new_page()
+            page.says = []
+            page.on("dialog", lambda dialog: page.says.append(dialog.message) or dialog.accept())
+            page.go = lambda name: page.goto(f"http://127.0.0.1:{port}/#/{name}")
+            yield page
+    finally:
+        server.should_exit = True
+
+
+def test_the_page_says_when_a_button_did_not_work(real_page):
+    """The menu showed the new role although it wasn't saved, "Copy all answers" did nothing, and a form said "Unexpected token"."""
+    page = real_page
+    page.route("**/api/role", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    page.route("**/api/plan/note", lambda route: route.abort())
+    page.go("agents")
+    menu = page.get_by_label("Role of Claude Code")
+    menu.select_option("reviewer")
+    wait_for(lambda: page.wait_for_timeout(50) or page.says)
+    assert "went wrong inside Allnighter" in page.says[0] and menu.input_value() == "builder"
+    page.go("team")
+    page.get_by_label("Every agent of the team hears this").fill("Use blue")
+    page.get_by_role("button", name="Save decision").click()
+    page.get_by_text("Allnighter doesn't answer. Is it still open?").wait_for()
+
+    page.go("submit")
+    page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); }")
+    page.get_by_role("button", name="Copy all answers").click()
+    page.get_by_text("The text is selected now, so press Ctrl+C.").wait_for()
+    assert page.evaluate("getSelection().toString()") == "Our answers"
+
+    page.route("**/api/plan", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    page.get_by_text("Something on this page went wrong").wait_for()
+    page.route("**/api/plan", lambda route: route.abort())
+    page.get_by_text("Not connected").wait_for()
+
+
+def test_two_quick_presses_of_enter_are_one_message(project, real_page, monkeypatch):
+    """Two agents got the same wish, and both of them built it."""
+    monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)
+    page = real_page
+    page.go("build")
+    page.get_by_role("button", name="Talk to an agent").click()
+    page.get_by_label("What do you want?").fill("Add an export")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    page.locator("#talk-list .said").first.wait_for()
+    assert len([key for key in read_board(project) if key.startswith("talk/")]) == 1
+
+
+def test_nothing_lies_on_the_buttons_of_what_runs_now(project, worker, real_page):
+    worker.log.write_text("It works\n", encoding="utf-8")
+    worker.job = {"name": "step", "started": time.time(), "ended": None, "result": ""}
+    page = real_page
+    for width, height in ((1280, 800), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.go("build")
+        page.locator("#job-stop").wait_for()
+        page.wait_for_timeout(300)
+        stop, talk = page.locator("#job-stop").bounding_box(), page.locator("#talk-open").bounding_box()
+        assert talk["y"] + talk["height"] <= stop["y"]
+
+
+def test_several_pages_of_a_gallery_arrive_also_after_a_refused_try(project, worker, real_page):
+    """Only the last page arrived with its links. And if something else ran, the second try sent no links at all."""
+    page = real_page
+    page.go("research")
+    page.locator("#list-paste summary").click()
+    box = page.locator("#list-pasted")
+    for name in ("owl", "fox"):
+        box.press_sequentially(name)
+        page.evaluate("""name => {
+            const data = new DataTransfer();
+            data.setData("text/html", `<a href="https://devpost.com/software/${name}">${name}</a>`);
+            document.getElementById("list-pasted").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+        }""", name)
+    page.route("**/api/plan/start", lambda route: route.fulfill(status=400, json={"detail": "Something is already running."}))
+    page.get_by_role("button", name="Add these entries").click()
+    page.get_by_text("Something is already running.").wait_for()
+    page.unroute("**/api/plan/start")
+    page.get_by_role("button", name="Add these entries").click()
+    page.get_by_text("Reading the list now.").wait_for()
+    text = (project / ".allnighter" / "pasted-list.html").read_text(encoding="utf-8")
+    assert "software/owl" in text and "software/fox" in text
+
+
 # ---------- Several members at once ----------
 
 def test_research_goes_on_beside_everything_else(project, worker, monkeypatch):
     searches = []
-    monkeypatch.setattr(plan_page, "Worker", lambda project, log, is_step: searches.append(FakeWorker(project, log, is_step)) or searches[-1])
+    monkeypatch.setattr(plan_page, "Worker", lambda project, log, beside: searches.append(FakeWorker(project, log, beside)) or searches[-1])
     monkeypatch.setattr(FakeWorker, "start", lambda self, name, commands: self.log.write_text("", encoding="utf-8") and None or setattr(self, "started", commands) or setattr(self, "job", {"name": name, "started": 1, "ended": None, "result": ""}))
     prepare(project, TASK)
     app = open_app(project, worker)
     press(app, "start", what="step", agent="claude")
     press(app, "research", topic="--version", agent="claude")
-    assert searches[0].started == [["research", "--agents", "claude", "--", "--version"]] and not searches[0].is_step, "a question is never read as an option"
+    assert searches[0].started == [["research", "--agents", "claude", "--", "--version"]] and searches[0].beside == "research", "a question is never read as an option"
     assert "Write what you want to know" in press(app, "research", 400, topic=" ", agent="claude")["detail"]
     for _ in range(2):
         press(app, "research", topic="Who judges?", agent="claude")

@@ -11,6 +11,7 @@ import tempfile
 from langchain_core.runnables import RunnableLambda
 
 from allnighter.agents import AGENTS, NO_RIGHTS
+from allnighter.git_tools import run_program
 from allnighter.models import get_choice, make_options
 
 ANSWER_TIMEOUT = 120  # seconds
@@ -29,8 +30,8 @@ def read_response(output):
             data = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if data.get("event") == "result":
-            return data["result"].get("response") or ""
+        if isinstance(data, dict) and data.get("event") == "result":
+            return (data.get("result") or {}).get("response") or ""
     return ""
 
 
@@ -76,10 +77,7 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
             command.append(question)
             question = ""
         try:
-            result = subprocess.run(
-                command, input=question, cwd=empty_folder, timeout=timeout,
-                capture_output=True, text=True, encoding="utf-8", errors="replace",
-            )
+            result = run_program(command, question, empty_folder, timeout)
         except subprocess.TimeoutExpired:
             spent.append((agent, asked // 4))
             raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {timeout // 60} minutes.")
@@ -89,7 +87,7 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
     answer = (read_response(result.stdout) if by_input else result.stdout).strip()
     spent.append((agent, (asked + len(answer)) // 4))
     if result.returncode != 0 or not answer:
-        lines = (answer or result.stderr).strip().splitlines()
+        lines = (answer or result.stderr.strip() or result.stdout).strip().splitlines()
         reason = next((line for line in reversed(lines) if "error" in line.lower()), " ".join(lines)[-200:])[:300]
         raise RuntimeError(f"{AGENTS[agent]['name']} did not give an answer. {reason}".strip())
     return answer

@@ -195,7 +195,7 @@ def keep_in_sync(project, server):
                     print(said, flush=True)
                     share(project)
                 join_goal(project, server.worker)
-        except (OSError, ValueError, RuntimeError) as error:  # without this, one bad moment would end the exchange with the team for good
+        except Exception as error:  # without this, one bad moment, such as a busy database, would end the exchange with the team for good
             print(f"Couldn't sync with the team: {error}", flush=True)
         if settings_path(project).exists():
             try:
@@ -230,8 +230,10 @@ def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
 
 def make_server(project, port):
     worker = Worker(project)
-    server = uvicorn.Server(uvicorn.Config(create_app(project, worker), host=THIS_COMPUTER, port=port, log_level="warning"))
+    app = create_app(project, worker)
+    server = uvicorn.Server(uvicorn.Config(app, host=THIS_COMPUTER, port=port, log_level="warning"))
     server.worker = worker
+    server.stop_others = app.state.stop_others
     return server
 
 
@@ -244,5 +246,6 @@ def run_server(project, server):
         server.run()
     finally:
         server.worker.stop()  # nobody could see or stop it any more
+        server.stop_others()  # the agents in the chat, and those that look something up
         put(project, f"active/{get_person(project)}/app", False)
         share(project)

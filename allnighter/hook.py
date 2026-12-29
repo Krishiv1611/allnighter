@@ -24,6 +24,7 @@ from allnighter.locks import RENEW_AFTER, WORK_LASTS, end_turn
 from allnighter.notes import get_role, hear, make_activity_note, make_note, may_change_project
 from allnighter.proof import is_test_command
 from allnighter.roles import can_edit
+from allnighter.secrets_filter import hide_secrets
 from allnighter.settings import find_project, get_test_commands
 from allnighter.storage import read_events, read_first_prompt, save_event
 from allnighter.tasks import NAMES_STEP, OUR_PROMPTS, TALK_PROMPT, split_into_turns
@@ -43,7 +44,7 @@ def is_repeated_prompt(session, event):
     if event["agent"] != "antigravity":
         return False
     prompts = [earlier["text"] for earlier in session if earlier["kind"] == "prompt"]
-    return bool(prompts) and prompts[-1] == event["text"]
+    return bool(prompts) and prompts[-1] == hide_secrets(event["text"])
 
 
 def record_opened_task(project, agent, data):

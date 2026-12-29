@@ -121,7 +121,12 @@ function makeRoleMenu(agent, roles) {
   }
   menu.addEventListener("change", async () => {
     menu.blur();
-    await sendToAllnighter("role", { agent: agent.id, role: menu.value });
+    try {
+      await sendToAllnighter("role", { agent: agent.id, role: menu.value });
+    } catch (error) {
+      menu.value = agent.role; // what still counts
+      alert(error.message);
+    }
     refresh();
   });
   return menu;

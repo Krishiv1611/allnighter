@@ -6,7 +6,6 @@ uses this file, so it needs only Python's standard library.
 import json
 import re
 import secrets
-import shutil
 import time
 from datetime import datetime
 from pathlib import Path
@@ -228,8 +227,10 @@ def put_files_away(project, hackathon):
     try:
         for name in ITS_FILES:
             if (home / name).exists():
-                shutil.move(home / name, folder / name)
+                (home / name).rename(folder / name)  # all of it or nothing, unlike shutil.move
     except OSError as error:
+        if not any(folder.iterdir()):
+            folder.rmdir()
         raise ValueError(f"Another program uses a file of the last hackathon. Close it, then try again. {error}")
     write_settings(project, {**read_settings(project), "apis": {}, "hackathon": hackathon})
     return folder
@@ -367,6 +368,10 @@ def change_deadline(project, deadline):
     brief = get(project, "brief")
     if brief is None:
         raise ValueError("Read the hackathon first.")
+    try:  # the page sends UTC. A start without a time zone means the one of the deadline, so that must stay
+        deadline = datetime.fromisoformat(deadline).astimezone(datetime.fromisoformat(brief["deadline"]).tzinfo).isoformat() if re.search(r"(Z|[+-]\d\d:?\d\d)$", deadline) else deadline
+    except ValueError:
+        pass  # check_brief explains it
     put(project, "brief", check_brief({**brief, "deadline": deadline}))
 
 

@@ -229,8 +229,9 @@ def send_board(project, team_url, me, sent):
         for name, old, new, _ in changes:  # one of them belongs to somebody else by now. The others still have to arrive
             try:
                 push_lock(project, team_url, name, old, new)
-            except ValueError:
-                pass
+            except ValueError as error:
+                if "rejected]" not in str(error):  # GitHub is away, so the lock is still there and we try again
+                    raise
     for name, _, new, holder in changes:
         remember(project, name, new, holder)
     return newest

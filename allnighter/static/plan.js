@@ -170,7 +170,7 @@ function showNow() {
   find("now-title").textContent = title;
   find("now-text").textContent = text;
   const list = { fix: plan.check?.problems, improve: plan.ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`) }[step] || [];
-  const known = Object.entries(plan.about).map(([person, text]) => `${person === "me" ? "You" : person}: ${text}`);
+  const known = Object.entries(plan.about).map(([person, text]) => `${describePerson(person)}: ${text}`);
   const looksForIdeas = ["adopt", "explore", "idea"].includes(step);
   const shown = looksForIdeas ? known : list;
   redraw("now-list", shown, () => makeItems(shown));
@@ -372,7 +372,7 @@ function makeTask(task) {
   const people = [...new Set([...plan.people.map((person) => person.name), task.person].filter(Boolean))];
   const owners = makeElement("div", "owners");
   owners.append(
-    makeMenu(`Who does "${task.title}"`, [["", "Anyone"], ...people.map((name) => [name, name === "me" ? "You" : name])], task.person, change("person")),
+    makeMenu(`Who does "${task.title}"`, [["", "Anyone"], ...people.map((name) => [name, describePerson(name)])], task.person, change("person")),
     makeMenu(`Which agent does "${task.title}"`, [["", "Any agent"], ...plan.agents.filter((agent) => agent.here || !agent.left_out || agent.id === task.agent).map((agent) => [agent.id, agent.name])], task.agent, change("agent")),
   );
   const buttons = makeElement("div", "inline");
@@ -431,7 +431,7 @@ function showPeople() {
       ...(plan.old.includes(person.name) ? [makeElement("span", "notice", "Has an old Allnighter, which doesn't see who does what. They should install the new one now.")] : []),
     );
     if (person.status === "invited") words.append(makeElement("span", "detail", hasTeam ? "They have to accept GitHub's invitation, and run: allnighter team on" : "On your list. They can't see this plan yet."));
-    else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${used.toLocaleString()} new tokens used by the loop`].filter(Boolean).join(", ")));
+    else words.append(makeElement("span", "detail", [agents || "No agent yet", person.status === "away" && `here ${describeAgo(person.seen)}`, used && `${used.toLocaleString()} new tokens used`].filter(Boolean).join(", ")));
     item.append(face, words);
     if (!isUs) item.append(makeButton("Remove", async () => {
       const lose = hasTeam ? " They lose the team's private repository on GitHub." : "";
@@ -520,19 +520,21 @@ find("start-fresh").addEventListener("click", async () => {
 connectStart("start-scan", "scan-result", () => ({ what: "scan" }));
 connectStart("start-hunt", "scan-result", () => ({ what: "hunt", agent: getChosenAgent() }));
 find("list-pasted").addEventListener("paste", (event) => {
-  copiedLinks = keepLinks(event.clipboardData.getData("text/html"));
+  copiedLinks += keepLinks(event.clipboardData.getData("text/html")); // people paste one page of a gallery after another
 });
-connectForm("list-form", "plan/start", (fields) => {
-  const data = { what: "scan", link: fields.link.value, pasted: fields.pasted.value && (copiedLinks || fields.pasted.value) };
-  copiedLinks = "";
-  return data;
-}, "Reading the list now.");
+find("list-pasted").addEventListener("input", () => { if (!find("list-pasted").value) copiedLinks = ""; });
+find("list-form").addEventListener("reset", () => { copiedLinks = ""; }); // only when the list has arrived
+connectForm("list-form", "plan/start", (fields) => ({ what: "scan", link: fields.link.value, pasted: fields.pasted.value && (copiedLinks || fields.pasted.value) }), "Reading the list now.");
 find("all-rivals").addEventListener("click", async () => {
-  allRivals = await (await fetch("/api/rivals")).json();
+  try {
+    allRivals = JSON.parse(await ask("/api/rivals"));
+  } catch (error) {
+    alert(error.message);
+  }
   refresh();
 });
 find("free-step").addEventListener("click", () => {
-  if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { name: plan.step });
+  if (confirm("Has this agent stopped? Then others may do this step.")) act("free", { holder: plan.holder });
 });
 find("skip-step").addEventListener("click", () => {
   if (confirm(`Go on without this step: "${STEPS[plan.step][0]}"? The whole team goes on without it.`)) act("skip", { step: plan.step });

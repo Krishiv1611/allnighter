@@ -309,6 +309,22 @@ def test_a_missing_youtube_video_is_noticed(monkeypatch, status, words):
     assert asked[0].startswith("https://www.youtube.com/oembed?") and "youtu.be%2Fabc" in asked[0]
 
 
+@pytest.mark.parametrize("address", ["http://localhost:PORT", "https://example..com/", "https://a b.com:x/"])
+def test_an_address_that_is_none_is_a_plain_problem(project, address):
+    """A README said http://localhost:PORT, and the last check ended with an error of its own, again and again until the night was over."""
+    from allnighter.evidence import check_proof
+    from allnighter.explore import find_real_address
+    from allnighter.own_app import answers
+    from allnighter.sources import download
+
+    assert "can't be reached" in final_check.open_link(address)
+    assert check_proof(project, address)[0] is False
+    assert not answers(address)
+    with pytest.raises(ValueError, match="couldn't be reached"):
+        download(address)
+    assert find_real_address(address + "/grounding-api-redirect").startswith(address)
+
+
 def test_a_click_finds_the_button_and_a_text_that_was_there_proves_nothing(project):
     pytest.importorskip("playwright")
     (project / "index.html").write_text(

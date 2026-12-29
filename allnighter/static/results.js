@@ -243,9 +243,13 @@ function showVideo() {
   if (address && find("video").getAttribute("src") !== address) find("video").src = address;
   find("video-title").textContent = video ? "The finished video" : "No video yet";
   find("video-text").textContent = pictures.video ? [`${video?.seconds} seconds.`, video?.voice && `Voice: ${video.voice}.`, video?.music && `Music: ${video.music}.`].filter(Boolean).join(" ")
-    : video ? `The video is on ${video.person}'s laptop. Ask them for the file.` : "An agent writes the story first, as its step. After that, these buttons build the video again without AI.";
+    : video ? describeVideoPlace(video) : "An agent writes the story first, as its step. After that, these buttons build the video again without AI.";
   find("scenes-block").hidden = !pictures.overview;
   if (pictures.overview) find("overview").src = `/api/file/overview?${pictures.overview}`;
+}
+
+function describeVideoPlace(video) {
+  return video.person === plan.me ? "You made the video, but its file isn't in this folder. Make it again, or look on your other laptop." : `The video is on ${video.person}'s laptop. Ask them for the file.`;
 }
 
 // ---------- Submit: everybody sees the answers, so any of you can hand them in ----------
@@ -255,7 +259,7 @@ function showSubmission() {
   find("submission-block").hidden = !submission?.text;
   if (submission?.text && find("submission").textContent !== submission.text) find("submission").textContent = submission.text;
   find("submission-video").textContent = !submission ? "An agent writes them when the video is ready." : !video ? "There is no video yet."
-    : pictures.video ? "The video is on this laptop: .allnighter/video/final.mp4" : `The video is on ${video.person}'s laptop.`;
+    : pictures.video ? "The video is on this laptop: .allnighter/video/final.mp4" : describeVideoPlace(video);
   redraw("met", answers, () => answers.map(({ name, answer, state }) => {
     const item = makeElement("li", state === "opened" ? "met" : "", name);
     const before = { opened: "Opens for a stranger: ", broken: "Doesn't open for a stranger: ", said: "The agent says: ", missing: "Not answered yet" }[state];
@@ -330,7 +334,6 @@ find("job-close").addEventListener("click", () => {
   closedJob = plan.job.started;
   showJob();
 });
-find("copy-submission").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(plan.submission.text);
-  find("copy-result").textContent = "Copied.";
-});
+find("copy-submission").addEventListener("click", () => copyText(find("submission"), find("copy-result")));
+// The button "Talk to an agent" stays above this bar. Otherwise it lies on its button "Stop".
+new ResizeObserver(() => document.body.style.setProperty("--job-height", `${find("job").offsetHeight}px`)).observe(find("job"));

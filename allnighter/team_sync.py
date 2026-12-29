@@ -16,6 +16,7 @@ from allnighter.code_version import list_changed_names
 from allnighter.git_tools import DETACHED
 from allnighter.github import find_repository
 from allnighter.locks import notice_locks, send_board
+from allnighter.settings import write_file
 from allnighter.shared_handoff import make_shared_handoff
 from allnighter.storage import read_events
 from allnighter.tasks import ONE_DAY, find_tasks
@@ -40,9 +41,7 @@ def read_json(path, default):
 
 
 def write_json(path, data):
-    new_path = path.with_suffix(".new")
-    new_path.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    new_path.replace(path)
+    write_file(path, json.dumps(data, indent=1))
 
 
 def read_team(project):
@@ -135,8 +134,11 @@ def save_for_team(project):
 def start_saving(project, now=False):
     """Start a separate program that saves soon. Several edits share one save."""
     waiting = allnighter_file(project, "team_waiting")
-    if not now and waiting.exists() and time.time() - waiting.stat().st_mtime < WAIT + 60:
-        return  # a program is already waiting, and it will include this change
+    try:
+        if not now and time.time() - waiting.stat().st_mtime < WAIT + 60:
+            return  # a program is already waiting, and it will include this change
+    except FileNotFoundError:
+        pass  # nobody waits, or it has just begun to save
     waiting.touch()
 
     subprocess.Popen(

@@ -2,7 +2,7 @@
 import re
 
 # Keys with a well-known shape: OpenAI, GitHub, AWS, login tokens, Google, Slack,
-# Stripe, Groq and Hugging Face.
+# Stripe, Groq, Hugging Face, npm, Supabase, xAI and GitLab.
 KNOWN_KEYS = re.compile(
     r"(?<![A-Za-z0-9])(?:"  # a key starts a word, so "task-management" isn't one
     r"sk-[A-Za-z0-9_-]{16,}"
@@ -17,6 +17,10 @@ KNOWN_KEYS = re.compile(
     r"|gsk_\w{20,}"
     r"|hf_[A-Za-z0-9]{20,}"
     r"|npm_[A-Za-z0-9]{30,}"
+    r"|sb_secret_[\w-]{20,}"
+    r"|AQ\.[\w-]{35,}"
+    r"|xai-[A-Za-z0-9]{40,}"
+    r"|glpat-[\w-]{20,}"
     r")"
 )
 

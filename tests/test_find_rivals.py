@@ -402,6 +402,35 @@ def test_projects_without_code_get_no_card(project, monkeypatch):
     assert [card["name"] for card in competitors.fetch_cards(project, [{"name": "App 1", "page": "https://x.example"}, {"name": "a/b", "page": ""}])] == ["a/b"]
 
 
+def test_two_pages_that_differ_only_after_the_question_mark_are_both_kept(project, monkeypatch, capsys):  # noqa: F811
+    """The second one replaced the first, so its rules were gone, and the page said that both were read."""
+    pages = {"https://hack.example/page?id=rules": "Weights: impact 40%", "https://hack.example/page?id=prizes": "First prize: 500 dollars"}
+    monkeypatch.setattr(sources, "download", lambda address: httpx.Response(200, text=f"<p>{pages[address]}</p>", headers={"content-type": "text/html"}, request=httpx.Request("GET", address)))
+    for _ in range(2):  # reading again replaces what this page said before
+        assert sources.read_sources(project, [*pages]) == 2
+    saved = [path.read_text(encoding="utf-8") for path in sources.sources_folder(project).glob("*.txt")]
+    assert len(saved) == 2 and all(any(text in page for page in saved) for text in pages.values())
+
+
+def test_a_card_that_was_cut_off_is_read_again(project, monkeypatch):  # noqa: F811
+    """Stop can end a scan while it writes. Then every later scan and ranking failed at this file."""
+    monkeypatch.setattr(competitors, "run_gh", lambda *_: "# App")
+    monkeypatch.setattr(competitors, "ask", lambda *_: {"tree": [{"path": "app.py", "type": "blob"}]})
+    folder = competitors.cards_folder(project)
+    folder.mkdir(parents=True)
+    (folder / "asha__app.json").write_text('{"name": "asha/app", "read')
+    rival = {"name": "asha/app", "pushed": "x", "description": "", "homepage": "", "license": ""}
+    assert competitors.fetch_card(project, rival)["readme"] == "# App"
+
+
+def test_a_scan_that_fails_in_an_unexpected_way_does_not_stop_the_step(github, project, monkeypatch, capsys):  # noqa: F811
+    put(project, "brief", {**BRIEF, "deadline_time": NOW + 24 * HOUR})
+    put(project, "scanned", {"time": NOW - 30 * HOUR})
+    monkeypatch.setattr(find_rivals, "scan", lambda project: {}["search"])
+    find_rivals.scan_if_old(project)
+    assert "didn't work" in capsys.readouterr().out
+
+
 def test_an_agent_decides_which_similar_projects_get_on_the_list(project, github):
     """A search for similar ideas once put 162 projects on the list that nobody had read. One of them was a music app."""
     put(project, "rivals", [{"name": "old/music-app", "description": "", "stars": 0, "pushed": "", "sure": "similar"}])

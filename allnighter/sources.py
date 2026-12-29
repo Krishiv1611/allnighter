@@ -33,6 +33,9 @@ SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template"}
 BLOCK_TAGS = {"p", "div", "li", "br", "tr", "h1", "h2", "h3", "h4", "h5", "section", "table", "ul", "ol", "dt", "dd"}
 
 
+NO_ANSWER = (httpx.HTTPError, httpx.InvalidURL, UnicodeError)  # also "http://localhost:PORT", which is no address at all
+
+
 class PageReader(HTMLParser):
     """Collect the visible text and the links of a page."""
 
@@ -85,7 +88,7 @@ def download(address):
     save_it = "Open it in your browser, save it as HTML, PDF or text, then run: allnighter read <that file>"
     try:
         answer = httpx.get(address, timeout=30, follow_redirects=True, headers=BROWSER)
-    except httpx.HTTPError as error:
+    except NO_ANSWER as error:
         raise ValueError(f"couldn't be reached ({type(error).__name__}). {save_it}")
     if answer.status_code in (401, 403, 429) or "<title>Just a moment" in answer.text[:2000]:
         raise ValueError(f"doesn't let programs read it. {save_it}")
@@ -107,6 +110,15 @@ def has_sources(project):
     return any(sources_folder(project).glob("*"))
 
 
+def find_place(project, slug, origin):
+    """A file of its own for each page. Two addresses can differ only in what this name leaves out, such as ?tab=rules."""
+    number, path = 1, sources_folder(project) / f"{slug}.txt"
+    while path.exists() and path.read_text(encoding="utf-8").splitlines()[:1] != [f"Source: {origin}"]:
+        number += 1
+        path = sources_folder(project) / f"{slug}-{number}.txt"
+    return path
+
+
 def save_text(project, name, origin, lines, seen):
     """Save the page without the menu at its start and end that an earlier page had too. Returns the file and its size.
 
@@ -120,7 +132,7 @@ def save_text(project, name, origin, lines, seen):
         print(f"  This page is longer than {MAX_TEXT:,} characters, and the rest is cut. Search the page itself for more: {origin}")
         text = text[:MAX_TEXT]
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[-60:] or "page"
-    path = sources_folder(project) / f"{slug}.txt"
+    path = find_place(project, slug, origin)
     path.write_text(f"Source: {origin}\n\n{text}\n", encoding="utf-8")
     return path, len(text)
 

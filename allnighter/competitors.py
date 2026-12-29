@@ -84,13 +84,20 @@ def cards_folder(project):
     return Path(project) / ".allnighter" / "cards"
 
 
+def read_card(path):
+    """{} if we don't have it, or if somebody pressed Stop while it was written."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
 def fetch_card(project, rival):
     """Read a rival's README and file names. Kept on this computer until the project changes."""
     path = cards_folder(project) / f"{rival['name'].replace('/', '__')}.json"
-    if path.exists():
-        card = json.loads(path.read_text(encoding="utf-8"))
-        if card["pushed"] == rival["pushed"] and card.get("length") == README_LENGTH:  # an older version of Allnighter read less
-            return card
+    card = read_card(path)
+    if card.get("pushed") == rival["pushed"] and card.get("length") == README_LENGTH:  # an older version of Allnighter read less
+        return card
     try:
         readme = run_gh(project, "api", f"repos/{rival['name']}/readme", "-H", "Accept: application/vnd.github.raw")
     except ValueError as error:

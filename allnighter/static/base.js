@@ -32,10 +32,24 @@ async function sendToAllnighter(path, data) {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Allnighter": "1" },
     body: JSON.stringify(data),
-  });
-  const answer = await response.json();
-  if (!response.ok) throw new Error(answer.detail);
+  }).catch(() => null);
+  if (!response) throw new Error("Allnighter doesn't answer. Is it still open?");
+  const answer = await response.json().catch(() => null); // no JSON: an error inside Allnighter
+  if (!response.ok) throw new Error(typeof answer?.detail === "string" ? answer.detail : "Something went wrong inside Allnighter. Please try it again.");
   return answer;
+}
+
+// Copy a text, and say in `result` if it worked. Otherwise the text that stands in `source` is selected, so that the keyboard can copy it.
+async function copyText(source, result) {
+  try {
+    await navigator.clipboard.writeText(source.textContent);
+    result.className = "result";
+    result.textContent = "Copied.";
+  } catch {
+    getSelection().selectAllChildren(source);
+    result.className = "result bad";
+    result.textContent = "This window may not copy. The text is selected now, so press Ctrl+C.";
+  }
 }
 
 // Don't replace a menu or a text field while someone is using it.
@@ -77,12 +91,14 @@ function connectForm(id, path, makeData, doneText) {
   const result = makeElement("p", "result");
   result.setAttribute("role", "status");
   form.append(result);
+  let isSending = false;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (isSending) return; // two quick presses of Enter are one message
     const button = event.submitter || form.querySelector("button");
     const data = makeData(form.elements);
     if (!data) return; // the person changed their mind
-    button.disabled = true;
+    isSending = button.disabled = true;
     try {
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
@@ -93,7 +109,7 @@ function connectForm(id, path, makeData, doneText) {
       result.className = "result bad";
       result.textContent = error.message;
     }
-    button.disabled = false;
+    isSending = button.disabled = false;
     refresh();
   });
 }

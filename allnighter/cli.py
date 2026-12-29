@@ -289,6 +289,9 @@ def main(arguments=None):
     # Agents often print symbols that the default Windows terminal can't show.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    # And agents write their files in UTF-8. Windows would read them from a pipe in an old alphabet.
+    if hasattr(sys.stdin, "reconfigure") and not sys.stdin.isatty():
+        sys.stdin.reconfigure(encoding="utf-8-sig", errors="replace")
 
     # Everything after "--" is a command to run, as in: allnighter evidence run "..." -- python agent.py
     arguments = sys.argv[1:] if arguments is None else arguments

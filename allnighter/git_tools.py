@@ -1,4 +1,4 @@
-"""Run Git for team mode, quietly and safely."""
+"""Run Git and other programs, quietly and safely."""
 import os
 import re
 import shutil
@@ -95,6 +95,18 @@ def stop(process):
     else:
         os.killpg(process.pid, 9)
     process.wait()
+
+
+def run_program(command, text, folder, timeout):
+    """Like subprocess.run, but the time limit also ends what the program started. An agent from npm is a .cmd file that
+    starts another program, and that one would go on and keep us waiting. Returns the same, with text."""
+    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=os.name != "nt")
+    try:
+        output, problem = process.communicate(text.encode("utf-8"), timeout)
+    except subprocess.TimeoutExpired:
+        stop(process)
+        raise
+    return subprocess.CompletedProcess(command, process.returncode, output.decode("utf-8", errors="replace"), problem.decode("utf-8", errors="replace"))
 
 
 def git(project, *arguments, text=None, index=None, timeout=120):

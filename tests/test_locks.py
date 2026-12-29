@@ -202,3 +202,22 @@ def test_a_person_can_free_what_a_teammates_agent_holds(both_in_team):
     sync(asha, krish)
     assert find_holder(read_rows(krish), "video") == ""
     assert ask(krish, "video", "codex") == "krish/codex", "it is free for everybody, not only for the one who pressed"
+
+
+def test_a_lock_that_did_not_reach_github_is_sent_again(both_in_team, monkeypatch):
+    """The internet broke between the board and the lock. We believed that the step was free, and nobody else could take it for 45 minutes."""
+    krish, asha = both_in_team
+    ask(krish)
+    release(krish, "krish/claude")
+    real = locks.git
+
+    def break_off(project, *arguments, **options):
+        if "push" in arguments and any("allnighter-locks" in word for word in arguments):
+            raise ValueError("fatal: unable to access: Could not resolve host: github.com")
+        return real(project, *arguments, **options)
+
+    monkeypatch.setattr(locks, "git", break_off)
+    assert not save_for_team(krish)
+    monkeypatch.setattr(locks, "git", real)
+    assert save_for_team(krish)
+    assert ask(asha) == "asha/claude"

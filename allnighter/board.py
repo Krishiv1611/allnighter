@@ -30,6 +30,11 @@ SAVE_IF_NEWER = """
 INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
 SET value = excluded.value, person = excluded.person, time = excluded.time WHERE excluded.time > board.time
 """
+# What this laptop writes now always counts, also if its clock stood still or was set back.
+SAVE_OURS = """
+INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
+SET value = excluded.value, person = excluded.person, time = MAX(excluded.time, board.time + 0.001)
+"""
 # Each value of a teammate counts once. Otherwise one from a clock that runs ahead would win again with every fetch.
 CREATE_RECEIVED = "CREATE TABLE IF NOT EXISTS received (place TEXT, key TEXT, time REAL, PRIMARY KEY (place, key))"
 
@@ -54,7 +59,7 @@ def open_board(project):
 
 def put(project, key, value):
     with closing(open_board(project)) as connection:
-        connection.execute(SAVE_IF_NEWER, (key, json.dumps(clean(value)), ME, time.time()))
+        connection.execute(SAVE_OURS, (key, json.dumps(clean(value)), ME, time.time()))
         connection.commit()
 
 
@@ -63,7 +68,7 @@ def add_number(project, key, number):
     with closing(open_board(project)) as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute("SELECT value FROM board WHERE key = ?", (key,)).fetchone()
-        connection.execute(SAVE_IF_NEWER, (key, json.dumps((json.loads(row["value"]) or 0 if row else 0) + number), ME, time.time()))
+        connection.execute(SAVE_OURS, (key, json.dumps((json.loads(row["value"]) or 0 if row else 0) + number), ME, time.time()))
         connection.commit()
 
 
@@ -77,8 +82,13 @@ def read_rows(project):
 
 
 def read_board(project):
-    """What counts now. A key whose newest value is None was removed."""
-    return join_parts({key: row["value"] for key, row in read_rows(project).items() if row["value"] is not None})
+    """What counts now, as {key: value}."""
+    return make_board(read_rows(project))
+
+
+def make_board(rows):
+    """The same from rows that we have read already. A key whose newest value is None was removed."""
+    return join_parts({key: row["value"] for key, row in rows.items() if row["value"] is not None})
 
 
 def join_parts(board):
@@ -116,7 +126,7 @@ def claim(project, key, holder, lasts):
         row = connection.execute("SELECT value, time FROM board WHERE key = ?", (key,)).fetchone()
         if row and now - row["time"] < lasts and json.loads(row["value"]) not in (holder, ""):
             return json.loads(row["value"])
-        connection.execute(SAVE_IF_NEWER, (key, json.dumps(holder), ME, now))
+        connection.execute(SAVE_OURS, (key, json.dumps(holder), ME, now))
         connection.commit()
     return holder
 

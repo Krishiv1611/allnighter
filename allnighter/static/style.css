@@ -123,7 +123,7 @@ nav { display: grid; gap: 2px; }
 /* ---------- The top of each page ---------- */
 
 main { display: flex; flex-direction: column; min-width: 0; }
-.page { flex: 1; padding-bottom: 64px; }
+.page { flex: 1; padding-bottom: 112px; } /* so that the end of a page can be scrolled out from under the button "Talk to an agent" */
 .page > :not(.flood) { margin-inline: var(--pad); }
 .page > :not(.flood) + *, .page > .flood + :not(.how) { margin-top: 48px; }
 .flood { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 24px clamp(24px, 4vw, 64px); padding: clamp(24px, 4vw, 48px) var(--pad); background: var(--stage); color: var(--night); --accent: #1a1330; }
@@ -486,10 +486,10 @@ th.number, td.number { padding-right: 20px; }
 
 /* ---------- Talk to an agent ---------- */
 
-.talk-open { position: fixed; right: 24px; bottom: 20px; z-index: 4; min-height: 50px; padding: 0 22px; border-color: var(--night); border-radius: 99px; background: #ffe14f; box-shadow: 0 4px 0 #a08a1c, 0 10px 24px rgb(0 0 0 / 0.35); color: var(--night); }
+.talk-open { position: fixed; right: 24px; bottom: calc(20px + var(--job-height, 0px)); z-index: 4; min-height: 50px; padding: 0 22px; border-color: var(--night); border-radius: 99px; background: #ffe14f; box-shadow: 0 4px 0 #a08a1c, 0 10px 24px rgb(0 0 0 / 0.35); color: var(--night); }
 .talk-open:hover:enabled { background: #fff0a0; }
 .talk-open.has-news { background: #7fe0c3; box-shadow: 0 4px 0 #3f8a74, 0 10px 24px rgb(0 0 0 / 0.35); }
-.talk { position: fixed; inset: 0 0 0 auto; z-index: 4; display: flex; flex-direction: column; gap: 14px; width: min(430px, 100vw); padding: 20px; background: var(--night); box-shadow: -12px 0 40px rgb(0 0 0 / 0.4); }
+.talk { position: fixed; inset: 0 0 var(--job-height, 0px) auto; z-index: 4; display: flex; flex-direction: column; gap: 14px; width: min(430px, 100vw); padding: 20px; background: var(--night); box-shadow: -12px 0 40px rgb(0 0 0 / 0.4); }
 .talk header { display: flex; align-items: baseline; justify-content: space-between; }
 .talk ul { flex: 1; display: grid; align-content: start; gap: 22px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .talk li { display: grid; gap: 10px; }

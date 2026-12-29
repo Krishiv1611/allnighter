@@ -339,7 +339,7 @@ def scouting(project, night):
                 for finding_id, finding in list_values(read_board(project), "finding").items():
                     if finding_id not in known and finding["person"] == night.person and finding["agent"]:
                         print(f"  Found out beside it: {finding['summary']}", flush=True)
-            except (OSError, ValueError, RuntimeError) as error:  # research is a help. It must never end the night
+            except Exception as error:  # research is a help. Whatever goes wrong with it, such as a busy database, must not end it for the night
                 print(f"  The research beside it stopped: {error}", flush=True)
                 is_over.wait(SHORT_REST)
 
@@ -352,7 +352,7 @@ def scouting(project, night):
         thread.join(30)
         for agent in night.builders:  # if it was in the middle of something, a teammate may look into that now
             release(project, f"{night.person}/{agent}+scout")
-        say_stopped(project, night.person, started, lambda who: "+research" in who)
+        say_stopped(project, night.person, started, lambda who: "+scout" in who)
 
 
 def run(project, agents, person, rounds, hours, max_tokens, goal=0):

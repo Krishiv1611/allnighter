@@ -1,10 +1,12 @@
 import json
 import subprocess
+import threading
 
 import pytest
 
-from allnighter.settings import find_project, find_test_commands, get_test_commands, read_settings
+from allnighter.settings import find_project, find_test_commands, get_test_commands, read_settings, write_settings
 from allnighter.setup_project import turn_on
+from allnighter.team_sync import write_json
 
 ALL_AGENTS = ["claude", "codex", "antigravity"]
 
@@ -150,3 +152,37 @@ def test_hooks_from_the_time_as_lobby_are_replaced(tmp_path):
     turn_on(tmp_path, ["pytest"], ["claude"])
     text = (tmp_path / ".claude" / "settings.local.json").read_text()
     assert "lobby/hook.py" not in text and "allnighter/hook.py" in text
+
+
+def test_a_file_that_somebody_reads_right_now_is_written_a_moment_later(tmp_path):
+    """Windows refuses to replace an open file. Then the button on the page failed, or the team's exchange stopped."""
+    path = tmp_path / "team_state.json"
+    path.write_text("{}")
+    reader = open(path)
+    threading.Timer(0.4, reader.close).start()
+    write_json(path, {"problem": ""})
+    write_settings(tmp_path, {"roles": {"codex": "reviewer"}})
+    assert json.loads(path.read_text()) == {"problem": ""} and read_settings(tmp_path)["roles"] == {"codex": "reviewer"}
+    assert [file.name for file in tmp_path.rglob("*") if file.is_file()] == ["team_state.json", "settings.json"]
+
+
+def test_nobody_reads_half_of_the_settings(tmp_path):
+    """A hook that starts while a role is saved found an empty file, and lost what its agent did."""
+    problems, is_over = [], threading.Event()
+    settings = read_settings(tmp_path)
+    write_settings(tmp_path, settings)
+
+    def read():
+        while not is_over.is_set():
+            try:
+                read_settings(tmp_path)
+            except ValueError as error:
+                problems.append(error)
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    for number in range(150):
+        write_settings(tmp_path, {**settings, "roles": {"codex": f"role{number}"}})
+    is_over.set()
+    reader.join()
+    assert problems == [] and read_settings(tmp_path)["roles"] == {"codex": "role149"}

@@ -122,3 +122,17 @@ def test_only_the_owner_changes_the_name(folder, hub):
         repository.set_name(folder, "safeplate")
     with pytest.raises(ValueError, match="called Night-Owls already"):
         repository.set_name(folder, "Night-Owls")
+
+
+def test_a_new_git_learns_who_we_are(tmp_path, hub, monkeypatch):
+    """Right after our own button had installed Git, the first commit failed with "Please tell me who you are", and so did every commit of the agents."""
+    for name in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"):
+        monkeypatch.setenv(name, str(tmp_path / "nothing"))
+    project = tmp_path / "first"
+    project.mkdir()
+    run_git(project, "init", "-q", "-b", "main")
+    assert "asha/first is on GitHub now" in repository.set_name(project, "first")
+    assert read_git(project, "log", "--format=%an <%ae>").strip() == "asha <asha@users.noreply.github.com>"
+    run_git(project, "config", "user.email", "own@example.com")
+    repository.introduce_to_git(project)
+    assert read_git(project, "config", "user.email").strip() == "own@example.com", "what the person chose stays"

@@ -19,6 +19,7 @@ from allnighter.code_version import get_code_version, list_changed_names, list_p
 from allnighter.competitors import get_own_name
 from allnighter.own_app import is_local
 from allnighter.settings import find_manager, find_parts
+from allnighter.sources import NO_ANSWER
 
 LINK = re.compile(r"https?://[^\s<>\"')\]]+")
 README_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)|(?:href|src)=[\"']([^\"']+)")  # what a reader can click or sees, and no address in an example
@@ -35,7 +36,7 @@ def open_link(address):
         address = f"https://www.youtube.com/oembed?format=json&url={quote(address, safe='')}"
     try:
         status = httpx.get(address, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; Allnighter)"}).status_code
-    except httpx.HTTPError as error:
+    except NO_ANSWER as error:
         return f"can't be reached ({type(error).__name__})"
     if VIDEO_ANSWER in address and status in (400, 404):
         return "isn't a video on YouTube"

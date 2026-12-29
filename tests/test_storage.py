@@ -71,6 +71,10 @@ def test_secrets_are_hidden_before_saving(tmp_path):
         "github_" + "pat_A1b2C3d4E5f6G7h8I9j0K1",
         "gsk_" + "a1B2c3D4e5F6g7H8i9J0k1L2",  # Groq
         "hf_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ",  # Hugging Face
+        "sb_" + "secret_aBcDeFgHiJkLmNoPqRsTuVwXyZ",  # Supabase, which `allnighter new` uses
+        "AQ." + "Ab8RN6aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789",  # Google, since 2025
+        "xai-" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789aBcDeF",
+        "glpat-" + "aBcDeFgHiJkLmNoPqRsT",  # GitLab
     ],
 )
 def test_known_key_formats_are_hidden(secret):

@@ -14,6 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from allnighter.agents import AGENTS, leave_out
+from allnighter.git_tools import run_program
+from allnighter.settings import write_file
 
 KINDS = {
     "think": ("Deciding and testing", "The idea, the council, the plan, testing, the ranking, the choice of proof and our own jury. What they miss, nobody finds later."),
@@ -83,9 +85,7 @@ def save_choice(agent, kind, model="", effort=""):
     choices, path = read_choices(), models_path()
     choices.setdefault(agent, {})[kind] = chosen
     path.parent.mkdir(exist_ok=True)
-    new_path = path.with_suffix(".new")
-    new_path.write_text(json.dumps(choices, indent=1), encoding="utf-8")
-    new_path.replace(path)  # an agent that starts at this moment must never read half a file
+    write_file(path, json.dumps(choices, indent=1))
     return "Saved. It works, and counts from the next step." if chosen else "The default is back."
 
 
@@ -130,7 +130,7 @@ def list_models(agent):
     if agent not in known:
         try:
             command = [shutil.which(AGENTS[agent]["program"]), *AGENTS[agent]["list_models"]]
-            found = READERS[agent](subprocess.run(command, input=AGENTS[agent].get("list_question", ""), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIST_TIMEOUT).stdout)
+            found = READERS[agent](run_program(command, AGENTS[agent].get("list_question", ""), None, LIST_TIMEOUT).stdout)
         except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.TimeoutExpired):
             found = []
         if not found:

@@ -13,9 +13,10 @@ import uvicorn
 from allnighter.handoff import create_handoff
 from allnighter.tasks import make_continue_prompt
 from allnighter.room_client import (
-    call_room, get_project_id, join_room, leave_room, read_room, save_room_settings, share_handoff, sync_room, take_handoff,
+    call_room, download_handoffs, get_project_id, join_room, leave_room, read_room, save_room_settings, share_handoff, sync_room, take_handoff,
 )
 from allnighter.room_server import create_room, create_room_app
+from allnighter.room_state import list_friend_handoffs, room_folder, write_room
 from allnighter.setup_project import turn_on
 from allnighter.storage import save_event
 
@@ -285,3 +286,16 @@ def test_an_old_overlap_is_not_reported(aman, riya_in_room):
     path.write_text(json.dumps(state))
 
     assert send_prompt(aman, "claude", "UserPromptSubmit", {"session_id": "s1", "prompt": "hi"}) == ""
+
+
+def test_a_handoff_stays_in_its_folder(riya):
+    """The room is another laptop. Whatever number it sends, nothing is written anywhere else."""
+    room = {"me": "Riya", "handoffs": [{"id": "../../evil", "from": "Aman"}]}
+    with pytest.raises(ValueError):
+        download_handoffs(riya, room)
+    folder = room_folder(riya)
+    folder.mkdir(exist_ok=True)
+    (folder / "3.json").write_text(json.dumps({"id": "../../evil", "from": "Aman", "goal": "x", "text": "x", "branch": "", "code_version": "", "unpushed": False}))
+    write_room(riya, {"me": "Riya", "handoffs": [], "time": 0})
+    assert [handoff["id"] for handoff in list_friend_handoffs(riya)] == [3] and (folder / "3.md").exists()
+    assert not [path for path in riya.rglob("evil*")] and not (riya.parent / "evil.md").exists()

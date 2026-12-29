@@ -12,9 +12,10 @@ from pathlib import Path
 
 from allnighter import github
 from allnighter.agents import AGENTS
-from allnighter.board import ACTIVE_LASTS, get, list_values, put, read_board, release
+from allnighter.board import ACTIVE_LASTS, ME, get, list_values, put, read_board, read_rows
 from allnighter.git_tools import check_name
 from allnighter.hackathon import find_holder, read_tasks
+from allnighter.locks import set_free
 from allnighter.settings import read_settings, write_settings
 from allnighter.team_sync import read_team, write_json
 
@@ -144,12 +145,38 @@ def remove_member(project, name):
         put(project, f"member/{known}", {"in": False})
         if f"person/{known}" in board:
             put(project, f"person/{known}", None)
-        release(project, f"{known}/")
+    for key, row in read_rows(project).items():
+        if key.startswith("claim/") and row["value"] and row["value"].lower().startswith(f"{name.lower()}/"):
+            set_free(project, team, team["me"] if team else "me", key.removeprefix("claim/"))
     for task_id, task in read_tasks(board).items():
         if task["status"] == "open" and task.get("person", "").lower() == name.lower():
             put(project, f"task/{task_id}", {**board[f"task/{task_id}"], "person": ""})
     where = f" They can still open {team['repository'].removesuffix('-allnighter')} on GitHub. Change that in its settings, if you want to." if team else ""
     return f"{name} isn't in the team any more, and their open tasks are free.{where}"
+
+
+# ---------- Before there was a team ----------
+
+OWN_KEY = re.compile(rf"(person|active|usage|about|vote|named|talk|lessons|push|used)/{ME}(?=/|$)")
+WHO = ("person", "by", "approved_by")
+
+
+def take_name(project, name):
+    """Until now we were "me". Under that name our votes and our chat would be lost, and a teammate would read "you" where we are meant."""
+    for key, row in read_rows(project).items():
+        value, new_key = row["value"], OWN_KEY.sub(rf"\1/{name}", key)
+        if value is None:
+            continue
+        if key.startswith("claim/") and value:
+            new = re.sub(rf"^{ME}/", f"{name}/", value)
+        elif isinstance(value, dict):
+            new = {field: name if field in WHO and text == ME else text for field, text in value.items()}
+        else:
+            new = value
+        if new_key != key:
+            put(project, key, None)
+        if (new_key, new) != (key, value):
+            put(project, new_key, new)
 
 
 # ---------- The usual team ----------

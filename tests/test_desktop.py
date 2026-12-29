@@ -1,7 +1,10 @@
 """The Windows app: its first page, opening and copying projects, and leaving nothing broken behind."""
 import json
 import os
+import sqlite3
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -133,6 +136,61 @@ def test_a_missing_tool_is_shown_and_a_new_one_is_noticed(start, tmp_path, monke
     (tmp_path / "new").mkdir()
     (tmp_path / "new" / "ffmpeg.exe").write_text("")
     assert state()["ffmpeg"] == "ready"
+
+
+def test_two_clicks_open_a_project_once(start, tmp_path):
+    folder = tmp_path / "shop"
+    folder.mkdir()
+    run_git(folder, "init", "-q")
+    with ThreadPoolExecutor(2) as clicks:
+        answers = list(clicks.map(lambda _: ask(start, "open", folder=str(folder)), range(2)))
+    assert answers[0] == answers[1] and len(desktop.servers) == 1
+
+
+def test_one_project_that_cannot_be_read_does_not_hide_the_others(start, tmp_path, monkeypatch):
+    """The first page stayed empty and said "Allnighter was closed"."""
+    for name in ("good", "busy"):
+        (tmp_path / name).mkdir()
+        remember_project(tmp_path / name)
+
+    def read(folder):
+        if folder.endswith("busy"):
+            raise sqlite3.OperationalError("database is locked")
+        return {"brief": {"name": "Test Hack"}}
+
+    monkeypatch.setattr("allnighter.board.read_board", read)
+    assert [(project["name"], project["hackathon"]) for project in start.get("/api/start").json()["projects"]] == [("busy", ""), ("good", "Test Hack")]
+
+
+def test_the_app_opens_again_while_the_last_window_still_closes(tmp_path, monkeypatch):
+    """Its agents need some seconds to stop. Whoever opened Allnighter in that time saw nothing happen, and no reason."""
+    opened, closing = [], [True, True, False]
+
+    @contextmanager
+    def hold_lock(path, problem):
+        if closing.pop(0):
+            raise ValueError(problem)
+        yield
+
+    monkeypatch.setattr(desktop, "HOME", tmp_path)
+    monkeypatch.setattr(desktop, "SECONDS_TO_START", 1)
+    monkeypatch.setattr(desktop.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(desktop.sys, "argv", ["allnighter"])
+    monkeypatch.setattr("allnighter.git_tools.hold_lock", hold_lock)
+    monkeypatch.setattr(desktop, "run_app", lambda: opened.append("a new one"))
+    monkeypatch.setattr(desktop, "open_window", opened.append)
+    monkeypatch.setattr(desktop, "show_problem", opened.append)
+    desktop.main()
+    assert opened == ["a new one"]
+    closing[:] = [True]
+    (tmp_path / "app.address").write_text("http://127.0.0.1:8764")
+    desktop.main()
+    assert opened[1:] == ["http://127.0.0.1:8764"], "and while it is open, the same one comes to the front"
+    (tmp_path / "app.address").unlink()
+    closing[:] = [True] * 1000
+    monkeypatch.setattr(desktop, "SECONDS_TO_STOP", 0)
+    desktop.main()
+    assert "in a minute" in opened[2], "nobody waits for ever without a word"
 
 
 def test_other_websites_cannot_press_the_buttons(start):

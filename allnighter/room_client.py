@@ -113,7 +113,7 @@ def download_handoffs(project, room):
     folder = room_folder(project)
     folder.mkdir(exist_ok=True)
     for handoff in room["handoffs"]:
-        path = folder / f"{handoff['id']}.json"
+        path = folder / f"{int(handoff['id'])}.json"  # a number, so that nothing can be written into another folder
         if handoff["from"] != room["me"] and not path.exists():
             path.write_text(json.dumps(call_room(project, "GET", f"/handoffs/{handoff['id']}")), encoding="utf-8")
 

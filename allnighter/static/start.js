@@ -31,7 +31,11 @@ function makeProject(project, index) {
   const buttons = makeElement("div", "inline");
   if (project.exists) buttons.append(makeButton(project.is_open ? "Go back to it" : "Open", () => openProject(project.folder), "main"));
   buttons.append(makeButton("Take off this list", async () => {
-    await sendToAllnighter("start/forget", { folder: project.folder });
+    try {
+      await sendToAllnighter("start/forget", { folder: project.folder });
+    } catch (error) {
+      find("open-result").textContent = error.message;
+    }
     refresh();
   }, "quiet"));
   item.append(buttons);
@@ -74,17 +78,21 @@ function showStart({ projects, tools, version, friends }) {
   find("version").textContent = `Allnighter ${version}`;
 }
 
+const CLOSED = "Allnighter was closed. Start it again from the Start menu.";
+
 async function refresh() {
-  try {
-    const response = await fetch("/api/start");
-    showStart(await response.json());
-  } catch {
-    find("open-result").textContent = "Allnighter was closed. Start it again from the Start menu.";
+  const response = await fetch("/api/start").catch(() => null);
+  if (!response) {
+    find("open-result").textContent = CLOSED;
+    return;
   }
+  if (find("open-result").textContent === CLOSED) find("open-result").textContent = ""; // it's back
+  if (response.ok) showStart(await response.json());
 }
 
 // A new, a chosen or a copied project: each of them ends in the open project, or says why not.
 async function begin(action, data) {
+  if (document.body.classList.contains("opening")) return; // one after another
   find("open-result").textContent = "";
   document.body.classList.add("opening");
   try {

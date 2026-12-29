@@ -1,6 +1,7 @@
 """A person talks to an agent at any step."""
 import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +10,7 @@ from allnighter.board import get, put, read_board
 from allnighter.cli import main
 from allnighter.hackathon import edit_task, finish_task, list_open_tasks, read_tasks, save
 from allnighter.hook import handle
+from allnighter.notes import take_told
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, find_tasks, get_requests
 from allnighter.storage import read_events
 from tests.helpers import run_git
@@ -176,3 +178,43 @@ def test_a_done_task_is_not_changed(project):
     finish_task(project, task, "works")
     with pytest.raises(ValueError, match="done already"):
         edit_task(project, task, title="x")
+
+
+def test_two_agents_that_look_at_the_same_moment_do_not_both_hear_it(project, monkeypatch):
+    """Otherwise both of them build what the person asked for."""
+    talk.tell(project, "Add an export")
+    unlink = Path.unlink
+
+    def be_too_late(path, *arguments, **options):
+        if path.suffix == ".txt":
+            unlink(path)  # another agent took it after we had read it
+            raise FileNotFoundError(path)
+        return unlink(path, *arguments, **options)
+
+    monkeypatch.setattr(Path, "unlink", be_too_late)
+    assert take_told(project) == ""
+
+
+def test_nobody_reads_half_a_message(project, monkeypatch):
+    """An agent looks after each action, also in the moment between making the file and writing into it. Then the words were lost."""
+    seen, write_text = [], Path.write_text
+
+    def look_meanwhile(path, *arguments, **options):
+        path.touch()
+        seen.append(take_told(project))
+        return write_text(path, *arguments, **options)
+
+    monkeypatch.setattr(Path, "write_text", look_meanwhile)
+    talk.tell(project, "Use blue")
+    assert seen == [""] and "Use blue" in take_told(project)
+
+
+def test_an_answer_that_was_stopped_does_not_look_like_work_later(project):
+    """After Allnighter was closed and opened again, the page said for 50 minutes that an agent is on it."""
+    message = talk.say(project, "Add an export")
+    talk.stop_answer(project, message)
+    assert [(item["state"], item["answer"]) for item in talk.describe_talk(project, {})] == [("failed", "You stopped it.")]
+    answered = talk.say(project, "Why?")
+    talk.answer(project, answered)
+    talk.stop_answer(project, answered)
+    assert talk.describe_talk(project, {})[1]["state"] == "answered", "an answer that came first stays"

@@ -98,6 +98,21 @@ def add_login(krish):
 
 # ---------- Joining ----------
 
+def test_what_we_did_before_the_team_stays_ours(krish, api, no_background):
+    """Until then we are "me". Our vote and our chat were lost, and teammates read that they had chosen the idea themselves."""
+    api.team = {"private": True, "permissions": {"admin": True}}
+    board.put(krish, "vote/me", "MenuGuard")
+    board.put(krish, "talk/me/1a", {"text": "Why?", "time": 1})
+    board.put(krish, "usage/me/claude", 5)
+    board.put(krish, "idea", {"name": "MenuGuard", "approved_by": "me"})
+    board.put(krish, "finding/1", {"person": "me", "topic": "me"})
+    team.start_team(krish, "krish", ["krish"], "krish/shop-allnighter", False)
+    saved = board.read_board(krish)
+    assert (saved["vote/krish"], saved["talk/krish/1a"]["text"], saved["usage/krish/claude"]) == ("MenuGuard", "Why?", 5)
+    assert (saved["idea"]["approved_by"], saved["finding/1"]) == ("krish", {"person": "krish", "topic": "me"})
+    assert not [key for key in saved if "/me" in key]
+
+
 def test_the_owner_creates_the_team_after_agreeing(krish, api, no_background, monkeypatch, capsys):
     monkeypatch.chdir(krish)
     monkeypatch.setattr("builtins.input", lambda question: "y")

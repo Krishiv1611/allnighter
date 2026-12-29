@@ -881,19 +881,20 @@ def run_research(project, options):
     from allnighter.judge import sort_judges
 
     person, agents = get_person(project), options.agents.split(",") if options.agents else sort_judges(project, list_agents(project))
+    topic = options.topic or " ".join(options.command)  # the page writes it after two dashes, because a question can begin with one
     if options.add:
         add_finding(project, options.add, person)
         print("Saved. Your teammates and their agents see it now.")
     elif options.next:
         finding = scout(project, agents, read_team(project), person)
         print(describe_finding(finding) if finding else "Nothing needs research right now.")
-    elif not options.topic:
+    elif not topic:
         print(describe_findings(read_board(project)) or "Nothing new was found out. Look into something with: allnighter research \"<what you want to know>\"")
         return
     else:
         if not agents:
             raise ValueError("Install Claude Code or Antigravity first. One of them does the research.")
-        print(describe_finding(research(project, agents, options.topic, person)))
+        print(describe_finding(research(project, agents, topic, person)))
     share(project)
 
 

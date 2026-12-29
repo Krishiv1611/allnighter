@@ -32,6 +32,18 @@ def need_free_name(folder, owner, name):
         raise ValueError(f"{owner} has a repository called {name} on GitHub already. Choose another name.")
 
 
+def introduce_to_git(project):
+    """A Git that was installed a moment ago refuses every commit, because it doesn't know who we are. Our name on GitHub is enough, only in this project."""
+    if run_git(project, "config", "user.email") is not None:
+        return
+    try:
+        me = github.ask(project, "user")["login"]
+    except ValueError:
+        return  # not signed in. The page says so, and Git says what it needs
+    git(project, "config", "user.name", me)
+    git(project, "config", "user.email", f"{me}@users.noreply.github.com")
+
+
 def make_first_commit(project, name):
     """Everybody must begin with the same commit. Otherwise Git can't join the work of two teammates later."""
     if run_git(project, "rev-parse", "HEAD") is not None:
@@ -51,6 +63,7 @@ def create(project, name):
     need_free_name(project, me, name)
     if get(project, "idea") is None and get(project, "ours") is None:
         put(project, "working_name", name)  # after the idea is chosen, the team hears suggestions for the real one
+    introduce_to_git(project)
     make_first_commit(project, name)
     github.run_gh(project, "repo", "create", name, "--private", "--source", ".", "--remote", "origin")
     send(project)

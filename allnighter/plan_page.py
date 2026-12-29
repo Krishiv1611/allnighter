@@ -6,6 +6,7 @@ board, so all of them see the same plan, and each one uses their own agents.
 import re
 import secrets
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from fastapi import Body, HTTPException
@@ -15,7 +16,7 @@ from allnighter import evidence
 from allnighter.adopt import hand_over
 from allnighter.agent_window import open_from_page
 from allnighter.agents import AGENTS, leave_out
-from allnighter.board import get, list_values, put, read_board, read_rows
+from allnighter.board import ME, get, list_values, make_board, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
@@ -41,7 +42,7 @@ from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.settings import read_settings
 from allnighter.sources import has_sources
 from allnighter.sponsors import COUNTS, get_share
-from allnighter.talk import describe_talk, list_messages, say
+from allnighter.talk import describe_talk, list_messages, say, stop_answer
 from allnighter.team import describe_agreement, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
@@ -113,7 +114,7 @@ def describe_findings(board):
 def describe_searches(searches):
     """Questions that this app gave to an agent, and that have no finding yet."""
     shown = []
-    for search_id, (topic, worker) in searches.items():
+    for search_id, (topic, worker) in list(searches.items()):  # a copy, because a button can change it meanwhile
         job = worker.describe()
         if job["result"] != "finished":
             problem = "" if not job["ended"] else "You stopped it." if job["result"] == "stopped" else (job["lines"] or ["It ended without an answer."])[-1].strip()
@@ -121,7 +122,7 @@ def describe_searches(searches):
     return shown
 
 
-def describe_events(rows, board):
+def describe_events(rows, board, me):
     """What changed for the team lately: the newest first, each with the page where it stands."""
     tasks, events = read_tasks(board), []
     for key, row in rows.items():
@@ -140,28 +141,36 @@ def describe_events(rows, board):
         elif key == "idea":
             text, page = f"chose the idea {value['name']}", "idea"
         elif key == "title":
-            text, page = f"the product is called {value}", "idea"
+            text, page = f"gave the product its name: {value}", "idea"
         elif key == "check" and value.get("problems"):
-            text, page = f"the check found: {value['problems'][0]}", "check"
+            text, page = f"ran the check, and it found: {value['problems'][0]}", "check"
         elif key == "goal":
             text, page = "started the way to first place", "tonight"
         else:
             continue
         who = value.get("person") or value.get("by") or value.get("approved_by") if isinstance(value, dict) else ""
-        events.append({"person": who or row["person"], "text": one_line(text, 160), "page": page, "time": row["time"]})
+        events.append({"person": who or name_writer(row, me), "text": one_line(text, 160), "page": page, "time": row["time"]})
     return sorted(events, key=lambda event: event["time"], reverse=True)[:5]
+
+
+def name_writer(row, me):
+    """Who wrote this. On our own laptop that is ME, also in a team."""
+    return me if row["person"] == ME else row["person"]
 
 
 def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only read)
     rows = read_rows(project)
-    board = read_board(project)
-    follow_team(project, board)
+    board = make_board(rows)  # from the same rows, because news can arrive at any moment
+    with suppress(ValueError):  # a program still uses a file of the last hackathon, so the next look tries again
+        follow_team(project, board)
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
     me = get_person(project)
     step, owner = choose_free_step(board, rows, version, me)  # what is left for us while teammates are busy
     if owner:
         step = choose_step(board, version)
-    check = board.get("check")
+    check, pictures = board.get("check"), find_pictures(project)
+    if "video" not in board or rows["video"]["person"] != ME:
+        pictures.pop("video", None)  # an old file, from another idea or before a teammate made a newer one
     return {
         "name": Path(project).name,
         "me": me,
@@ -169,7 +178,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "repository": get_own_name(project), "usual_team": read_usual_team(),
         "people": describe_people(rows, board, me),
         "old": find_old_versions(rows, board, me, BUILDS_WITH),
-        "events": describe_events(rows, board),
+        "events": describe_events(rows, board, me),
         "goal": describe_goal(board),
         "join": read_settings(project)["join"],
         "findings": describe_findings(board),
@@ -224,8 +233,8 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "check": check and {**check, "is_old": check["code_version"] != version},
         "test": describe_test(board.get("test")),
         "jury": board.get("jury"),
-        "video": board.get("video") and {**board["video"], "person": rows["video"]["person"]},
-        "pictures": find_pictures(project),
+        "video": board.get("video") and {**board["video"], "person": name_writer(rows["video"], me)},
+        "pictures": pictures,
         "voice": board.get("voice", ""),
         "scenes": list_scenes(project),
         "submission": board.get("submission"),
@@ -253,6 +262,17 @@ def get_text(data, name, limit=2000):
     return text.strip()
 
 
+def get_limits(data, hours, tokens):
+    """How long agents may work alone, and how many new tokens they may use. hours, tokens: if the person said nothing."""
+    try:
+        hours, tokens = float(data.get("hours") or hours), int(float(data.get("tokens") or tokens))
+    except (ValueError, OverflowError):
+        raise ValueError("Write the hours and the tokens as a number.")
+    if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
+        raise ValueError("Choose at most 48 hours and 20 million tokens.")
+    return hours, tokens
+
+
 def get_agent(project, data):
     if data.get("agent") not in list_agents(project):
         raise ValueError("Choose an agent that is installed on this laptop.")
@@ -270,12 +290,10 @@ def start_job(project, worker, data):
     if what == "test":
         return worker.start("test", [["run", "--test"]])
     if what == "loop":
-        hours, tokens = float(data.get("hours", 3)), int(data.get("tokens", 3_000_000))
-        if not 0 < hours <= 48 or not 0 < tokens <= 20_000_000:
-            raise ValueError("Choose at most 48 hours and 20 million tokens.")
+        hours, tokens = get_limits(data, 3, TOKENS)
         return worker.start("loop", [["run", "--hours", str(hours), "--max-tokens", str(tokens)]])
     if what == "first":
-        return worker.start("first", [make_command(float(data.get("hours", 0)), int(data.get("tokens", 0)))])
+        return worker.start("first", [make_command(*get_limits(data, HOURS, TOKENS))])
     if what == "replan":
         return worker.start("replan", [["run", "--plan", "--agents", get_agent(project, data)]])
     if what == "scan" and (data.get("link") or data.get("pasted")):
@@ -334,11 +352,13 @@ def change_task(project, data):
 
 
 def free(project, data):
-    """The person says that this agent has stopped, so others may take its step or task."""
-    name = get_text(data, "name", 40)
-    if get(project, f"claim/{name}") is None:
+    """The person says that this agent has stopped, so others may take what it did: this task, or everything that this holder had."""
+    name, holder, rows = get_text(data, "name", 40), get_text(data, "holder", 80), read_rows(project)
+    names = [lock for lock in (key.removeprefix("claim/") for key in rows if key.startswith("claim/")) if lock == name or holder and find_holder(rows, lock) == holder]
+    if not names:
         raise ValueError("Nobody is doing this.")
-    set_free(project, read_team(project), get_person(project), name)
+    for name in names:
+        set_free(project, read_team(project), get_person(project), name)
 
 
 def add_task(project, data):
@@ -351,7 +371,7 @@ def start_talk(project, worker, talks, data):
     if sum(not talk.job["ended"] for talk in talks.values()) >= MOST_TALKS:
         raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
     message = say(project, get_text(data, "text", 4000), get_text(data, "page", 20), get_text(data, "agent", 20))
-    talks[message] = Worker(project, f"talk/{message}.log", is_step=False)
+    talks[message] = Worker(project, f"talk/{message}.log", beside="chat")
     is_busy = worker.job and not worker.job["ended"]
     talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy else [])]])
 
@@ -364,8 +384,9 @@ def start_research(project, searches, data):
     if not topic:
         raise ValueError("Write what you want to know first.")
     agent, search_id = get_agent(project, data), secrets.token_hex(3)
-    searches[search_id] = (topic, Worker(project, f"research-{search_id}.log", is_step=False))
-    searches[search_id][1].start("research", [["research", "--agents", agent, "--", topic]])
+    worker = Worker(project, f"research-{search_id}.log", beside="research")
+    worker.start("research", [["research", "--agents", agent, "--", topic]])
+    searches[search_id] = (topic, worker)
 
 
 def stop_research(searches, data):
@@ -393,10 +414,11 @@ def need_no_talk(project, talks):
             raise ValueError("An agent is doing what you asked for in the chat. Wait for its answer, or stop it there.")
 
 
-def stop_talk(talks, data):
-    if data.get("id") not in talks:
-        raise ValueError("Nobody works on this message any more.")
-    talks[data["id"]].stop()
+def stop_talk(project, talks, data):
+    message = get_text(data, "id", 20)
+    if message in talks:
+        talks[message].stop()
+    stop_answer(project, message)
 
 
 def add_plan(app, project, worker, our_page_only):
@@ -405,11 +427,11 @@ def add_plan(app, project, worker, our_page_only):
     searches = {}  # {ID: (what somebody wants to know, the Worker that looks for it)}
     actions = {
         "talk": lambda data: start_talk(project, worker, talks, data),
-        "talk/stop": lambda data: stop_talk(talks, data),
+        "talk/stop": lambda data: stop_talk(project, talks, data),
         "start": lambda data: need_no_talk(project, talks) or start_job(project, worker, data),
         "stop": lambda data: worker.stop(),
         "first/stop": lambda data: stop_goal(project),
-        "first/join": lambda data: join_by_itself(project, bool(data.get("on")), float(data.get("hours") or HOURS), int(data.get("tokens") or TOKENS)),
+        "first/join": lambda data: join_by_itself(project, bool(data.get("on")), *get_limits(data, HOURS, TOKENS)),
         "research": lambda data: start_research(project, searches, data),
         "research/stop": lambda data: stop_research(searches, data),
         "finding": lambda data: add_finding(project, get_text(data, "text"), get_person(project)) and "",
@@ -447,6 +469,16 @@ def add_plan(app, project, worker, our_page_only):
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),
     }
 
+    def stop_others():
+        """The app closes, and then nobody could see or stop these agents any more."""
+        for message, talk in talks.items():
+            talk.stop()
+            stop_answer(project, message)
+        for _, search in searches.values():
+            search.stop()
+
+    app.state.stop_others = stop_others
+
     @app.get("/api/plan")
     def show_plan():
         return describe_plan(project, worker, talks, searches)
@@ -473,7 +505,7 @@ def add_plan(app, project, worker, our_page_only):
             raise HTTPException(404, "The page can't do that.")
         try:
             said = actions[action](data)
-        except (ValueError, TypeError) as error:
+        except (ValueError, TypeError, OSError, RuntimeError) as error:
             raise HTTPException(400, str(error))
         share(project)
         return {"saved": True, "said": said if isinstance(said, str) else ""}

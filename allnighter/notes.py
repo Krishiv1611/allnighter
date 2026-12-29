@@ -166,10 +166,11 @@ def take_told(project):
     lines = []
     for path in sorted(told_folder(project).glob("*.txt")):
         try:
-            lines.append(f"- {path.read_text(encoding='utf-8')}")
-            path.unlink()
+            text = path.read_text(encoding="utf-8")
+            path.unlink()  # before we use it, because only one agent can do that
         except OSError:
-            pass  # another agent was faster
+            continue  # another agent was faster
+        lines.append(f"- {text}")
     return "\n".join([
         "Allnighter: the person you work for says this to you right now. If it's about your step, follow it, also if it changes what you planned. "
         'Otherwise save it, so that it isn\'t lost, and go on with your step: allnighter task new --title "..." --done-when "..." --kind feature', *lines,

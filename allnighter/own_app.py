@@ -16,6 +16,7 @@ import httpx
 from allnighter.credits import saver
 from allnighter.git_tools import stop
 from allnighter.settings import find_manager, find_parts, read_package, read_settings
+from allnighter.sources import NO_ANSWER
 
 START_TIME = 60  # seconds that an app may need until it answers
 
@@ -33,7 +34,7 @@ def is_local(address):
 def answers(address):
     try:
         httpx.get(address, timeout=10)
-    except httpx.HTTPError:
+    except NO_ANSWER:
         return False
     return True
 

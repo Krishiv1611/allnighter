@@ -1,6 +1,9 @@
 """Find the project and read its settings. The hook uses this, so it stays small."""
 import json
+import time
 from pathlib import Path
+
+WRITE_TRIES = 40  # in 2 seconds
 
 
 def settings_path(project):
@@ -22,6 +25,21 @@ def find_project(folder):
     return None
 
 
+def write_file(path, text):
+    """Swap in a finished file, because an agent or a hook can read it at any moment. Windows refuses that while somebody has the old one open."""
+    new_path = path.with_name(f"{path.name}-{time.time_ns()}.new")  # two programs can write at the same moment
+    new_path.write_text(text, encoding="utf-8")
+    for tries_left in reversed(range(WRITE_TRIES)):
+        try:
+            new_path.replace(path)
+            return
+        except PermissionError:
+            if not tries_left:
+                new_path.unlink()
+                raise
+            time.sleep(0.05)
+
+
 def read_settings(project):
     path = settings_path(project)
     settings = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -35,7 +53,7 @@ def read_settings(project):
 def write_settings(project, settings):
     path = settings_path(project)
     path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    write_file(path, json.dumps(settings, indent=2) + "\n")
 
 
 def set_role(project, agent, role):

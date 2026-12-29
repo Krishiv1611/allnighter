@@ -97,7 +97,7 @@ function makeIdea(idea) {
     bar.firstChild.style.width = `${council.total}%`;
     score.append(makeElement("b", "", String(Math.round(council.total))), makeElement("span", "", "of 100, the council's estimate"), bar);
   }
-  item.append(score, facts, more, makeElement("p", "voters", plan.solo ? "" : voters.length ? `Votes: ${voters.map((name) => (name === "me" ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
+  item.append(score, facts, more, makeElement("p", "voters", plan.solo ? "" : voters.length ? `Votes: ${voters.map((name) => (name === plan.me ? "you" : name)).join(", ")}` : "No votes yet"), buttons);
   return item;
 }
 
@@ -120,7 +120,7 @@ function showIdeas() {
     }, "quiet"));
     return item;
   }));
-  find("chosen-by").textContent = `Chosen by ${idea.approved_by === "me" ? "you" : idea.approved_by}. Every agent builds this:`;
+  find("chosen-by").textContent = `Chosen by ${idea.approved_by === plan.me ? "you" : idea.approved_by}. Every agent builds this:`;
   find("chosen-name").textContent = idea.name;
   find("chosen-line").textContent = idea.one_line;
   const council = describeCouncil(idea.name);
