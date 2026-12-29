@@ -514,7 +514,7 @@ def test_every_page_says_that_nobody_handed_in_the_entry_until_somebody_did(proj
     page.go("research")
     page.reload()
     page.locator("#hand-in").wait_for()
-    assert "Nobody has handed in the entry yet" in page.locator("#hand-in").inner_text() and "min left" in page.locator("#hand-in").inner_text()
+    assert re.match(r"Only \d+ min left, and nobody has said that the entry is handed in", page.locator("#hand-in").inner_text())
     page.get_by_role("link", name="Say that it's done").click()
     page.get_by_role("button", name="Yes, it's handed in").click()
     page.locator("#submitted-undo").wait_for()

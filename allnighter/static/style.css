@@ -239,6 +239,8 @@ main { display: flex; flex-direction: column; min-width: 0; }
 /* ---------- What the others do ---------- */
 
 .together { display: grid; gap: 8px; padding-top: 12px; }
+.hand-in { width: calc(100% - 2 * var(--pad)); max-width: calc(1120px - 2 * var(--pad)) !important; margin: 12px auto 0; font-weight: 600; }
+#submitted-block { margin-bottom: 36px; }
 .clashes { display: grid; gap: 6px; }
 .clashes li, #overlaps li { padding: 8px 14px; border-radius: 10px; background: var(--warn-soft); font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .clashes .age { color: var(--warn); }

@@ -300,7 +300,7 @@ function showHandingIn() {
   redraw("hand-in", [isLate, isLate || Math.floor(now / 60)], () => {
     const link = makeElement("a", "", "Say that it's done");
     link.href = "#/submit";
-    return [isLate ? "The deadline has passed, and nobody has said that your entry was handed in. Look at the hackathon's page now. " : `Nobody has handed in the entry yet, and ${brief ? describeLeft(brief.deadline_time) : ""}. `, link];
+    return [isLate ? "The deadline has passed, and nobody has said that your entry was handed in. Look at the hackathon's page now. " : `Only ${brief ? describeLeft(brief.deadline_time) : ""}, and nobody has said that the entry is handed in. `, link];
   });
   find("submitted-block").hidden = !brief;
   find("submitted-form").hidden = Boolean(submitted);
