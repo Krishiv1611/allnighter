@@ -233,13 +233,18 @@ function showRank() {
     find("rank-text").textContent = !brief ? "First read the hackathon's rules." : rivals ? `${rivals} rivals are waiting. ${plan.has_readme ? "Start it here, or let the agents do it as their step." : "Judges read the README first, and your project has none yet. The agents write it with the first tasks."}` : "First look for rivals on the Research page.";
     return;
   }
-  find("rank-title").textContent = `Place ${ranking.rank} of ${ranking.of}`;
+  const bare = ranking.without_video;
+  const isBare = Boolean(bare && !plan.video); // the video is made at the very end, so until then its points say nothing about our work
+  const shown = isBare ? bare : ranking;
+  const table = isBare ? [...ranking.table].sort((one, other) => bare.totals[other.name] - bare.totals[one.name]) : ranking.table;
+  find("rank-title").textContent = `Place ${shown.rank} of ${ranking.of}${isBare ? ", without the video" : ""}`;
   const old = ranking.is_old ? " The code changed since then." : "";
   // The place that our worst and our best single score would give. One average can be luck.
   const [worst, best] = [ranking.lowest, ranking.highest].map((points) => 1 + ranking.table.filter((row) => row.name !== "us" && row.total > points).length);
-  const between = worst > best ? ` The single scores put us between place ${best} and ${worst}.` : "";
-  const next = ranking.reached ? (worst > ranking.rank ? " That is our target, but not every score agrees." : " We reached our target.") : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
-  find("rank-text").textContent = `${ranking.total} of 100 points. This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${between}${old}${next}`;
+  const between = !isBare && worst > best ? ` The single scores put us between place ${best} and ${worst}.` : "";
+  const next = ranking.reached ? (!isBare && worst > ranking.rank ? " That is our target, but not every score agrees." : " We reached our target.") : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
+  const other = !bare ? "" : isBare ? ` With the video, which comes at the end: place ${ranking.rank} with ${ranking.total} points.` : ` Without the video: place ${bare.rank} with ${bare.total} points.`;
+  find("rank-text").textContent = `${shown.total} of 100 points.${other} This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${between}${old}${next}`;
   const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
   if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
   redraw("gaps", ranking.gaps, () => shorten("gaps", ranking.gaps.map(makeGap), 5));
@@ -248,13 +253,14 @@ function showRank() {
   const { items: seen = [], time: seenAt = 0 } = plan.leaders_have || {};
   find("leaders-text").textContent = seenAt >= ranking.time ? "An agent looked at their live demos, READMEs and code. What we take becomes a task, built our own way." : "After each comparison an agent opens their live demos, READMEs and code, and says here what we take.";
   redraw("leaders", seen, () => shorten("leaders", seen.map(({ feature, who, where, verdict, why }) => makeChecked({ take: "Proven", have: "Unknown", skip: "Outdated" }[verdict], { take: "We take it", have: "We have it", skip: "Not for us" }[verdict], feature, `${who.join(", ")}, seen in the ${where === "readme" ? "README" : where}. ${why}`)), 6));
-  redraw("rivals", ranking.table, () => shorten("rivals", ranking.table.map((entry, index) => {
+  find("bare-head").hidden = !bare;
+  redraw("rivals", [table, bare], () => shorten("rivals", table.map((entry, index) => {
     const isUs = entry.name === "us";
-    const row = makeCells([[index + 1, "number"], [""], [entry.total, "number"], [entry.best || ""]]);
+    const row = makeCells([[index + 1, "number"], [""], [entry.total, "number"], ...(bare ? [[bare.totals[entry.name], "number"]] : []), [entry.best || ""]]);
     if (isUs) row.className = "us";
     row.children[1].append(isUs ? makeElement("b", "", "Our project") : makeProjectLink(entry.name));
     return row;
-  }), Math.max(8, 1 + ranking.table.findIndex((row) => row.name === "us")))); // our own row is always there
+  }), Math.max(8, 1 + table.findIndex((row) => row.name === "us")))); // our own row is always there
 }
 
 // ---------- Video ----------

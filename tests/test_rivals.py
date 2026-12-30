@@ -7,7 +7,7 @@ import pytest
 
 from allnighter import competitors, judge, sources
 from allnighter.board import get, list_values, put, read_board
-from allnighter.hackathon import save
+from allnighter.hackathon import is_target_reached, save
 from tests.helpers import run_git
 from tests.test_hackathon import BRIEF, project  # noqa: F401 (a fixture)
 
@@ -247,3 +247,45 @@ def test_ranking_without_a_readme_is_explained(project):
 def test_scores_are_kept_on_the_board(project, ranked):
     judge.rank(project, ["claude"])
     assert len(list_values(read_board(project), "score")) == 9
+
+
+# ---------- With and without the video ----------
+
+FILMED = [{"name": "Impact", "weight": 60, "means": "a real need"}, {"name": "Quality", "weight": 20, "means": "it works"}, {"name": "Presentation", "weight": 20, "means": "The video shows the project working"}]
+
+
+@pytest.fixture
+def filmed(project, ranked, monkeypatch):
+    """The judges like our product a bit more than the rivals', and we have no video yet."""
+    save(project, "brief", {**BRIEF, "criteria": FILMED})
+
+    def ask_agent(agent, question, **_):
+        parts = re.findall(r"Project (\w)\..*?\n==\w+==\n(.*?)\n==\w+==", question, re.DOTALL)
+        return json.dumps({letter: {"scores": {"Impact": 7 if "OURS" in text else 6.5, "Quality": 7 if "OURS" in text else 6.5, "Presentation": 1 if "OURS" in text else 9}, "best": "b", "gap": "g"} for letter, text in parts})
+
+    monkeypatch.setattr("allnighter.agent_model.ask_agent", ask_agent)
+    return project
+
+
+def test_a_missing_video_hides_no_lead(filmed):
+    ranking = judge.rank(filmed, ["claude"])
+    board = read_board(filmed)
+    bare = judge.rate_without_video(ranking, FILMED)
+    assert ranking["rank"] == 10 and (bare["rank"], bare["total"], bare["left_out"]) == (1, 70.0, ["Presentation"])
+    assert is_target_reached(board) and ranking["gaps"][-1]["criterion"] == "Presentation" and "demo video" not in ranking["missing"]
+    assert judge.describe_place(board).startswith("1 of 10, 70.0/100 without the video")
+    text = judge.describe_ranking(ranking, criteria=FILMED, has_video=False)
+    assert "Rank 10 of 10" in text and "rank 1, 70.0/100" in text and "plan nothing for it yet" in text
+
+
+def test_a_finished_video_counts(filmed):
+    put(filmed, "video", {"file": "video.mp4", "time": 1})
+    ranking = judge.rank(filmed, ["claude"])
+    assert not is_target_reached(read_board(filmed)) and ranking["gaps"][0]["criterion"] == "Presentation"
+    assert judge.describe_place(read_board(filmed)).startswith("10 of 10")
+
+
+@pytest.mark.parametrize("means, is_left_out", [("The video shows it", True), ("A clear demo video", True), ("Good use of video AI", False), ("It works live", False)])
+def test_only_our_own_video_is_left_out(means, is_left_out):
+    criteria = [{"name": "Impact", "weight": 1, "means": ""}, {"name": "Other", "weight": 1, "means": means}]
+    assert bool(judge.drop_video(criteria)) == is_left_out

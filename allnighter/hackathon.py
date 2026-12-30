@@ -686,8 +686,13 @@ def describe_time(brief, now=None):
 
 def is_target_reached(board):
     """We want first place, and one lucky score is no lead."""
+    from allnighter.judge import rate_without_video  # it needs this file
+
     ranking = board.get("ranking")
-    return bool(ranking) and ranking["rank"] == 1 and ranking.get("sure", False)
+    if not ranking or not ranking.get("sure", False):
+        return False
+    bare = None if board.get("video") or "brief" not in board else rate_without_video(ranking, board["brief"]["criteria"])
+    return (bare or ranking)["rank"] == 1
 
 
 def is_stuck(board):
@@ -1228,12 +1233,13 @@ def describe_status(board, version):
     tasks = [task for task in read_tasks(board).values() if task["status"] != "dropped"]
     done = sum(task["status"] == "done" for task in tasks)
     evidence = list_values(board, "evidence").values()
-    ranking = board.get("ranking")
+    from allnighter.judge import describe_place  # it needs this file
+
     lines = [
         f"{brief['name']}: {describe_time(brief)} ({get_phase(brief)})",
         f"Idea: {board['idea']['one_line'] if 'idea' in board else 'not chosen yet'}",
         f"Tasks: {done} of {len(tasks)} done",
-        f"Rank: {ranking['rank']} of {ranking['of']}, {ranking['total']}/100 (an AI estimate)" if ranking else "Rank: not measured yet",
+        f"Rank: {describe_place(board)} (an AI estimate)" if board.get("ranking") else "Rank: not measured yet",
         f"Evidence: {sum(item['verified'] for item in evidence)} of {len(evidence)} verified",
     ]
     lines += [f"Tokens used by {who}: {tokens:,}" for who, tokens in list_values(board, "usage").items()]

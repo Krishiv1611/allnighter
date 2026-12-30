@@ -7,6 +7,7 @@ Each teammate's agents join only if that person says so on their own laptop, bec
 import time
 
 from allnighter.board import get, list_values, put, read_board, read_rows
+from allnighter.judge import describe_place
 from allnighter.hackathon import MOST_ROUNDS, count_idle_rounds, get_freeze_time, get_phase, is_target_reached
 from allnighter.people import find_old_versions
 from allnighter.settings import read_settings, write_settings
@@ -60,7 +61,7 @@ def describe_goal(board):
     goal, ranking = board.get("goal"), board.get("ranking")
     if not goal or "brief" not in board:
         return None
-    place = f"place {ranking['rank']} of {ranking['of']}, {ranking['total']:.0f} of 100" if ranking else "not compared yet"
+    place = f"place {describe_place(board)}" if ranking else "not compared yet"
     if get_phase(board["brief"]) != "build":
         state, text = "over", "New features have stopped, so now it's about repairs, the video and the submission."
     elif is_target_reached(board):

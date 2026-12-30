@@ -1061,3 +1061,20 @@ def test_the_page_shows_what_the_leaders_have(project, real_page):
     text = real_page.inner_text("#leaders")
     assert "We take it" in text and "A sample menu without an account" in text and "Not for us" in text
     real_page.locator("#leaders").screenshot(path=project / "leaders.png")
+
+
+def test_the_page_shows_the_place_with_and_without_the_video(project, real_page):
+    criteria = [{"name": "Impact", "weight": 50, "means": ""}, {"name": "Presentation", "weight": 50, "means": "The video shows it"}]
+    put(project, "brief", {**get(project, "brief"), "criteria": criteria})
+    table = [{"name": "asha/menu", "total": 75.0, "best": "x", "scores": {"Impact": 6, "Presentation": 9}}, {"name": "us", "total": 45.0, "best": "y", "scores": {"Impact": 8, "Presentation": 1}}]
+    ranking = {"time": 100, "rank": 2, "of": 2, "total": 45.0, "lowest": 45, "highest": 45, "found": 1, "code_version": "v", "gaps": [], "judges_said": [], "missing": [], "leaders": [], "table": table}
+    put(project, "ranking", ranking)
+    real_page.go("rank")
+    real_page.wait_for_selector("#rivals tr")
+    assert real_page.inner_text("#rank-title") == "Place 1 of 2, without the video"
+    assert "80 of 100" in real_page.inner_text("#rank-text") and "place 2 with 45 points" in real_page.inner_text("#rank-text")
+    assert "Our project" in real_page.inner_text("#rivals tr:first-child")
+    put(project, "video", {"file": "video.mp4", "seconds": 60, "time": time.time()})
+    real_page.reload()
+    real_page.wait_for_function("document.querySelector('#rank-title').textContent === 'Place 2 of 2'")
+    assert "Without the video: place 1 with 80 points" in real_page.inner_text("#rank-text")

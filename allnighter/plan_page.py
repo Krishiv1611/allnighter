@@ -32,6 +32,7 @@ from allnighter.hackathon import (
 )
 from allnighter.hosting import describe_hosting
 from allnighter.jobs import Worker
+from allnighter.judge import rate_without_video
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
@@ -262,7 +263,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "rival_list": describe_rivals(board)[:MAX_RIVALS],
         "coverage": describe_coverage(board["rivals"], board.get("scanned", {})) if board.get("rivals") else "",
         "closed_lists": [place for place, problem in board.get("scanned", {}).get("problems", {}).items() if problem == CLOSED],
-        "ranking": ranking and {**ranking, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
+        "ranking": ranking and {**ranking, "without_video": rate_without_video(ranking, brief["criteria"]) if brief else None, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
         "history": board.get("history", []),
         "evidence": [{**item, "id": item_id, "running": evidence.is_running(item), "shown": describe_file(project, item["proof"])} for item_id, item in list_values(board, "evidence").items()],
         "proof_plan": board.get("proof_plan"),

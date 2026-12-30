@@ -267,7 +267,7 @@ def describe_improve(project, board):
         describe_judges(board),
         describe_sponsors(board["brief"]),
         f"{hours:.0f} hours until new features stop, so one change may take at most {max(0.5, hours / 4):.1f} hours.",
-        mark_as_data(describe_ranking(board["ranking"])) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
+        mark_as_data(describe_ranking(board["ranking"], criteria=board["brief"]["criteria"], has_video=bool(board.get("video")))) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
         describe_leaders(project, board),
         describe_rounds(board),
         compare_memory(board),
