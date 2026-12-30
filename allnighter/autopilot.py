@@ -50,6 +50,7 @@ from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
 STEP_TIMEOUT = 45 * 60  # seconds
+LAST_CALL = 10 * 60  # seconds before that. Without it, an agent was cut off one minute before its commit
 TESTERS = ("test", "jury")  # steps for an agent that didn't write the code
 RESULT_OF = {"test": "test", "jury": "jury", "evidence": "proof_plan"}  # these end only with a save. Changed code alone would start them again for ever
 REST = 30 * 60  # seconds before we try an agent again that reached its limit
@@ -70,6 +71,7 @@ NEEDS_A_PERSON = {
 }
 PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}\n"
+    "This session is cut off at {end}, whatever you are doing then, so look at the clock. Commit each part that works and is tested. From {last_call} on, start nothing new: commit what works, say in a note what is missing, and finish the task if it is done.\n"
     "Nobody is watching, so don't ask questions. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one sentence about the result.\n"
     + NAMES_STEP + "{name}"
 )
@@ -138,7 +140,8 @@ def show_new_lines(project, output):
 def run_agent(project, agent, skip, step="", name=""):
     """Let one agent do one step. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
-    return run_prompt(project, agent, PROMPT.format(command=allnighter_command(), agent=agent, skipped=skipped, name=name), step, stop_file(project).exists)
+    end, last_call = (time.strftime("%H:%M", time.localtime(time.time() + STEP_TIMEOUT - early)) for early in (0, LAST_CALL))
+    return run_prompt(project, agent, PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, name=name), step, stop_file(project).exists)
 
 
 def run_prompt(project, agent, prompt, step, should_stop):

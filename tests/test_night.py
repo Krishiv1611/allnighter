@@ -167,3 +167,12 @@ def test_it_waits_for_the_end_only_if_that_is_near_and_tokens_are_left(project, 
     begin = world.clock["now"]
     assert words in autopilot.run(project, ["claude"], "me", 5000, 2, tokens, first_place.start_goal(project, "me"))
     assert world.clock["now"] - begin < 3 * HOUR
+
+
+def test_an_agent_knows_when_its_session_ends(tmp_path, monkeypatch):
+    prompts = []
+    monkeypatch.setattr(autopilot, "run_prompt", lambda project, agent, prompt, *_: prompts.append(prompt))
+    monkeypatch.setattr(autopilot.time, "time", lambda: 1_800_000_000)
+    autopilot.run_agent(tmp_path, "claude", set())
+    end, last_call = (time.strftime("%H:%M", time.localtime(1_800_000_000 + minutes * 60)) for minutes in (45, 35))
+    assert f"cut off at {end}" in prompts[0] and f"From {last_call} on" in prompts[0]
