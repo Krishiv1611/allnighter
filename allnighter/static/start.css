@@ -12,7 +12,7 @@
 .project-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 /* The three ways to begin: a whole row is the button */
 .kinds { display: grid; gap: 8px; margin-top: 12px; }
-.kind { justify-content: start; gap: 14px; width: 100%; padding: 12px 14px; border-color: var(--line); border-radius: 8px; background: none; text-align: left; }
+.kind { justify-content: start; gap: 14px; width: 100%; padding: 14px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); text-align: left; }
 .kind .icon { width: 20px; height: 20px; color: var(--link); }
 .more-fields { display: grid; gap: 6px; padding: 4px 0 8px 18px; }
 .more-fields label:not(:first-child) { margin-top: 8px; }

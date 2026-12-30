@@ -34,8 +34,8 @@ PAGES = [
     "idea",
     "rules",
     "research",
-    pytest.param("team", marks=pytest.mark.xfail(reason="Step 8: Team", strict=False)),
-    pytest.param("settings", marks=pytest.mark.xfail(reason="Step 8: Settings", strict=False)),
+    "team",
+    "settings",
 ]
 
 MEASURE_JS = r"""() => {

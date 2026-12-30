@@ -54,8 +54,8 @@ dialog > h2 { margin-bottom: 12px; }
 /* ---------- Settings ---------- */
 
 .settings { max-width: 760px; }
-.settings .pad.row { padding-block: 12px; }
-.box > .pad.row + :is(.pad.row, details) { border-top: 1px solid var(--line-soft); }
+.settings .pad.row { padding-block: 14px; }
+.box > .pad.row + :is(.pad.row, details) { border-top: 1px solid var(--line); }
 label.row { font-weight: 400; cursor: pointer; }
 /* A checkbox that looks like the switch at the top of the page */
 .toggle:is(input) { appearance: none; position: relative; width: 28px; height: 16px; border-radius: 99px; background: var(--control); cursor: pointer; transition: background 0.15s; }
