@@ -340,9 +340,10 @@ main { display: block; }
 @media (max-width: 760px) {
   :root { --high: 44px; --pad: 16px; --gap-section: 48px; }
   h1 { font-size: 1.75rem; }
+  .top { backdrop-filter: none; background: var(--canvas); }
   .head { gap: 8px; }
   .brand > span, .crumb::before { display: none; }
-  .tabs { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--canvas) 96%, transparent); backdrop-filter: blur(12px); }
+  .tabs { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; border-top: 1px solid var(--line); background: var(--canvas); }
   .tab { justify-content: center; height: 48px; min-height: 44px; }
   .page { padding-bottom: 140px; }
   .job { bottom: 48px; }
