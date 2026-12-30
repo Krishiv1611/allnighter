@@ -289,3 +289,13 @@ def test_a_finished_video_counts(filmed):
 def test_only_our_own_video_is_left_out(means, is_left_out):
     criteria = [{"name": "Impact", "weight": 1, "means": ""}, {"name": "Other", "weight": 1, "means": means}]
     assert bool(judge.drop_video(criteria)) == is_left_out
+
+
+def test_each_ranking_scores_more_rivals_until_none_is_left_out():
+    cards = [{"name": f"team/{number}", "signals": {"tests": number > 4}} for number in range(7)]
+    rivals, scored, counts = [{"name": card["name"], "sure": "named"} for card in cards], {}, []
+    for _ in range(4):
+        chosen = competitors.choose_cards(cards, rivals, scored, 3)
+        scored = {card["name"]: {} for card in chosen}
+        counts.append(len(scored))
+    assert counts == [3, 6, 7, 7]

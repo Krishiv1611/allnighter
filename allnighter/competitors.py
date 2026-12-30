@@ -15,9 +15,9 @@ from allnighter.github import ask, run_gh
 from allnighter.proof_kinds import find_proof
 from allnighter.safe_files import has_secret_name
 
-LOOKED_AT = 120  # rivals whose README and file names we read. That costs no tokens
+LOOKED_AT = 500  # rivals whose README and file names we read. That costs no tokens
 SHOWN = 40  # rivals that an agent reads about after a scan
-CARDS = 30  # of these, how many a judge scores, unless the person wants more
+CARDS = 30  # of these, how many new ones a judge scores each time, the most promising first, until all are scored
 README_LENGTH = 5000  # characters that a judge sees
 
 # What a strong README shows. We look for the same things in our own.
@@ -141,12 +141,14 @@ def fetch_cards(project, rivals, count=LOOKED_AT):
 def choose_cards(cards, rivals, scored, count=CARDS, always=()):
     """The rivals that a judge should see: those in `always`, which come closest to us, then entries of this hackathon, then those that show the most.
 
-    Stars say nothing at a hackathon. Whoever was scored before stays, so that two ranks can be compared.
+    Stars say nothing at a hackathon. Whoever was scored before stays, so that two ranks can be compared, and the next
+    `count` join them. What a README shows is only a hint, so a strong rival can stand far down in this order.
     """
     takes_part = {rival["name"] for rival in rivals if rival.get("sure") in ("listed", "named")}
     closest = {name.lower() for name in always}
-    best = sorted(cards, key=lambda card: (card["name"].lower() in closest, card["name"] in takes_part, sum(card["signals"].values())), reverse=True)[:count]
-    return best + [card for card in cards if card["name"] in scored and card not in best]
+    ordered = sorted(cards, key=lambda card: (card["name"].lower() in closest, card["name"] in takes_part, sum(card["signals"].values())), reverse=True)
+    new = [card for card in ordered if card["name"] not in scored][:count]
+    return new + [card for card in ordered if card["name"] in scored]
 
 
 def find_similar(idea, rivals, count=5, enough=2):

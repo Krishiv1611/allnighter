@@ -244,7 +244,7 @@ function showRank() {
   const between = !isBare && worst > best ? ` The single scores put us between place ${best} and ${worst}.` : "";
   const next = ranking.reached ? (!isBare && worst > ranking.rank ? " That is our target, but not every score agrees." : " We reached our target.") : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
   const other = !bare ? "" : isBare ? ` If the missing video counts too: place ${ranking.rank} with ${ranking.total} points.` : ` Without the video: place ${bare.rank} with ${bare.total} points.`;
-  find("rank-text").textContent = `${shown.total} of 100 points.${other} This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${between}${old}${next}`;
+  find("rank-text").textContent = `${shown.total} of 100 points.${other} This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found. Each comparison adds up to 30 more, the most promising first. Rivals without a README or code are left out.` : ""}${between}${old}${next}`;
   const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
   if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
   redraw("gaps", ranking.gaps, () => shorten("gaps", ranking.gaps.map(makeGap), 5));

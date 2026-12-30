@@ -1207,7 +1207,7 @@ def add_commands(commands, get_project):
 
     ranking = add("rank", run_rank, "score our project against the rivals")
     ranking.add_argument("--judge", action="append", choices=AGENTS, help="which agent judges; repeat it for several. All of yours by default")
-    ranking.add_argument("--rivals", type=int, default=30, help="how many rivals to score; each new one costs about 1,500 tokens for each judge, once")
+    ranking.add_argument("--rivals", type=int, default=30, help="how many rivals to score that have no score yet; each new one costs about 1,500 tokens for each judge, once")
     ranking.add_argument("--rows", type=int, default=10, help="how many lines of the table to show")
 
     evidence = add("evidence", run_evidence, "collect proof that Python checks")
