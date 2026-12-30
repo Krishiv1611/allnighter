@@ -116,7 +116,7 @@ def describe_place(board):
     if not bare:
         return whole
     short = f"{bare['rank']} of {ranking['of']}, {bare['total']}/100"
-    return f"{whole} ({short} without the video)" if board.get("video") else f"{short} without the video, which comes at the end ({whole} with it)"
+    return f"{whole} ({short} without the video)" if board.get("video") else f"{short} without the video, which comes at the end ({whole} if the missing video counts)"
 
 
 def fingerprint(card, criteria):

@@ -243,7 +243,7 @@ function showRank() {
   const [worst, best] = [ranking.lowest, ranking.highest].map((points) => 1 + ranking.table.filter((row) => row.name !== "us" && row.total > points).length);
   const between = !isBare && worst > best ? ` The single scores put us between place ${best} and ${worst}.` : "";
   const next = ranking.reached ? (!isBare && worst > ranking.rank ? " That is our target, but not every score agrees." : " We reached our target.") : ranking.stuck ? " The last rounds didn't help, so real proof matters more now." : "";
-  const other = !bare ? "" : isBare ? ` With the video, which comes at the end: place ${ranking.rank} with ${ranking.total} points.` : ` Without the video: place ${bare.rank} with ${bare.total} points.`;
+  const other = !bare ? "" : isBare ? ` If the missing video counts too: place ${ranking.rank} with ${ranking.total} points.` : ` Without the video: place ${bare.rank} with ${bare.total} points.`;
   find("rank-text").textContent = `${shown.total} of 100 points.${other} This is an AI's estimate from READMEs and file lists, not the jury's.${ranking.found >= ranking.of ? ` It compares ${ranking.of - 1} of the ${ranking.found} rivals that we found.` : ""}${between}${old}${next}`;
   const width = Math.min(860, find("chart").clientWidth); // 0 while another page is shown
   if (width) redraw("chart", [plan.history, width], () => makeChart(plan.history, width));
