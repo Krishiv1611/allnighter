@@ -39,7 +39,11 @@ function listEntry() {
 
 function makeEntryRow({ name, state, detail, test }, canTest) {
   const [icon, tone, word] = ENTRY_STATES[state], label = makeLabel(word, tone === "muted" ? "" : tone);
-  return makeResult(icon, tone, name, detail, label, ...(test && canTest ? [makeButton("Test as a new visitor", () => startWork("final"))] : []));
+  const actBtn = test && canTest ? makeButton("Test as a new visitor", () => startWork("final"))
+    : name === "Video" && state === "missing" ? Object.assign(makeElement("a", "button", "Open"), { href: "#/video" })
+    : name === "Live link" && state === "missing" ? Object.assign(makeElement("a", "button", "Open"), { href: "#/check" })
+    : null;
+  return makeResult(icon, tone, name, detail, label, ...(actBtn ? [actBtn] : []));
 }
 
 function isNearTheEnd() {
@@ -48,8 +52,10 @@ function isNearTheEnd() {
 
 function showSubmission() {
   const { submission, submitted, final, jury, step } = plan, rows = listEntry();
+  const goodCount = rows.filter(({ state }) => ENTRY_STATES[state][1] === "good").length;
   const isReady = rows.every(({ state }) => ["verified", "written", "made", "claimed"].includes(state));
-  find("ready-count").textContent = `${rows.filter(({ state }) => ENTRY_STATES[state][1] === "good").length} of ${rows.length}`;
+  tellHead("submit", submitted ? "Submitted" : `${goodCount} of ${rows.length} ready`, submitted ? "Keep the project online until the winners are named." : "You submit it yourself. No agent ever does");
+  find("ready-count").textContent = `${goodCount} of ${rows.length}`;
   const canTest = !(hasCard("submit") && step === "final"); // the card has this button
   redraw("met", [rows, canTest], () => rows.map((row) => makeEntryRow(row, canTest)));
 
