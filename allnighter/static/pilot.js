@@ -78,9 +78,9 @@ function showActs() {
 }
 
 // Only this step, and then it stops.
-async function doStep() {
+async function doStep(queueNext = false) {
   const { step } = plan;
-  await startFrom(find("now-more"), find("start-result"), () => ({ what: step in WITHOUT_AGENT ? step : "step", agent: getChosenAgent() }));
+  await startFrom(find("now-more"), find("start-result"), () => ({ what: !queueNext && step in WITHOUT_AGENT ? step : "step", agent: getChosenAgent() }));
   find("now-more").disabled = false;
 }
 
@@ -106,7 +106,9 @@ function listActs() {
   const stage = getStage(plan.part);
   const about = [
     getPilotState() === "working" && { name: "Stop now", detail: "In the middle of the step", icon: "stop", work: stopNow },
-    canStart && { name: "Only this step", detail: needsOne ? `${agent} does it, then stops` : "Then it stops", icon: "play", work: doStep },
+    isJobRunning() && !pilot.on && agent && !holder && !needsLink() && !["choose", "done", "over", "early"].includes(step) &&
+      { name: "Queue the next step", detail: "Run one step when this laptop is free", icon: "play", work: () => doStep(true) },
+    canStart && { name: "Only this step", detail: needsOne ? `${agent} does it, then stops` : "Then it stops", icon: "play", work: () => doStep() },
     canStart && needsOne && { name: "Work on it together in a terminal", detail: `${agent} asks you first, and you can type anything`, icon: "terminal", work: () => openAgent({ agent: getChosenAgent(), together: true }) },
     canStart && ["adopt", "explore", "idea"].includes(step) && { name: "Tell the agents what you know", detail: "And who could try the project", icon: "edit", work: () => openForm("about-dialog") },
     !needsLink() && step === "read" && !isJobRunning() && agent && { name: "Use another link", icon: "link", work: () => { wantsLink = true; showNow(); find("links").focus(); } },

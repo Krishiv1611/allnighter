@@ -94,6 +94,14 @@ def test_only_this_step_stands_in_the_menu(project, worker, real_page):  # noqa:
     page.wait_for_timeout(300)
     assert sent == [{"what": "step", "agent": "claude"}]
 
+    change_plan(page, lambda plan: plan.update(job={"name": "test", "started": time.time(), "ended": None, "result": "", "lines": [], "doing": "", "can_ask": False}))
+    page.reload()
+    page.locator("#job-stop").wait_for()
+    page.get_by_role("button", name="More for this step").click()
+    page.get_by_role("button", name="Queue the next step").click()
+    wait_for(lambda: len(sent) == 2)
+    assert sent[1] == sent[0]
+
 
 def test_its_settings_stay_while_the_page_draws_itself_again(project, real_page):  # noqa: F811
     page = real_page
