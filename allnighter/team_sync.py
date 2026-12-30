@@ -216,6 +216,8 @@ def free_lock(project):
 def save_with_retries(project):
     """Keep trying for a while, because this may be the last save before everyone goes to sleep."""
     for wait in [*RETRY_AFTER, None]:
+        if not Path(project).exists():
+            return
         saved = False
         if get_lock(project):
             try:

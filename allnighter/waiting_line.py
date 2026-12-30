@@ -31,7 +31,7 @@ def start_or_wait(project, worker, data, start):
     with worker.turn:
         # The task panel sends id, while the list sends task. Use the same
         # queue identity for both without changing how an idle task starts.
-        if is_busy(worker) and data.get("what") == "task":
+        if data.get("what") == "task" and data.get("id"):
             data = {**data, "task": data.get("id")}
         need_open_task(project, data)
         worker.left_out = None  # the person has seen it

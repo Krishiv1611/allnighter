@@ -67,9 +67,10 @@ def test_the_task_panel_and_list_share_one_queue_entry(project, slow):
     press(app, "start", what="check")
     press(app, "start", what="task", agent="claude", id=chosen)
     assert names(app) == [("task", "Task 1")]
+    assert "waits already" in press(app, "start", 400, what="task", agent="claude", id=chosen)["detail"]
     assert "waits already" in press(app, "start", 400, what="build", agent="claude", task=chosen)["detail"]
     slow.end()
-    assert slow.begun[1] == [["run", "--rounds", "1", "--mine", "--agents", "claude"]]
+    assert slow.begun[1] == [["run", "--rounds", "1", "--mine", "--task", chosen, "--agents", "claude"]]
 
 
 def test_stop_holds_the_line_until_the_person_goes_on(project, slow):  # noqa: F811
@@ -151,9 +152,11 @@ def test_the_page_puts_things_in_line_with_one_click(project, monkeypatch, tmp_p
         page.goto(f"{address}/#/build")
         row = page.locator("#task-list li.task", has_text="GitHub runs our tests")
         row.get_by_role("button", name="Build it", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="Start anyway", exact=True).click()
         page.locator("#job-stop").wait_for()
-        assert slow.begun[0][0][3:5] == ["--build", "--task"]
+        assert slow.begun[0][0][3:5] == ["--mine", "--task"]
         page.locator("#task-list li.task", has_text="Judges can open").get_by_role("button", name="Put it in line").click()
+        page.get_by_role("dialog").get_by_role("button", name="Start anyway", exact=True).click()
         page.locator("#turns-list", has_text="Build: Judges can open the code").wait_for()
         page.locator("#task-list li.task", has_text="Judges can open").get_by_text("Waits its turn on this laptop").wait_for()
         page.locator("#task-list li.task", has_text="Emma sees").get_by_role("button", name="Put it in line").click()

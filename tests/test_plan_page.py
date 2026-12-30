@@ -186,26 +186,42 @@ def test_a_person_starts_this_very_task(project, worker):
     prepare(project, {**TASK, "title": "Mine", "first": False, "person": "me"}, {**TASK, "title": "That one", "first": False, "agent": "codex"}, {**TASK, "title": "Mine too", "first": False, "person": "me"})
     put(project, "check", {"problems": ["The tests fail"], "passed": [], "skipped": [], "code_version": "x", "time": 1})
     app = open_app(project, worker)
+    before_order = {task["id"]: task["order"] for task in see(app)["tasks"]}
     ids = {task["title"]: task["id"] for task in see(app)["tasks"]}
     press(app, "start", what="task", id=ids["That one"], agent="claude")
-    assert worker.started == [["run", "--rounds", "1", "--mine", "--agents", "claude"]]
-    assert take_next(project, "me", "claude", mine=True)[1]["title"] == "That one", "its own tasks from before wait"
+    assert worker.started == [["run", "--rounds", "1", "--mine", "--task", ids["That one"], "--agents", "claude"]]
+    assert {task["id"]: task["order"] for task in see(app)["tasks"]} == before_order, "the order of the other tasks stays the same"
+    assert take_next(project, "me", "claude", mine=True)[1]["title"] == "Mine", "order is untouched; --task picks That one"
     worker.started = None
-    assert "is on another task: That one" in press(app, "start", 400, what="task", id=ids["Mine"], agent="claude")["detail"]
-    press(app, "free", name=ids["That one"])
+    assert "is on another task: Mine" in press(app, "start", 400, what="task", id=ids["That one"], agent="claude")["detail"]
+    press(app, "free", name=ids["Mine"])
     claim(project, f"claim/{ids['Mine']}", "asha/codex", 60)
     assert "asha/codex is on it" in press(app, "start", 400, what="task", id=ids["Mine"], agent="claude")["detail"]
     press(app, "task/change", id=ids["Mine too"], by_hand=True)
-    assert "No agent" in press(app, "start", 400, what="task", id=ids["Mine too"], agent="claude")["detail"]
+    assert "isn't open for an agent" in press(app, "start", 400, what="task", id=ids["Mine too"], agent="claude")["detail"]
     assert worker.started is None
 
 
-def test_the_main_path_comes_before_a_chosen_task(project, worker):
+def test_a_teammates_free_task_changes_owner_and_starts(project, worker):
+    prepare(project, {**TASK, "title": "First", "first": False, "person": "asha"}, {**TASK, "title": "Second", "first": False, "person": "me"})
+    app = open_app(project, worker)
+    ids = {task["title"]: task["id"] for task in see(app)["tasks"]}
+    before_order = {task["id"]: task["order"] for task in see(app)["tasks"]}
+    press(app, "start", what="task", id=ids["First"], agent="claude")
+    assert get(project, f"task/{ids['First']}")["person"] == "me"
+    assert worker.started == [["run", "--rounds", "1", "--mine", "--task", ids["First"], "--agents", "claude"]]
+    assert {task["id"]: task["order"] for task in see(app)["tasks"]} == before_order
+    assert any("took over: First (from asha)" in event["text"] for event in see(app)["events"])
+
+
+def test_a_chosen_task_can_start_before_the_main_path_without_reordering(project, worker):
     prepare(project, {**TASK, "title": "The heart", "first": True, "person": "me"}, {**TASK, "title": "Later", "first": False})
     app = open_app(project, worker)
+    before_order = {task["id"]: task["order"] for task in see(app)["tasks"]}
     later = next(task for task in see(app)["tasks"] if task["title"] == "Later")
-    assert "main path comes first" in press(app, "start", 400, what="task", id=later["id"], agent="claude")["detail"]
-    assert worker.started is None and not get(project, f"task/{later['id']}").get("person"), "nothing changed"
+    press(app, "start", what="task", id=later["id"], agent="claude")
+    assert worker.started == [["run", "--rounds", "1", "--mine", "--task", later["id"], "--agents", "claude"]]
+    assert {task["id"]: task["order"] for task in see(app)["tasks"]} == before_order
 
 
 def test_a_person_can_take_a_task_from_the_agents_and_give_it_back(project):

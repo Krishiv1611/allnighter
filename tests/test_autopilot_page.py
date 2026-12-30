@@ -166,7 +166,7 @@ def test_a_task_comes_next_and_all_are_shared_out(project, real_page):  # noqa: 
     page.go("build")
     page.set_viewport_size({"width": 1280, "height": 800})
     card = page.locator(".task", has_text="Task 3")
-    card.locator("button").click()
+    card.locator("button.row").click()
     menu, drop = page.get_by_label("More about this task"), page.get_by_role("button", name="Drop", exact=True)
     menu.click()
     page.keyboard.press("Escape")

@@ -174,7 +174,8 @@ def test_an_agent_starts_on_the_task_that_is_open(project, worker, real_page):  
     page.locator(".task button", has_text="Main path").click()
     page.get_by_role("button", name="Start with Claude Code").click()
     page.wait_for_function("plan.tasks.some((task) => task.title === 'Main path' && task.person === 'me')")
-    assert worker.started == [["run", "--rounds", "1", "--mine", "--agents", "claude"]]
+    task_id = page.evaluate("plan.tasks.find((task) => task.title === 'Main path').id")
+    assert worker.started == [["run", "--rounds", "1", "--mine", "--task", task_id, "--agents", "claude"]]
 
 
 def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811

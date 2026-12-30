@@ -91,11 +91,17 @@ function isQueuedTask(task) {
   return plan.line.waiting.some((item) => item.task === task.id);
 }
 
-function buildOrQueue(task, button) {
-  return waitWith(button, "Starting...", () => act("start", { what: "build", task: task.id, agent: getTaskAgent(task) }));
+function isTeammateTask(task) {
+  return Boolean(task.person && task.person !== plan.me && hasTeammates());
 }
 
-function startTask(task, button) {
+function isMainPathOpen(task) {
+  return !task.first && plan.tasks.some((one) => one.first && one.status === "open" && !one.by_hand);
+}
+
+async function startTask(task, button) {
+  if (isTeammateTask(task) && !await askPerson(`This is ${describePerson(task.person)}'s task. Take it over?`, "Take it over")) return;
+  if (isMainPathOpen(task) && !await askPerson("The main path isn't done yet. Start this anyway?", "Start anyway")) return;
   return waitWith(button, "Starting...", () => act("start", { what: "task", id: task.id, agent: getTaskAgent(task) }));
 }
 
@@ -156,9 +162,12 @@ function makeTask(task) {
   row.append(kind);
   if (hasTeammates()) row.append(makeFace(task.person), makeElement("span", "for-readers", task.person ? `Owner: ${describePerson(task.person)}` : "Nobody has it yet"));
   item.append(row);
-  if (state === "todo" && !findLeftWork(task) && getChosenAgent() && !["over", "early"].includes(plan.step) && (!task.person || task.person === plan.me)) {
+  if (state === "todo" && !findLeftWork(task) && getChosenAgent() && !["over", "early"].includes(plan.step) && !findDeadlineProblem(task)) {
     if (isQueuedTask(task)) words.lastChild.textContent = "Waits its turn on this laptop";
-    else item.append(makeButton(isJobRunning() ? "Put it in line" : "Build it", (button) => buildOrQueue(task, button), "quiet task-start"));
+    else {
+      const label = isJobRunning() ? "Put it in line" : isTeammateTask(task) ? "Take it and build it" : "Build it";
+      item.append(makeButton(label, (button) => startTask(task, button), "quiet task-start"));
+    }
   }
   return item;
 }
@@ -315,8 +324,14 @@ function makeTaskWork(task, state, left) {
   if (isQueuedTask(task)) return [hint("Waits its turn on this laptop")];
   const problem = findStartProblem(task);
   if (problem) return [hint(problem)];
-  const label = isJobRunning() ? "Put it in line" : `Start with ${getAgentName(getTaskAgent(task))}`;
+  const label = isJobRunning() ? "Put it in line" : isTeammateTask(task) ? "Take it and build it" : `Start with ${getAgentName(getTaskAgent(task))}`;
   return [makeMain(label, (button) => startTask(task, button))];
+}
+
+function findDeadlineProblem(task) {
+  return !plan.queue.includes(task.id) && !plan.tasks.some((one) => one.first && one.status === "open" && !one.by_hand)
+    ? "The deadline is near, so the agents only repair and collect proof now."
+    : "";
 }
 
 // Why nobody can start this free task here, or "".
@@ -324,8 +339,7 @@ function findStartProblem(task) {
   if (!getChosenAgent()) return "No agent is installed on this laptop yet. The page Agents says what to do.";
   if (plan.step === "early") return "The hackathon hasn't begun yet, so the agents wait.";
   if (plan.step === "over") return "The deadline has passed, so no agent builds any more.";
-  if (!plan.queue.includes(task.id)) return plan.tasks.some((one) => one.first && one.status === "open" && !one.by_hand) ? "The main path comes first. After that, an agent can do this." : "The deadline is near, so the agents only repair and collect proof now.";
-  return task.person && task.person !== plan.me && hasTeammates() ? `This is ${task.person}'s task. Make yourself its owner to start it here.` : "";
+  return findDeadlineProblem(task);
 }
 
 // A sponsor's page or a form stands in the text, and people want to press it.

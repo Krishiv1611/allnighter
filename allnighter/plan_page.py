@@ -28,8 +28,8 @@ from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
-    is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
+    HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
+    is_early, is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
 from allnighter.hosting import describe_hosting
 from allnighter.jobs import Worker
@@ -171,6 +171,8 @@ def describe_events(rows, board, me):
             text, page = f"finished: The hackathon's step '{step}'", PART_OF.get(step, step)  # the page replaces it with the step's title
         elif kind == "note":
             text, page = f"decided: {value['text']}", "team"
+        elif kind == "took" and name in tasks:
+            text, page = f"took over: {tasks[name]['title']} (from {value['from']})", "build"
         else:
             continue
         said = [value.get(key) for key in ("person", "by", "approved_by")] if isinstance(value, dict) else []
@@ -399,7 +401,7 @@ def start_job(project, worker, data):
 
 
 def start_task(project, worker, data):
-    """This very task, now, whatever step the plan is at. It gets our name and the first place, and the agent looks only at tasks with our name."""
+    """This very task, now, whatever step the plan is at. It gets our name, and the agent starts it with --task."""
     agent, me, board, rows = get_agent(project, data), get_person(project), read_board(project), read_rows(project)
     task_id = get_text(data, "id", 40)
     task = read_tasks(board).get(task_id)
@@ -407,21 +409,22 @@ def start_task(project, worker, data):
         raise ValueError("No agent can take this task any more.")
     if holder := find_holder(rows, task_id):
         raise ValueError(f"{holder} is on it already.")
-    changes = {"person": me, "agent": agent if task.get("agent") else "", "order": min(other["order"] for other in read_tasks(board).values() if other["status"] == "open") - 1}
-    board[f"task/{task_id}"] = {**board[f"task/{task_id}"], **changes}
-    if choose_own_step(board, "", me) != "build":
+    brief = board.get("brief")
+    if not brief or get_phase(brief) == "over" or (is_early(board) and get_phase(brief) == "build"):
         raise ValueError("No agent can build now. The hackathon hasn't begun yet, or its deadline has passed.")
-    own = list_own_tasks(board, me, agent)
+    finishing, hours_left = get_phase(brief) != "build", (brief["deadline_time"] - time.time()) / HOUR
+    if finishing and not (task["kind"] == "fix" or task.get("first") or task.get("added") or task["kind"] == "evidence" and 2 * task.get("hours", 1) <= hours_left):
+        raise ValueError("The deadline is near, so the agents only repair and collect proof now.")
     if begun := next((other for other_id, other in read_tasks(board).items() if other["status"] == "open" and find_holder(rows, other_id) == f"{me}/{agent}"), None):
         raise ValueError(f"{AGENTS[agent]['name']} is on another task: {one_line(begun['title'])}. An agent does one thing at a time.")
-    if task_id not in [other["id"] for other in own]:
-        raise ValueError("It isn't this task's turn. The main path comes first, and near the deadline only fixes and proof.")
-    if own[0]["id"] != task_id:
-        raise ValueError(f"The main path comes first: {one_line(own[0]['title'])}")
     if worker.job and not worker.job["ended"]:
         raise ValueError("Something is already running. Wait for it, or stop it first.")
-    put(project, f"task/{task_id}", board[f"task/{task_id}"])
-    worker.start("step", [["run", "--rounds", "1", "--mine", "--agents", agent]])
+    previous = task.get("person", "")
+    changes = {"person": me, "agent": agent if task.get("agent") else ""}
+    put(project, f"task/{task_id}", {**board[f"task/{task_id}"], **changes})
+    if previous and previous != me:
+        put(project, f"took/{task_id}", {"from": previous, "person": me, "time": time.time()})
+    worker.start("step", [["run", "--rounds", "1", "--mine", "--task", task_id, "--agents", agent]])
 
 
 def get_list(project, data):
