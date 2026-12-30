@@ -91,7 +91,7 @@ function showTalk() {
     localStorage.setItem("seen-answers", newest);
   }
   const unseen = talk.filter((message) => message.ended > seenAnswers).length, isBusy = talk.some(({ state }) => state === "working");
-  redraw("talk-open", [unseen, isBusy], () => [isBusy && !unseen ? makeElement("span", "turning") : makeIcon("chat"), unseen ? `${unseen} new ${unseen === 1 ? "answer" : "answers"}` : isBusy ? "An agent is on it" : "Ask"]);
+  redraw("talk-open", [unseen, isBusy], () => [isBusy && !unseen ? makeElement("span", "turning") : null, unseen ? `Ask (${unseen})` : "Ask"].filter(Boolean));
   drawChatHead();
   if (isChatShown()) drawLog();
   drawSend();
@@ -349,6 +349,12 @@ function openTalk(isOpen) {
 }
 
 find("talk-open").addEventListener("click", () => openTalk(find("talk").hidden));
+document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !event.target.closest?.(".terminal-panel")) {
+    event.preventDefault();
+    openTalk(find("talk").hidden);
+  }
+});
 find("talk-close").addEventListener("click", () => openTalk(false));
 find("talk").addEventListener("keydown", (event) => {
   if (event.key === "Escape") openTalk(false);

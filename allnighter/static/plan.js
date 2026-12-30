@@ -103,9 +103,12 @@ function showTime() {
   find("page-tonight").classList.toggle("first-use", isFirstUse());
   find("side").hidden = find("news").hidden = isFirstUse();
   find("home").className = isFirstUse() ? "for-readers" : "home";
-  find("night").hidden = find("home-acts").hidden = !brief;
-  find("time-left").textContent = brief ? describeLeft(brief.deadline_time) : "Start with your hackathon";
-  find("side-left").textContent = brief ? describeLeft(brief.deadline_time) : "";
+  find("home-acts").hidden = !brief;
+  if (find("night")) find("night").hidden = !brief;
+  find("time-left").textContent = brief ? describeLeft(brief.deadline_time) : "Which hackathon?";
+  const hoursLeft = brief ? (brief.deadline_time - Date.now() / 1000) / 3600 : Infinity;
+  find("side-left").textContent = brief && hoursLeft > 0 && hoursLeft <= 6 ? describeLeft(brief.deadline_time) : "";
+  find("side-left").classList.toggle("soon", brief && hoursLeft > 0 && hoursLeft <= 6);
   find("hack-name").textContent = brief ? `${brief.name}, submit by ${formatDay(brief.deadline_time)}` : "";
   const summary = idea ? `${idea.name}: ${idea.one_line}` : brief ? "No idea chosen yet." : "";
   redraw("hack-idea", summary, () => {
@@ -114,7 +117,10 @@ function showTime() {
     return [`${Array.from(summary).slice(0, 160).join("").trimEnd()}… `, link];
   });
   if (!brief) return;
-  for (const [name, value] of [["--now", getPlace(Date.now() / 1000)], ["--freeze", getPlace(brief.freeze_time)]]) find("night").style.setProperty(name, value);
+  const night = find("night");
+  if (night) {
+    for (const [name, value] of [["--now", getPlace(Date.now() / 1000)], ["--freeze", getPlace(brief.freeze_time)]]) night.style.setProperty(name, value);
+  }
   const untilTheEnd = brief.freeze_time >= brief.deadline_time;
   find("mark-freeze").textContent = brief.phase !== "build" ? "New features have stopped" : untilTheEnd ? "New features until the deadline" : `New features stop ${formatDay(brief.freeze_time)}`;
   find("mark-freeze").hidden = brief.phase === "over";

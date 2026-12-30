@@ -60,6 +60,7 @@ function showJob() {
   });
   find("job-title").textContent = job.ended ? `${nameJob(job)}: ${ends[state]} after ${time}` : `${nameJob(job)}, ${time}`;
   find("job-last").textContent = describeJob(job, isFailure);
+  find("job-watch").hidden = Boolean(job.ended) || getPage() === "chat";
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
   find("job-open").hidden = !isFailure || !canOpenConversation(job);
@@ -100,9 +101,14 @@ function nameQueuedJob({ what, title }) {
 }
 
 // What waits until the agents of this laptop are free. One after another, because two would change the same files.
+let turnsOpen = false;
 function showLine() {
   const { waiting, is_paused: isPaused, left_out: leftOut } = plan.line;
-  find("turns").hidden = !waiting.length && !leftOut;
+  const toggle = find("turns-toggle");
+  toggle.hidden = !waiting.length;
+  toggle.textContent = `${waiting.length} waiting`;
+  toggle.setAttribute("aria-expanded", String(turnsOpen));
+  find("turns").hidden = (!waiting.length && !leftOut) || (Boolean(isJobRunning()) && !turnsOpen && !leftOut);
   find("turns-left-out").textContent = leftOut ? `Left out: ${nameQueuedJob(leftOut)}. ${leftOut.why}` : "";
   find("turns-go").hidden = !isPaused || isJobRunning();
   redraw("turns-list", [waiting, isPaused], () => shorten("turns-list", waiting.map((item, place) => {
@@ -112,4 +118,8 @@ function showLine() {
   }), 2));
 }
 
+find("turns-toggle").addEventListener("click", () => {
+  turnsOpen = !turnsOpen;
+  showLine();
+});
 find("turns-go").addEventListener("click", () => act("line/go", {}));

@@ -64,12 +64,14 @@ const OTHERS = [
   { page: "chat", name: "Chat" },
   { page: "settings", name: "Settings", lead: "Autopilot, agents and GitHub" },
 ];
-const PAGES = [{ page: "tonight", name: "Overview" }, ...STAGES, ...OTHERS];
-// The tabs. A tab with several pages shows them in a row below it.
+const PAGES = [{ page: "tonight", name: "Now" }, ...STAGES, ...OTHERS];
+// Five main pages in one calm line. Multi-part pages show their sections cleanly below.
 const TABS = [
-  { name: "Overview", icon: "home", pages: ["tonight"] }, { name: "Chat", icon: "chat", pages: ["chat"] }, { name: "Plan", icon: "plan", pages: ["rules", "research", "idea"] },
-  { name: "Tasks", icon: "tasks", pages: ["build"] }, { name: "Check", icon: "check", pages: ["check", "proof", "rank"] }, { name: "Submit", icon: "submit", pages: ["video", "submit"] },
-  { name: "Team", icon: "team", pages: ["team", "agents", "activity"] },
+  { name: "Now", pages: ["tonight"] },
+  { name: "Plan", pages: ["idea", "rules", "research"] },
+  { name: "Tasks", pages: ["build"] },
+  { name: "Score", pages: ["rank", "check", "proof"] },
+  { name: "Submit", pages: ["submit", "video"] },
 ];
 
 function getStage(part) {
@@ -136,20 +138,16 @@ function getTab(page) {
   return TABS.find(({ pages }) => pages.includes(page)); // undefined for the settings
 }
 
-function makeTab({ name, icon, pages }) {
+function makeTab({ name, pages }) {
   const link = makeElement("a", "tab");
   link.dataset.tab = pages[0];
-  link.append(makeIcon(icon), makeElement("span", "", name), makeElement("span", "mark"));
+  link.append(makeElement("span", "", name), makeElement("span", "mark"));
   return link;
 }
 
-// The number beside a tab: [text, "warn" or "", what it means].
+// No numbers beside tabs: only an amber dot on "Now" when something waits for you.
 function countTab(first) {
-  const { tasks, check, talk } = plan;
-  const open = tasks.filter((task) => task.status === "open").length, problems = check && !check.is_old ? check.problems.length : 0;
-  if (first === "build" && open) return [String(open), "", `${open} open`];
-  if (first === "check" && problems) return [String(problems), "warn", problems === 1 ? "1 problem" : `${problems} problems`];
-  if (first === "chat" && talk.some(({ state }) => state === "working")) return ["", "live", "an agent is working"];
+  if (first === "tonight" && plan.waiting.length) return ["", "warn-dot", "needs you"];
   return ["", "", ""];
 }
 
@@ -186,9 +184,9 @@ function showPageLinks() {
     const [text, tone, words] = countTab(link.dataset.tab);
     redraw(`mark-${link.dataset.tab}`, [text, tone, words], () => {
       if (!words) return [];
-      const count = makeElement("span", tone === "live" ? "live" : `count ${tone}`, text);
-      count.setAttribute("aria-hidden", "true");
-      return [count, makeElement("span", "for-readers", ` (${words})`)];
+      const dot = makeElement("span", tone === "warn-dot" ? "warn-dot" : tone === "live" ? "live" : `count ${tone}`, text);
+      dot.setAttribute("aria-hidden", "true");
+      return [dot, makeElement("span", "for-readers", ` (${words})`)];
     }, link.querySelector(".mark"));
   }
 }
@@ -230,16 +228,10 @@ function tellAbout(name, parts) {
 // ---------- What needs you, and the menu at the top right ----------
 
 function showInbox() {
-  const count = plan.waiting.length;
-  redraw("inbox", count, () => [makeIcon("bell"), ...(count ? [makeElement("span", "count warn", String(count))] : [])]);
-  find("inbox").setAttribute("aria-label", `Needs you: ${count || "nothing"}`);
-  redraw("me", plan.me, () => [makeFace(plan.me, true)]);
+  const name = plan.me === "me" ? "You" : plan.me;
+  redraw("me", name, () => [name]);
+  find("me").setAttribute("aria-label", `${name}: Team, Agents, Activity, Settings`);
 }
-
-find("inbox").addEventListener("click", () => openMenu(find("inbox"), plan.waiting.map((item) => {
-  const [title, more] = splitWaiting(item.text);
-  return { name: title, detail: more, icon: "person", work: () => goTo(item.page, () => findWaiting(item)) };
-}), "Nothing needs you right now."));
 
 // "Put the app online. Done when: Everybody can open its link" has a title and a detail.
 function splitWaiting(text) {
@@ -248,10 +240,15 @@ function splitWaiting(text) {
 }
 
 find("me").addEventListener("click", () => {
-  openMenu(find("me"), [
-    { name: "Settings", icon: "settings", href: "#/settings" },
-    { name: "How a team works together", icon: "help", work: tellAboutTeam },
-  ]);
+  const items = [
+    { name: "Team", href: "#/team" },
+    { name: "Agents", href: "#/agents" },
+    { name: "Activity", href: "#/activity" },
+    { name: "Settings", href: "#/settings" },
+  ];
+  if (typeof startPort !== "undefined" && startPort) items.push({ name: "All projects", href: `http://127.0.0.1:${startPort}/` });
+  items.push(null, { name: "How a team works together", work: tellAboutTeam });
+  openMenu(find("me"), items);
 });
 
 function tellAboutTeam() {

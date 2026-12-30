@@ -17,25 +17,19 @@
 <body class="loading">
   <a class="skip" href="#main">Skip to the content</a>
 
-  <!-- ==================== The frame on top of every page: the project, Autopilot, what needs you, and the tabs ==================== -->
+  <!-- ==================== The frame on top of every page: one calm bar with five pages ==================== -->
   <header class="top">
     <div class="head">
-      <a class="brand" href="#/tonight"><img src="/static/icon.svg" width="24" height="24" alt=""><span>Allnighter</span></a>
+      <a class="brand" href="#/tonight"><img src="/static/icon.svg" width="20" height="20" alt=""><span class="for-readers">Allnighter</span></a>
       <a id="all-projects" class="crumb" aria-label="Projects" hidden>Projects</a>
       <b id="project-name" class="crumb"></b>
       <span id="side-left" class="head-time"></span>
+      <nav id="pages" class="tabs" aria-label="Main"></nav>
       <span class="push"></span>
-      <div class="head-pilot">
-        <button id="pilot-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pilot-label" aria-describedby="pilot-word"></button>
-        <span id="pilot-label">Autopilot</span>
-        <span id="pilot-word" class="status"></span>
-      </div>
       <button id="terminal-show" type="button" hidden></button>
-      <button id="inbox" class="icon-button" type="button" aria-haspopup="true"></button>
-      <button id="me" class="icon-button head-me" type="button" aria-haspopup="true" aria-label="Settings and more"></button>
+      <button id="talk-open" class="nav-ask" type="button" aria-expanded="false">Ask</button>
+      <button id="me" class="nav-me" type="button" aria-haspopup="true" aria-label="Account and more"></button>
     </div>
-    <nav id="pages" class="tabs" aria-label="Main"></nav>
-    <div id="night" class="night" aria-hidden="true"><i></i><u></u></div>
   </header>
 
   <main id="main" tabindex="-1">
@@ -856,6 +850,8 @@
         <span id="job-mark" class="job-mark"></span>
         <b id="job-title"></b>
         <span id="job-last" class="job-last"></span>
+        <button id="turns-toggle" type="button" hidden></button>
+        <a id="job-watch" class="button" href="#/chat" hidden>Watch</a>
         <button id="job-stop" type="button">Stop</button>
         <button id="job-open" type="button">Open its conversation</button>
         <button id="job-close" type="button">Close</button>
@@ -896,8 +892,6 @@
     <div id="terminal-screen" class="terminal-screen"></div>
     <p id="terminal-hint" class="detail">It goes on while it's hidden. With the keyboard, F6 leaves the terminal.</p>
   </aside>
-
-  <button id="talk-open" class="main ask" type="button" aria-expanded="false"></button>
 
   <!-- ==================== Talk to an agent, on every page ==================== -->
   <aside id="talk" class="panel" aria-labelledby="talk-title" hidden>

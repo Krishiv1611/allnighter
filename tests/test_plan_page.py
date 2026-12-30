@@ -700,7 +700,11 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project, monkeypatc
             page.goto(f"http://127.0.0.1:{port}")
 
             def go_to(name):
-                tab = page.evaluate("name => getTab(name).pages[0]", name)
+                tab = page.evaluate("name => getTab(name)?.pages[0] || ''", name)
+                if not tab:
+                    page.locator("#me").click()
+                    page.locator(f'#open-menu a[href="#/{name}"]').click()
+                    return
                 page.locator(f'#pages a[data-tab="{tab}"]').click()
                 if not page.url.endswith(f"#/{name}"):
                     page.locator(f'#subpages a[href="#/{name}"]').click()

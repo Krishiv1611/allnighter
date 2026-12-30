@@ -126,11 +126,6 @@ function listActs() {
 // ---------- The switch and the settings ----------
 
 function showPilot() {
-  const { autopilot: pilot } = plan, [word, style] = PILOT_STATES[getPilotState()];
-  find("pilot-switch").setAttribute("aria-checked", pilot.on);
-  find("pilot-switch").disabled = !pilot.on && !getChosenAgent();
-  find("pilot-word").textContent = word;
-  find("pilot-word").className = `status ${style}`;
   showProgress();
   showPilotForm();
 }
@@ -195,7 +190,6 @@ async function turnPilotOff() {
   if (await openDialog("Turn Autopilot off?", "Finished work stays. You can turn it on again at any time.", "Turn it off", row)) await savePilot({ on: false, finish: box.checked });
 }
 
-find("pilot-switch").addEventListener("click", () => (plan.autopilot.on ? turnPilotOff() : startPilot()));
 find("pilot-toggle").addEventListener("click", () => PILOT_ACTS[getPilotState()]?.[1]());
 find("pilot-finish").addEventListener("click", () => savePilot({ on: false, finish: true }));
 find("now-hint").before(Object.assign(makeMore("More for this step", listActs), { id: "now-more" }));
