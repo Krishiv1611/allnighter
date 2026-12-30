@@ -22,7 +22,7 @@ def set_hours_left(project, hours, total=20):
 
 
 def list_texts(project):
-    return [text for _, text in find_waiting(read_board(project), "v1")]
+    return [item["text"] for item in find_waiting(read_board(project), "v1")]
 
 
 # ---------- Did anybody press Submit? ----------

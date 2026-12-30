@@ -324,7 +324,33 @@ function makeTaskWork(task, state, left) {
     return [box];
   }
   if (task.proof_kind && task.by_hand) return [makeMain("Record the proof", () => { location.hash = "#/proof"; }), hint("The task is done when its proof stands on the page Proof.")];
-  if (state === "person") return [task.person || !hasTeammates() ? makeMain("Mark as done", () => finishByHand(task)) : makeMain("I'll do it", () => giveTaskTo(task, plan.me))];
+  if (state === "person") {
+    const buttons = [];
+    if (task.everyone) {
+      const members = plan.people.filter((p) => p.status !== "invited").map((p) => p.name);
+      const confirmed = task.confirmed_by || [];
+      const missing = members.filter((name) => !confirmed.includes(name));
+      if (!confirmed.includes(plan.me)) buttons.push(makeMain("Done for me", () => act("task/confirm", { id: task.id })));
+      if (missing.length) buttons.push(hint(`Still missing: ${missing.map(describePerson).join(", ")}`));
+      return buttons;
+    }
+    if (task.ready) {
+      if (/^https?:\/\//.test(task.ready.trim())) {
+        const openLink = Object.assign(makeElement("a", "button main large", "Open the page"), { href: task.ready.trim(), target: "_blank", rel: "noopener noreferrer" });
+        buttons.push(openLink);
+      } else {
+        const readyBox = makeElement("pre", "command-line", task.ready);
+        const status = makeElement("span", "result");
+        buttons.push(readyBox, makeMain("Copy the text", () => copyText(readyBox, status)), status);
+      }
+      buttons.push(makeButton("Mark as done", () => finishByHand(task), "quiet"));
+      return buttons;
+    }
+    const primary = task.person || !hasTeammates() ? makeMain("Mark as done", () => finishByHand(task)) : makeMain("I'll do it", () => giveTaskTo(task, plan.me));
+    buttons.push(primary);
+    if (getChosenAgent()) buttons.push(makeButton("Let an agent prepare it", () => sendMessage(`Prepare everything for the task "${task.title}" (message, form answers, link, or steps) without sending, posting, signing up, or submitting anything. Save it into the task's ready field.`, "do"), "quiet"));
+    return buttons;
+  }
   if (left) return [
     makeElement("p", "notice", `${left.name} began this and stopped${left.saved ? ` ${describeAgo(left.saved)}` : ""}.`), makeMain("Go on with it", (button) => goOnWith(left, button)), hint("Whoever takes it starts from that work."),
   ];

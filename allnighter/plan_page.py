@@ -28,8 +28,8 @@ from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
-    is_early, is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
+    HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, confirm_for_me, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
+    has_flat_rankings, is_early, is_stuck, is_target_reached, leave_hackathon, list_gap_points, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
 from allnighter.hosting import describe_hosting
 from allnighter.jobs import Worker
@@ -243,9 +243,9 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "skipped": list_skipped(board),
         "pushes": not board.get("no_push"),
         "waiting": [
-            {"page": "agents", "folder": str(work["folder"]), "text": f"You went on with {work['person']}'s work, and it isn't in the project yet: {one_line(work['goal'])}. It's in the folder {work['folder'].name}."}
+            {"page": "agents", "folder": str(work["folder"]), "text": f"You went on with {work['person']}'s work, and it isn't in the project yet: {one_line(work['goal'])}. It's in the folder {work['folder'].name}.", "task": "", "person": me, "minutes": 0, "until": ""}
             for work in list_unjoined(project)
-        ] + [{"page": page, "text": text} for page, text in find_waiting(board, version)],
+        ] + find_waiting(board, version),
         "has_sources": has_sources(project),
         "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief), "last_call": get_last_call(brief), "started": get_start(brief)},
         "sponsors": describe_sponsors(brief or {}),
@@ -283,7 +283,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "rival_list": describe_rivals(board)[:MAX_RIVALS],
         "coverage": describe_coverage(board["rivals"], board.get("scanned", {})) if board.get("rivals") else "",
         "closed_lists": [place for place, problem in board.get("scanned", {}).get("problems", {}).items() if problem == CLOSED],
-        "ranking": ranking and {**ranking, "without_video": rate_without_video(ranking, brief["criteria"]) if brief else None, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board)},
+        "ranking": ranking and {**ranking, "gap_points": list_gap_points(ranking), "without_video": rate_without_video(ranking, brief["criteria"]) if brief else None, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board), "flat": has_flat_rankings(board)},
         "history": board.get("history", []),
         "evidence": [{**item, "id": item_id, "running": evidence.is_running(item), "shown": describe_file(project, item["proof"])} for item_id, item in list_values(board, "evidence").items()],
         "proof_plan": board.get("proof_plan"),
@@ -492,7 +492,7 @@ def change_task(project, data):
     task, result = board.get(f"task/{data.get('id')}"), board.get(f"result/{data.get('id')}", {})
     if task is None:
         raise ValueError("This task doesn't exist any more.")
-    changes = {name: get_text(data, name, 300) for name in ("person", "agent", "status", "result") if name in data}
+    changes = {name: get_text(data, name, 300 if name != "ready" else 2000) for name in ("person", "agent", "status", "result", "ready") if name in data}
     if changes.get("status", "open") not in ("open", "done", "dropped") or changes.get("agent", "") not in ("", *AGENTS):
         raise ValueError("A task can't have this value.")
     if "by_hand" in data:
@@ -629,8 +629,9 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "talk/stop": lambda data: stop_talk(project, talks, data),
         "talk/undo": lambda data: undo_talk(project, talks, data),
         "start": lambda data: start_or_wait(project, worker, data, start),
-        "line/leave": lambda data: leave_line(worker, data.get("id")),
+        "line/leave": lambda data: leave_line(worker, data.get("id"), project),
         "line/go": lambda data: go_on(),
+        "remind": lambda data: __import__("allnighter.reminders", fromlist=["set_remind_me"]).set_remind_me(project, bool(data.get("on"))),
         "stop": lambda data: stop_job(project, worker, pilot),
         "autopilot": lambda data: switch_autopilot(project, pilot, data),
         "pace": lambda data: put(project, "pace", check_pace(data.get("pace"))),
@@ -654,6 +655,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project), bool(data.get("change"))),
         "task": lambda data: add_task(project, data),
         "task/change": lambda data: change_task(project, data),
+        "task/confirm": lambda data: confirm_for_me(project, get_text(data, "id", 40), get_person(project), [p["name"] for p in describe_people(read_rows(project), read_board(project), get_person(project)) if p["status"] != "invited"]),
         "note": lambda data: add_note(project, get_text(data, "text")),
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),

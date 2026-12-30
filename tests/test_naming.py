@@ -29,7 +29,7 @@ def test_a_repository_without_an_idea_gets_a_real_name_later(folder, hub):
     put(folder, "rivals", [])
     save(folder, "names", NAMES)
     assert choose_step(read_board(folder), version) == "build"
-    assert any("Agree on a name" in text for _, text in find_waiting(read_board(folder), version))
+    assert any("Agree on a name" in item["text"] for item in find_waiting(read_board(folder), version))
 
 
 def test_a_project_that_has_an_idea_keeps_its_name(folder, hub):

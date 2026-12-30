@@ -42,6 +42,15 @@ That's all. Restart any agent that is already open, then use your agents as usua
 
 ## The app
 
+The app uses a dark-only, calm five-page layout (**Now**, **Plan**, **Tasks**, **Score**, **Submit**), with **Ask** (also `Ctrl+K`) and your account menu (**Team**, **Agents**, **Activity**, **Settings**) at the top right. On narrow phone screens, the five pages sit in a fixed bottom bar.
+
+Key workflow updates:
+- **Unified task start**: both the task list and task panel send `what: "task"`, allow taking over a teammate's free task with confirmation (logged in Activity), and leave task order unchanged.
+- **Human hand-over**: tasks for people carry `minutes` (default 15), default `until` dates, optional `everyone: true` ("Done for me"), and optional `ready` text or links prepared by agents. "For you" groups items into **You**, **Nobody yet**, and **Your teammates** (folded), and counts only the first two.
+- **Reminders**: `allnighter/reminders.py` throttles Windows reminders (at most one every 2 hours, quiet 11 PM–8 AM unless the deadline is within 12 hours) and provides a once-a-day agent hint.
+- **Points to win**: the Score page ranks criterion gaps by `weight * (best - ours) / 10`, links open tasks to each gap, nudges to put the project online once the main path works, and detects two flat comparisons in a row.
+- **Short decisions & persistent queue**: agent notes are limited to 200 characters (people's up to 500, prioritized and never cut silently), and the waiting line persists in `.allnighter/line.json` (restoring paused after a restart).
+
 Open it from the Start menu, or in a project's folder with:
 
 ```bash

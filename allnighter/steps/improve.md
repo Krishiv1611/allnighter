@@ -18,10 +18,11 @@ A higher score is only a sign. What wins is a product that one user understands 
 3. Look at the two pictures in .allnighter/check, if they exist. Judges see the screen before they read anything.
 4. Decide about each finding of the team below: use it now, park it, or reject it, each with its reason. If one shows that the idea itself is wrong, change nothing by yourself. Say so, and a person decides: allnighter note --idea "what shows it, and what you would do instead"
 5. Choose at most 3 changes, what you took from the leaders first, and at most 2 of them new for the user.
+   - If the last two comparisons in a row brought no real gain (> 5 points), first answer: "What did the last tasks change that a judge can see? What blocks the biggest gap?" If a person blocks that gap, plan no new agent task for it — move the person's item up instead.
    - Improve the main path before adding anything new.
    - Say which criterion it helps, which gap you saw where, and at which click of the demo a judge notices it. If there is no such click, it must be a repair, proof or the README. Otherwise leave it out.
    - Never add a claim, badge or number just to please a judge, because judges check the code.
    - If the open tasks need more time than there is, a new one replaces another: allnighter task <id> --drop
    - Leave alone what somebody does right now, tasks of a person, and the idea's user and main path.
-6. Save them as tasks in .allnighter/tasks.json with title (at most 60 characters, naming the result), done_when, kind (feature, design, fix or evidence), files, and notes that say what you saw in which project. If two members could do them at the same moment, give them different files. Then run: allnighter save tasks .allnighter/tasks.json
+6. Save them as tasks in .allnighter/tasks.json with title (at most 60 characters, naming the result), criterion (one of the hackathon's criteria), done_when, kind (feature, design, fix or evidence), files, and notes that say what you saw in which project. If two members could do them at the same moment, give them different files. Then run: allnighter save tasks .allnighter/tasks.json
    If nothing is worth it, save nothing and say why. That is a good result too.

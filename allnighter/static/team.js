@@ -51,11 +51,25 @@ function leaveSolo() {
 }
 
 function showNotes() {
-  redraw("notes", [plan.notes, plan.me, Math.floor(Date.now() / 60000)], () => (plan.notes.length ? shorten("notes", plan.notes.map((note) => {
+  const peopleNotes = plan.notes.filter((note) => note.by !== "agent");
+  const agentNotes = plan.notes.filter((note) => note.by === "agent");
+  const render = (note) => {
     const item = makeElement("li", "", note.text);
     item.append(makeElement("span", "detail", `${note.person === "me" ? "You" : describePerson(note.person)}, ${describeAgo(note.time)}`));
     return item;
-  }), 5) : [makeElement("li", "nobody", "Nothing yet. What you decide here, every agent hears with its next message.")]));
+  };
+  redraw("notes", [plan.notes, plan.me, Math.floor(Date.now() / 60000)], () => {
+    if (!plan.notes.length) return [makeElement("li", "nobody", "Nothing yet. What you decide here, every agent hears with its next message.")];
+    const items = peopleNotes.length ? shorten("notes", peopleNotes.map(render), 5) : [];
+    if (agentNotes.length) {
+      const box = makeElement("li"), details = makeElement("details"), list = makeElement("ul", "list");
+      details.append(makeElement("summary", "", `What agents noted (${agentNotes.length})`), list);
+      list.append(...agentNotes.map(render));
+      box.append(details);
+      items.push(box);
+    }
+    return items;
+  });
 }
 
 PAGE_MENUS.team = () => [

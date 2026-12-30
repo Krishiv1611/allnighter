@@ -409,11 +409,11 @@ def test_an_idea_that_nobody_tried_begins_with_trying_it(project):
     save(project, "ideas", [{**PROPOSED, "name": "A", "tried": "NOT YET: no API key"}, {**PROPOSED, "name": "B"}])
     shared.put(project, "idea", None)
     choose_idea(project, "A", "me")
-    first = find_waiting(shared.read_board(project), "v1")[0][1]
+    first = find_waiting(shared.read_board(project), "v1")[0]["text"]
     assert first.startswith("Find out first if this works: menus as photos") and "NOT YET: no API key" in first and "Until: " in first
     assert choose_step(shared.read_board(project), "v1") == "plan", "and it's no plan"
     choose_idea(project, "B", "me", change=True)
-    assert not any("Find out first" in text for _, text in find_waiting(shared.read_board(project), "v1"))
+    assert not any("Find out first" in item["text"] for item in find_waiting(shared.read_board(project), "v1"))
 
 
 def test_a_task_that_somebody_dropped_does_not_come_back_as_done(project):
@@ -444,9 +444,9 @@ def test_the_most_urgent_thing_for_a_person_comes_first(project):
     save(project, "brief", {**BRIEF, "must": ["The entry is final once submitted"], "people": [{"title": "Sign the consent form", "until": "Fri"}, {"title": "Print the poster"}]})
     add_tasks(project, [{**TASK, "title": "Ask a friend", "by_hand": True}, {**TASK, "title": "Get the API key", "by_hand": True, "first": True, "until": "Wed 12:00"}])
     waiting = find_waiting(shared.read_board(project), "v1")
-    assert [text.split(".")[0] for _, text in waiting] == ["Get the API key", "Sign the consent form", "Ask a friend", "Open the form for our entry now, and copy its fields", "Print the poster"]
-    assert {page for page, _ in waiting} == {"build"}
-    assert "never press Submit yet. The rules say: The entry is final once submitted" in waiting[3][1]
+    assert [item["text"].split(".")[0] for item in waiting] == ["Get the API key", "Sign the consent form", "Ask a friend", "Open the form for our entry now, and copy its fields", "Print the poster"]
+    assert {item["page"] for item in waiting} == {"build"}
+    assert "never press Submit yet. The rules say: The entry is final once submitted" in waiting[3]["text"]
 
 
 def test_a_finished_task_stays_finished_when_someone_edits_it(project):

@@ -288,9 +288,9 @@ function showNow() {
 
 // ---------- What needs a person ----------
 
-// The task behind it, or nothing. The server sends only its text.
-function findWaitingTask({ text }) {
-  return plan.tasks.find((task) => task.status === "open" && task.by_hand && text.startsWith(task.title));
+// The task behind it, found strictly by its ID (never text matching).
+function findWaitingTask(item) {
+  return item.task ? plan.tasks.find((task) => task.id === item.task && task.status === "open") : undefined;
 }
 
 // The place on its page where a person can do what waits for them.
@@ -321,27 +321,66 @@ function makeWaitingAct(item) {
   return link;
 }
 
+function isMineOrFree(item) {
+  const owner = item.person || findWaitingTask(item)?.person || "";
+  return !owner || owner === plan.me;
+}
+
+function makeWaitingMeta(item) {
+  const parts = [];
+  if (item.minutes) parts.push(`${item.minutes} min`);
+  if (item.until) parts.push(`until ${item.until}`);
+  return parts.join(", ");
+}
+
 function makeWaiting(item) {
   const row = makeElement("li", "row"), icon = makeIcon("person"), words = makeElement("div", "words"), link = makeElement("a"), [title, more] = describeWaiting(item);
   icon.classList.add("tone-warn");
   link.href = `#/${item.page}`;
-  link.title = title;
+  link.title = more || title;
   link.append(makeElement("b", "", title));
   link.addEventListener("click", (event) => {
     event.preventDefault();
     goTo(item.page, () => findWaiting(item));
   });
-  words.append(link);
-  if (more) link.title = more;
+  const meta = makeWaitingMeta(item);
+  words.append(link, ...(meta ? [makeElement("span", "detail", meta)] : []));
   row.append(icon, words, makeWaitingAct(item));
   return row;
 }
 
 function showWaiting() {
-  const { waiting, tasks, people, solo, me } = plan, owners = waiting.map((item) => findWaitingTask(item)).map((task) => task && [task.id, task.person]);
-  find("needs").hidden = isFirstUse() && !waiting.length;
-  find("waiting-count").textContent = waiting.length || "";
-  redraw("waiting", [waiting, owners, people.length, solo, me, tasks.length], () => (waiting.length ? shorten("waiting", waiting.map(makeWaiting), 3) : [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")]));
+  const { waiting, tasks, people, solo, me } = plan;
+  const mine = waiting.filter((item) => (item.person || findWaitingTask(item)?.person || "") === me);
+  const free = waiting.filter((item) => !(item.person || findWaitingTask(item)?.person || ""));
+  const others = waiting.filter((item) => {
+    const owner = item.person || findWaitingTask(item)?.person || "";
+    return owner && owner !== me;
+  });
+  const ownCount = mine.length + free.length;
+  find("needs").hidden = isFirstUse() && !ownCount;
+  find("waiting-count").textContent = ownCount || "";
+  const owners = waiting.map((item) => [item.task, item.person || findWaitingTask(item)?.person || ""]);
+  redraw("waiting", [waiting, owners, people.length, solo, me, tasks.length], () => {
+    if (!waiting.length) return [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")];
+    const items = [];
+    if (mine.length) {
+      items.push(makeElement("li", "small hint", "You"));
+      items.push(...shorten("waiting-mine", mine.map(makeWaiting), 3));
+    }
+    if (free.length) {
+      items.push(makeElement("li", "small hint", "Nobody yet"));
+      items.push(...shorten("waiting-free", free.map(makeWaiting), 3));
+    }
+    if (others.length) {
+      const box = makeElement("li"), details = makeElement("details"), list = makeElement("ul", "list");
+      details.append(makeElement("summary", "", `Your teammates (${others.length})`), list);
+      list.append(...others.map(makeWaiting));
+      box.append(details);
+      items.push(box);
+    }
+    return items;
+  });
 }
 
 function makeLink(address, text) {

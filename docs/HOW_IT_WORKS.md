@@ -43,6 +43,8 @@ A good order for reading the code is the order of this table.
 | `storage.py` | Saves and reads events with SQLite |
 | `secrets_filter.py` | Hides passwords and keys |
 | `tasks.py` | Groups events into tasks |
+| `reminders.py` | Throttled Windows reminder rules (2h cooldown, quiet hours, deadline override) and once-a-day agent hint |
+| `waiting_line.py` | Sequential queue of started jobs persisted in `.allnighter/line.json` (restores paused after restart) |
 | `code_version.py` | Gives the current code a fingerprint |
 | `proof.py` | Decides Proven, Outdated, Failed or Unknown |
 | `briefing.py` | Writes what an agent needs to know about one task |

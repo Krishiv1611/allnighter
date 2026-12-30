@@ -78,6 +78,17 @@ function makeGap(gap) {
     makeElement("span", "numbers detail", gain > 0 ? `+${gain.toFixed(1)} pts` : `We ${gap.ours.toFixed(1)}, best ${gap.best.toFixed(1)}`),
     line,
   );
+  const matching = (plan.tasks || []).filter((t) => t.status === "open" && (t.criterion || "").toLowerCase() === gap.criterion.toLowerCase());
+  if (matching.length) {
+    const sub = makeElement("span", "detail");
+    matching.slice(0, 2).forEach((t, idx) => {
+      if (idx) sub.append(" · ");
+      const link = makeElement("a", "", t.title);
+      link.href = `#/build/${t.id}`;
+      sub.append(link);
+    });
+    item.append(sub);
+  }
   return item;
 }
 

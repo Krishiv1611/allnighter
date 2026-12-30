@@ -253,20 +253,56 @@ def watch_demo(project, new):
         put(project, "demo_changed", {"old": old["steps"], "new": new["steps"], "time": time.time()})
 
 
+def gap_points(gap):
+    """Points we could win on one criterion: weight * (best - ours) / 10."""
+    return round(max(0.0, float(gap.get("weight", 0)) * (float(gap.get("best", 0)) - float(gap.get("ours", 0))) / 10), 1)
+
+
+def list_gap_points(ranking):
+    """Each gap with its points-to-win, biggest first."""
+    return sorted(({**gap, "points": gap_points(gap)} for gap in (ranking or {}).get("gaps", [])), key=lambda gap: gap["points"], reverse=True)
+
+
+def task_gap_points(task, ranking):
+    criterion = (task.get("criterion") or "").strip().lower()
+    if not criterion or not ranking:
+        return 0.0
+    return next((gap_points(gap) for gap in ranking.get("gaps", []) if gap.get("criterion", "").strip().lower() == criterion), 0.0)
+
+
+def task_minutes(task):
+    value = task.get("minutes")
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else 15.0
+
+
 def add_tasks(project, tasks):
     """Returns the ID of each new task."""
     if not isinstance(tasks, list):
         raise ValueError("This must be a JSON list of tasks: [{...}, {...}]")
+    brief = get(project, "brief") or {}
+    criteria = {item["name"].strip().lower(): item["name"] for item in brief.get("criteria", []) if isinstance(item, dict) and item.get("name")}
     for task in tasks:
         need(task, "title", "done_when", "kind")
         if task["kind"] not in TASK_KINDS:
             raise ValueError(f"The kind of a task is one of: {', '.join(TASK_KINDS)}")
         if task.get("proof_kind", "") not in ("", *KINDS):
             raise ValueError(f"The proof_kind of a task is one of: {', '.join(KINDS)}")
+        if task.get("criterion"):
+            key = str(task["criterion"]).strip().lower()
+            if criteria and key not in criteria:
+                raise ValueError(f"Unknown criterion \"{task['criterion']}\". Choose one of: {', '.join(criteria.values())}")
+            if key in criteria:
+                task["criterion"] = criteria[key]
     names = [secrets.token_hex(3) for _ in tasks]  # random, because two laptops can add tasks at the same moment
     idea = (get(project, "idea") or {}).get("name", "")
     for number, (name, task) in enumerate(zip(names, tasks)):
-        put(project, f"task/{name}", {**task, "idea": idea, "status": "open", "order": time.time() + number / 1000})
+        extra = {}
+        if task.get("by_hand") and not task.get("until") and brief.get("deadline_time"):
+            target = (get_start(brief) + get_total_time(brief) / 2) if task.get("first") else get_freeze_time(brief)
+            extra["until"] = format_date(target)
+        if task.get("everyone"):
+            extra["confirmed_by"] = list(task.get("confirmed_by") or [])
+        put(project, f"task/{name}", {**task, **extra, "idea": idea, "status": "open", "order": time.time() + number / 1000})
     return names
 
 
@@ -381,7 +417,11 @@ def save(project, kind, value, is_same=False):
             check_first_task(value, get(project, "idea") or {}, brief)
         if has_plan(board):
             put(project, "improved", time.time())
-        return save_tasks(project, value)
+        result = save_tasks(project, value)
+        people = [name for name, info in list_values(board, "person").items() if not (isinstance(info, dict) and info.get("status") == "invited")]
+        if len(people) > 1:
+            share_out_tasks(project, people)
+        return result
     if kind == "ours":
         from allnighter.adopt import save_ours  # it needs this file
 
@@ -499,10 +539,17 @@ def is_forgettable(council):
 
 
 def ask_about_idea(project, why):
-    """No agent changes the idea by itself, so a person must hear that it may be too weak, once, while there is still time for another one."""
+    """No agent changes the idea by itself, so a person must hear that it may be too weak, and newer comparisons update the same question."""
     board = read_board(project)
     brief, idea = board.get("brief"), (board.get("idea") or board.get("ours") or {}).get("name")
-    if not brief or not idea or any(task.get("doubt") and task.get("idea") == idea for task in read_tasks(board).values()):
+    if not brief or not idea:
+        return False
+    existing = next(((tid, task) for tid, task in read_tasks(board).items() if task.get("doubt") and task.get("idea") == idea and task["status"] == "open"), None)
+    if existing:
+        tid, task = existing
+        put(project, f"task/{tid}", {**board[f"task/{tid}"], "title": f"Decide if {idea} is still the right idea. {one_line(why, 400)}"})
+        return True
+    if any(task.get("doubt") and task.get("idea") == idea for task in read_tasks(board).values()):
         return False
     middle = get_start(brief) + get_total_time(brief) / 2
     if time.time() > middle:
@@ -512,6 +559,31 @@ def ask_about_idea(project, why):
         "done_when": "You kept it, gave it a sharper user or a stronger moment, or chose another one on the page Idea", "until": format_date(middle),
     })
     return True
+
+
+def close_doubt_if_resolved(project, idea, reason="Reasons are resolved."):
+    board = read_board(project)
+    for tid, task in read_tasks(board).items():
+        if task.get("doubt") and task.get("idea") == idea and task["status"] == "open":
+            put(project, f"result/{tid}", {"status": "done", "result": reason, "time": time.time()})
+            return True
+    return False
+
+
+def confirm_for_me(project, task_id, person, members):
+    """Mark an `everyone` task confirmed for one person; mark done only when every member confirmed."""
+    board = read_board(project)
+    raw = board.get(f"task/{task_id}")
+    if raw is None:
+        raise ValueError("This task doesn't exist any more.")
+    confirmed = list(dict.fromkeys([*(raw.get("confirmed_by") or []), person]))
+    put(project, f"task/{task_id}", {**raw, "confirmed_by": confirmed})
+    needed = [member for member in members if member]
+    missing = [member for member in needed if member not in confirmed]
+    if not missing:
+        put(project, f"result/{task_id}", {"status": "done", "result": f"Confirmed by everyone: {', '.join(confirmed)}", "time": time.time()})
+        return []
+    return missing
 
 
 def add_first_test(project, idea):
@@ -616,10 +688,17 @@ def skip_step(project, step, undo=False):
     put(project, "skipped", sorted(skipped - {step} if undo else skipped | {step}))
 
 
-def add_note(project, text):
+def add_note(project, text, by=None):
+    from allnighter.hosting import is_agent
+
     if not text.strip():
         raise ValueError("Write the decision first.")
-    put(project, f"note/{secrets.token_hex(3)}", {"text": text, "time": time.time()})
+    author = by if by in ("person", "agent") else ("agent" if is_agent() else "person")
+    if author == "agent" and len(text) > 200:
+        raise ValueError("Agent notes can be at most 200 characters. Put details in a file, and name that file in the note.")
+    if author == "person" and len(text) > 500:
+        raise ValueError("Decisions can be at most 500 characters. Put details in a file, and name that file here.")
+    put(project, f"note/{secrets.token_hex(3)}", {"text": text, "by": author, "time": time.time()})
 
 
 # ---------- Time ----------
@@ -695,6 +774,15 @@ def is_target_reached(board):
         return False
     bare = None if board.get("video") or "brief" not in board else rate_without_video(ranking, board["brief"]["criteria"])
     return (bare or ranking)["rank"] == 1
+
+
+def has_flat_rankings(board):
+    """True when the last two comparisons in a row brought no real gain (> NOISE points)."""
+    history = board.get("history", [])
+    if len(history) < 3:
+        return False
+    a, b, c = history[-3]["total"], history[-2]["total"], history[-1]["total"]
+    return (b - a) <= NOISE and (c - b) <= NOISE
 
 
 def is_stuck(board):
@@ -812,11 +900,14 @@ def list_open_tasks(board, person="", agent="", beside=False):
     else:
         tasks = main_path or tasks  # it comes before everything else
 
+    ranking = board.get("ranking")
+
     def distance(task):
         other_person = task.get("person", "").lower() not in ("", person.lower())
         other_agent = task.get("agent", "") not in ("", agent)
         unassigned = not task.get("person") and not task.get("agent")
-        return task["id"] != chosen, other_person, other_agent, unassigned, task["order"]
+        gap_rank = -task_gap_points(task, ranking) if not task.get("first") else 0.0
+        return task["id"] != chosen, other_person, other_agent, unassigned, gap_rank, task["order"]
 
     return sorted(tasks, key=distance)
 
@@ -1034,74 +1125,95 @@ def is_main_path_late(board, tasks):
     return any(task.get("first") and not task.get("by_hand") and task["status"] == "open" for task in tasks) and time.time() - get_start(board["brief"]) > get_total_time(board["brief"]) / 2
 
 
+def _waiting_item(page, text, task_id="", person="", minutes=0, until=""):
+    return {"page": page, "text": text, "task": task_id, "person": person, "minutes": minutes, "until": until}
+
+
 def find_waiting(board, version):
-    """What only a person can do, as (the app's page for it, text). It never holds up the agents, so it has to be easy to see."""
+    """What only a person can do, as structured dicts with page, text, task, person, minutes and until."""
     if "brief" not in board:
         return []
-    # First what the main path waits for, then what has a date, and last what is only about handing in.
-    urgency = lambda task: (not (task.get("due") and task["due"] - time.time() < 24 * HOUR), not task.get("first"), task["kind"] == "submit" and not task.get("until"), task["order"])  # noqa: E731
-    tasks, check, final = sorted(read_tasks(board).values(), key=urgency), board.get("check") or {}, board.get("final") or {}
+    now, ranking = time.time(), board.get("ranking")
+    # Order: main path first, then overdue, then most points, then nearest date, then undated submit last, then order.
+    def urgency(pair):
+        _, task = pair
+        due = task.get("due") or 0
+        is_overdue = bool(due and due < now)
+        return (not task.get("first"), not is_overdue, -task_gap_points(task, ranking), due or float("inf"), task["kind"] == "submit" and not task.get("until"), task["order"])
+
+    tasks_by_id = sorted(read_tasks(board).items(), key=urgency)
+    tasks = [task for _, task in tasks_by_id]
+    check, final = board.get("check") or {}, board.get("final") or {}
     phase = get_phase(board["brief"])
     waiting = [
-        ("proof" if task.get("proof_kind") else "build",  # there it can be marked as done
-         f"{task['title']}. Done when: {task['done_when']}{describe_date(board, task)}")
-        for task in tasks if task["status"] == "open" and task.get("by_hand")
+        _waiting_item(
+            "proof" if task.get("proof_kind") else "build",
+            f"{task['title']}. Done when: {task['done_when']}{describe_date(board, task)}",
+            task_id=task_id,
+            person=task.get("person", ""),
+            minutes=int(task_minutes(task)),
+            until=task.get("until", ""),
+        )
+        for task_id, task in tasks_by_id if task["status"] == "open" and task.get("by_hand")
     ]
+    main_path_done = any(not task.get("by_hand") and task["status"] == "done" for task in tasks) and not any(task.get("first") and not task.get("by_hand") and task["status"] == "open" for task in tasks)
+    if main_path_done and has_frontend(board) and not board.get("online") and phase != "over":
+        waiting.insert(0, _waiting_item("check", "Put it online. Judges can't try it yet.", minutes=10))
     if changed := board.get("rules_changed"):
         news = [*(f"“{line}”" for line in changed["new"][:2]), *(f"{name} isn't there any more as we read it" for name in changed["lost"][:3])]
-        waiting.insert(0, ("rules", f"The organisers changed their page: {one_line('; '.join(news), 400)}. Read it yourself too"))
+        waiting.insert(0, _waiting_item("rules", f"The organisers changed their page: {one_line('; '.join(news), 400)}. Read it yourself too"))
     if board.get("ideas") and "idea" not in board and all(idea["name"] in board.get("council", {}) for idea in board["ideas"]) and phase != "over":
         late = " It should have been chosen by now, and each hour is missing later" if get_idea_end(board["brief"]) < time.time() else ""
-        waiting.insert(0, ("idea", f"Choose the idea. Every agent waits for it.{late}"))
+        waiting.insert(0, _waiting_item("idea", f"Choose the idea. Every agent waits for it.{late}"))
     if is_main_path_late(board, tasks) and phase != "over":
-        waiting.insert(0, ("build", "The main path still doesn't work, and half of the time is over. Decide together what to leave out, or take a simpler version of it"))
-    waiting += [("team", text) for text in describe_missing_keys(board)]
+        waiting.insert(0, _waiting_item("build", "The main path still doesn't work, and half of the time is over. Decide together what to leave out, or take a simpler version of it"))
+    waiting += [_waiting_item("team", text) for text in describe_missing_keys(board)]
     if trouble := board.get("online_trouble"):
-        waiting.insert(0, ("check", f"Judges can't open the live project since {format_date(trouble['since'])}: {trouble['link']} {trouble['text']}. Look at your host now"))
+        waiting.insert(0, _waiting_item("check", f"Judges can't open the live project since {format_date(trouble['since'])}: {trouble['link']} {trouble['text']}. Look at your host now"))
     hosting = board.get("hosting") or {}
     if hosting.get("problem"):
-        waiting.append(("check", f"The live project is still an older version. {hosting['problem']}"))
+        waiting.append(_waiting_item("check", f"The live project is still an older version. {hosting['problem']}"))
     if hosting.get("missing"):
-        waiting.append(("check", f"The live project lacks settings that the code uses by now: {', '.join(hosting['missing'])}. To copy them there, press \"Put the newest version online\""))
+        waiting.append(_waiting_item("check", f"The live project lacks settings that the code uses by now: {', '.join(hosting['missing'])}. To copy them there, press \"Put the newest version online\""))
     if handing_in := describe_handing_in(board):
-        waiting.insert(0, ("submit", handing_in))
+        waiting.insert(0, _waiting_item("submit", handing_in))
     if board.get("names") and not board.get("title") and phase != "over":
-        waiting.append(("idea", f"Agree on a name for the product: {', '.join(item['name'] for item in board['names'])}. It counts when everybody says yes to the same one"))
+        waiting.append(_waiting_item("idea", f"Agree on a name for the product: {', '.join(item['name'] for item in board['names'])}. It counts when everybody says yes to the same one"))
     if changed := board.get("demo_changed"):
-        waiting.append(("check", f"The demo failed, and then an agent changed its steps. Try the old ones yourself: {one_line(json.dumps(changed['old'], ensure_ascii=False), 300)}"))
+        waiting.append(_waiting_item("check", f"The demo failed, and then an agent changed its steps. Try the old ones yourself: {one_line(json.dumps(changed['old'], ensure_ascii=False), 300)}"))
     waiting += [
-        ("check", f"A tester found a serious bug, and it was closed without any new code: {task['title']}. The reason: {one_line(task.get('result', ''), 200)}. Try it yourself. {one_line(task.get('notes', ''), 300)}")
+        _waiting_item("check", f"A tester found a serious bug, and it was closed without any new code: {task['title']}. The reason: {one_line(task.get('result', ''), 200)}. Try it yourself. {one_line(task.get('notes', ''), 300)}", task_id=task_id, person=task.get("person", ""))
         for task_id, task in read_tasks(board).items() if is_only_said(board, task)
     ]
     fixable = list_fixable(check, phase)
     back = f". It still worked at the commit {board['good'][:12]}, so you can go back to that" if board.get("good") else ""
-    waiting += [("check", f"Still broken after several tries: {one_line(problem)}{back if is_broken(problem) else ''}") for problem in check.get("problems", []) if problem not in fixable]
+    waiting += [_waiting_item("check", f"Still broken after several tries: {one_line(problem)}{back if is_broken(problem) else ''}") for problem in check.get("problems", []) if problem not in fixable]
     if final.get("code_version") == version:
-        waiting += [("submit", problem) for problem in final["problems"]]
+        waiting += [_waiting_item("submit", problem) for problem in final["problems"]]
     else:
-        waiting += [("check", item) for item in check.get("person", []) if not (item.startswith(ONLY_HERE) and board.get("online"))]
-    waiting += [("build", f"The newest commits{'' if person == 'me' else ' of ' + person} aren't {'in main' if stuck.get('on_branch') else 'on GitHub'} yet. {stuck['problem']}") for person, stuck in list_values(board, "push").items() if stuck]
+        waiting += [_waiting_item("check", item) for item in check.get("person", []) if not (item.startswith(ONLY_HERE) and board.get("online"))]
+    waiting += [_waiting_item("build", f"The newest commits{'' if person == 'me' else ' of ' + person} aren't {'in main' if stuck.get('on_branch') else 'on GitHub'} yet. {stuck['problem']}") for person, stuck in list_values(board, "push").items() if stuck]
     waiting += [
-        ("proof", f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app")
+        _waiting_item("proof", f"Nobody has confirmed this claim yet: {item['claim']} ({item['proof']}). Read it, then confirm it in the app")
         for item in list_values(board, "evidence").values() if item.get("attached") and not item["verified"]
     ]
     video, eyes = board.get("video", {}), board.get("eyes", {}).get("video", {})
     if eyes.get("time", 0) > video.get("time", 0):  # it saw this video, and not an earlier one
-        waiting += [("video", f"A stranger says about the video: {item['problem']} Better: {item['fix']}") for item in eyes.get("weaknesses", [])]
+        waiting += [_waiting_item("video", f"A stranger says about the video: {item['problem']} Better: {item['fix']}") for item in eyes.get("weaknesses", [])]
     if video and not re.search(r"youtu\.?be|vimeo\.com|loom\.com|\.mp4\b", str([board.get("submission", {}).get("text"), board.get("submission", {}).get("must")])):
-        waiting.append(("video", "Upload the video, for example unlisted on YouTube, and put its link into the README and the form"))
+        waiting.append(_waiting_item("video", "Upload the video, for example unlisted on YouTube, and put its link into the README and the form"))
     if video.get("unsaid"):
-        waiting.append(("video", f"The video never mentions: {', '.join(video['unsaid'])}. Judges can only score what they hear or see, so let an agent add each once where it fits"))
+        waiting.append(_waiting_item("video", f"The video never mentions: {', '.join(video['unsaid'])}. Judges can only score what they hear or see, so let an agent add each once where it fits"))
     newer = [item["claim"] for item in list_values(board, "evidence").values() if item["verified"] and 0 < video.get("time", 0) < item["time"]]
     if newer:
-        waiting.append(("proof", f"This was proven after the video was made. Is it in the README and the form? {'; '.join(newer)}"))
+        waiting.append(_waiting_item("proof", f"This was proven after the video was made. Is it in the README and the form? {'; '.join(newer)}"))
     if "submission" in board and video.get("code_version", version) != version:
-        waiting.append(("video", "The video shows older code. If the screen changed since then, make it again without tokens: allnighter video"))
+        waiting.append(_waiting_item("video", "The video shows older code. If the screen changed since then, make it again without tokens: allnighter video"))
     return waiting
 
 
 def list_waiting(board, version):
-    return [text for _, text in find_waiting(board, version)]
+    return [item["text"] for item in find_waiting(board, version)]
 
 
 def find_search(board, rows, person):
@@ -1233,20 +1345,29 @@ def take_more(project, person, agent, task, mine=False):
 
 
 def share_out_tasks(project, people):
-    """Give each open task that has no person to whoever has the fewest. What somebody has already stays theirs. Returns how many."""
+    """Give each open agent task by count and each open by_hand task separately by minutes. Existing names stay."""
     board, rows = read_board(project), read_rows(project)
-    tasks = sorted((task_id_and_task for task_id_and_task in read_tasks(board).items() if task_id_and_task[1]["status"] == "open"), key=lambda item: item[1]["order"])
-    load, given = {name: 0 for name in people}, 0
+    tasks = sorted((pair for pair in read_tasks(board).items() if pair[1]["status"] == "open"), key=lambda item: item[1]["order"])
+    agent_load, people_load, given = {name: 0 for name in people}, {name: 0.0 for name in people}, 0
+    if not agent_load:
+        return 0
     for _, task in tasks:
-        if task.get("person") in load:
-            load[task["person"]] += 1
+        if task.get("person") in agent_load:
+            if task.get("by_hand"):
+                people_load[task["person"]] += task_minutes(task)
+            else:
+                agent_load[task["person"]] += 1
     for task_id, task in tasks:
-        if task.get("person") or task.get("by_hand") or not load:
+        if task.get("person") or task.get("everyone"):
             continue
-        holder = find_holder(rows, task_id).partition("/")[0]  # whoever does it already keeps it
-        name = holder if holder in load else min(load, key=load.get)
+        if task.get("by_hand"):
+            name = min(people_load, key=people_load.get)
+            people_load[name] += task_minutes(task)
+        else:
+            holder = find_holder(rows, task_id).partition("/")[0]  # whoever does it already keeps it
+            name = holder if holder in agent_load else min(agent_load, key=agent_load.get)
+            agent_load[name] += 1
         put(project, f"task/{task_id}", {**board[f"task/{task_id}"], "person": name})
-        load[name] += 1
         given += 1
     return given
 
@@ -1268,8 +1389,11 @@ def is_still_due(project, step, name, person, agent, version):
 def make_board_note(project, agent):
     """The team's decisions and the phase. It has no clock in it, so it's only sent again when something changed."""
     board = read_board(project)
-    notes = sorted(list_values(board, "note").values(), key=lambda note: note["time"])[-MAX_DECISIONS:]
-    lines = [f"- {one_line(note['text'])}" for note in notes]
+    all_notes = sorted(list_values(board, "note").values(), key=lambda note: note["time"], reverse=True)
+    people_notes = [note for note in all_notes if note.get("by", "person") != "agent"]
+    agent_notes = [note for note in all_notes if note.get("by", "person") == "agent"]
+    chosen_notes = sorted((people_notes[:MAX_DECISIONS] + agent_notes[:max(0, MAX_DECISIONS - len(people_notes))]), key=lambda note: note["time"])
+    lines = [f"- {note['text']}" if note.get("by", "person") != "agent" else f"- {one_line(note['text'])}" for note in chosen_notes]
     if lines:
         lines.insert(0, "Allnighter: decisions this team made. Follow them unless the user says otherwise.")
     findings = list_open_findings(board)[-5:]

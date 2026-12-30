@@ -4,7 +4,7 @@ STEP: Do this one task.
 - Test it for real, as its user would: the normal case, nothing, something wrong, and the same thing twice. Run the project's tests, and add tests for the new logic that would fail without it.
 - When something fails, say so to the user of the product. Never hide it behind an empty catch or a made-up result.
 - Keep secrets in .env, and make sure that Git ignores it.
-- If you made a decision that others need, save it: allnighter note "..."
+- If you made a decision that others need, save it as one line of at most 200 characters: allnighter note "...". Put details in a file, and name the file in the note.
 - Commit it with a clear message, because teammates get finished work from your commit. Never use git push yourself: the next command does it, after a search for keys.
 
 When it is done, run: allnighter done <task id> "what works now, and how you checked it"

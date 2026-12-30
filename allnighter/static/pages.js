@@ -145,9 +145,9 @@ function makeTab({ name, pages }) {
   return link;
 }
 
-// No numbers beside tabs: only an amber dot on "Now" when something waits for you.
+// No numbers beside tabs: only an amber dot on "Now" when something waits for YOU or nobody yet (never teammates).
 function countTab(first) {
-  if (first === "tonight" && plan.waiting.length) return ["", "warn-dot", "needs you"];
+  if (first === "tonight" && plan.waiting.some((item) => !item.person || item.person === plan.me)) return ["", "warn-dot", "needs you"];
   return ["", "", ""];
 }
 

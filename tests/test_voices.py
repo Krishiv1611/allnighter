@@ -81,7 +81,7 @@ def test_criteria_and_sponsor_tools_that_nobody_mentions(project):
     assert video.find_unsaid({"scenes": scenes}, board) == ["Cosmos DB (a sponsor's tool)"], "people don't want to hear their own score sheet"
     assert video.find_unsaid({"scenes": scenes, "on_purpose": "a silent film"}, board) == []
     put(project, "video", {"time": 1, "code_version": "x", "unsaid": ["Impact (a criterion)"]})
-    assert any("never mentions: Impact" in text for _, text in find_waiting(read_board(project), "x"))
+    assert any("never mentions: Impact" in item["text"] for item in find_waiting(read_board(project), "x"))
 
 
 # ---------- Our own voice ----------
