@@ -1230,9 +1230,11 @@ def test_the_horizon_shows_the_time_and_the_work(project, real_page):
 def test_the_switch_for_reminders_stays_as_a_person_sets_it(project, real_page):
     page = real_page
     page.go("settings")
+    page.wait_for_function("plan")
     switch = page.get_by_label("Remind me of what only I can do")
     assert switch.is_checked()
-    switch.uncheck()
+    with page.expect_response("**/plan/remind"):
+        switch.uncheck()
     page.reload()
     page.wait_for_function("!document.body.classList.contains('loading') && !document.getElementById('reminds').checked")
 
