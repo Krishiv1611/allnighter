@@ -28,7 +28,7 @@ from allnighter.talk_changes import describe_changes, list_changes, note_changes
 from allnighter.tasks import NAMES_STEP, TALK_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
 
-PAGE_NAMES = {"tonight": "Overview", "build": "Tasks"}  # where the address of a page isn't its name
+PAGE_NAMES = {"tonight": "Now", "build": "Tasks"}  # where the address of a page isn't its name
 EARLIER = 8  # messages that the next agent sees
 SHOWN_TASKS = 60
 LASTS = STEP_TIMEOUT + 5 * 60  # seconds. After that, no answer will come any more

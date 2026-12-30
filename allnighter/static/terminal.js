@@ -124,7 +124,7 @@ function hideTerminal() {
 async function endTerminal() {
   const id = shownTerminal;
   if (!screens[id].isOver) {
-    if (!await askPerson("End this terminal?", "End it", "What the agent is doing right now stops. The conversation is saved, and you can open it again: on the page Agents, or on the page Overview if it's a teammate's work.")) return;
+    if (!await askPerson("End this terminal?", "End it", "What the agent is doing right now stops. The conversation is saved, and you can open it again: on the page Agents, or on the page Now if it's a teammate's work.")) return;
     await act("terminal/end", { id });
   }
   screens[id].socket.close();

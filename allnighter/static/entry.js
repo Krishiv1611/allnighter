@@ -74,7 +74,9 @@ function describeVisit(final, test) {
 
 function makeEntryRow({ name, detail, rule, button, isDone, isExtra }, canTest) {
   const row = makeElement("li", "row"), words = makeElement("div", "words"), actions = [];
-  words.append(makeElement("span", "", name), ...(detail ? [makeElement("span", "detail", detail)] : []));
+  const line = makeElement("span", "detail"), link = /^https?:\/\/\S+$/.test(rule?.answer || "") && detail.endsWith(rule.answer) ? rule.answer : ""; // so that a person can look before they confirm it
+  line.append(link ? detail.slice(0, -link.length) : detail, ...(link ? [makeLink(link, link)] : []));
+  words.append(makeElement("span", "", name), ...(detail ? [line] : []));
   if (button?.href) actions.push(Object.assign(makeElement("a", "button", button.name), { href: button.href }));
   else if (button && (canTest || !button.name.startsWith("Test"))) actions.push(makeButton(button.name, button.work));
   if (rule && !isExtra) actions.push(makeMore(`More about: ${name}`, () => (isDone

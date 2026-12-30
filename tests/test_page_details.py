@@ -347,7 +347,7 @@ def test_gits_own_words_are_one_click_away(real_page):  # noqa: F811
 def test_the_team_chooses_until_when_features_are_built(project, real_page):  # noqa: F811
     page = real_page
     page.go("tonight")
-    menu = page.get_by_role("button", name="More on the page Overview")
+    menu = page.get_by_role("button", name="More on the page Now")
     menu.click()
     page.get_by_role("button", name="When new features stop").click()
     window = page.get_by_role("dialog")

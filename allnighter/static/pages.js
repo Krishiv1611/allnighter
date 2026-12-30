@@ -1,5 +1,5 @@
 // Every page with its words: what the agents do there, what you do, and what you get.
-// The tabs, the top of each page and the steps on the page Overview are made from it.
+// The tabs, the top of each page and the steps on the page Now are made from it.
 
 const STAGES = [
   {
@@ -256,7 +256,7 @@ function tellAboutTeam() {
     ["1. One plan for everybody", "One of you puts the project on GitHub and adds the others on the page Team. Everyone presses \"Join the team\" once."],
     ["2. Share out the tasks", "On the page Tasks, one click gives each of you a fair part. You can change every name."],
     ["3. Everyone starts Autopilot", "Your agents do your tasks first. Two agents never take the same task."],
-    ["4. Decide together", "What only a person can do stands under \"Needs you\" on the page Overview."],
+    ["4. Decide together", "What only a person can do stands under \"For you\" on the page Now."],
   ]);
 }
 

@@ -248,7 +248,7 @@ function showReadForm() {
     find("pasted").closest("details").open = true;
     if (Date.now() / 1000 - job.ended < 10 && document.activeElement === document.body) find("pasted").focus();
   }
-  find("solo-hint").hidden = !isShown || Boolean(plan.solo) || plan.has_team || plan.people.length > 1 || getPage() === "tonight"; // the page Overview asks it itself
+  find("solo-hint").hidden = !isShown || Boolean(plan.solo) || plan.has_team || plan.people.length > 1 || getPage() === "tonight"; // the page Now asks it itself
 }
 
 function showNow() {
@@ -458,4 +458,4 @@ PAGE_MENUS.tonight = () => [
   hasTeammates() && { name: "Set your status", detail: "Your team sees what you do by hand", icon: "edit", work: () => openForm("doing-dialog") },
   { name: "Autopilot settings", icon: "settings", work: openPilotSettings },
 ];
-find("home-acts").append(makeMore("More on the page Overview", PAGE_MENUS.tonight));
+find("home-acts").append(makeMore("More on the page Now", PAGE_MENUS.tonight));

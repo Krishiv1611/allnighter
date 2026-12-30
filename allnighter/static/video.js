@@ -22,7 +22,7 @@ function describeNoVideo() {
   if (isMakingVideo()) return { icon, title: "The video is being made", text: "This takes a few minutes. The bar at the bottom says what happens right now.", link: false };
   if (video) return { icon, title: "The file isn't on this laptop", text: describeVideoPlace(video), ...(scenes.length ? {} : { link: false }) };
   if (scenes.length) return { icon, title: "The story is ready", text: "Allnighter films your real app, adds the voice and the music, and builds the file. This takes a few minutes." };
-  if (skipped.includes("video")) return { icon, title: "You left the video out", text: "Judges often look at it first. You can take the step back on the page Overview.", link: ["Open Overview", "tonight"] };
+  if (skipped.includes("video")) return { icon, title: "You left the video out", text: "Judges often look at it first. You can take the step back on the page Now.", link: ["Open Overview", "tonight"] };
   return open ? { icon, title: "The video comes last", text: `An agent films your real app, so finish the tasks first. ${open === 1 ? "1 is" : `${open} are`} still open.`, link: ["Go to the tasks", "build"] }
     : { icon, title: "The video comes last", text: "An agent writes the story first. That happens as one of the next steps.", link: ["See the next step", "tonight"] };
 }

@@ -17,7 +17,7 @@ You connect your agents once. After that, they pass context to each other by the
 3. Open **Allnighter** from the Start menu. The first page shows what is missing on this laptop, such as Git or an agent, and installs it with a button.
 4. Choose **New project → New hackathon**. Type the hackathon's name or paste its link. If you've already started, **Open a folder** and **Join my team** are in the same menu.
 5. Expand the repository summary to choose a local folder or a private GitHub repository. Check the teammate names before pressing **Start this hackathon**. GitHub invites the listed teammates to this repository and future ones until you change the list.
-6. A teammate chooses **New project → Join my team**, pastes the repository address, then presses **Join the team** on **Overview** or **Team → People**.
+6. A teammate chooses **New project → Join my team**, pastes the repository address, then presses **Join the team** on **Now** or **Team → People**.
 
 The setup brings its own Python, and the command `allnighter` works in new terminals too. Close the window to stop your agents. If they are working, it asks you first. To update, close Allnighter and open the newest setup. To remove it, use Windows' settings: your agents are disconnected from your projects, and each project's record stays.
 
@@ -44,40 +44,33 @@ That's all. Restart any agent that is already open, then use your agents as usua
 
 The app uses a dark-only, calm five-page layout (**Now**, **Plan**, **Tasks**, **Score**, **Submit**), with **Ask** (also `Ctrl+K`) and your account menu (**Team**, **Agents**, **Activity**, **Settings**) at the top right. On narrow phone screens, the five pages sit in a fixed bottom bar.
 
-Key workflow updates:
-- **Unified task start**: both the task list and task panel send `what: "task"`, allow taking over a teammate's free task with confirmation (logged in Activity), and leave task order unchanged.
-- **Human hand-over**: tasks for people carry `minutes` (default 15), default `until` dates, optional `everyone: true` ("Done for me"), and optional `ready` text or links prepared by agents. "For you" groups items into **You**, **Nobody yet**, and **Your teammates** (folded), and counts only the first two.
-- **Reminders**: `allnighter/reminders.py` throttles Windows reminders (at most one every 2 hours, quiet 11 PM–8 AM unless the deadline is within 12 hours) and provides a once-a-day agent hint.
-- **Points to win**: the Score page ranks criterion gaps by `weight * (best - ours) / 10`, links open tasks to each gap, nudges to put the project online once the main path works, and detects two flat comparisons in a row.
-- **Short decisions & persistent queue**: agent notes are limited to 200 characters (people's up to 500, prioritized and never cut silently), and the waiting line persists in `.allnighter/line.json` (restoring paused after a restart).
-
 Open it from the Start menu, or in a project's folder with:
 
 ```bash
 allnighter open
 ```
 
-![MenuGuard sample project on the Overview page](docs/app.png)
+![The page Now of an invented sample project: the time left, the next step, and the horizon](docs/app.png)
 
-Use the tabs at the top to switch pages. **Plan** groups Rules, Research and Idea. **Check** groups Tests, Proof and Rank. **Submit** contains Video and Entry. **Team** contains People, Agents and Activity. Open **⋯** for more actions on the current page. The profile menu opens Settings and switches between the default light look and dark mode.
+Some pages have parts of their own: **Plan** has Rules, Research and Idea, **Score** has Rank, Tests and Proof, and **Submit** has Entry and Video. Open **⋯** for more actions on the current page.
 
 | Page | What it is for |
 | --- | --- |
-| **Overview** | Check the time left, start the next step, see what teammates are doing and find work that needs a person. The Autopilot switch stays at the top as you move between pages. |
-| **Chat** | Ask a question, plan a change or give an agent work. Follow its steps, inspect changed files and undo a change when Allnighter can safely separate it from other edits. |
+| **Now** | The time left, the next step, and what waits for you. Things that nobody has taken yet stand there too, and what your teammates have to do is folded. The sun moves along the horizon as the deadline gets closer, and the light grows while agents work. |
+| **Ask** | Ask a question, plan a change or give an agent work. Follow its steps, inspect changed files and undo a change when Allnighter can safely separate it from other edits. |
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in and until when, also in earlier rounds, who may enter, and which sponsors' tools bring points. Before the start, nobody writes code unless you say that the rules allow it. If the organisers change their page, you hear it. |
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
-| **Tasks** | Open a task beside the list to see its requirements, assign it or start an agent on that task. Use **Mine** to focus on your work. **Build it** starts a task. While an agent works, **Put it in line** queues the task at the bottom of the page. **Stop** pauses the queue until you press **Go on with these**. Closing the app clears it. |
+| **Tasks** | Open a task beside the list to see its requirements, assign it or start an agent on that task. Use **Mine** to focus on your work. **Build** starts a task, also one that is a teammate's if you say so. While an agent works, **Put in line** queues the task at the bottom of the page. **Stop** pauses the queue until you press **Go on with these**. If you close the app, the queue waits for you, paused. |
 | **Tests** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. **Put it online** publishes the project on GitHub Pages or Vercel, and the agents put its link into the README and the answers. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
-| **Rank** | Your place, how your score changed, and where points are missing. After each comparison Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
+| **Rank** | Where points are missing, the biggest gap first, with the tasks that work on it. If there is none, an agent can plan one. Below it stand your place among all projects and how your score changed. All of it is an estimate by AI agents. After each comparison Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
 | **Video** | Review the video and its scenes. Open **⋯ → Choose a voice** to listen to a voice or record scenes yourself. |
-| **Entry** | The answers for the form, every rule you have to meet, what a stranger would run into, and what our own jury says. If the rules want slides or a PDF, an agent makes them. Say here when the entry is handed in, because every page reminds you until then. If there is a live final, an agent prepares it. A rule gets a tick only if Python could open its link. |
+| **Entry** | Every rule you have to meet, sorted by who can settle it: you, the agents, or the video at the very end. An agent can answer what the project shows, and you confirm it. You can also leave a point out and say why. Below it stand the answers for the form, what a stranger would run into, and what our own jury says. If the rules want slides or a PDF, an agent makes them. Say here when the entry is handed in, because every page reminds you until then. If there is a live final, an agent prepares it. A rule counts as ready only if a person confirmed it, or if Python could open its link. |
 | **People** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps team decisions and lets you manage shared keys and settings. |
 | **Agents** | Open an agent, see its work or use **⋯** beside its name to change its role. |
 | **Activity** | Every session of your agents on this laptop: what it did, whether it changed anything, and how many tokens it used. You see which step costs the most. |
-| **Settings** | Choose the look, configure Autopilot, set models and effort, and manage the repository and team preferences. |
+| **Settings** | Configure Autopilot, set models and effort, switch reminders off, and manage the repository and team preferences. |
 
 ### Autopilot
 
@@ -111,9 +104,13 @@ Most tokens don't go into building. They go into testing again, comparing again 
 
 Up to version 0.8, every project worked like "Thorough".
 
+### Reminders
+
+Some things only a person can do: choose the idea, put the project online, hand in the entry. While the app is open, a Windows notification tells you about them, at most every two hours. It comes if others wait for you, or if a task is due within 12 hours. Between 11 PM and 8 AM it stays quiet, unless the deadline is less than 12 hours away. A click opens the task. The agent that you talk to also mentions the most important one, once a day. **Settings → Remind me** switches both off.
+
 ### Chat with an agent
 
-Open **Chat** or press **Ask** to keep the conversation beside your work. Type `@` to reference a project file or `/` to see commands. **Only answer** and **Plan first** request read-only work. Choose **Do it** to let the agent change files. Claude Code and Codex can show live steps. Antigravity reports when it finishes.
+Press **Ask** or `Ctrl+K` to keep the conversation beside your work. Type `@` to reference a project file or `/` to see commands. **Only answer** and **Plan first** request read-only work. Choose **Do it** to let the agent change files. Claude Code and Codex can show live steps. Antigravity reports when it finishes.
 
 Try asking “Why did we lose points for design?” or “Make the opening of the video shorter.”
 
@@ -140,19 +137,19 @@ What you do there is recorded too, so your other agents and teammates hear about
 The app runs on each person's own laptop, because only there it can start that person's agents. You still see one shared plan:
 
 1. Everyone installs Allnighter and has their own copy of the project from GitHub.
-2. Everyone presses **Join the team** on top of the page **Overview** or **Team → People**, or runs `allnighter team on`. The project's owner goes first.
+2. Everyone presses **Join the team** on top of the page **Now** or **Team → People**, or runs `allnighter team on`. The project's owner goes first.
 3. Everyone opens the project in the app.
 
 Votes, tasks, decisions and scores reach the others within about half a minute, through a private repository on GitHub.
 
-**Overview** shows what each teammate is working on, the files involved and how recent the update is. It takes about a minute for updates to travel.
+**Now** shows what each teammate is working on, the files involved and how recent the update is. It takes about a minute for updates to travel.
 
 - **Both of you change the same lines?** Then the page says so before anybody commits, and names who began first. The agent of the other one hears it right after its edit, and puts its change elsewhere if it can. Different lines of one file are no reason for a warning.
 - **Somebody's agent reached its limit, or their laptop is closed?** Press **Go on with it**. Their unfinished work comes into a folder of its own, and your agent goes on there. Everybody sees that you have it, and if it is a task of your plan, no other agent begins it again.
 - **You do something without an agent?** Write it down there, so that nobody and no agent does the same. It ends by itself after 4 hours.
 - To share less, open **Settings** and change what teammates can see.
 
-The page **Overview** also shows for how long each one works, and research, talks with an agent and work in an agent's own terminal too. Below it stands what just happened: a finished task, a finding, a new rank, a broken check. Your agents know it too, so they don't start the same thing. **Team → People** also shows who is online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
+The page **Now** also shows for how long each one works, and research, talks with an agent and work in an agent's own terminal too. Below it stands what just happened: a finished task, a finding, a new rank, a broken check. Your agents know it too, so they don't start the same thing. **Team → People** also shows who is online, away or invited. If a laptop is closed without a goodbye, that takes about 12 minutes to show.
 
 ### At the same time, without doing things twice
 
@@ -217,7 +214,7 @@ You can also do everything by talking to an agent. Open any of them and say: **"
 | A stranger's look | Python opens your public repository and every link without your login, and installs and tests a fresh copy, as a judge would. |
 | Our own jury | An agent follows the README, uses the project, watches the video and checks every claim, with the hackathon's own criteria. What it finds is repaired. |
 
-**You decide how long new features are built.** Click "New features stop ..." under the time on the page Overview, or run `allnighter features-until 1`. Without a choice it is 3 hours before the deadline, and less in a short hackathon. You can also build them up to the deadline. The video and the form keep their own time in any case: from 2 hours before the deadline on, they come before everything else. What one of you asks for is always built. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
+**You decide how long new features are built.** Open **⋯ → When new features stop** on the page **Now**, or run `allnighter features-until 1`. Without a choice it is 3 hours before the deadline, and less in a short hackathon. You can also build them up to the deadline. The video and the form keep their own time in any case: from 2 hours before the deadline on, they come before everything else. What one of you asks for is always built. A problem that can't be fixed after a few tries is given to you, so it never costs you the submission.
 
 ### You have begun already
 
@@ -335,7 +332,7 @@ When an agent has finished a task, and after each step that Allnighter starts, y
 - **Keys:** Allnighter first looks into every new commit. If one holds a key, an `.env` file or your private plan, nothing is pushed. It can't recognise every key, so keep them in `.env`.
 - **Teammates:** what they pushed in the meantime is joined first. If the same lines changed, nothing is pushed, and solving it becomes the next agent's step.
 - **Nothing on GitHub is ever replaced**, because Allnighter never forces a push. It also opens no pull requests and publishes no releases.
-- **If a push fails**, the work goes on, and the reason is on your list on the page **Overview**.
+- **If a push fails**, the work goes on, and the reason is on your list on the page **Now**.
 
 If a push to `main` also puts your app online, each finished task goes online too. To decide yourself, turn off **Push finished work by itself** in **Settings → GitHub**, or with `allnighter push --off`. This counts for the whole team. `allnighter push --on` turns it on again, and `allnighter push` pushes right away.
 
@@ -517,6 +514,7 @@ You don't need these every day.
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
 | `allnighter talk "..."` | Says something to an agent, also while another one works |
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
+| `allnighter answer` | Lists the organisers' rules that an agent can still answer. With an ID and a text, it saves an answer, and a person confirms it |
 | `allnighter features-until 1` | New features stop this many hours before the deadline. `0`: they never do |
 | `allnighter host` | Puts the project online: plain pages of a public repository on GitHub Pages, everything else on Vercel. It asks first, and newer versions follow after each passed check |
 | `allnighter online <link>` | Saves the link that judges open, for the README and the answers |

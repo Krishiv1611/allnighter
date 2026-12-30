@@ -77,6 +77,7 @@ save(p, "brief", {
     "must": ["public repository", "video under 3 minutes", "live demo link"], "frontend": True, "video_seconds": 180, "judging": "video first, then a 3 minute pitch",
     "sponsors": [{"tool": "Gemini API", "counts": "prize", "why": "Best use of Gemini", "credits": "300 dollars for each team", "claim": "https://example.com/credits"}], "tracks": ["Health: 50,000 rupees"],
 })
+put(p, "brief", {**read_board(p)["brief"], "started": time.time() - 15 * 3600})  # the sun on the page Now stands where the hackathon is
 save(p, "winners", {"projects": [{"name": "PillPal", "event": "Monsoon Hacks 2025", "prize": "1st", "what": "reads prescriptions aloud"}], "lessons": ["Winners named one user"], "crowded": ["recipe chat bots"], "open": ["menus on paper"],
     "judges": {"how": "Three judges watch every video, then the best ten teams pitch live for 3 minutes. That nobody opens the code is our guess.", "notice": ["Tired of chat bots: most entries last year were one", "They ask who used it, so a real parent counts"], "people": [
         {"who": "Dr. Leela Nair", "work": "head of a children's hospital", "cares": "whether a parent can use it alone at night", "source": "https://example.com/leela"},
