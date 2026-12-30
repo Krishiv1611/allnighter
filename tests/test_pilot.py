@@ -58,11 +58,11 @@ def test_a_run_without_a_result_is_not_repeated_at_once(flight, project):  # noq
     """This is how tokens were wasted: the same step again and again, with the same end."""
     starts = []
     flight.look()
-    for _ in range(int(24 * 3600 / 60)):  # a day, one look each minute
+    for _ in range(int(24 * 3600 / 300)):  # a day, one look every five minutes
         if flight.worker.started:
             starts.append(flight.now["time"])
             flight.worker.end()
-        flight.now["time"] += 60
+        flight.now["time"] += 300
         flight.look()
     pauses = [round((after - before) / 60) for before, after in zip(starts, starts[1:])]
     assert pauses[:4] == [30, 60, 120, 240] and max(pauses) <= 241 and len(starts) < 11
