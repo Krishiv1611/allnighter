@@ -119,7 +119,7 @@ def describe_idea(project, board):
     explored = board.get("longlist") or board.get("field")
     rivals = [f"{rival['name']}: {rival['description'][:100]}" for rival in board.get("rivals", [])[:25] if rival["description"]]
     return "\n".join([
-        f"Time for the idea: {describe_idea_time(board['brief'])}. Use it, because nothing later repairs a weak idea. If nobody is watching, save the ideas within 35 minutes, because your session ends soon after that.",
+        f"Time for the idea: {describe_idea_time(board['brief'])}. Use it, because nothing later repairs a weak idea. If nobody is watching, save the ideas before the last 10 minutes of your session.",
         *filter(None, [describe_better(board)]),
         "The team says about itself: " + to_text(list_values(board, "about") or "nothing yet"),
         *([describe_team(board)] if board.get("solo") else []),

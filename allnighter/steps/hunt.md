@@ -21,7 +21,7 @@ If GitHub asks you to sign in, your sandbox hides the user's sign-in. Ask the us
    - with your web search. Many entries have only a video, a website or code on another host, and no GitHub search ever shows them. Combine two of these in each search:
      what they would say: the hackathon's name, the sponsor's tool, "demo", "built for", "I built", and one typical idea for this theme at a time, such as a kitchen helper or a job interview
      where they would say it: YouTube, Devpost, GitLab, Hugging Face, Vercel and Netlify pages, LinkedIn, X, Reddit, dev.to, Medium
-     Go on until 6 searches in a row bring no new entry, or after 40. Your session ends after 45 minutes, so add what you found after every 10 searches. Open what looks like an entry, and check that it belongs to this hackathon and this year.
+     Go on until 6 searches in a row bring no new entry, or after 40. Your session can be cut off, so add what you found after every 10 searches. Open what looks like an entry, and check that it belongs to this hackathon and this year.
    Write single entries that you found into .allnighter/entries.txt, one in each line: name | link, best to its code | what it does. Then run: allnighter scan --from .allnighter/entries.txt
    Only write entries that you saw yourself in a search result or on a page. If a site blocks you, don't try to get around it. Ask the user to paste its gallery into the app, on the page Research.
 7. Decide about the doubtful ones. The last scan lists those that Python isn't sure about. Read each: gh repo view <owner/name>

@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 import pytest
 
 from allnighter import autopilot, first_place
-from allnighter.board import get, put, read_board
+from allnighter.board import get, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.hackathon import HOUR, add_tasks, choose_idea, finish_task, list_due_steps, list_waiting, read_tasks, save, take_next
-from tests.test_evidence_and_checks import clock  # noqa: F401
+from tests.test_evidence_and_checks import clock, run_stand_in  # noqa: F401
 from tests.test_hackathon import BRIEF, PROPOSED, TASK, TESTED, WINNERS, prepare, project  # noqa: F401
 
 
@@ -169,10 +169,45 @@ def test_it_waits_for_the_end_only_if_that_is_near_and_tokens_are_left(project, 
     assert world.clock["now"] - begin < 3 * HOUR
 
 
-def test_an_agent_knows_when_its_session_ends(tmp_path, monkeypatch):
+def test_an_agent_knows_when_its_session_ends(project, monkeypatch):
     prompts = []
     monkeypatch.setattr(autopilot, "run_prompt", lambda project, agent, prompt, *_: prompts.append(prompt))
     monkeypatch.setattr(autopilot.time, "time", lambda: 1_800_000_000)
-    autopilot.run_agent(tmp_path, "claude", set())
-    end, last_call = (time.strftime("%H:%M", time.localtime(1_800_000_000 + minutes * 60)) for minutes in (45, 35))
+    autopilot.run_agent(project, "claude", set())
+    end, last_call = (time.strftime("%H:%M", time.localtime(1_800_000_000 + minutes * 60)) for minutes in (90, 80))
     assert f"cut off at {end}" in prompts[0] and f"From {last_call} on" in prompts[0]
+
+
+WORKS = "for _ in range({}): print(json.dumps({{'type': 'working'}}), flush=True); time.sleep(0.3)\n"
+
+
+def test_an_agent_that_works_goes_on_and_one_that_does_nothing_is_stopped(project, monkeypatch):
+    monkeypatch.setattr(autopilot, "STUCK", 2)
+    result, _ = run_stand_in(project, monkeypatch, WORKS.format(14) + "print(json.dumps({'result': 'built'}))")
+    assert result["answer"] == "built" and not result["failed"]  # 4 seconds, but never 2 without a word
+    began = time.time()
+    result, _ = run_stand_in(project, monkeypatch, WORKS.format(1) + "time.sleep(30)")
+    assert result["failed"] and "did nothing" in result["answer"] and time.time() - began < 15
+
+
+def test_an_agent_that_never_ends_is_stopped_although_it_prints(project, monkeypatch):
+    monkeypatch.setattr(autopilot, "STEP_TIMEOUT", 3)
+    result, _ = run_stand_in(project, monkeypatch, WORKS.format(100))
+    assert result["failed"] and "didn't finish" in result["answer"]
+
+
+def test_a_long_step_never_eats_the_time_for_the_video(project):
+    assert autopilot.get_time_limit(project) == autopilot.STEP_TIMEOUT
+    now = time.time()
+    for hours_until_freeze, minutes in ((10, 90), (0.1, 45), (-1, 45)):
+        put(project, "brief", {**BRIEF, "deadline_time": now + (hours_until_freeze + 4) * HOUR, "started": now - 40 * HOUR, "finish_hours": 4})
+        assert autopilot.get_time_limit(project) == pytest.approx(minutes * 60, abs=5)
+
+
+def test_a_working_agent_keeps_its_step_also_without_a_hook(project, monkeypatch):
+    monkeypatch.setattr(autopilot, "LOOK_FOR_OWNER", 0.5)
+    monkeypatch.setattr(autopilot, "RENEW_AFTER", 1)
+    put(project, "claim/abc", "me/claude")
+    before = read_rows(project)["claim/abc"]["time"]
+    run_stand_in(project, monkeypatch, WORKS.format(10) + "print(json.dumps({'result': 'ok'}))")
+    assert read_rows(project)["claim/abc"]["time"] > before + 0.9

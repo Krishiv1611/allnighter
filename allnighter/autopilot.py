@@ -21,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from allnighter.agents import AGENTS, describe_line
-from allnighter.board import ME, add_usage, book_spent, get, list_values, put, read_board, read_rows, release, say_active, say_done, say_stopped
+from allnighter.board import ME, add_usage, book_spent, get, list_values, put, read_board, read_rows, release, renew, say_active, say_done, say_stopped
 from allnighter.checks import describe_checks, run_checks
 from allnighter.code_version import get_code_version, run_git
 from allnighter.council import ask_council, describe_council
@@ -34,10 +34,10 @@ from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import git, hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
-from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_last_call, get_phase, has_plan, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
+from allnighter.hackathon import MOST_ROUNDS, SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, count_idle_rounds, get_freeze_time, get_last_call, get_phase, has_plan, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.hosting import update_online
 from allnighter.judge import describe_ranking, rank, sort_judges
-from allnighter.locks import is_lost, list_own
+from allnighter.locks import RENEW_AFTER, WORK_LASTS, is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
 from allnighter.push import is_in_the_middle, push_work
 from allnighter.research import find_angles
@@ -49,7 +49,9 @@ from allnighter.tasks import NAMES_STEP, RUN_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
 
-STEP_TIMEOUT = 45 * 60  # seconds
+STEP_TIMEOUT = 90 * 60  # seconds, for an agent that goes on working
+SILENT = 45 * 60  # seconds without a sign of life. The claim of its step lasts as long
+STUCK = 15 * 60  # the same for Claude Code, which prints all the time, also while a command runs. The others can be silent and still work
 LAST_CALL = 10 * 60  # seconds before that. Without it, an agent was cut off one minute before its commit
 TESTERS = ("test", "jury")  # steps for an agent that didn't write the code
 RESULT_OF = {"test": "test", "jury": "jury", "evidence": "proof_plan"}  # these end only with a save. Changed code alone would start them again for ever
@@ -140,8 +142,15 @@ def show_new_lines(project, output):
 def run_agent(project, agent, skip, step="", name=""):
     """Let one agent do one step. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
-    end, last_call = (time.strftime("%H:%M", time.localtime(time.time() + STEP_TIMEOUT - early)) for early in (0, LAST_CALL))
+    end, last_call = (time.strftime("%H:%M", time.localtime(time.time() + get_time_limit(project) - early)) for early in (0, LAST_CALL))
     return run_prompt(project, agent, PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, name=name), step, stop_file(project).exists)
+
+
+def get_time_limit(project):
+    """No step may eat the time that is kept for the video and the form."""
+    brief = get(project, "brief")
+    left = min(get_freeze_time(brief), get_last_call(brief)) - time.time() if brief else STEP_TIMEOUT
+    return min(STEP_TIMEOUT, max(SILENT, left))
 
 
 def run_prompt(project, agent, prompt, step, should_stop):
@@ -160,21 +169,29 @@ def run_prompt(project, agent, prompt, step, should_stop):
             process.stdin.close()
         except OSError:
             pass  # it ended before it read anything, and its output says why
-        last = time.time()
-        late = last + STEP_TIMEOUT
+        began = last = sign = time.time()
+        limit, quiet, read = get_time_limit(project), STUCK if agent == "claude" else SILENT, 0
         try:
-            while process.poll() is None and time.time() < late and not should_stop():
+            while process.poll() is None and last - began - slept < limit and last - sign < quiet and not should_stop():
                 time.sleep(0.2)
                 show_new_lines(project, reader)
                 gap, last = time.time() - last, time.time()
+                if reader.tell() > read:
+                    read, sign = reader.tell(), last
                 if gap > SLEPT:  # the laptop slept, and the agent goes on now. That isn't its fault
-                    slept, late = slept + gap, late + gap
+                    slept, sign = slept + gap, sign + gap
                     fetch_everything(project)
                 if gap > SLEPT or last > next_look:
                     next_look = last + LOOK_FOR_OWNER
                     is_taken = any(is_lost(project, name) for name in ours)
                     if is_taken:
                         break
+                    rows = read_rows(project)
+                    claims = [rows[f"claim/{name}"] for name in ours if f"claim/{name}" in rows]
+                    sign = max([sign, *(row["time"] for row in claims)])  # its hook renews them at work
+                    if read and last - sign < LOOK_FOR_OWNER:  # otherwise a teammate could take the step of an agent whose hook is off
+                        for holder in {row["value"] for row in claims if row["value"]}:
+                            renew(project, holder, RENEW_AFTER, WORK_LASTS)
         finally:  # also when the person presses Ctrl+C
             was_stopped = process.poll() is None
             if was_stopped:
@@ -187,8 +204,9 @@ def run_prompt(project, agent, prompt, step, should_stop):
     tokens, answer = read_result(output)
     failed = process.returncode != 0 or not answer
     if was_stopped:
-        tokens = tokens or TIMEOUT_TOKENS
-        answer = "It was stopped." if should_stop() else "A teammate took this over, so it stops here." if is_taken else f"It didn't finish in {STEP_TIMEOUT // 60} minutes."
+        tokens = tokens or int(TIMEOUT_TOKENS * max(1, (last - began - slept) / SILENT))
+        is_stuck = last - began - slept < limit
+        answer = "It was stopped." if should_stop() else "A teammate took this over, so it stops here." if is_taken else f"It did nothing for {quiet // 60} minutes, so it was stopped." if is_stuck else f"It didn't finish in {limit / 60:.0f} minutes."
     return {"taken": is_taken, "tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "slept": slept, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
 
 
