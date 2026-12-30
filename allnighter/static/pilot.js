@@ -73,7 +73,7 @@ function showActs() {
   toggle.className = state === "ending" ? "" : "main large";
   find("pilot-watch").hidden = !isWorking;
   find("pilot-finish").hidden = state !== "working" || !isWorking;
-  find("now-hint").textContent = state === "off" && !toggle.hidden ? "Does this, then goes on with the next steps. It stops for what only you can do." : state === "waiting" && !isJobRunning() ? plan.autopilot.text : "";
+  find("now-hint").textContent = state === "waiting" && !isJobRunning() ? plan.autopilot.text : "";
   find("now-more").hidden = needsLink() || !listActs().length;
 }
 

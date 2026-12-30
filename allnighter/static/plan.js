@@ -214,7 +214,7 @@ function listForStep() {
     return handover?.text && !plan.ours ? [`The idea so far: ${handover.text}`, ...known] : known;
   }
   return {
-    fix: check?.problems.length > 1 && check.problems, improve: ranking?.missing.map((name) => `Strong rivals have this and we don't: ${name}`),
+    fix: check?.problems.length > 1 && check.problems, improve: ranking?.missing?.map((name) => `Strong rivals have this and we don't: ${name}`),
     reread: [...(changed?.new || []), ...(changed?.lost || []).map((name) => `Gone or changed: ${name}`)], over: stage?.questions?.map(({ question, answer }) => `${question} ${answer}`),
   }[step] || [];
 }
@@ -331,8 +331,8 @@ function makeWaiting(item) {
     event.preventDefault();
     goTo(item.page, () => findWaiting(item));
   });
-  words.append(link, ...(more ? [makeElement("span", "detail", more)] : []));
-  if (more) words.lastChild.title = more;
+  words.append(link);
+  if (more) link.title = more;
   row.append(icon, words, makeWaitingAct(item));
   return row;
 }

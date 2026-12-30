@@ -6,6 +6,7 @@ STEP: Split the work so that every teammate's agents have something to do.
   "person": "GitHub name or empty", "agent": "claude, antigravity or empty", "first": true, "by_hand": false, "notes": "only what isn't obvious"}]
 
 2. Rules:
+- A task's "title" has at most 60 characters and says the result (for example: "Menus in Hindi are read correctly"). Put details into "notes" or "done_when". For "by_hand" tasks, start with a verb and say how long it takes.
 - "first": true only for the ugly but complete main path on one laptop. Nothing else starts before it, so begin it with the riskiest part. It must work before half of the time is over.
 - "by_hand": true for what only a person can do: pressing "Put it online" on the page Check as soon as the main path works (Allnighter uses GitHub Pages or Vercel, and newer versions follow by themselves), making accounts and keys, asking real users. Agents skip these, and the user sees them in a list. Give the ones that the main path waits for "first": true and "until": "Wed 30 Dec, 12:00", because people must do them now. If one can fail, such as an account that needs approval, say in "notes" what we do without it, and by when we decide.
 - The idea's "moment" belongs to the main path. A judge reaches it within 30 seconds, without an account or an explanation, so the first task builds it and nothing gets in its way.

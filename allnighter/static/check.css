@@ -27,9 +27,9 @@ dialog > .command-line { margin: 12px 0; }
 
 .us td { background: var(--link-soft); }
 #rivals .more td { padding: 4px 8px; }
-.key { display: inline-block; width: 11px; height: 11px; border: 2px solid var(--text); border-radius: 50%; vertical-align: -1px; }
-.key.best { margin-left: 12px; }
-.key.ours, .gap .ours { background: var(--main); }
+.key { display: inline-block; width: 10px; height: 4px; border: 0; border-radius: var(--radius-pill); vertical-align: middle; }
+.key.best { width: 2px; height: 10px; margin-left: 12px; background: var(--muted); }
+.key.ours { background: var(--text); }
 .gaps { display: grid; gap: 18px; }
 .gaps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
 .gap { position: relative; grid-column: 1 / -1; height: 6px; margin: 6px 0; border-radius: var(--radius-pill); background: var(--inset); }

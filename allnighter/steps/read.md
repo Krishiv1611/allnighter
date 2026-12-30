@@ -20,7 +20,7 @@ STEP: Read the hackathon.
  "team_size": [1, 4], "who_may_enter": "every condition for people: country, age, student, new members, a mentor, or leave it empty",
  "final": {"when": "2027-02-10T10:00:00+05:30", "how": "a live round after the deadline: minutes, questions, place. Leave it out if there is none"},
  "old_code": "what the rules say about code written before the start", "ai_use": "what they say about AI tools: allowed, must be named, limits",
- "people": [{"title": "what only a person can do before the end, such as: everyone registers", "until": "2027-01-30T18:00:00+05:30, or empty"}], "ai_judges": "yes, no or unknown"}
+ "people": [{"title": "start with a verb and say how long it takes, such as: Register every member (5 min)", "until": "2027-01-30T18:00:00+05:30, or empty"}], "ai_judges": "yes, no or unknown"}
 
 "deadline" is the moment when the product must be handed in. Rounds before it belong into "hand_ins", and a live round after it into "final". If only an idea is due now and the product comes in a later round, name the later one as "deadline" and the idea as a hand-in. If two pages contradict each other, take the stricter one, and add a task for a person to ask the organisers.
 If the rules give no weights, use 1 for each. A quote for a criterion must contain its weight. The draft of our entry and the upload of the video needn't be in "people", because Allnighter adds them, and so are the credits. What only winners must do doesn't belong there either, so tell the user about it at the end. "frontend" is true if judges will see a user interface.

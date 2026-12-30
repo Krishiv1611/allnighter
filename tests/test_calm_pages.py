@@ -147,14 +147,16 @@ def fill_full_project(project):
     prepare(project, *tasks)
     put(project, "rivals", [{"name": f"team{i}/app", "title": f"Rival {i}", "description": "A project", "page": f"https://example.com/{i}"} for i in range(30)])
     put(project, "ranking", {
-        "rank": 12, "of": 31, "total": 62.5, "code_version": "old", "time": 1,
+        "rank": 12, "of": 31, "found": 31, "total": 62.5, "lowest": 58.0, "highest": 65.0, "code_version": "old", "time": 1,
         "confidence": "medium", "summary": "Good progress, needs live link.", "why": "Missing live link and video.",
+        "missing": ["Live deployed link", "Short demo video"],
+        "judges_said": ["No live link yet", "Missing walkthrough video"],
         "gaps": [
             {"criterion": "Technical", "weight": 25, "ours": 5.0, "best": 8.5, "note": "Needs polish"},
             {"criterion": "Impact", "weight": 30, "ours": 6.0, "best": 8.0, "note": "Needs proof"},
             {"criterion": "Presentation", "weight": 10, "ours": 4.0, "best": 8.0, "note": "Needs video"},
         ],
-        "table": [{"rank": 1, "name": "Best", "total": 84.0, "strongest": "Technical", "without_video": 78.0}],
+        "table": [{"rank": 1, "name": "Best", "total": 84.0, "best": "Technical"}, {"rank": 12, "name": "us", "total": 62.5, "best": "Impact"}],
     })
     put(project, "check", {"code_version": "old", "passed": ["build"], "problems": ["Live link missing", "One test failed"], "skipped": []})
     put(project, "submission", {"text": "Draft answers", "must": {"video": "https://youtu.be/example"}})
@@ -180,9 +182,12 @@ def calm_page(tmp_path_factory):
     try:
         with open_browser() as browser:
             page = browser.new_page(viewport={"width": 1280, "height": 820})
+            page.errors = []
+            page.on("pageerror", lambda err: page.errors.append(str(err)))
             page.go = lambda name: page.goto(f"http://127.0.0.1:{port}/#/{name}")
             add_teammates(page)
             yield page
+            assert not page.errors, f"Unexpected page errors: {page.errors}"
     finally:
         server.should_exit = True
 
@@ -215,3 +220,20 @@ def test_page_fits_calm_budget(calm_page, page_name):
     if phone_scroll > 390:
         failures.append(f"phone scrollWidth {phone_scroll} > 390")
     assert not failures, f"{page_name}: " + ", ".join(failures)
+
+
+def test_long_task_title_shows_one_line_and_keeps_all_text(calm_page):
+    long_title = "Build an extraordinarily thorough onboarding walkthrough " + "and verify every edge case " * 6
+    assert len(long_title) >= 200
+    calm_page.set_viewport_size({"width": 1280, "height": 820})
+    calm_page.go("build")
+    calm_page.wait_for_function("!document.body.classList.contains('loading')")
+    calm_page.evaluate("""title => {
+        const next = structuredClone(plan);
+        next.tasks = [{ ...next.tasks[0], id: 'long1', title, by_hand: false, holder: '', status: 'open' }];
+        showEverything(next);
+    }""", long_title)
+    row_title = calm_page.locator("#row-long1 b")
+    assert row_title.evaluate("el => getComputedStyle(el).webkitLineClamp") == "1"
+    row_title.click()
+    assert calm_page.locator("#task-name").inner_text() == long_title.strip()

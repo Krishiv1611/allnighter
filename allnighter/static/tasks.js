@@ -181,7 +181,7 @@ function makeTask(task) {
 
 function makeTaskBox(state, tasks) {
   const [title] = TASK_STATES[state], list = makeElement("ul", "list"), count = makeElement("span", "count", String(tasks.length));
-  list.append(...(state === "person" ? tasks.map(makeTask) : shorten(`tasks-${state}`, tasks.map(makeTask), 6))); // a link from another page leads to what needs a person, so none of these is hidden
+  list.append(...shorten(`tasks-${state}`, tasks.map(makeTask), state === "person" ? 3 : 6));
   if (state !== "done") {
     const box = makeBox(title, list);
     count.classList.add("push");

@@ -23,5 +23,5 @@ A higher score is only a sign. What wins is a product that one user understands 
    - Never add a claim, badge or number just to please a judge, because judges check the code.
    - If the open tasks need more time than there is, a new one replaces another: allnighter task <id> --drop
    - Leave alone what somebody does right now, tasks of a person, and the idea's user and main path.
-6. Save them as tasks in .allnighter/tasks.json with title, done_when, kind (feature, design, fix or evidence), files, and notes that say what you saw in which project. If two members could do them at the same moment, give them different files. Then run: allnighter save tasks .allnighter/tasks.json
+6. Save them as tasks in .allnighter/tasks.json with title (at most 60 characters, naming the result), done_when, kind (feature, design, fix or evidence), files, and notes that say what you saw in which project. If two members could do them at the same moment, give them different files. Then run: allnighter save tasks .allnighter/tasks.json
    If nothing is worth it, save nothing and say why. That is a good result too.
