@@ -516,7 +516,7 @@ def test_closing_the_app_also_stops_the_agents_in_the_chat_and_the_research(proj
 
 def test_a_busy_database_does_not_end_the_exchange_with_the_team(project, monkeypatch):
     """The thread that fetches ended for good, and the page looked as if everything was fine."""
-    server, seen = SimpleNamespace(should_exit=False, worker=None), []
+    server, seen = SimpleNamespace(should_exit=False, worker=None, pilot=None), []
 
     def fetch(project):
         seen.append(1)
@@ -657,10 +657,11 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.get_by_label("What to do").fill("Login")
             page.get_by_label("How anyone can see that it's done").fill("It works")
             page.get_by_role("button", name="Add task").click()
-            page.get_by_role("heading", name="Free to take (1)").wait_for()
+            page.get_by_role("heading", name="To do (1)").wait_for()
             page.get_by_label('Which agent does "Login"').select_option("antigravity")
             wait_for(lambda: any(task.get("agent") == "antigravity" for key, task in read_board(project).items() if key.startswith("task/")))
-            page.locator(".task", has_text="Login").get_by_role("button", name="Done", exact=True).click()
+            page.get_by_label('More for "Login"').click()
+            page.locator(".task", has_text="Login").get_by_role("button", name="Mark as done").click()
             page.get_by_role("heading", name="Done (1)").wait_for()
 
             go_to("team")
@@ -758,7 +759,7 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
     assert "Save \"two\" allergies & more" in ravi.inner_text() and asha.get_by_role("button").count() == 0
     ravi.get_by_role("button", name="Go on with it").click()
     assert "Go on with ravi's work: Save two allergies?" in answer(page, "Go on with it")
-    wait_for(lambda: sent)
+    page.wait_for_timeout(300)  # the browser's requests arrive only while the page is asked something
     assert sent == [{"agent": "claude", "person": "ravi", "continue_task": "7", "here": True}]
 
 

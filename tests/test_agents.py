@@ -141,7 +141,7 @@ def test_every_claude_edit_tool_is_recorded():
 
 @pytest.mark.parametrize("line, words", [
     ({"type": "assistant", "message": {"content": [{"type": "text", "text": "I read the task."}]}}, "I read the task."),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Run tests", "command": "pytest"}}]}}, "> pytest"),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Run tests", "command": "pytest"}}]}}, "> pytest ⇒ Run tests"),
     ({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"replace_all": False, "file_path": "app.py"}}]}}, "Edit app.py"),
     ({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": "hm"}]}}, ""),
     ({"type": "user", "message": {"content": [{"type": "tool_result", "content": "1 passed"}]}}, ""),

@@ -21,6 +21,7 @@ from allnighter.evidence_plan import save_rival_proof
 from allnighter.find_rivals import count_rivals, scan_if_old
 from allnighter.hackathon import ask_about_idea, is_stuck
 from allnighter.locks import only_one_member
+from allnighter.pace import get_pace
 
 BATCH = 8  # cards in one question
 RIVALS_EACH_TIME = 4  # strong rivals we send along again, so that our new score is comparable
@@ -126,9 +127,12 @@ def fingerprint(card, criteria):
 
 
 @only_one_member("rank")
-def rank(project, judges, count=CARDS):
-    """Score what is new, and save the ranking. Returns it."""
+def rank(project, judges, count=0):
+    """Score what is new, and save the ranking. Returns it. count: how many new rivals. If nobody says, the team's care with tokens decides, also about the number of judges."""
     board = read_board(project)
+    if not count:
+        pace = get_pace(board)
+        judges, count = judges[:pace["judges"]], pace["new_rivals"] if list_values(board, "score") else CARDS
     if "brief" not in board or "rivals" not in board:
         raise ValueError("This needs the hackathon's rules and the rivals first. Let an agent do the next step.")
     criteria = board["brief"]["criteria"]

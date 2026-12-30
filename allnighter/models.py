@@ -53,9 +53,10 @@ def find_kind(step):
     return "think" if step in THINK_HARD else "work"
 
 
-def get_choice(agent, kind, step=""):
-    chosen = read_choices().get(agent, {})
-    return {**AGENTS[agent][kind], **chosen.get(kind, {}), **chosen.get(step, {})}
+def get_choice(agent, kind, step="", pace=""):
+    """What a person chose counts most, then what saves tokens if the team wants that (see pace.py), then the default."""
+    chosen, saving = read_choices().get(agent, {}), AGENTS[agent].get("saver", {}) if pace == "saver" else {}
+    return {**AGENTS[agent][kind], **saving.get(kind, {}), **chosen.get(kind, {}), **chosen.get(step, {})}
 
 
 def make_options(agent, choice):

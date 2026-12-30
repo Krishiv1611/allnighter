@@ -12,8 +12,9 @@ from pathlib import Path
 from fastapi import Body, HTTPException
 from fastapi.responses import FileResponse
 
-from allnighter import evidence
+from allnighter import evidence, pilot as autopilot
 from allnighter.adopt import hand_over
+from allnighter.activity import say_plainly
 from allnighter.agent_window import find_last_step, open_from_page
 from allnighter.agents import AGENTS, leave_out
 from allnighter.board import ME, get, hide_words, list_values, make_board, put, read_board, read_rows
@@ -27,8 +28,8 @@ from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
-    is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, skip_step,
+    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
+    is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
 from allnighter.hosting import describe_hosting
 from allnighter.jobs import Worker
@@ -38,11 +39,13 @@ from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
 from allnighter.own_app import find_online
+from allnighter.pace import check_pace, describe_paces
 from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member, say_doing
 from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
+from allnighter.sessions import describe_sessions
 from allnighter.settings import read_settings, write_settings
 from allnighter.shared_keys import describe_settings, save_settings, share_settings, stop_sharing, use_theirs
 from allnighter.sources import complete_link, has_sources
@@ -174,7 +177,7 @@ def name_writer(row, me):
     return me if row["person"] == ME else row["person"]
 
 
-def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only read)
+def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: B006 (only read)
     rows = read_rows(project)
     board = make_board(rows)  # from the same rows, because news can arrive at any moment
     with suppress(ValueError):  # a program still uses a file of the last hackathon, so the next look tries again
@@ -219,8 +222,10 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "eyes": board.get("eyes", {}),
         "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project), "left_out": details.get("left_out", False)} for agent, details in AGENTS.items()],
         "installed": leave_out(list_installed_agents()),
-        "job": worker.describe(),
+        "job": describe_job(worker),
         "line": describe_line(project, worker, board),
+        "autopilot": (pilot or autopilot.Pilot(project, worker)).describe(),
+        "pace": describe_paces(board),
         "talk": describe_talk(project, talks),
         "step": step,
         "part": ("video" if needs_fresh_eyes(board) == "video" else "check") if step == "eyes" else PART_OF.get(step, step),
@@ -248,6 +253,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "idea": board.get("idea"),
         "tasks": describe_tasks(rows, board),
         "next_task": next((task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True) if not find_holder(rows, task["id"])), ""),
+        "queue": list(dict.fromkeys(task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True))),
         "online": find_online(board),
         "hosting": board.get("hosting"),
         "leaders_have": board.get("leaders_have"),
@@ -284,6 +290,13 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "final": board.get("final") and {**board["final"], "is_old": board["final"]["code_version"] != version},
         "roles": [{"name": name, **role} for name, role in read_roles(project).items()],
     }
+
+
+def describe_job(worker):
+    """What runs, also in plain words, because nobody wants to read a line of Bash to know what happens."""
+    job = worker.describe()
+    last = next((line for line in reversed(job["lines"]) if line.strip()), "") if job else ""
+    return job and {**job, "doing": say_plainly(last)}
 
 
 def describe_file(project, proof):
@@ -399,6 +412,42 @@ def start_reading(project, worker, data):
     worker.start("read", [["read", *places], ["run", "--rounds", "1", "--agents", agent]])
 
 
+def switch_autopilot(project, pilot, data):
+    if not data.get("on"):
+        return stop_autopilot(project, pilot, bool(data.get("finish")))
+    _, tokens = get_limits(data, 1, autopilot.TOKENS)
+    said = autopilot.turn_on(project, get_text(data, "scope", 10) or "plan", tokens, data.get("decides", True))
+    pilot.forget()
+    return said
+
+
+def stop_autopilot(project, pilot, can_finish=False):
+    """First the switch, so that nothing starts again. can_finish: the agent ends its step first, because its work would be lost.
+
+    If this person alone went for first place, that ends too."""
+    was_on = autopilot.read_pilot(project)["on"]
+    autopilot.turn_off(project)
+    if not can_finish and pilot.worker.job and not pilot.worker.job["ended"] and pilot.worker.job["name"] == "autopilot":
+        pilot.worker.stop()
+    if was_on and read_team(project) is None and get(project, "goal"):
+        stop_goal(project)
+    return "Autopilot is off. The agent finishes its step first." if can_finish else "Autopilot is off."
+
+
+def stop_job(project, worker, pilot):
+    """Whoever stops Autopilot's agent doesn't want it back in a minute."""
+    if worker.job and worker.job["name"] == "autopilot":
+        return stop_autopilot(project, pilot)
+    return worker.stop()
+
+
+def split_tasks(project):
+    """Only among people who are in the team already. Whoever is only invited can't do anything yet."""
+    people = [person["name"] for person in describe_people(read_rows(project), read_board(project), get_person(project)) if person["status"] != "invited"]
+    given = share_out_tasks(project, people)
+    return f"{given} {'task has' if given == 1 else 'tasks have'} a person now." if given else "Every open task has a person already."
+
+
 def change_task(project, data):
     board = read_board(project)
     task, result = board.get(f"task/{data.get('id')}"), board.get(f"result/{data.get('id')}", {})
@@ -478,7 +527,7 @@ def stop_research(searches, data):
 
 def plan_again(project, worker, data, start):
     """If the agents work alone already, they do it as their next step."""
-    if worker.job and not worker.job["ended"] and worker.job["name"] in ("loop", "first"):
+    if worker.job and not worker.job["ended"] and worker.job["name"] in ("loop", "first", "autopilot"):
         ask_for_plan(project)
         return "The agents do it as their next step."
     return start_or_wait(project, worker, {**data, "what": "replan"}, start) or "An agent is making the plan better now."
@@ -491,6 +540,11 @@ def share_ours(project, data):
     if not isinstance(settings, list) or not settings or not all(isinstance(setting, str) for setting in settings):
         raise ValueError("Choose what to share first.")
     return share_settings(project, get_person(project), settings, bool(data.get("allowed")))
+
+
+def is_talking(project, talks):
+    """True while an agent does what a person asked for in the chat, and changes the project for it."""
+    return any(message["id"] in talks and not talks[message["id"]].job["ended"] and message.get("alone", True) for message in list_messages(project))
 
 
 def need_no_talk(project, talks):
@@ -507,7 +561,7 @@ def stop_talk(project, talks, data):
     stop_answer(project, message)
 
 
-def add_plan(app, project, worker, our_page_only):
+def add_plan(app, project, worker, our_page_only, pilot):
     """Add the plan's addresses to the page's server."""
     talks = {}  # {ID of a message: the Worker that waits for its answer}
     searches = {}  # {ID: (what somebody wants to know, the Worker that looks for it)}
@@ -521,6 +575,7 @@ def add_plan(app, project, worker, our_page_only):
 
     def go_on():
         worker.is_paused = False
+        autopilot.give_way(project, worker)
         worker.on_end()
 
     add_terminals(app, terminals)
@@ -530,7 +585,11 @@ def add_plan(app, project, worker, our_page_only):
         "start": lambda data: start_or_wait(project, worker, data, start),
         "line/leave": lambda data: leave_line(worker, data.get("id")),
         "line/go": lambda data: go_on(),
-        "stop": lambda data: worker.stop(),
+        "stop": lambda data: stop_job(project, worker, pilot),
+        "autopilot": lambda data: switch_autopilot(project, pilot, data),
+        "pace": lambda data: put(project, "pace", check_pace(data.get("pace"))),
+        "tasks/split": lambda data: split_tasks(project),
+        "task/next": lambda data: edit_task(project, get_text(data, "id", 40), is_next=True) and "",
         "first/stop": lambda data: stop_goal(project),
         "first/join": lambda data: join_by_itself(project, bool(data.get("on")), *get_limits(data, HOURS, TOKENS)),
         "research": lambda data: start_research(project, searches, data),
@@ -591,16 +650,21 @@ def add_plan(app, project, worker, our_page_only):
         try_to(terminals.end_all)
 
     app.state.stop_others = stop_others
+    app.state.is_talking = lambda: is_talking(project, talks)
 
     @app.get("/api/plan")
     def show_plan():
-        plan, shown = describe_plan(project, worker, talks, searches), terminals.describe()
+        plan, shown = describe_plan(project, worker, talks, searches, pilot), terminals.describe()
         open_folders = [terminal["folder"] for terminal in shown]
         return {**plan, "waiting": [item for item in plan["waiting"] if item.get("folder") not in open_folders], "terminals": shown}
 
     @app.get("/api/models")
     def show_models():
         return describe_models()
+
+    @app.get("/api/sessions")
+    def show_sessions():
+        return describe_sessions(project)
 
     @app.get("/api/rivals")
     def show_rivals():

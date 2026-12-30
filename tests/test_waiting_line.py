@@ -143,12 +143,11 @@ def test_the_page_puts_things_in_line_with_one_click(project, monkeypatch, tmp_p
         row.get_by_role("button", name="Build it", exact=True).click()
         page.locator("#job-stop").wait_for()
         assert slow.begun[0][0][3:5] == ["--build", "--task"]
-        page.locator("#task-list li.task", has_text="Judges can open").get_by_role("button", name="Build it next").click()
+        page.locator("#task-list li.task", has_text="Judges can open").get_by_role("button", name="Put it in line").click()
         page.locator("#turns-list", has_text="Build: Judges can open the code").wait_for()
-        page.locator("#alone summary").click()
-        page.locator("#loop-form button").click()
-        page.locator("#loop-form .result", has_text="waits its turn").wait_for()
-        page.locator("#turns-list li", has_text="Keep going without you").wait_for()
+        page.locator("#task-list li.task", has_text="Judges can open").get_by_text("Waits its turn on this laptop").wait_for()
+        page.locator("#task-list li.task", has_text="Emma sees").get_by_role("button", name="Put it in line").click()
+        page.locator("#turns-list li", has_text="Build: Emma sees").wait_for()
         assert page.locator("#turns-list li").count() == 2
         if folder := os.environ.get("PICTURES"):
             page.screenshot(path=f"{folder}/line-wide.png")
@@ -160,5 +159,5 @@ def test_the_page_puts_things_in_line_with_one_click(project, monkeypatch, tmp_p
         page.get_by_role("button", name="Go on with these").click()
         page.locator("#turns-list", has_text="Build: Judges").wait_for(state="detached")
         assert len(slow.begun) == 2
-        page.locator("#turns-list li", has_text="Keep going without you").get_by_role("button", name="Remove").click()
+        page.locator("#turns-list li", has_text="Build: Emma sees").get_by_role("button", name="Remove").click()
         page.wait_for_function("document.querySelector('#turns').hidden")

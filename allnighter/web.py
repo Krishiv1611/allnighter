@@ -30,6 +30,7 @@ from allnighter.hack_commands import get_person, introduce, list_agents, share
 from allnighter.jobs import Worker
 from allnighter.laptops import share_key_names
 from allnighter.naming import follow_repositories, settle
+from allnighter.pilot import Pilot
 from allnighter.plan_page import add_plan, try_to
 from allnighter.rules_watch import look_if_old
 from allnighter.shared_keys import receive_keys
@@ -134,8 +135,9 @@ def check_our_page(x_allnighter: str = Header(default="")):
         raise HTTPException(403, "This request didn't come from the Allnighter page.")
 
 
-def create_app(project, worker=None):
+def create_app(project, worker=None, pilot=None):
     app = FastAPI(title="Allnighter")
+    worker = worker or Worker(project)
     # Refuse requests that reach us through another website's address.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[THIS_COMPUTER, "localhost"])
     app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
@@ -179,8 +181,18 @@ def create_app(project, worker=None):
     def share(data: dict = Body()):
         return do_in_room(lambda: {"id": share_handoff(project, data.get("task"))})
 
-    add_plan(app, project, worker or Worker(project), our_page_only)
+    add_plan(app, project, worker, our_page_only, pilot or Pilot(project, worker))
     return app
+
+
+def look_after(server):
+    """Autopilot starts its agents from here, so it also works while nobody looks at the page."""
+    try:
+        if server.pilot and not server.should_exit:
+            server.pilot.look(server.is_talking())
+    except Exception as error:  # a busy database, for example. The next look comes in a few seconds
+        server.pilot.say("waiting", f"Autopilot couldn't look at the plan. It tries again by itself. {error}"[:300])
+        print(f"Autopilot: {error}", flush=True)
 
 
 def keep_in_sync(project, server):
@@ -214,6 +226,7 @@ def keep_in_sync(project, server):
                     share(project)
         except Exception as error:  # without this, one bad moment, such as a busy database, would end the exchange with the team for good
             print(f"Couldn't sync with the team: {error}", flush=True)
+        look_after(server)
         if settings_path(project).exists():
             try:
                 sync_room(project)
@@ -247,9 +260,10 @@ def open_page(project, port, no_browser, advice="Press Ctrl+C to stop."):
 
 def make_server(project, port):
     worker = Worker(project)
-    app = create_app(project, worker)
+    pilot = Pilot(project, worker)
+    app = create_app(project, worker, pilot)
     server = uvicorn.Server(uvicorn.Config(app, host=THIS_COMPUTER, port=port, log_level="warning"))
-    server.worker = worker
+    server.worker, server.pilot, server.is_talking = worker, pilot, app.state.is_talking
     server.stop_others = app.state.stop_others
     return server
 

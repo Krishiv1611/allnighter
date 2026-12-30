@@ -11,11 +11,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from allnighter.activity import one_line
 from allnighter.board import get, list_values, put, read_board, read_rows, release
 from allnighter.code_version import get_code_version, list_changed_names, run_git
 from allnighter.dates import check_dates, describe_due, format_date, get_begin, is_early, is_final_ahead, list_papers, name_paper, needs_file, read_date
 from allnighter.laptops import describe_missing_keys
 from allnighter.locks import WORK_LASTS, find_holder, take
+from allnighter.pace import get_pace
 from allnighter.proof_kinds import KINDS
 from allnighter.settings import read_settings, write_settings
 from allnighter.sponsors import check_first_task, check_idea_use, check_sponsors, describe_sponsor, list_focus
@@ -25,7 +27,7 @@ from allnighter.testing import find_looks, has_time, is_asked, needs_jury, save_
 
 HOUR = 60 * 60
 TASK_KINDS = ("feature", "design", "fix", "evidence")
-PLATEAU = 3  # rankings without a better score, before we stop improving
+PLATEAU = 3  # rankings without a better score, before agents add nothing new any more. When they stop improving is in pace.py
 NOISE = 5  # points. The same project got scores that differ this much, so a smaller step says nothing
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
@@ -33,7 +35,6 @@ EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path
 NOT_BLOCKING = ("evidence", "name", "video", "reread", "paper")  # one agent is enough for these, and the others go on with what comes next
 BESIDE = {"adopt": ("hunt", "research"), "hunt": ("research",), "submit": ("build", "check", "fix"), "fix": ("video",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
 SEARCHES = 3  # members who can look for ideas at the same moment
-MOST_ROUNDS = 6  # rankings without a better score on the way to first place. After that a person must look at it
 SKIPPABLE = ("reread", "adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury", "paper", "stage")
 FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
@@ -41,7 +42,7 @@ NO_MONEY = (
     "MONEY: the team spends none, unless a person of the team says otherwise. Use the sponsors' credits, and free plans that need no credit card. Never start a trial that "
     "becomes a paid plan, and never plan paid people, services, domains or ads. If only money would solve something, say so, and plan the best free way instead."
 )
-ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push", "opener/")  # the only things on the board that outlive a hackathon
+ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push", "opener/", "pace")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
@@ -698,8 +699,8 @@ def is_target_reached(board):
 
 def is_stuck(board):
     """True if the last few rankings didn't beat the best score before them."""
-    totals = [entry["total"] for entry in board.get("history", [])]
-    return len(totals) > PLATEAU and max(totals[-PLATEAU:]) <= max(totals[:-PLATEAU]) + NOISE
+    totals, last = [entry["total"] for entry in board.get("history", [])], get_pace(board)["plateau"]
+    return len(totals) > last and max(totals[-last:]) <= max(totals[:-last]) + NOISE
 
 
 def count_idle_rounds(board):
@@ -714,6 +715,11 @@ def count_idle_rounds(board):
     return max(0, idle)
 
 
+def is_exhausted(board):
+    """On the way to first place: so many rankings without a better score that a person must look at it."""
+    return count_idle_rounds(board) >= get_pace(board)["idle"]
+
+
 def needs_rank(board, version):
     """Laptops have different code from time to time. If each ranked its own, the team would pay for the same ranking three times."""
     ranking, people = board.get("ranking"), list_values(board, "person")
@@ -725,7 +731,7 @@ def needs_rank(board, version):
 
 def can_climb(board):
     """On the way to first place, the work goes on when others would make the video. It needs something new to go by, and an end."""
-    if not board.get("goal") or get_phase(board["brief"]) != "build" or is_target_reached(board) or count_idle_rounds(board) >= MOST_ROUNDS:
+    if not board.get("goal") or get_phase(board["brief"]) != "build" or is_target_reached(board) or is_exhausted(board):
         return False
     return bool(list_open_findings(board)) or (board.get("ranking") or {"time": 0})["time"] > board.get("improved", 0)
 
@@ -1134,6 +1140,32 @@ def find_busy(board, rows, step, person, version, holder):
     return holders[0] if all(holder.partition("/")[0] not in ("", person) for holder in holders) else ""
 
 
+def list_own_tasks(board, person, agent=""):
+    """Open tasks for agents that have this person's name, in their order."""
+    tasks = list_open_tasks(board, person, agent)
+    if tasks and tasks[0].get("first"):
+        tasks += list_open_tasks(board, person, agent, beside=True)
+    return [task for task in tasks if task.get("person", "").lower() == person.lower()]
+
+
+def choose_own_step(board, version, person):
+    """For who wants only their own tasks done: these, and then a check that everything still works. The rest of the plan is up to the others."""
+    if "brief" not in board:
+        return "read"
+    phase, check = get_phase(board["brief"]), board.get("check")
+    if phase == "over":
+        return "over"
+    if is_early(board) and phase == "build":
+        return "early"
+    if list_own_tasks(board, person):
+        return "build"
+    if not any(task["status"] == "done" for task in read_tasks(board).values()):
+        return "done"
+    if check is None or check["code_version"] != version:
+        return "check"
+    return "fix" if list_fixable(check, phase) else "done"
+
+
 def choose_free_step(board, rows, version, person, skip=(), holder=""):
     """What we can do now, although teammates are busy. Returns (step, who does the only thing there is to do, or "")."""
     skip, waits_for = {*skip}, ""
@@ -1149,25 +1181,29 @@ def choose_free_step(board, rows, version, person, skip=(), holder=""):
         skip.add(step)
 
 
-def take_next(project, person, agent, take_over=False, skip=()):
-    """Choose a step and claim it. Returns (step, task or None, who has it if we don't)."""
+def take_next(project, person, agent, take_over=False, skip=(), mine=False):
+    """Choose a step and claim it. Returns (step, task or None, who has it if we don't). mine: only the tasks with this person's name."""
     holder, team, version, skip = f"{person}/{agent}", read_team(project), get_code_version(project), {*skip}
     taken = {}  # what GitHub knew before a teammate's board arrived here
     while True:
         board, rows = read_board(project), {**read_rows(project), **taken}
         follow_team(project, board)
-        step, owner = (choose_step(board, version, skip), "") if take_over else choose_free_step(board, rows, version, person, skip, holder)
+        if mine:
+            step, owner = choose_own_step(board, version, person), ""
+        else:
+            step, owner = (choose_step(board, version, skip), "") if take_over else choose_free_step(board, rows, version, person, skip, holder)
         if owner or step in ("over", "done", "early", "explore"):  # the search for ideas takes its own locks
             return step, None, owner
-        held = {name for name, _ in list_choices(board, step, person, agent, version) if find_holder(rows, name) == holder}
-        for name, task in sorted(list_choices(board, step, person, agent, version), key=lambda choice: choice[0] not in held):  # first what it began
+        choices = [(task["id"], task) for task in list_own_tasks(board, person, agent)] if mine and step == "build" else list_choices(board, step, person, agent, version)
+        held = {name for name, _ in choices if find_holder(rows, name) == holder}
+        for name, task in sorted(choices, key=lambda choice: choice[0] not in held):  # first what it began
             owner = take(project, team, name, holder, take_over)
             if owner != holder:
                 is_news = f"claim/{name}" not in taken
                 taken[f"claim/{name}"] = {"value": owner, "person": owner.partition("/")[0], "time": time.time()}
                 continue
             release(project, holder, but=name)  # an agent does one thing at a time
-            if team and name not in held and not is_still_due(project, step, name, person, agent, version):
+            if team and not mine and name not in held and not is_still_due(project, step, name, person, agent, version):
                 break  # a teammate finished it while we asked for it
             if step == "fix":
                 put(project, "repairing", time.time())  # the next check says whether this try helped
@@ -1177,6 +1213,42 @@ def take_next(project, person, agent, take_over=False, skip=()):
                 skip.add(step)
             elif not is_news:
                 return step, None, owner
+
+
+def take_more(project, person, agent, task, mine=False):
+    """More small repairs for the same session. Each session reads the project again before it begins, and that costs more than such a repair."""
+    def is_small(task):
+        return bool(task.get("found_by")) and task.get("severity") == "small"
+
+    board, team, holder, taken = read_board(project), read_team(project), f"{person}/{agent}", []
+    if not is_small(task):
+        return taken
+    rows = read_rows(project)
+    for other in list_own_tasks(board, person, agent) if mine else list_open_tasks(board, person, agent):
+        is_ours = other.get("person", "").lower() in ("", person.lower()) and other.get("agent", "") in ("", agent)
+        if len(taken) + 1 < get_pace(board)["repairs"] and other["id"] != task["id"] and is_small(other) and is_ours and find_holder(rows, other["id"]) in ("", holder):
+            if take(project, team, other["id"], holder, False) == holder:
+                taken.append(other)
+    return taken
+
+
+def share_out_tasks(project, people):
+    """Give each open task that has no person to whoever has the fewest. What somebody has already stays theirs. Returns how many."""
+    board, rows = read_board(project), read_rows(project)
+    tasks = sorted((task_id_and_task for task_id_and_task in read_tasks(board).items() if task_id_and_task[1]["status"] == "open"), key=lambda item: item[1]["order"])
+    load, given = {name: 0 for name in people}, 0
+    for _, task in tasks:
+        if task.get("person") in load:
+            load[task["person"]] += 1
+    for task_id, task in tasks:
+        if task.get("person") or task.get("by_hand") or not load:
+            continue
+        holder = find_holder(rows, task_id).partition("/")[0]  # whoever does it already keeps it
+        name = holder if holder in load else min(load, key=load.get)
+        put(project, f"task/{task_id}", {**board[f"task/{task_id}"], "person": name})
+        load[name] += 1
+        given += 1
+    return given
 
 
 def is_still_due(project, step, name, person, agent, version):
@@ -1192,11 +1264,6 @@ def is_still_due(project, step, name, person, agent, version):
 
 
 # ---------- The note every agent hears ----------
-
-def one_line(text, limit=200):
-    text = " ".join(str(text).split())
-    return text if len(text) <= limit else text[:limit] + "..."
-
 
 def make_board_note(project, agent):
     """The team's decisions and the phase. It has no clock in it, so it's only sent again when something changed."""

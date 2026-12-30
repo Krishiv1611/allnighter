@@ -1,4 +1,4 @@
-// From the first link to the tasks: the pages "Tonight", "Rules", "Research", "Idea", "Build" and "Team".
+// From the first link to the tasks: the pages "Overview", "Rules", "Research", "Idea", "Tasks" and "Team".
 // Every teammate sees the same plan here.
 
 const STEPS = {
@@ -32,7 +32,7 @@ const STEPS = {
   over: ["The deadline has passed", "Judges may still open your links, so keep the project online. Then get some sleep."],
 };
 const JOB_NAMES = {
-  step: "An agent is doing this step", loop: "The agents are working alone", first: "Your agents go for first place", replan: "An agent makes the plan better", read: "Reading the hackathon", check: "Checking everything",
+  step: "An agent is doing this step", loop: "The agents are working alone", first: "Your agents go for first place", autopilot: "Autopilot", replan: "An agent makes the plan better", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", test: "Agents try to break the project", preview: "Making preview pictures", video: "Making the video",
   explore: "Looking for the idea that wins", council: "The agents judge the ideas", evidence: "Choosing the proof", final: "Looking at it as a stranger would",
   eyes: "A stranger looks at it", host: "Putting the project online", team: "Sharing this project with your team",
@@ -87,7 +87,7 @@ function makeFacts(facts) {
   });
 }
 
-// ---------- Tonight: the time ----------
+// ---------- Overview: the time ----------
 
 function getPlace(time) {
   const { started, deadline_time: end } = plan.brief;
@@ -161,6 +161,7 @@ function showAgentChoice() {
 function describeNow() {
   const { step, tasks, brief } = plan;
   const [title, text] = STEPS[step];
+  if (getPilotState() === "working" && !["read", "choose"].includes(step)) return [title, `${text} Autopilot does it.`];
   if (isJobRunning()) return [title, `${text} ${plan.job.step === step ? "An agent is on it now" : "Something else runs on this laptop now"}. You see it at the bottom of this page, and you can stop it there. What you start now waits its turn.`];
   if (!getChosenAgent()) return [title, `${text} No agent is installed on this laptop yet. The page Agents says what to do.`];
   const next = !plan.solo && !plan.idea && ["adopt", "hunt", "research"].includes(step) ? " One agent is enough for it. After it comes the search for ideas, and up to 3 of you can do that at the same time. Until then, let your agent look into a question on the page Research." : "";
@@ -204,7 +205,8 @@ function showNow() {
   const shown = looksForIdeas || step === "read" ? known : list;
   redraw("now-list", shown, () => shorten("now-list", makeItems(shown), 3));
 
-  const canStart = !["choose", "done", "over", "early"].includes(step) && !(step === "read" && !plan.has_sources);
+  const isDoneForUs = getPilotState() === "working"; // then nobody has to press anything here
+  const canStart = !isDoneForUs && !["choose", "done", "over", "early"].includes(step) && !(step === "read" && !plan.has_sources);
   const isBusy = isJobRunning() || Boolean(plan.holder);
   find("read-form").hidden = step !== "read";
   find("read-button").disabled = isBusy || !getChosenAgent();
@@ -214,20 +216,19 @@ function showNow() {
     find("pasted").closest("details").open = true;
     if (Date.now() / 1000 - job.ended < 10 && document.activeElement === document.body) find("pasted").focus();
   }
-  find("solo-hint").hidden = step !== "read" || Boolean(plan.solo) || plan.has_team || plan.people.length > 1 || getPage() === "tonight"; // Tonight asks it itself
+  find("solo-hint").hidden = step !== "read" || Boolean(plan.solo) || plan.has_team || plan.people.length > 1 || getPage() === "tonight"; // the page Overview asks it itself
   find("about-form").hidden = !looksForIdeas;
   find("start-step").hidden = !canStart;
   find("free-step").hidden = !plan.holder || isJobRunning();
   find("allow-early").hidden = step !== "early";
   find("skip-step").hidden = !plan.can_skip || isBusy;
-  find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
+  find("agent-choice").hidden = isDoneForUs || step in WITHOUT_AGENT || (!canStart && step !== "read");
   const agent = getChosenAgent() ? getAgentName(getChosenAgent()) : "an agent";
   find("start-step").textContent = isJobRunning() ? "Do the step after this one too" : WITHOUT_AGENT[step] || `Let ${agent} do it`;
   find("start-together").textContent = `Open ${agent} and do it together`;
   find("start-step").disabled = Boolean(plan.holder) || !getChosenAgent();
   find("start-together").disabled = isBusy || !getChosenAgent();
   find("start-together").hidden = find("together-hint").hidden = !canStart || step in WITHOUT_AGENT;
-  find("alone").hidden = !canStart || step === "read";
   showAgentChoice();
   const leftOut = plan.skipped.filter((name) => name !== "video" || plan.brief?.video_seconds !== 0); // a hackathon without a video needs none
   redraw("left-out", leftOut, () => leftOut.map((name) => makeButton(`Do it after all: ${STEPS[name][0].toLowerCase()}`, () => act("skip", { step: name, undo: true }), "quiet")));
@@ -415,7 +416,7 @@ function makeLink(address, text) {
   return link;
 }
 
-// ---------- Build ----------
+// ---------- Tasks ----------
 
 // The newest data at once, and the keyboard stays at its place.
 async function refreshHere() {
@@ -445,45 +446,91 @@ function makeMenu(label, options, value, onChange) {
   return menu;
 }
 
-// The words of a task on the left, and what you can do with it on the right.
+const KINDS = { feature: "Feature", design: "Design", fix: "Fix", evidence: "Evidence", submit: "Submit" };
+
+// What people need less often stands behind "...". Each action: [its name, what it does]. It closes the menu itself, so that a "Cancel" leads back to it.
+function makeActions(task, actions) {
+  const menu = makeElement("details", "menu"), opener = makeElement("summary", "", "\u22ef"), list = makeElement("div", "menu-list");
+  opener.setAttribute("aria-label", `More for "${task.title}"`);
+  const close = () => {
+    menu.open = false;
+    opener.focus();
+  };
+  list.append(...actions.map(([name, work]) => makeButton(name, () => work(close), "quiet")));
+  menu.append(opener, list);
+  return menu;
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("dialog")) return; // after "Cancel" the person is back in the menu
+  for (const menu of document.querySelectorAll(".menu[open]")) if (!menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  const menu = event.key === "Escape" && document.activeElement.closest(".menu[open]");
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector("summary").focus();
+});
+
+function listActions(task) {
+  const change = (data) => (close) => {
+    close();
+    act("task/change", { id: task.id, ...data });
+  };
+  if (task.status === "done") return [["Open again", change({ status: "open" })]];
+  const isFree = !task.holder && !task.by_hand;
+  return [
+    isFree && task.id !== plan.next_task && ["Do this next", async (close) => {
+      close();
+      if (await act("task/next", { id: task.id })) showToast("The next free agent takes this task.");
+    }],
+    !task.by_hand && ["Mark as done", (close) => {
+      close();
+      finishByHand(task);
+    }],
+    task.by_hand && task.kind !== "submit" && ["Give it to the agents", change({ by_hand: false })],
+    task.holder && ["Free it", async (close) => {
+      if (!await askPerson("Has this agent stopped?", "Free the task", "Then others may take it.")) return;
+      close();
+      act("free", { name: task.id });
+    }],
+    ["Drop", async (close) => {
+      if (!await askPerson(`Drop the task "${task.title}"?`, "Drop the task", "Nobody works on it any more. The rest of the plan stays.")) return;
+      change({ status: "dropped" })(close);
+    }],
+  ].filter(Boolean);
+}
+
 function makeTask(task) {
-  const item = makeElement("li", `task ${task.kind}`);
+  const item = makeElement("li", "task"), top = makeElement("div", "task-top"), isDone = task.status === "done";
   item.dataset.task = task.id;
-  const words = makeElement("div"), buttons = makeElement("div", "task-buttons");
-  words.append(makeElement("b", "", task.title));
-  item.append(words, buttons);
-  if (task.status === "done") {
-    words.append(makeElement("span", "detail", task.result || "Done"));
-    buttons.append(makeButton("Open again", () => act("task/change", { id: task.id, status: "open" }), "quiet"));
+  top.append(makeElement("span", `kind ${task.kind}`, KINDS[task.kind] || task.kind));
+  if (!isDone && !task.holder && task.id === plan.next_task) top.append(makeElement("span", "tag", "Next"));
+  top.append(makeActions(task, listActions(task)));
+  item.append(top, makeElement("b", "", task.title));
+  if (isDone) {
+    item.append(makeElement("span", "detail short", task.result || "Done"));
     return item;
   }
   if (task.holder) {
     const holder = makeElement("span", "detail");
     holder.append(makeElement("b", "holder", `${describeHolder(task.holder)} is on it`));
     addLast(holder, task.holder);
-    words.append(holder);
+    item.append(holder);
   }
-  words.append(makeElement("span", "detail", `Done when: ${task.done_when}`));
+  const goal = makeElement("span", "detail short", `Done when: ${task.done_when}`);
+  goal.title = task.done_when;
+  item.append(goal);
   const left = !task.holder && plan.together.teammates.find((mate) => mate.planned === task.id);
-  if (left) {
-    words.append(makeElement("span", "notice", `${left.name} began this and stopped${left.saved ? ` ${describeAgo(left.saved)}` : ""}. Whoever takes it starts from that work.`));
-    buttons.append(makeButton("Go on with it", (button) => goOnWith(left, button)));
-  }
-  if (task.by_hand && task.notes) words.append(makeElement("span", "detail", task.notes));
-  if (!plan.solo) buttons.append(makeOwners(task));
-  const waits = plan.line.waiting.some((item) => item.task === task.id);
-  if (waits) words.append(makeElement("span", "detail holder", "Waits its turn on this laptop"));
-  buttons.append(
-    ...(!task.by_hand && !task.holder && !waits && getChosenAgent() ? [makeButton(isJobRunning() ? "Build it next" : "Build it", () => act("start", { what: "build", task: task.id, agent: getChosenAgent() }))] : []),
-    makeButton("Done", () => finishByHand(task)),
-    ...(task.by_hand && task.kind !== "submit" ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }), "quiet")] : []),
-    ...(task.holder ? [makeButton("Free it", async () => {
-      if (await askPerson("Has this agent stopped?", "Free the task", "Then others may take it.")) act("free", { name: task.id });
-    }, "quiet")] : []),
-    makeButton("Drop", async () => {
-      if (await askPerson(`Drop the task "${task.title}"?`, "Drop the task", "Nobody works on it any more. The rest of the plan stays.")) act("task/change", { id: task.id, status: "dropped" });
-    }, "quiet"),
-  );
+  if (left) item.append(makeElement("span", "notice", `${left.name} began this and stopped${left.saved ? ` ${describeAgo(left.saved)}` : ""}. Whoever takes it starts from that work.`), makeButton("Go on with it", (button) => goOnWith(left, button)));
+  if (task.by_hand && task.notes) item.append(makeElement("span", "detail", task.notes));
+  if (!plan.solo) item.append(makeOwners(task));
+  if (task.by_hand) item.append(makeButton("Mark as done", () => finishByHand(task)));
+  else if (plan.line.waiting.some((one) => one.task === task.id)) item.append(makeElement("span", "detail holder", "Waits its turn on this laptop"));
+  else if (!task.holder && getChosenAgent()) item.append(makeButton(isJobRunning() ? "Put it in line" : "Build it", async () => {
+    const said = (await act("start", { what: "build", task: task.id, agent: getChosenAgent() }))?.said;
+    if (said) showToast(said);
+  }));
   return item;
 }
 
@@ -508,13 +555,37 @@ function makeOwners(task) {
   const owners = makeElement("div", "owners");
   owners.append(
     makeMenu(`Who does "${task.title}"`, [["", "Anyone"], ...people.map((name) => [name, describePerson(name)])], task.person, change("person")),
+  );
+  if (!task.by_hand) owners.append(
     makeMenu(`Which agent does "${task.title}"`, [["", "Any agent"], ...plan.agents.filter((agent) => agent.here || !agent.left_out || agent.id === task.agent).map((agent) => [agent.id, agent.name])], task.agent, change("agent")),
   );
   return owners;
 }
 
+let tasksShown = localStorage.getItem("tasks-shown") || "all"; // or "mine"
+
+function isMyTask(task) {
+  return task.person === plan.me || Boolean(task.holder?.startsWith(`${plan.me}/`));
+}
+
+// Which tasks, and the buttons that move all of them at once.
+function showToolbar(open) {
+  const { tasks, solo, people, autopilot: pilot } = plan, isTeam = !solo && people.length > 1;
+  const mine = open.filter((task) => task.person === plan.me && !task.by_hand).length, free = open.filter((task) => !task.holder && !task.by_hand);
+  find("task-filter").hidden = !isTeam || !tasks.length;
+  for (const [id, name, count] of [["all", "All tasks", tasks.length], ["mine", "My tasks", tasks.filter(isMyTask).length]]) {
+    find(`tasks-${id}`).textContent = `${name} (${count})`;
+    find(`tasks-${id}`).setAttribute("aria-pressed", tasksShown === id);
+  }
+  find("split-tasks").hidden = !isTeam || !free.some((task) => !task.person);
+  find("pilot-tasks").hidden = pilot.on || !free.length;
+  find("pilot-tasks").disabled = !getChosenAgent();
+  find("pilot-tasks").textContent = mine ? `Let Autopilot do my ${mine === 1 ? "task" : `${mine} tasks`}` : "Let Autopilot do the tasks";
+  find("pilot-tasks").dataset.scope = mine ? "mine" : "plan";
+}
+
 function showPlanTasks() {
-  const { tasks } = plan;
+  const { tasks, queue } = plan;
   find("push").checked = plan.pushes;
   find("tasks-block").hidden = !plan.idea;
   find("tasks-empty").hidden = Boolean(plan.idea);
@@ -522,23 +593,39 @@ function showPlanTasks() {
   const open = tasks.filter((task) => task.status === "open");
   find("progress-text").textContent = tasks.length ? `${done.length} of ${tasks.length} tasks done` : "No tasks yet";
   find("progress-bar").style.width = `${tasks.length ? (done.length / tasks.length) * 100 : 0}%`;
+  showToolbar(open);
   // While a plan for proof or a name is still missing, building can go on already.
   find("build-now").hidden = !open.some((task) => !task.holder && !task.by_hand) || !["evidence", "name"].includes(plan.step);
   find("start-build").disabled = !getChosenAgent();
+  const place = (task) => (queue.includes(task.id) ? queue.indexOf(task.id) : queue.length); // in the order in which our agent takes them
+  const showsMine = tasksShown === "mine" && !find("task-filter").hidden;
   const groups = [
-    ["Free to take", open.filter((task) => !task.holder && !task.by_hand), "Every free task is taken."],
-    ["Being done now", open.filter((task) => task.holder), "Nobody has started one."],
-    ["For a person", open.filter((task) => !task.holder && task.by_hand), "Nothing needs a person."],
-    ["Done", done, "The first one is the hardest."],
-  ];
-  redraw("task-list", [groups, plan.line.waiting, isJobRunning(), getChosenAgent(), plan.people.map((person) => person.name), plan.solo, plan.together.teammates.map((mate) => [mate.last, mate.planned, mate.planned && describeAgo(mate.saved)])], () => groups.map(([title, group, empty]) => {
-    const column = makeElement("section");
-    const list = makeElement("ul", "list");
-    list.append(...(group.length ? shorten(title, group.map(makeTask), group === done ? 1 : 3) : [makeElement("li", "nobody", empty)]));
+    ["To do", open.filter((task) => !task.holder && !task.by_hand).sort((one, other) => place(one) - place(other)), "No free task right now."],
+    ["In progress", open.filter((task) => task.holder), "Nobody has started one."],
+    ["Needs a person", open.filter((task) => !task.holder && task.by_hand), "Nothing needs a person."],
+    ["Done", done.toSorted((one, other) => other.changed - one.changed), "The first one is the hardest."],
+  ].map(([title, group, empty]) => [title, showsMine ? group.filter(isMyTask) : group, showsMine ? "None of yours." : empty]);
+  redraw("task-list", [groups, plan.next_task, plan.line.waiting, isJobRunning(), getChosenAgent(), plan.people.map((person) => person.name), plan.solo, plan.together.teammates.map((mate) => [mate.last, mate.planned, mate.planned && describeAgo(mate.saved)])], () => groups.map(([title, group, empty]) => {
+    const column = makeElement("section"), list = makeElement("ul");
+    list.append(...(group.length ? shorten(title, group.map(makeTask), title === "Done" ? 3 : 6) : [makeElement("li", "nobody", empty)]));
     column.append(makeElement("h3", "", `${title} (${group.length})`), list);
     return column;
   }));
 }
+
+for (const name of ["all", "mine"]) {
+  find(`tasks-${name}`).addEventListener("click", () => {
+    tasksShown = name;
+    localStorage.setItem("tasks-shown", name);
+    showPlanTasks();
+  });
+}
+find("pilot-tasks").addEventListener("click", (event) => startPilot(event.target.dataset.scope));
+find("split-tasks").addEventListener("click", async () => {
+  if (!await askPerson("Share out the free tasks?", "Share them out", "Each of you gets a fair part of the tasks without a name. Names that somebody chose stay, and you can change every one.")) return;
+  const said = (await act("tasks/split", {}))?.said;
+  if (said) showToast(said);
+});
 
 // ---------- Team ----------
 
@@ -624,10 +711,6 @@ function connectStart(buttonId, resultId, makeData) {
 
 connectForm("read-form", "plan/read", (fields) => ({ links: fields.links.value, pasted: fields.pasted.value, agent: getChosenAgent() }));
 connectForm("about-form", "plan/about", (fields) => ({ text: fields.text.value }), "Saved. Every agent that looks for ideas reads it.");
-connectForm("loop-form", "plan/start", async (fields) => {
-  await saveAbout();
-  return { what: "loop", hours: fields.hours.value, tokens: readNumber(fields.tokens) };
-});
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "Added.");
 async function chooseFeaturesUntil() {
   const { brief } = plan;

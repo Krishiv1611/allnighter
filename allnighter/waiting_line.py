@@ -6,6 +6,7 @@ import secrets
 
 from allnighter.board import read_board, read_rows
 from allnighter.hackathon import find_holder, read_tasks
+from allnighter.pilot import give_way
 
 MOST_WAITING = 20
 
@@ -39,6 +40,8 @@ def start_or_wait(project, worker, data, start):
         if len(worker.waiting) >= MOST_WAITING:
             raise ValueError(f"{MOST_WAITING} things wait already. Remove one at the bottom of this page first.")
         worker.waiting.append({"id": secrets.token_hex(3), "data": data})
+        if give_way(project, worker):
+            return "It waits its turn. Autopilot finishes its step first, then does this, and goes on."
         return "It waits its turn, and starts by itself. You see the line at the bottom of this page."
 
 

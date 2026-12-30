@@ -1,5 +1,5 @@
 // Every page with its words: what the agents do there, what you do, and what you get.
-// The list on the left, the top of each page and the stickers on Tonight are made from it.
+// The list on the left, the top of each page and the stages on the page Overview are made from it.
 
 const STAGES = [
   {
@@ -21,7 +21,7 @@ const STAGES = [
     get: "One idea with one user, one clear path and proof you can collect.",
   },
   {
-    page: "build", parts: ["plan", "build"], name: "Build", lead: "Small tasks, so all of you and your agents can work at once.",
+    page: "build", parts: ["plan", "build"], name: "Tasks", lead: "Small tasks, so all of you and your agents can work at once.",
     agents: "Split the idea into tasks, take the next free one, test it, and save it as a commit.",
     you: "Give tasks to people, and do the ones that no agent can.",
     get: "One path that works from start to end, and then everything around it.",
@@ -60,8 +60,10 @@ const STAGES = [
 const OTHERS = [
   { page: "team", name: "Team", lead: "Who is in, who is working right now, and what you decided together." },
   { page: "agents", name: "Agents", lead: "What each agent did, what is proven, and which role and model it has. They share their work by themselves." },
+  { page: "activity", name: "Activity", lead: "What your agents did on this laptop, and where the tokens went." },
 ];
-const PAGES = [{ page: "tonight", name: "Tonight" }, ...STAGES, ...OTHERS];
+const PAGES = [{ page: "tonight", name: "Overview" }, ...STAGES, ...OTHERS];
+const GROUPS = [["", ["tonight"]], ["Plan", ["rules", "research", "idea"]], ["Build", ["build", "check", "proof", "rank"]], ["Finish", ["video", "submit"]], ["Workspace", ["team", "agents", "activity"]]];
 
 function getStage(part) {
   return STAGES.find((stage) => stage.parts.includes(part)); // undefined when everything is done
@@ -75,7 +77,7 @@ function describePassed(check) {
   return !check.tested ? "Nothing was tested yet" : untested ? `Nothing failed, ${untested} not tested` : "Everything passed";
 }
 
-// Returns [a few words about it, whether its sticker is earned]. A sticker means that this stage is done.
+// Returns [a few words about it, whether this stage is done].
 function describeStage(page) {
   const [fact, isDone] = describeFacts(page);
   return [fact, Boolean(isDone) && getStage(plan.part)?.page !== page]; // the next step belongs to it, so something is missing
@@ -109,6 +111,7 @@ function describeFacts(page) {
     submit: describeAnswers,
     team: () => [plan.solo ? "Playing solo" : plan.people.length === 1 ? "Only you" : `${plan.people.filter((person) => ["working", "online"].includes(person.status)).length} of ${plan.people.length} here now`, false],
     agents: () => [`${plan.agents.filter((agent) => agent.here).length} on this laptop`, false],
+    activity: () => ["Sessions and tokens", false],
     tonight: () => [plan.waiting.length ? `${count(plan.waiting.length, "thing waits", "things wait")} for you` : "What's next", false],
   };
   return facts[page]() || [isLeftOut ? "Left out" : "Not started", false];
@@ -122,8 +125,23 @@ function makePageLink({ page, name }) {
   link.dataset.stage = page;
   const words = makeElement("span", "words");
   words.append(makeElement("b", "", name), makeElement("span", "fact"));
-  link.append(makeSticker(page), words, makeElement("span", "mark"));
+  link.append(makeIcon(page), words, makeElement("span", "mark"));
   return link;
+}
+
+function makeGroup([title, pages]) {
+  const group = makeElement("div", "page-group");
+  if (title) {
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", title);
+    group.append(makeElement("span", "group-name", title));
+  }
+  group.append(...pages.map((name) => makePageLink(PAGES.find(({ page }) => page === name))));
+  return group;
+}
+
+function listPageLinks() {
+  return find("pages").querySelectorAll(".page-link");
 }
 
 let showsAllStages = false; // the person wants to see them before a hackathon is loaded
@@ -132,11 +150,12 @@ function showPageLinks() {
   const current = getStage(plan.part);
   find("all-stages").hidden = Boolean(plan.brief) || showsAllStages;
   find("pages").classList.toggle("early", !find("all-stages").hidden);
-  for (const link of find("pages").children) {
+  for (const link of listPageLinks()) {
     const [fact, isEarned] = describeStage(link.dataset.stage);
     const isCurrent = link.dataset.stage === current?.page;
     link.querySelector(".fact").textContent = fact;
-    link.querySelector(".mark").textContent = isCurrent ? "Now" : "";
+    const words = isCurrent ? "Now" : link.dataset.stage === "tonight" && plan.waiting.length ? String(plan.waiting.length) : "";
+    redraw(`mark-${link.dataset.stage}`, [words, isEarned], () => (isEarned ? [makeIcon("done"), makeElement("span", "for-readers", "Done")] : [words]), link.querySelector(".mark"));
     link.classList.toggle("earned", isEarned);
     link.classList.toggle("current", isCurrent);
   }
@@ -148,7 +167,7 @@ function makeHeader({ page, name, lead, agents, you, get }) {
   const header = makeElement("header", "page-head");
   const more = makeElement("div", "page-more");
   more.append(makeElement("p", "state"), ...(agents ? [makeHow([["The agents", agents], ["You", you], ["You get", get]])] : []));
-  header.append(makeElement("h1", "", name), makeElement("p", "lead", lead), makeSticker(page), more);
+  header.append(makeElement("h1", "", name), makeElement("p", "lead", lead), more);
   return [header, makeElement("div", "now-slot")];
 }
 
@@ -170,43 +189,39 @@ function showStates() {
   const current = getStage(plan.part);
   for (const { page } of STAGES) {
     const [, isEarned] = describeStage(page);
-    find(`page-${page}`).classList.toggle("earned", isEarned);
     const state = document.querySelector(`#page-${page} .state`);
     state.hidden = page === current?.page;
     if (state.hidden) continue;
     const link = makeElement("a", "", current ? `Next: ${STEPS[plan.step][0].replace(/^./, (letter) => letter.toLowerCase())}` : plan.waiting.length ? "See what waits for you" : "Everything is ready");
     link.href = current ? `#/${current.page}` : "#/tonight";
-    redraw(`state-${page}`, [isEarned, link.textContent], () => [isEarned ? "Done, so this stage has its sticker. " : "Not finished yet. ", link], state);
+    redraw(`state-${page}`, [isEarned, link.textContent], () => [isEarned ? "Done. " : "Not finished yet. ", link], state);
   }
 }
 
-// ---------- The shelf with the stickers ----------
+// ---------- The nine stages in a row ----------
 
 function showLid() {
-  const earned = STAGES.filter(({ page }) => describeStage(page)[1]).map(({ page }) => page);
+  const done = STAGES.filter(({ page }) => describeStage(page)[1]).map(({ page }) => page), current = getStage(plan.part)?.page;
   find("shelf").hidden = !plan.brief;
-  redraw("lid", earned, () => STAGES.map(({ page, name }) => {
-    const isEarned = earned.includes(page);
-    const link = makeElement("a", isEarned ? "earned" : "");
+  redraw("lid", [done, current], () => STAGES.map(({ page, name }, index) => {
+    const isDone = done.includes(page), isCurrent = page === current;
+    const link = makeElement("a"), item = makeElement("li", isDone ? "done" : isCurrent ? "current" : ""), dot = makeElement("i");
+    dot.setAttribute("aria-hidden", "true");
+    dot.append(isDone ? makeIcon("done") : String(index + 1));
     link.href = `#/${page}`;
-    link.append(makeSticker(page), makeElement("span", "", name));
-    if (!isEarned) link.append(makeElement("span", "for-readers", " (not earned yet)"));
-    const item = makeElement("li");
-    item.dataset.stage = page;
+    link.append(dot, makeElement("span", "", name), makeElement("span", "for-readers", isDone ? " (done)" : isCurrent ? " (now)" : " (not done yet)"));
     item.append(link);
     return item;
   }));
-  find("lid-text").textContent = earned.length === STAGES.length ? "All nine stickers. Ship it, and get some sleep."
-    : `${earned.length} of ${STAGES.length} stickers. A stage gets its sticker when it's done.`;
+  find("lid-text").textContent = done.length === STAGES.length ? "All nine stages are done" : `${done.length} of ${STAGES.length} stages done`;
 }
 
-find("pages").append(...PAGES.map(makePageLink));
+find("pages").append(...GROUPS.map(makeGroup));
 find("all-stages").addEventListener("click", () => {
   showsAllStages = true;
   showPageLinks();
   find("pages").querySelector(".stage").focus();
 });
 for (const page of [...STAGES, ...OTHERS]) {
-  find(`page-${page.page}`).dataset.stage = page.page;
   find(`page-${page.page}`).prepend(...makeHeader(page));
 }

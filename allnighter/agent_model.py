@@ -20,7 +20,7 @@ SEARCH_COSTS = 40_000  # the same for an answer that needs the web. Measured onc
 WEB_TOOLS = "WebSearch,WebFetch"
 LONGEST_COMMAND = 30_000  # characters. Windows starts no program with more than 32,767
 BY_INPUT = ["--input-format", "stream-json", "--output-format", "stream-json"]  # how Antigravity reads its question from its input
-spent = []  # (agent, tokens) of each question, for the token limit of `allnighter run`. About 4 characters are a token
+spent = []  # (agent, tokens, step) of each question, for the token limit of `allnighter run`. About 4 characters are a token
 
 
 def read_response(output):
@@ -79,13 +79,13 @@ def ask_agent(agent, question, pictures=(), timeout=ANSWER_TIMEOUT, think=False,
         try:
             result = run_program(command, question, empty_folder, timeout)
         except subprocess.TimeoutExpired:
-            spent.append((agent, asked // 4))
+            spent.append((agent, asked // 4, step))
             raise RuntimeError(f"{AGENTS[agent]['name']} did not answer within {timeout // 60} minutes.")
         except OSError as error:  # the others can still answer
             raise RuntimeError(f"{AGENTS[agent]['name']} couldn't be started. {error}")
 
     answer = (read_response(result.stdout) if by_input else result.stdout).strip()
-    spent.append((agent, (asked + len(answer)) // 4))
+    spent.append((agent, (asked + len(answer)) // 4, step))
     if result.returncode != 0 or not answer:
         lines = (answer or result.stderr.strip() or result.stdout).strip().splitlines()
         reason = next((line for line in reversed(lines) if "error" in line.lower()), " ".join(lines)[-200:])[:300]

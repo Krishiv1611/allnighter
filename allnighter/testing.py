@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from allnighter.board import ME
+from allnighter.pace import get_pace
 
 LOOKS = {"user": "Used it like a real user", "attacker": "Attacked it", "code": "Read its code and its tests"}
 SEVERITIES = ("serious", "small", "better")
@@ -16,7 +17,7 @@ FEWEST = 8  # things that an agent must have tried, before it may say what it fo
 FEWEST_DONE = 4  # of them really done, and not skipped
 FEWEST_WORDS = 3  # that say what was done and what happened
 TRIED = re.compile(r"\W*(\d+)\W+(OK|BUG|SKIP)\b")  # how each line begins that says what was tried
-MOST_BETTER = 2  # wishes in one look, because each one is new code
+MOST_BETTER = 2  # wishes in one look, because each one is new code. The team can want fewer, see pace.py
 JURY_ROUNDS = 2
 HOUR = 60 * 60
 TIME_NEEDED = {"test": 2 * HOUR, "jury": HOUR}  # before the deadline. Later, a repair could break what works
@@ -43,10 +44,29 @@ def has_new_work(board):
     )
 
 
+def get_due(test):
+    """The looks of this round. Up to version 0.8, each round had all of them."""
+    return test.get("due") or [*LOOKS]
+
+
+def is_complete(test):
+    return all(look in test["looks"] for look in get_due(test))
+
+
+def list_next_looks(board):
+    """The looks of the next round, or [] if it's enough. What was fine the last time isn't tried again, unless the team wants that."""
+    test, pace = board["test"], get_pace(board)
+    if has_new_work(board):
+        return [*pace["after_new_work"]]
+    if not test["serious"] or test["round"] >= min(pace["rounds"], count_rounds(board["brief"])):
+        return []
+    return [look for look in LOOKS if pace["repeats_all"] or test["looks"].get(look, {}).get("serious")]
+
+
 def is_asked(board):
     """True if a person wants another round, and it isn't complete yet."""
     asked, test = board.get("test_again", 0), board.get("test")
-    return bool(asked) and (test is None or asked > test["begun"] or asked == test["begun"] and len(test["looks"]) < len(LOOKS))
+    return bool(asked) and (test is None or asked > test["begun"] or asked == test["begun"] and not is_complete(test))
 
 
 def find_looks(board, version):
@@ -54,22 +74,20 @@ def find_looks(board, version):
     test = board.get("test")
     if test is None or board.get("test_again", 0) > test["begun"]:
         return [*LOOKS]
-    missing = [look for look in LOOKS if look not in test["looks"]]
-    if missing or test["code_version"] == version:
-        return missing
-    return [*LOOKS] if has_new_work(board) or test["serious"] and test["round"] < count_rounds(board["brief"]) else []
+    missing = [look for look in get_due(test) if look not in test["looks"]]
+    return missing if missing or test["code_version"] == version else list_next_looks(board)
 
 
 def number_round(board):
-    """(its number, its beginning) for the round that the next look belongs to. Every laptop finds the same without asking the others."""
+    """(its number, its beginning, its looks) for the round that the next look belongs to. Every laptop finds the same without asking the others."""
     test, asked = board.get("test"), board.get("test_again", 0)
     if asked > (test or {"begun": 0})["begun"]:
-        return 1, asked
+        return 1, asked, [*LOOKS]
     if test is None:
-        return 1, 0
-    if len(test["looks"]) < len(LOOKS):
-        return test["round"], test["begun"]
-    return 1 if has_new_work(board) else test["round"] + 1, test["time"]
+        return 1, 0, [*LOOKS]
+    if not is_complete(test):
+        return test["round"], test["begun"], get_due(test)
+    return 1 if has_new_work(board) else test["round"] + 1, test["time"], list_next_looks(board)
 
 
 def needs_jury(board, version):
@@ -127,6 +145,11 @@ def check_findings(value, points):
     return {**value, "bugs": sorted([bug for bug in bugs if bug["severity"] != "better"], key=lambda bug: bug["severity"] != "serious") + wishes}
 
 
+def limit_wishes(value, most):
+    wishes = [bug for bug in value["bugs"] if bug["severity"] == "better"]
+    return {**value, "bugs": [bug for bug in value["bugs"] if bug not in wishes[most:]]}
+
+
 def make_task(bug, found_by, commit=""):
     from allnighter.hackathon import one_line
 
@@ -158,7 +181,7 @@ def save_findings(project, step, value):
 
     board, rows, version = read_board(project), read_rows(project), get_code_version(project)
     look = find_own_look(board, rows, version, value.get("look") if isinstance(value, dict) else "") if step == "test" else ""
-    value = check_findings(value, list_points(f"test_{look}" if look else step))
+    value = limit_wishes(check_findings(value, list_points(f"test_{look}" if look else step)), get_pace(board)["wishes"])
     serious = sum(bug["severity"] == "serious" for bug in value["bugs"])
     found = {
         "time": time.time(), "agent": find_holder(rows, f"test-{look}" if look else step).partition("/")[2], "summary": one_line(value["summary"], 400),
@@ -167,8 +190,8 @@ def save_findings(project, step, value):
     if step == "jury":
         put(project, "jury", {**found, "code_version": version, "round": (board.get("jury") or {}).get("round", 0) + 1})
     else:
-        number, begun = number_round(board)
-        put(project, f"look/{look}", {**found, "code_version": version, "round": number, "begun": begun})
+        number, begun, due = number_round(board)
+        put(project, f"look/{look}", {**found, "code_version": version, "round": number, "begun": begun, "due": due})
         if rows.get(f"claim/test-{look}", {}).get("person") == ME:
             put(project, f"claim/test-{look}", "")
     if look == "user" and board.get("demo_changed"):

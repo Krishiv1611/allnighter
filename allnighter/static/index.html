@@ -11,21 +11,6 @@
 <body class="loading">
   <a class="skip" href="#main">Skip to the content</a>
 
-  <!-- The white edge of a cut sticker, big and small -->
-  <svg class="filters" aria-hidden="true">
-    <filter id="cut" x="-20%" y="-20%" width="140%" height="140%">
-      <feMorphology in="SourceAlpha" operator="dilate" radius="4"/><feGaussianBlur stdDeviation="2"/>
-      <feComponentTransfer result="edge"><feFuncA type="linear" slope="9" intercept="-3"/></feComponentTransfer>
-      <feFlood flood-color="#fff"/><feComposite operator="in" in2="edge"/>
-      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="cut-small" x="-20%" y="-20%" width="140%" height="140%">
-      <feMorphology in="SourceAlpha" operator="dilate" radius="1.5" result="edge"/>
-      <feFlood flood-color="#fff"/><feComposite operator="in" in2="edge"/>
-      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </svg>
-
   <!-- ==================== Where am I, and how far are we? ==================== -->
   <header class="side">
     <div class="side-top">
@@ -33,11 +18,6 @@
       <a id="all-projects" hidden>All projects</a>
       <span id="project-name" class="project"></span>
       <a id="side-team" class="side-team" href="#/tonight"></a>
-    </div>
-    <!-- They stand here, and not above the page, so that they never cover anything -->
-    <div class="side-talk">
-      <button id="talk-open" type="button">Talk to an agent</button>
-      <button id="terminal-show" type="button" hidden></button>
     </div>
     <div id="side-time" class="side-time" hidden>
       <b id="side-left"></b>
@@ -48,6 +28,18 @@
   </header>
 
   <main id="main" tabindex="-1">
+    <!-- ==================== On top of every page: where am I, Autopilot, and the chat ==================== -->
+    <div class="topbar">
+      <p class="crumbs"><span id="top-project"></span> <b id="top-page"></b></p>
+      <div class="top-pilot">
+        <span id="pilot-label">Autopilot</span>
+        <button id="pilot-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pilot-label" aria-describedby="pilot-word"></button>
+        <span id="pilot-word" class="status"></span>
+      </div>
+      <button id="terminal-show" type="button" hidden></button>
+      <button id="talk-open" type="button">Talk to an agent</button>
+    </div>
+
     <p id="connection" class="connection" role="status">Loading your hackathon...</p>
 
     <p id="hand-in" class="careful hand-in" role="status" hidden></p>
@@ -72,7 +64,7 @@
       <p id="together-old" class="careful" role="status"></p>
     </section>
 
-    <!-- ==================== Tonight ==================== -->
+    <!-- ==================== Overview ==================== -->
     <div id="page-tonight" class="page" hidden>
       <header class="home">
         <p id="hack-name" class="hack-name"></p>
@@ -83,49 +75,84 @@
           <div class="marks"><span id="mark-start"></span><button id="mark-freeze" type="button" title="Choose another moment"></button><b id="mark-end"></b></div>
         </div>
       </header>
-      <div class="team-slot"></div>
-      <div class="now-slot"></div>
 
-      <div class="columns even">
+      <div class="team-slot"></div>
+      <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+        <header><h2 id="setup-title"></h2><button id="setup-close" class="quiet" type="button">Hide this</button></header>
+        <ol id="setup-steps"></ol>
+      </section>
+
+      <section id="pilot" class="pilot" aria-labelledby="pilot-title" hidden>
+        <div class="pilot-head">
+          <div>
+            <h2 id="pilot-title"></h2>
+            <p id="pilot-text"></p>
+          </div>
+          <div class="buttons">
+            <button id="pilot-toggle" type="button"></button>
+            <button id="pilot-change" type="button" class="quiet" aria-expanded="false" aria-controls="pilot-form">Settings</button>
+          </div>
+        </div>
+        <ul id="pilot-doings" class="doings" aria-label="What it did last"></ul>
+        <div id="pilot-more" class="pilot-more">
+          <div>
+            <h3 id="pilot-next-title"></h3>
+            <ol id="pilot-next"></ol>
+          </div>
+          <div>
+            <h3>Tokens today</h3>
+            <p id="pilot-used"></p>
+            <div class="bar" aria-hidden="true"><i id="pilot-bar"></i></div>
+          </div>
+        </div>
+        <p id="pilot-how" class="hint"></p>
+        <form id="pilot-form" hidden>
+          <fieldset id="pilot-scopes" class="options"></fieldset>
+          <fieldset id="pilot-paces" class="options"></fieldset>
+          <label for="pilot-tokens">New tokens at most, each day on this laptop</label>
+          <input id="pilot-tokens" name="tokens" type="text" inputmode="numeric" data-least="100000" data-most="20000000" required>
+          <label class="check"><input id="pilot-decides" name="decides" type="checkbox"> <span>If nobody chooses an idea, take the agents' favourite after a while</span></label>
+          <label id="first-join-row" class="check"><input id="first-join" type="checkbox"> <span>When a teammate goes for first place, my agents join</span></label>
+          <p class="hint">Autopilot runs while this laptop is on and Allnighter is open. It never submits or posts anything. Finished work goes to GitHub, unless you turn that off on the page Tasks.</p>
+          <div class="buttons"><button id="pilot-save" class="main"></button><button id="pilot-cancel" type="button">Cancel</button></div>
+        </form>
+      </section>
+
+      <div id="next-row" class="columns">
+        <div class="now-slot"></div>
         <section aria-labelledby="waiting-title">
-          <h2 id="waiting-title">Waiting for one of you</h2>
-          <p class="hint">These need a person. The agents go on with the rest meanwhile.</p>
+          <h2 id="waiting-title">Needs you</h2>
+          <p class="hint">Only a person can do these. The agents go on with the rest meanwhile.</p>
           <ul id="waiting" class="list todo"></ul>
-        </section>
-        <section aria-labelledby="busy-title">
-          <h2 id="busy-title">The team right now</h2>
-          <p class="hint">Who works on what, on all of your laptops.</p>
-          <ul id="busy" class="list"></ul>
-          <h3 id="events-title">Just happened</h3>
-          <ul id="events" class="list"></ul>
         </section>
       </div>
 
-      <section id="first" class="columns" aria-labelledby="first-title" hidden>
-        <div>
-          <h2 id="first-title"></h2>
-          <p id="first-text"></p>
-          <dl id="first-facts" class="facts wide"></dl>
-          <p id="first-old" class="notice" hidden></p>
-        </div>
-        <div>
-          <form id="first-form">
-            <div class="inline">
-              <label>Hours <input name="hours" type="number" min="0.5" max="48" step="0.5" value="6" required></label>
-              <label>New tokens at most <input name="tokens" type="text" inputmode="numeric" data-least="10000" data-most="20000000" value="3,000,000" required></label>
-            </div>
-            <button id="first-button"></button>
-          </form>
+      <section id="shelf" aria-labelledby="lid-text">
+        <h2 id="lid-text"></h2>
+        <ol id="lid" class="stages"></ol>
+      </section>
+
+      <section id="first" class="race" aria-labelledby="first-title" hidden>
+        <h2 id="first-title"></h2>
+        <p id="first-text"></p>
+        <dl id="first-facts" class="facts wide"></dl>
+        <p id="first-old" class="notice" hidden></p>
+        <div class="buttons">
+          <button id="first-button" type="button">Join with my agents</button>
           <button id="first-stop" type="button">Stop it for the whole team</button>
-          <label id="first-join-row" class="check"><input id="first-join" type="checkbox"> When a teammate starts this, my agents join with these limits</label>
-          <p class="hint">The limits count for this laptop. The video and the form are made last, so a fifth of the tokens is kept for them. If a limit comes up to 12 hours before that, your agents wait, which costs nothing. Your teammates' agents only join if they say so on their own laptops. Nothing is ever submitted or posted.</p>
         </div>
       </section>
 
-      <section id="shelf" class="shelf" aria-label="The nine stages">
-        <ul id="lid" class="lid" aria-label="One sticker for each finished stage"></ul>
-        <p id="lid-text" class="hint"></p>
-      </section>
+      <div class="columns even">
+        <section aria-labelledby="busy-title">
+          <h2 id="busy-title">The team right now</h2>
+          <ul id="busy" class="list"></ul>
+        </section>
+        <section aria-labelledby="events-title">
+          <h2 id="events-title">Recent activity</h2>
+          <ul id="events" class="list"></ul>
+        </section>
+      </div>
     </div>
 
     <!-- ==================== Rules ==================== -->
@@ -321,13 +348,21 @@
       </details>
     </div>
 
-    <!-- ==================== Build ==================== -->
+    <!-- ==================== Tasks ==================== -->
     <div id="page-build" class="page" hidden>
       <p id="tasks-empty" class="empty">No tasks yet. Choose an idea first. Then an agent splits it into tasks.</p>
       <section id="tasks-block" aria-label="Tasks" hidden>
-        <div class="progress"><h2 id="progress-text"></h2><div class="bar" aria-hidden="true"><i id="progress-bar"></i></div></div>
+        <div class="toolbar">
+          <div class="progress"><h2 id="progress-text"></h2><div class="bar" aria-hidden="true"><i id="progress-bar"></i></div></div>
+          <div id="task-filter" class="segments" role="group" aria-label="Which tasks">
+            <button id="tasks-all" type="button"></button>
+            <button id="tasks-mine" type="button"></button>
+          </div>
+          <button id="pilot-tasks" type="button"></button>
+          <button id="split-tasks" type="button">Share out the tasks</button>
+        </div>
         <div id="build-now" class="buttons"><button id="start-build" type="button">Build the next task</button><span id="build-result" class="result" role="status"></span></div>
-        <div id="task-list" class="tasks"></div>
+        <div id="task-list" class="board"></div>
         <details>
           <summary>Add a task</summary>
           <form id="task-form">
@@ -356,7 +391,7 @@
         <p class="hint">After each step, your commits go to the project's repository on GitHub, on the branch that is open here. This counts for the whole team.</p>
         <details>
           <summary>Is that safe?</summary>
-          <p class="hint">Allnighter looks for keys in the commits first, joins what your teammates pushed, and never replaces anything. If something stops it, you find the reason on the page Tonight.</p>
+          <p class="hint">Allnighter looks for keys in the commits first, joins what your teammates pushed, and never replaces anything. If something stops it, you find the reason on the page Overview.</p>
         </details>
       </section>
     </div>
@@ -574,6 +609,15 @@
     <!-- ==================== Team ==================== -->
     <div id="page-team" class="page" hidden>
       <div class="team-slot"></div>
+      <section aria-labelledby="how-team-title">
+        <h2 id="how-team-title">How a team works together</h2>
+        <ol class="steps">
+          <li><b>One plan for everybody</b><span class="detail">One of you puts the project on GitHub and adds the others below. Everyone presses "Join the team" once.</span></li>
+          <li><b>Share out the tasks</b><span class="detail">On the page <a href="#/build">Tasks</a>, one click gives each of you a fair part. You can change every name.</span></li>
+          <li><b>Everyone turns on Autopilot</b><span class="detail">Your agents do your tasks first. Two agents never take the same task.</span></li>
+          <li><b>Decide together</b><span class="detail">What only a person can do stands under "Needs you" on the page <a href="#/tonight">Overview</a>.</span></li>
+        </ol>
+      </section>
       <div class="columns even">
         <section aria-labelledby="people-title">
           <h2 id="people-title">Who is in</h2>
@@ -743,7 +787,38 @@
       </div>
     </div>
 
-    <!-- ==================== A team or alone? On top of Tonight and Team, until the person has chosen ==================== -->
+    <!-- ==================== Activity ==================== -->
+    <div id="page-activity" class="page" hidden>
+      <p id="activity-empty" class="empty">No agent has worked here yet. After the first session, you see here what it did and how many tokens it used.</p>
+      <div id="activity-block" hidden>
+        <dl id="tiles" class="tiles"></dl>
+        <section aria-labelledby="days-title">
+          <h2 id="days-title">New tokens each day</h2>
+          <div id="days"></div>
+        </section>
+        <section aria-labelledby="steps-title">
+          <h2 id="steps-title">Where they went</h2>
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col">Step</th><th scope="col"><span class="for-readers">Share</span></th><th scope="col" class="number">New tokens</th><th scope="col" class="number">Sessions</th><th scope="col" class="number">Without a result</th></tr></thead>
+              <tbody id="step-rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section aria-labelledby="sessions-title">
+          <h2 id="sessions-title">Sessions</h2>
+          <p class="hint">One line for each time an agent worked, the newest first. Only this laptop. What you do in an agent's own window isn't counted.</p>
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Agent</th><th scope="col">Result</th><th scope="col" class="number">Time</th><th scope="col" class="number">New tokens</th></tr></thead>
+              <tbody id="session-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ==================== A team or alone? On top of Overview and Team, until the person has chosen ==================== -->
     <section id="no-team" class="choose" aria-labelledby="choose-title" hidden>
       <div>
         <h2 id="choose-title">Do you play with a team, or alone?</h2>
@@ -796,15 +871,6 @@
         <p id="together-hint" class="hint">Together, the agent opens in its own terminal. There you can type anything, and it asks you first.</p>
         <p id="start-result" class="result bad" role="status"></p>
         <div id="left-out" class="buttons"></div>
-        <details id="alone">
-          <summary>Keep going without me (only this laptop)</summary>
-          <form id="loop-form" class="inline">
-            <label>Hours <input name="hours" type="number" min="0.5" max="48" step="0.5" value="3" required></label>
-            <label>New tokens at most <input name="tokens" type="text" inputmode="numeric" data-least="10000" data-most="20000000" value="3,000,000" required></label>
-            <button>Start</button>
-          </form>
-          <p class="hint">If something runs already, this starts right after it. Step after step, with every agent on this laptop. They stop after the step that reaches a limit. When a decision is yours, they wait for it. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
-        </details>
       </div>
     </section>
 
@@ -859,6 +925,7 @@
       </div>
     </form>
   </aside>
+  <p id="toast" class="toast" role="status"></p>
   <script src="/static/base.js"></script>
   <script src="/static/pages.js"></script>
   <script src="/static/work.js"></script>
@@ -869,6 +936,8 @@
   <script src="/static/first.js"></script>
   <script src="/static/keys.js"></script>
   <script src="/static/together.js"></script>
+  <script src="/static/pilot.js"></script>
+  <script src="/static/activity.js"></script>
   <script src="/static/results.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/models.js"></script>
