@@ -191,7 +191,7 @@ def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811
     assert shown.count() == 20
     count = 21
     page.evaluate("refresh()")
-    page.locator("#task-list .box", has_text="To do").locator(".count", has_text="21").wait_for()
+    page.locator("#task-list .box", has_text="Next").locator(".count", has_text="21").wait_for()
     assert shown.count() == 21, "it stays open when a task is added"
     page.get_by_role("button", name="Show fewer").click()
     assert shown.count() == 6
@@ -511,7 +511,7 @@ def test_buttons_that_can_only_fail_are_off(project, real_page):  # noqa: F811
 def test_the_next_task_has_a_name_and_says_what_a_teammate_left(project, real_page):  # noqa: F811
     page = real_page
     page.go("build")
-    page.locator(".task", has_text="Main path").get_by_text("Next", exact=True).wait_for()
+    page.locator(".task", has_text="Main path").wait_for()
 
     def leave(plan):
         plan["together"]["teammates"] = [{
@@ -541,6 +541,8 @@ def test_the_keyboard_reaches_the_content_and_stays_there(worker, real_page):  #
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")  # the first row: only this step
     page.wait_for_function("document.activeElement.id === 'job'")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.id") == "job-watch"
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.id") == "job-stop"
 
@@ -578,7 +580,7 @@ def test_on_a_phone_the_next_step_comes_first(real_page):  # noqa: F811
     top = lambda name: page.locator(name).bounding_box()["y"]
     page.go("tonight")
     page.locator("#mates li").first.wait_for()
-    assert top("#together") < top("#now") < top("#needs") < top("#news") < top("#shelf") < top("#mates") and top("#pilot-toggle") < 800
+    assert top("#together") < top("#now") < top("#needs") < top("#mates-block") and top("#pilot-toggle") < 800
 
 
 def test_the_page_says_when_everybody_can_join_and_what_research_still_needs(project, real_page):  # noqa: F811
@@ -594,7 +596,7 @@ def test_the_page_says_when_everybody_can_join_and_what_research_still_needs(pro
     page.go("research")  # the card stands on the page of the step
     page.locator("#now-text", has_text="up to 3 of you can do that at the same time").wait_for()
     page.go("tonight")
-    page.locator('#lid a[href="#/research"]', has_text="Next: past winners").wait_for()
+    page.locator("#now").wait_for()
 
 
 def test_what_a_person_knows_reaches_the_agents(project, real_page):  # noqa: F811

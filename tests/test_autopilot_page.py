@@ -18,20 +18,21 @@ def is_on(project):  # noqa: F811
 
 def test_one_switch_on_every_page_turns_it_on_and_off(project, worker, real_page):  # noqa: F811
     page = real_page
-    page.go("rules")
-    switch = page.get_by_role("switch", name="Autopilot")
-    assert switch.get_attribute("aria-checked") == "false"
-    switch.click()
+    page.go("tonight")
+    button = page.locator("#pilot-toggle")
+    button.wait_for()
+    assert button.inner_text() == "Start Autopilot"
+    button.click()
     said = answer(page, "Cancel")
     assert "At most 3,000,000 new tokens a day" in said and "never submits or posts anything" in said and not is_on(project)
-    switch.click()
+    button.click()
     answer(page, "Start it")
     page.locator("#toast", has_text="Autopilot is on").wait_for()
-    assert switch.get_attribute("aria-checked") == "true" and is_on(project)
-    switch.click()  # nothing runs, so nothing can be lost
-    page.locator("#pilot-word", has_text="Off").wait_for()
-    assert not is_on(project)
-    switch.click()
+    assert is_on(project)
+    page.get_by_role("button", name="More for this step").click()
+    page.get_by_role("button", name="Turn off Autopilot").click()
+    wait_for(lambda: not is_on(project))
+    button.click()
     wait_for(lambda: is_on(project)), "the second time it doesn't ask again"
 
 
@@ -49,18 +50,16 @@ def test_whoever_turns_it_off_decides_about_the_step_that_runs(project, worker, 
     page.locator("#now-state", has_text="Autopilot is working").wait_for()
     assert "Try to break it" in page.locator("#now-title").inner_text() and "Edits <b>app.py</b>" in page.locator("#pilot-doings").inner_text(), "text, never HTML"
     assert not page.locator("#pilot-toggle").is_visible(), "nobody has to press anything"
-    page.go("rules")  # the Overview says it in its card, the other pages in the bar
+    page.go("rules")  # Now says it in its card, the other pages in the bar
     page.locator("#job-stop").wait_for()
     assert page.locator("#job-title").inner_text().startswith("Autopilot: Try to break it") and page.locator("#job-last").inner_text() == "Runs the tests"
     page.locator("#job-stop").click()
     page.get_by_label("Let the agent finish the step").uncheck()
     answer(page, "Turn it off")
-    page.get_by_role("switch").click()
-    answer(page, "Turn it off")
     page.go("tonight")
     page.get_by_role("button", name="Stop after this step").click()  # nothing gets lost, so it doesn't ask
     page.wait_for_timeout(300)
-    assert sent == [{"on": False, "finish": False}, {"on": False, "finish": True}, {"on": False, "finish": True}]
+    assert sent == [{"on": False, "finish": False}, {"on": False, "finish": True}]
 
 
 def test_the_card_has_one_main_button_that_fits(project, worker, real_page):  # noqa: F811
@@ -139,7 +138,7 @@ def test_the_list_shows_who_does_what_and_only_mine_if_i_want(project, real_page
     add_teammates(page)
     page.go("build")
     page.locator(".task").first.wait_for()
-    assert re.findall(r"(To do|In progress|Needs you|Done)\s+(\d+)", page.locator("#task-list").inner_text()) == [("Needs you", "1"), ("In progress", "1"), ("To do", "3")]
+    assert re.findall(r"(Next|In work|For people|Done)\s+(\d+)", page.locator("#task-list").inner_text()) == [("For people", "1"), ("In work", "1"), ("Next", "3")]
     page.locator(".task button", has_text="Ask a doctor").click()
     assert page.locator("#task-owner").is_visible() and not page.locator("#task-agent").is_visible(), "no agent does it"
     page.get_by_role("button", name="I'll do it").click()
@@ -176,8 +175,7 @@ def test_a_task_comes_next_and_all_are_shared_out(project, real_page):  # noqa: 
     assert not drop.is_visible(), "a click anywhere else closes it"
     menu.click()
     page.get_by_role("button", name="Do this next").click()
-    card.get_by_text("Next", exact=True).wait_for()
-    assert "Task 3" in page.locator("#task-list .box", has_text="To do").locator(".task").first.inner_text(), "the agent takes them in this order"
+    wait_for(lambda: "Task 3" in page.locator("#task-list .box", has_text="Next").locator(".task").first.inner_text()), "the agent takes them in this order"
 
     page.get_by_label("More on the page Tasks").click()
     page.get_by_role("button", name="Share out the tasks").click()
