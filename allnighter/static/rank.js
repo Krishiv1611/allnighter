@@ -61,6 +61,14 @@ function pointsToWin(gap) {
   return Math.max(0, (gap.weight * (gap.best - gap.ours)) / 10);
 }
 
+function askForPlan({ criterion, ours, best }) {
+  return `Plan one task that wins points for "${criterion}". We have ${ours.toFixed(1)} of 10 there, and the best rival has ${best.toFixed(1)}. Look at the last comparison and our code first, then save it with: allnighter task new --criterion "${criterion}"`;
+}
+
+function isPlanning(gap) {
+  return plan.talk.some(({ text, state }) => text === askForPlan(gap) && state === "working");
+}
+
 // One calm bar per criterion: ours in white, the best rival as a mark, sorted by points to win.
 function makeGap(gap) {
   const item = makeElement("li");
@@ -88,7 +96,11 @@ function makeGap(gap) {
       sub.append(link);
     });
     item.append(sub);
-  }
+  } else if (gain > 0 && getChosenAgent() && !isPlanning(gap)) {
+    item.append(makeButton("Plan something for this", (button) => waitWith(button, "Asking...", async () => {
+      if (await act("talk", makeTalkData(askForPlan(gap), "do"))) showToast("An agent plans a task for it. It tells you on the page Ask.");
+    }), "quiet plan-gap"));
+  } else if (gain > 0) item.append(makeElement("span", "detail", isPlanning(gap) ? "An agent plans a task for this" : "No task works on this yet"));
   return item;
 }
 
@@ -177,7 +189,7 @@ function showRank() {
   showProjects(ranking, isBare);
   const sortedGaps = [...ranking.gaps].sort((a, b) => pointsToWin(b) - pointsToWin(a));
   find("gaps").closest("section").hidden = !sortedGaps.length;
-  redraw("gaps", sortedGaps, () => shorten("gaps", sortedGaps.map(makeGap), 5));
+  redraw("gaps", [sortedGaps, sortedGaps.map(isPlanning), getChosenAgent(), plan.tasks.map(({ id, title, status, criterion }) => [id, title, status, criterion])], () => shorten("gaps", sortedGaps.map(makeGap), 5));
   showLeaders();
   find("rank-text").textContent = describeRank(ranking, isBare);
   find("chart-block").hidden = history.length < 2; // one point is no line

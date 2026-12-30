@@ -1235,3 +1235,19 @@ def test_the_switch_for_reminders_stays_as_a_person_sets_it(project, real_page):
     switch.uncheck()
     page.reload()
     page.wait_for_function("!document.body.classList.contains('loading') && !document.getElementById('reminds').checked")
+
+
+def test_a_gap_without_a_task_can_get_one(project, real_page, monkeypatch):
+    monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)
+    table = [{"name": "asha/menu", "total": 80.0, "best": "x", "scores": {"Impact": 8}}, {"name": "us", "total": 50.0, "best": "y", "scores": {"Impact": 5}}]
+    put(project, "ranking", {
+        "time": 100, "rank": 2, "of": 2, "total": 50.0, "lowest": 50, "highest": 50, "found": 1, "code_version": "v", "judges_said": [], "missing": [], "leaders": [], "table": table,
+        "gaps": [{"criterion": "Impact", "weight": 60, "ours": 5.0, "best": 8.0}],
+    })
+    page = real_page
+    page.go("rank")
+    assert "+18.0 pts" in page.locator("#gaps li").inner_text()
+    page.get_by_role("button", name="Plan something for this").click()
+    page.locator("#gaps", has_text="An agent plans a task for this").wait_for()
+    [asked] = [value["text"] for key, value in read_board(project).items() if key.startswith("talk/")]
+    assert 'wins points for "Impact"' in asked

@@ -10,7 +10,7 @@ import pytest
 
 from allnighter.board import get, put, read_board
 from allnighter.hackathon import (
-    NOISE, add_note, add_tasks, ask_about_idea, close_doubt_if_resolved, confirm_for_me,
+    NOISE, add_note, add_tasks, ask_about_idea, close_doubt_if_resolved, confirm_for_me, edit_task,
     find_waiting, gap_points, has_flat_rankings, list_gap_points, list_open_tasks,
     make_board_note, read_tasks, share_out_tasks,
 )
@@ -154,6 +154,8 @@ def test_c1_gap_points_math_validation_and_priority(project):
     with pytest.raises(ValueError, match="Unknown criterion"):
         add_tasks(project, [{**TASK, "title": "Bad", "criterion": "Nonexistent"}])
 
+    with pytest.raises(ValueError, match="Unknown criterion"):
+        edit_task(project, "new", title="Bad", done_when="x", criterion="Nonexistent")
     add_tasks(project, [
         {**TASK, "title": "No criterion", "first": False},
         {**TASK, "title": "Impact task", "criterion": "Impact", "first": False},

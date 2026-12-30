@@ -280,7 +280,6 @@ def add_tasks(project, tasks):
     if not isinstance(tasks, list):
         raise ValueError("This must be a JSON list of tasks: [{...}, {...}]")
     brief = get(project, "brief") or {}
-    criteria = {item["name"].strip().lower(): item["name"] for item in brief.get("criteria", []) if isinstance(item, dict) and item.get("name")}
     for task in tasks:
         need(task, "title", "done_when", "kind")
         if task["kind"] not in TASK_KINDS:
@@ -288,11 +287,7 @@ def add_tasks(project, tasks):
         if task.get("proof_kind", "") not in ("", *KINDS):
             raise ValueError(f"The proof_kind of a task is one of: {', '.join(KINDS)}")
         if task.get("criterion"):
-            key = str(task["criterion"]).strip().lower()
-            if criteria and key not in criteria:
-                raise ValueError(f"Unknown criterion \"{task['criterion']}\". Choose one of: {', '.join(criteria.values())}")
-            if key in criteria:
-                task["criterion"] = criteria[key]
+            task["criterion"] = find_criterion(brief, task["criterion"])
     names = [secrets.token_hex(3) for _ in tasks]  # random, because two laptops can add tasks at the same moment
     idea = (get(project, "idea") or {}).get("name", "")
     for number, (name, task) in enumerate(zip(names, tasks)):
@@ -636,6 +631,15 @@ def read_tasks(board):
     return {task_id: {**task, **results.get(task_id, {})} for task_id, task in list_values(board, "task").items()}
 
 
+def find_criterion(brief, name):
+    """The hackathon's own spelling of it."""
+    names = [item["name"] for item in brief.get("criteria", []) if isinstance(item, dict) and item.get("name")]
+    found = next((one for one in names if one.strip().lower() == str(name).strip().lower()), "")
+    if names and not found:
+        raise ValueError(f"Unknown criterion \"{name}\". Choose one of: {', '.join(names)}")
+    return found or name
+
+
 def edit_task(project, task_id, drop=False, is_next=False, **changes):
     """What a person wishes becomes a task ("new"), or changes one. Returns what to tell the agent."""
     changes = {name: value for name, value in changes.items() if value}
@@ -651,6 +655,8 @@ def edit_task(project, task_id, drop=False, is_next=False, **changes):
         raise ValueError(f"{holder} is doing task {task_id} right now, so it can't be dropped. Tell the user, or make a task that changes the result.")
     if changes.get("kind", "fix") not in TASK_KINDS:
         raise ValueError(f"The kind of a task is one of: {', '.join(TASK_KINDS)}")
+    if "criterion" in changes:
+        changes["criterion"] = find_criterion(board.get("brief") or {}, changes["criterion"])
     if is_next:
         changes["order"] = min(other["order"] for other in read_tasks(board).values() if other["status"] == "open") - 1
     put(project, f"task/{task_id}", {**board[f"task/{task_id}"], **changes})

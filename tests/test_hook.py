@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from allnighter.board import put
 from allnighter.storage import read_events
+from allnighter.tasks import RUN_PROMPT
 
 REAL_MESSAGES = Path(__file__).parent / "real_messages"
 HOOK_FILE = Path(__file__).parent.parent / "allnighter" / "hook.py"
@@ -105,3 +107,20 @@ def test_the_hook_does_not_load_langgraph():
     code = "import sys, allnighter.hook; print('langgraph' in sys.modules or 'langchain_core' in sys.modules)"
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.stdout.strip() == "False"
+
+
+def test_an_agent_says_once_a_day_what_waits_for_its_person(project, monkeypatch):
+    put(project, "brief", {"name": "Test Hack", "must": [], "criteria": [], "frontend": False, "started": 0, "deadline_time": 4e9})
+    put(project, "task/a1", {"title": "Ask the café", "done_when": "it said yes", "kind": "feature", "by_hand": True, "status": "open", "order": 1})
+
+    def ask(session, text="Hello"):
+        result = run_hook("claude", "UserPromptSubmit", json.dumps({"session_id": session, "cwd": str(project), "prompt": text}), project)
+        assert result.returncode == 0 and result.stderr == b""
+        return result.stdout.decode("utf-8")
+
+    monkeypatch.setenv("ALLNIGHTER_AGENT", "claude")
+    assert "remind the user" not in ask("s1"), "nobody reads what this one answers"
+    monkeypatch.delenv("ALLNIGHTER_AGENT")
+    assert "remind the user" not in ask("s2", f"{RUN_PROMPT}: allnighter next claude")
+    assert "remind the user in one sentence of what only a person can do next: Ask the caf" in ask("s3")
+    assert "remind the user" not in ask("s4")

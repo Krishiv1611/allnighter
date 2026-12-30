@@ -849,7 +849,7 @@ def run_push(project, options):
 
 
 def run_task(project, options):
-    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person))
+    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person, criterion=options.criterion))
     share(project)
 
 
@@ -1217,6 +1217,7 @@ def add_commands(commands, get_project):
     changing.add_argument("--kind", choices=TASK_KINDS)
     changing.add_argument("--notes")
     changing.add_argument("--person", help="who of the team does it")
+    changing.add_argument("--criterion", help="which of the judges' criteria it brings points for")
     changing.add_argument("--next", action="store_true", help="before the other tasks")
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
     add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")

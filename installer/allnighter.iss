@@ -31,6 +31,10 @@ OutputBaseFilename=Allnighter-Setup-{#Version}
 [Tasks]
 Name: desktopicon; Description: "Put Allnighter on the desktop"
 
+[Registry]
+; Allnighter registers its name when it shows its first reminder. Only the uninstaller touches it here.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Allnighter"; Flags: dontcreatekey uninsdeletekey
+
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 
