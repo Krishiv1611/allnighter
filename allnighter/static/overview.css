@@ -10,21 +10,29 @@
 .clashes li > div { flex: 1 1 320px; }
 .clashes .age { color: var(--warn); }
 
+/* The horizon: Allnighter's one bold mark on the page Now. */
+.horizon { --now: 0; position: relative; height: 2px; margin-bottom: 32px; background: var(--line); }
+.horizon::before { content: ""; position: absolute; inset: -18px calc((1 - var(--now)) * 100%) -4px 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--link) 26%, transparent) 65%, color-mix(in srgb, var(--warn) 32%, transparent)); filter: blur(12px); pointer-events: none; transition: opacity 0.4s; opacity: 0.7; }
+.horizon[data-running="true"]::before { opacity: 1; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--good) 28%, transparent) 60%, color-mix(in srgb, var(--warn) 45%, transparent)); }
+.horizon i { position: absolute; top: 50%; left: calc(var(--now) * 100%); width: 10px; height: 10px; border-radius: 50%; background: var(--warn); transform: translate(-50%, -50%); box-shadow: 0 0 18px 4px color-mix(in srgb, var(--warn) 55%, transparent); }
+.horizon[data-running="true"] i { background: var(--text); box-shadow: 0 0 22px 6px color-mix(in srgb, var(--good) 60%, transparent); }
+
 /* The time that is left */
-.home { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; }
+.home { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
 .home > .words { flex: 1 1 320px; min-width: 0; }
-.home h1 { font-size: 1.75rem; line-height: 2.25rem; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.home h1 { font-size: 4rem; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .home p { overflow-wrap: anywhere; }
-.hack-name { color: var(--muted); }
+.hack-name { color: var(--muted); margin-bottom: 6px; }
 .home .buttons { flex-wrap: nowrap; margin-right: -8px; }
-#mark-freeze { color: var(--muted); }
-#page-tonight > :is(.columns, .team-slot) { margin-top: 20px; }
+#mark-freeze { color: var(--muted); font-size: 0.8125rem; }
+#page-tonight > :is(.now-flow, .team-slot) { margin-top: 32px; }
 #page-tonight > .home.for-readers ~ * { margin-top: 0; }
-#next-row > * { margin-top: 0; }
+.now-flow { gap: var(--gap-section); }
+@media (max-width: 760px) { .home h1 { font-size: 3rem; } }
 
 /* The next step, or what runs now */
-.now { padding: 24px 0; border: 0; background: none; }
-.now h2 { margin: 6px 0; font-size: 1.25rem; line-height: 1.75rem; }
+.now { padding: 8px 0 0; border: 0; background: none; }
+.now h2 { margin: 6px 0; font-size: 1.3125rem; line-height: 1.3; }
 .now > p { max-width: 72ch; }
 .now .plain-list { margin-top: 10px; }
 .now .hint { color: var(--muted); }
@@ -55,7 +63,7 @@
 /* Before there is a plan: one question in the middle of the page, and the first steps below it */
 .first-use #next-row { grid-template-columns: minmax(0, 620px); justify-content: center; padding-top: 28px; }
 .first-use .now { padding: 0; border: 0; background: none; }
-.first-use .now h2 { font-size: 1.75rem; line-height: 2.25rem; }
+.first-use .now h2 { font-size: 2rem; line-height: 1.2; }
 .first-use #now-state:has(> .link) { display: none; }
 .setup ol { display: grid; gap: 14px; }
 .setup li { display: flex; align-items: start; gap: 10px; color: var(--muted); }

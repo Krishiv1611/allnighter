@@ -101,7 +101,8 @@ function isFirstUse() {
 function showTime() {
   const { brief, idea } = plan;
   find("page-tonight").classList.toggle("first-use", isFirstUse());
-  find("side").hidden = find("news").hidden = isFirstUse();
+  find("side").hidden = true;
+  find("news").hidden = true;
   find("home").className = isFirstUse() ? "for-readers" : "home";
   find("home-acts").hidden = !brief;
   if (find("night")) find("night").hidden = !brief;
@@ -116,6 +117,14 @@ function showTime() {
     const link = Object.assign(makeElement("a", "", "Read the idea"), { href: "#/idea" });
     return [`${Array.from(summary).slice(0, 160).join("").trimEnd()}… `, link];
   });
+  const horizon = find("horizon");
+  if (horizon) {
+    horizon.hidden = !brief;
+    if (brief) {
+      horizon.style.setProperty("--now", getPlace(Date.now() / 1000));
+      horizon.dataset.running = String(isJobRunning());
+    }
+  }
   if (!brief) return;
   const night = find("night");
   if (night) {
@@ -332,7 +341,7 @@ function showWaiting() {
   const { waiting, tasks, people, solo, me } = plan, owners = waiting.map((item) => findWaitingTask(item)).map((task) => task && [task.id, task.person]);
   find("needs").hidden = isFirstUse() && !waiting.length;
   find("waiting-count").textContent = waiting.length || "";
-  redraw("waiting", [waiting, owners, people.length, solo, me, tasks.length], () => (waiting.length ? shorten("waiting", waiting.map(makeWaiting), 4) : [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")]));
+  redraw("waiting", [waiting, owners, people.length, solo, me, tasks.length], () => (waiting.length ? shorten("waiting", waiting.map(makeWaiting), 3) : [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")]));
 }
 
 function makeLink(address, text) {

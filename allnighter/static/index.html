@@ -44,8 +44,9 @@
       <p id="together-old" class="careful" role="status"></p>
     </section>
 
-    <!-- ==================== Overview ==================== -->
+    <!-- ==================== Now ==================== -->
     <div id="page-tonight" class="page" hidden>
+      <div id="horizon" class="horizon" aria-hidden="true"><i></i></div>
       <header id="home" class="home">
         <div class="words">
           <p id="hack-name" class="small hack-name"></p>
@@ -56,50 +57,49 @@
       </header>
       <div id="join-slot" class="team-slot"></div>
 
-      <div id="next-row" class="columns">
-        <div class="stack">
-          <div class="now-slot"></div>
+      <div id="next-row" class="now-flow stack">
+        <div class="now-slot"></div>
 
-          <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
-            <h2 id="setup-title" class="for-readers">Your first steps</h2>
-            <ol id="setup-steps">
-              <li data-step="agent"><span class="state"></span><div><b>1. Connect an agent</b></div></li>
-              <li data-step="rules"><span class="state"></span><div><b>2. Read the rules</b></div></li>
-              <li data-step="team"><span class="state"></span><div><b>3. Invite your team, or play alone</b><div class="team-slot"></div></div></li>
-              <li data-step="pilot"><span class="state"></span><div><b>4. Start Autopilot</b></div></li>
-            </ol>
-          </section>
+        <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+          <h2 id="setup-title" class="for-readers">Your first steps</h2>
+          <ol id="setup-steps">
+            <li data-step="agent"><span class="state"></span><div><b>1. Connect an agent</b></div></li>
+            <li data-step="rules"><span class="state"></span><div><b>2. Read the rules</b></div></li>
+            <li data-step="team"><span class="state"></span><div><b>3. Invite your team, or play alone</b><div class="team-slot"></div></div></li>
+            <li data-step="pilot"><span class="state"></span><div><b>4. Start Autopilot</b></div></li>
+          </ol>
+        </section>
 
-          <section id="needs" class="box" aria-labelledby="waiting-title">
-            <header><h2 id="waiting-title">Needs you</h2><span id="waiting-count" class="count push"></span></header>
-            <div class="team-slot"></div>
-            <ul id="waiting" class="list"></ul>
-          </section>
+        <section id="needs" class="box" aria-labelledby="waiting-title">
+          <header><h2 id="waiting-title">For you</h2><span id="waiting-count" class="count push"></span></header>
+          <div class="team-slot"></div>
+          <ul id="waiting" class="list"></ul>
+        </section>
 
-          <section id="first" class="box" aria-labelledby="first-title" hidden>
-            <header id="first-head"><h2 id="first-title"></h2><button id="first-button" type="button" class="push">Join with my agents</button></header>
-            <p id="first-text"></p>
-            <p id="first-old" class="notice" hidden></p>
-            <details><summary>All details</summary><div class="pad"><dl id="first-facts" class="facts"></dl></div></details>
-          </section>
+        <section id="mates-block" class="box" aria-labelledby="mates-title" hidden>
+          <header><h2 id="mates-title">Your team</h2></header>
+          <ul id="mates" class="mates"></ul>
+          <button id="doing-open" type="button" class="quiet"></button>
+        </section>
 
-          <section id="news" class="box" aria-labelledby="events-title">
-            <header><h2 id="events-title">What happened</h2><a href="#/activity" class="push">See all</a></header>
-            <ul id="events" class="list"></ul>
-          </section>
-        </div>
+        <section id="first" class="box" aria-labelledby="first-title" hidden>
+          <header id="first-head"><h2 id="first-title"></h2><button id="first-button" type="button" class="push">Join with my agents</button></header>
+          <p id="first-text"></p>
+          <p id="first-old" class="notice" hidden></p>
+          <details><summary>All details</summary><div class="pad"><dl id="first-facts" class="facts"></dl></div></details>
+        </section>
 
-        <div id="side" class="stack">
+        <!-- Kept hidden on Now; Activity shows the full log -->
+        <section id="news" class="box" aria-labelledby="events-title" hidden>
+          <header><h2 id="events-title">What happened</h2><a href="#/activity" class="push">See all</a></header>
+          <ul id="events" class="list"></ul>
+        </section>
+        <div id="side" hidden>
           <section id="shelf" aria-labelledby="shelf-title">
             <h2 id="shelf-title">Progress</h2>
             <p id="lid-text" class="hint"></p>
             <div id="pieces" class="pieces" aria-hidden="true"></div>
             <ol id="lid" class="lid"></ol>
-          </section>
-          <section id="mates-block" aria-labelledby="mates-title" hidden>
-            <h2 id="mates-title">Team</h2>
-            <ul id="mates" class="mates"></ul>
-            <button id="doing-open" type="button" class="quiet"></button>
           </section>
         </div>
       </div>
