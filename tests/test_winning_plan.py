@@ -1,5 +1,8 @@
 """Targeted tests for KRISHIV-PLAN Parts B1-B4, C1-C3, D2, and E1."""
+import contextlib
 import json
+import subprocess
+import sys
 import time
 from datetime import datetime
 
@@ -11,10 +14,14 @@ from allnighter.hackathon import (
     find_waiting, gap_points, has_flat_rankings, list_gap_points, list_open_tasks,
     make_board_note, read_tasks, share_out_tasks,
 )
-from allnighter.reminders import daily_agent_hint, maybe_notify, should_remind
+from allnighter.reminders import daily_agent_hint, maybe_notify, set_remind_me, should_remind, show_notification
+from allnighter.settings import read_settings
 from allnighter.waiting_line import describe_line, line_file, load_line, start_or_wait
 from tests.test_hackathon import BRIEF, TASK, prepare, project  # noqa: F401
 from tests.test_waiting_line import SlowWorker
+
+if sys.platform == "win32":
+    import winreg
 
 
 # ---------- B1: minutes, sharing, default dates, everyone ----------
@@ -85,14 +92,47 @@ def test_b4_reminders_respect_cooldown_quiet_hours_and_switch(project):
     assert should_remind(urgent, night_time, last_sent=0, enabled=True, deadline=night_time + 3600), "deadline < 12h overrides quiet"
     assert not should_remind(urgent, day_time, last_sent=0, enabled=False), "switched off"
 
-    sent = []
-    assert maybe_notify(project, urgent, "me", now=day_time, notifier=lambda t, b: sent.append((t, b)) or True)
-    assert not maybe_notify(project, urgent, "me", now=day_time + 60, notifier=lambda t, b: sent.append((t, b)) or True)
-    assert len(sent) == 1
+    assert not should_remind(urgent, day_time, last_sent=0, enabled=True, deadline=day_time - 60), "after the deadline nothing can be done"
+    soon = [{"text": "Send the form", "due": day_time + 3600}]
+    assert should_remind(soon, day_time) and not should_remind([{**soon[0], "due": day_time + 48 * 3600}], day_time)
 
-    hint1 = daily_agent_hint(project, urgent, "me", now=day_time)
-    hint2 = daily_agent_hint(project, urgent, "me", now=day_time + 600)
-    assert "Get API key" in hint1 and hint2 == ""
+
+def test_b4_a_real_task_reaches_the_person_who_has_it(project):
+    """The list of what waits said nothing about dates or what is first, so no reminder ever came."""
+    noon, sent = datetime(2026, 12, 30, 14, 0).timestamp(), []
+    take = lambda *words: sent.append(words) or True
+    prepare(project)
+    later, own = add_tasks(project, [{**TASK, "title": "Ask two parents", "by_hand": True}, {**TASK, "title": "Get the key", "done_when": "it is in .env", "by_hand": True}])
+    put(project, f"task/{own}", {**get(project, f"task/{own}"), "person": "asha", "due": noon + 3600})
+    items = find_waiting(read_board(project), "v1")
+
+    assert not maybe_notify(project, items, "ravi", now=noon, notifier=take), "it's asha's task, and nothing else is near"
+    assert not maybe_notify(project, items, "asha", now=noon, notifier=lambda *_: False), "Windows didn't take it"
+    assert maybe_notify(project, items, "asha", now=noon, address="http://127.0.0.1:8787", notifier=take)
+    assert sent == [("Allnighter needs you", "Get the key", f"http://127.0.0.1:8787/#/build/{own}")]
+    assert not maybe_notify(project, items, "asha", now=noon + 60, notifier=take)
+
+    set_remind_me(project, False)
+    assert not maybe_notify(project, items, "asha", now=noon + 5 * 3600, notifier=take) and read_settings(project)["remind_me"] is False
+
+
+def test_b4_the_agent_says_it_once_a_day(project):
+    noon, items = datetime(2026, 12, 30, 14, 0).timestamp(), [{"text": "Get the key. Done when: it is in .env", "person": "asha"}]
+    assert daily_agent_hint(project, lambda: items, "ravi", now=noon) == ""
+    assert "in one sentence" in (said := daily_agent_hint(project, lambda: items, "asha", now=noon)) and said.endswith("Get the key")
+    assert daily_agent_hint(project, lambda: pytest.fail("this takes a moment, so only when it's time"), "asha", now=noon + 600) == ""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="notifications of Windows")
+def test_b4_no_word_of_a_task_becomes_a_command(monkeypatch):
+    """PowerShell reads a curly quote as a quote. A task called "Ask the guest’ + (...) + ’" ran as a command."""
+    seen, title = {}, "Ask the guest’ + (Write-Output INJECTED) + ’ now $(calc) `\n \x07"
+    monkeypatch.setattr(winreg, "CreateKey", lambda *_: contextlib.nullcontext())
+    monkeypatch.setattr(winreg, "SetValueEx", lambda *_: None)
+    monkeypatch.setattr(subprocess, "run", lambda command, env, **_: seen.update(command=command, env=env) or subprocess.CompletedProcess(command, 0))
+    assert show_notification("Allnighter needs you", title, "http://127.0.0.1:8787/#/build/a1", app="AllnighterTest")
+    assert "guest" not in " ".join(seen["command"]) and "a1" not in " ".join(seen["command"])
+    assert seen["env"]["ALLNIGHTER_TEXT"] == title.replace("\x07", " ").replace("\n", " ")
 
 
 # ---------- C1: gap points and task ordering ----------
@@ -155,6 +195,9 @@ def test_c3_flat_comparisons_and_updated_idea_question(project):
     doubts = [t for t in read_tasks(read_board(project)).values() if t.get("doubt")]
     assert len(doubts) == 1 and "place 31 of 36" in doubts[0]["title"]
     assert close_doubt_if_resolved(project, doubts[0]["idea"])
+    put(project, "task/d0", {**doubts[0], "title": "Decide if it is still right. The council thinks that judges forget it", "status": "open"})
+    assert not close_doubt_if_resolved(project, doubts[0]["idea"]), "a better score doesn't answer the council"
+    put(project, "task/d0", None)
     assert not any(t.get("doubt") and t["status"] == "open" for t in read_tasks(read_board(project)).values())
 
 

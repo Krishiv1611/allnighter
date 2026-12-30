@@ -500,7 +500,7 @@ def leave_idea(project, old):
             put(project, f"old/{old}/{key}", board[key])
             put(project, key, None)
     for key in board:
-        if key.startswith(("look/", "ranked/", "paper/")):  # the parts of test and history, and slides about the old idea
+        if key.startswith(("look/", "ranked/", "paper/", "rule/")):  # the parts of test and history, slides about the old idea, and how it met the rules
             put(project, key, None)
     for task_id, task in read_tasks(board).items():
         if task["status"] == "open" and (task["kind"] != "submit" or task.get("idea")):
@@ -561,10 +561,11 @@ def ask_about_idea(project, why):
     return True
 
 
-def close_doubt_if_resolved(project, idea, reason="Reasons are resolved."):
+def close_doubt_if_resolved(project, idea, reason="A later comparison went better."):
+    """Only a doubt that came from comparisons. What the council or a person doubts needs a person."""
     board = read_board(project)
     for tid, task in read_tasks(board).items():
-        if task.get("doubt") and task.get("idea") == idea and task["status"] == "open":
+        if task.get("doubt") and task.get("idea") == idea and task["status"] == "open" and re.search(r"\bplace \d+ of \d+", task["title"]):
             put(project, f"result/{tid}", {"status": "done", "result": reason, "time": time.time()})
             return True
     return False
@@ -1125,8 +1126,9 @@ def is_main_path_late(board, tasks):
     return any(task.get("first") and not task.get("by_hand") and task["status"] == "open" for task in tasks) and time.time() - get_start(board["brief"]) > get_total_time(board["brief"]) / 2
 
 
-def _waiting_item(page, text, task_id="", person="", minutes=0, until=""):
-    return {"page": page, "text": text, "task": task_id, "person": person, "minutes": minutes, "until": until}
+def _waiting_item(page, text, task_id="", person="", minutes=0, until="", due=0, first=False):
+    """first: the others wait for it. That and a near date are worth a reminder."""
+    return {"page": page, "text": text, "task": task_id, "person": person, "minutes": minutes, "until": until, "due": due, "first": first}
 
 
 def find_waiting(board, version):
@@ -1153,30 +1155,32 @@ def find_waiting(board, version):
             person=task.get("person", ""),
             minutes=int(task_minutes(task)),
             until=task.get("until", ""),
+            due=task.get("due") or 0,
+            first=bool(task.get("first")),
         )
         for task_id, task in tasks_by_id if task["status"] == "open" and task.get("by_hand")
     ]
     main_path_done = any(not task.get("by_hand") and task["status"] == "done" for task in tasks) and not any(task.get("first") and not task.get("by_hand") and task["status"] == "open" for task in tasks)
     if main_path_done and has_frontend(board) and not board.get("online") and phase != "over":
-        waiting.insert(0, _waiting_item("check", "Put it online. Judges can't try it yet.", minutes=10))
+        waiting.insert(0, _waiting_item("check", "Put it online. Judges can't try it yet.", minutes=10, first=True))
     if changed := board.get("rules_changed"):
         news = [*(f"“{line}”" for line in changed["new"][:2]), *(f"{name} isn't there any more as we read it" for name in changed["lost"][:3])]
         waiting.insert(0, _waiting_item("rules", f"The organisers changed their page: {one_line('; '.join(news), 400)}. Read it yourself too"))
     if board.get("ideas") and "idea" not in board and all(idea["name"] in board.get("council", {}) for idea in board["ideas"]) and phase != "over":
         late = " It should have been chosen by now, and each hour is missing later" if get_idea_end(board["brief"]) < time.time() else ""
-        waiting.insert(0, _waiting_item("idea", f"Choose the idea. Every agent waits for it.{late}"))
+        waiting.insert(0, _waiting_item("idea", f"Choose the idea. Every agent waits for it.{late}", first=True))
     if is_main_path_late(board, tasks) and phase != "over":
-        waiting.insert(0, _waiting_item("build", "The main path still doesn't work, and half of the time is over. Decide together what to leave out, or take a simpler version of it"))
+        waiting.insert(0, _waiting_item("build", "The main path still doesn't work, and half of the time is over. Decide together what to leave out, or take a simpler version of it", first=True))
     waiting += [_waiting_item("team", text) for text in describe_missing_keys(board)]
     if trouble := board.get("online_trouble"):
-        waiting.insert(0, _waiting_item("check", f"Judges can't open the live project since {format_date(trouble['since'])}: {trouble['link']} {trouble['text']}. Look at your host now"))
+        waiting.insert(0, _waiting_item("check", f"Judges can't open the live project since {format_date(trouble['since'])}: {trouble['link']} {trouble['text']}. Look at your host now", first=True))
     hosting = board.get("hosting") or {}
     if hosting.get("problem"):
         waiting.append(_waiting_item("check", f"The live project is still an older version. {hosting['problem']}"))
     if hosting.get("missing"):
         waiting.append(_waiting_item("check", f"The live project lacks settings that the code uses by now: {', '.join(hosting['missing'])}. To copy them there, press \"Put the newest version online\""))
     if handing_in := describe_handing_in(board):
-        waiting.insert(0, _waiting_item("submit", handing_in))
+        waiting.insert(0, _waiting_item("submit", handing_in, first=True))
     if board.get("names") and not board.get("title") and phase != "over":
         waiting.append(_waiting_item("idea", f"Agree on a name for the product: {', '.join(item['name'] for item in board['names'])}. It counts when everybody says yes to the same one"))
     if changed := board.get("demo_changed"):

@@ -16,6 +16,7 @@ from allnighter.hackathon import (
     NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, is_forgettable, is_main_path_late,
     has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_more, take_next,
 )
+from allnighter.entry import answer_rule, list_settled, list_unanswered
 from allnighter.first_place import HOURS, start_goal, stop_goal
 from allnighter.human_judges import describe_judges
 from allnighter.laptops import describe_missing_keys
@@ -345,6 +346,7 @@ def describe_submit(project, board):
         describe_pitch(board),
         *describe_origin(board),
         "Requirements: " + to_text(board["brief"]["must"]),
+        *(["Answered already. Keep these answers word for word, unless they aren't true any more: " + to_text(settled)] if (settled := list_settled(board)) else []),
         "The form's fields: " + to_text(board["brief"].get("form_fields") or "unknown, so use the usual ones: name, one line, problem, solution, how it works, built with, what's next"),
         "The live link, for the README and the form: " + (find_online(board) or "none yet. Only a person can put the project online, so leave its place out and tell them"),
         "Rules about our code: " + to_text(pick(board["brief"], "old_code", "ai_use") or "none known. If AI helped, say so if the form asks"),
@@ -936,6 +938,15 @@ def run_note(project, options):
     share(project)
 
 
+def run_answer(project, options):
+    if not options.rule:
+        print(list_unanswered(project))
+        return
+    answer_rule(project, options.rule, options.answer)
+    print("Saved. A person of the team confirms it on the page Submit.")
+    share(project)
+
+
 def run_status(project, options):
     from allnighter.sources import has_sources
 
@@ -1225,6 +1236,9 @@ def add_commands(commands, get_project):
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
     note.add_argument("--idea", action="store_true", help="it says that the idea itself is wrong, so a person must decide")
+    answer = add("answer", run_answer, "say how the project meets one of the organisers' rules. Without an ID, list the rules without an answer")
+    answer.add_argument("rule", nargs="?", metavar="ID")
+    answer.add_argument("answer", nargs="?", default="", help="a link with https://, a file, or a short true answer")
     done = add("done", run_done, "finish a task")
     done.add_argument("task")
     done.add_argument("result", help="what works now, and how you checked it")

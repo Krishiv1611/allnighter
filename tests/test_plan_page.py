@@ -402,7 +402,8 @@ def test_an_answer_gets_a_tick_only_if_its_link_opened(answer, final, state):
     board = {"brief": {"must": ["video"]}, "submission": {"must": {"video": answer}}}
     if final is not None:
         board["final"] = {"code_version": "v1", "problems": [], "opened": ["https://youtu.be/x"], **final}
-    assert plan_page.describe_answers(board, "v1") == [{"name": "video", "answer": answer, "state": state}]
+    [shown] = plan_page.describe_answers(board, "v1")
+    assert (shown["name"], shown["answer"], shown["state"]) == ("video", answer, state)
 
 
 def test_the_page_says_when_nothing_was_tested(project):

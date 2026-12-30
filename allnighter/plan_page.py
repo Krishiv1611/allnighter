@@ -23,7 +23,8 @@ from allnighter.competitors import get_own_name
 from allnighter.credits import describe_use
 from allnighter.evidence_plan import compare_proof
 from allnighter.dates import get_begin
-from allnighter.final_check import find_links, save_online, save_submitted
+from allnighter.entry import describe_answers, settle_rules
+from allnighter.final_check import save_online, save_submitted
 from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
@@ -41,6 +42,7 @@ from allnighter.naming import vote
 from allnighter.own_app import find_online
 from allnighter.pace import check_pace, describe_paces
 from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member, say_doing
+from allnighter.reminders import set_remind_me
 from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
@@ -105,26 +107,6 @@ def describe_sponsors(brief):
     return [{**item, "share": get_share(brief, item)} for item in sorted(sponsors, key=lambda item: order.index(item["counts"]))]
 
 
-def describe_answers(board, version):
-    """How we met each rule. An agent wrote these answers, so only a link that Python opened, on this very code, gets a tick."""
-    met = (board.get("submission") or {}).get("must", {})
-    final = board.get("final") or {}
-    if final.get("code_version") != version:
-        final = {}
-    answers = []
-    for name in (board.get("brief") or {}).get("must", []):
-        answer = str(met.get(name) or "")
-        links = find_links(answer)
-        if any(problem.startswith(f"{link} ") for link in links for problem in final.get("problems", [])):
-            state = "broken"
-        elif links and all(link in final.get("opened", []) for link in links):
-            state = "opened"
-        else:
-            state = "said" if answer else "missing"
-        answers.append({"name": name, "answer": answer, "state": state})
-    return answers
-
-
 def describe_findings(board):
     """What the team found out, the newest first, each with what became of it."""
     findings = [{**finding, "id": finding_id, "verdict": board.get(f"verdict/{finding_id}")} for finding_id, finding in list_values(board, "finding").items()]
@@ -175,7 +157,7 @@ def describe_events(rows, board, me):
             text, page = f"took over: {tasks[name]['title']} (from {value['from']})", "build"
         else:
             continue
-        said = [value.get(key) for key in ("person", "by", "approved_by")] if isinstance(value, dict) else []
+        said = [value.get(key) for key in ("person", "by", "approved_by")] if isinstance(value, dict) and kind != "note" else []  # in a note, "by" is only the kind of writer
         who = name.partition("/")[0] if kind == "did" else next((name for name in said if name and isinstance(name, str)), "")  # in a check, "person" is a list of what people must do
         events.append({"person": who or name_writer(row, me), "text": one_line(text, 160), "page": page, "time": row["time"]})
     return sorted(events, key=lambda event: event["time"], reverse=True)[:5]
@@ -242,6 +224,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "can_skip": step in SKIPPABLE,
         "skipped": list_skipped(board),
         "pushes": not board.get("no_push"),
+        "reminds": read_settings(project)["remind_me"],
         "waiting": [
             {"page": "agents", "folder": str(work["folder"]), "text": f"You went on with {work['person']}'s work, and it isn't in the project yet: {one_line(work['goal'])}. It's in the folder {work['folder'].name}.", "task": "", "person": me, "minutes": 0, "until": ""}
             for work in list_unjoined(project)
@@ -631,7 +614,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "start": lambda data: start_or_wait(project, worker, data, start),
         "line/leave": lambda data: leave_line(worker, data.get("id"), project),
         "line/go": lambda data: go_on(),
-        "remind": lambda data: __import__("allnighter.reminders", fromlist=["set_remind_me"]).set_remind_me(project, bool(data.get("on"))),
+        "remind": lambda data: set_remind_me(project, bool(data.get("on"))),
         "stop": lambda data: stop_job(project, worker, pilot),
         "autopilot": lambda data: switch_autopilot(project, pilot, data),
         "pace": lambda data: put(project, "pace", check_pace(data.get("pace"))),
@@ -656,11 +639,12 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "task": lambda data: add_task(project, data),
         "task/change": lambda data: change_task(project, data),
         "task/confirm": lambda data: confirm_for_me(project, get_text(data, "id", 40), get_person(project), [p["name"] for p in describe_people(read_rows(project), read_board(project), get_person(project)) if p["status"] != "invited"]),
-        "note": lambda data: add_note(project, get_text(data, "text")),
+        "note": lambda data: add_note(project, get_text(data, "text"), "person"),  # also when an agent opened this app
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
         "online": lambda data: save_online(project, get_text(data, "link", 500)),
         "early": lambda data: put(project, "early_allowed", True if data.get("on") else None),
+        "rule": lambda data: settle_rules(project, data.get("ids"), get_person(project), get_text(data, "why", 300), bool(data.get("undo"))),
         "submitted": lambda data: save_submitted(project, get_person(project), get_text(data, "link", 500), bool(data.get("undo"))),
         "evidence/stop": lambda data: evidence.stop_run(project, get_text(data, "id", 40)),
         "deadline": lambda data: change_deadline(project, get_text(data, "deadline", 40)),

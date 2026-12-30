@@ -19,7 +19,7 @@ from allnighter.code_version import get_code_version, run_git
 from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card, read_json
 from allnighter.evidence_plan import save_rival_proof
 from allnighter.find_rivals import count_rivals, scan_if_old
-from allnighter.hackathon import ask_about_idea, is_stuck
+from allnighter.hackathon import ask_about_idea, close_doubt_if_resolved, is_stuck
 from allnighter.locks import only_one_member
 from allnighter.pace import get_pace
 
@@ -245,8 +245,11 @@ def save_ranking(project, board, criteria, ours, our_results, known, cards):
     put(project, f"ranked/{secrets.token_hex(3)}", {
         "time": ranking["time"], "rank": ranking["rank"], "total": total, "commit": (run_git(project, "rev-parse", "HEAD") or "").strip(),
     })
-    if ranking["rank"] > 3 and is_stuck(read_board(project)):  # more features didn't help, so maybe the idea is the limit
+    board = read_board(project)
+    if ranking["rank"] > 3 and is_stuck(board):  # more features didn't help, so maybe the idea is the limit
         ask_about_idea(project, f"We are in place {ranking['rank']} of {ranking['of']}, and the last rankings brought nothing better. The judges say: {'; '.join(filter(None, ranking['judges_said']))}")
+    elif board.get("idea") and not is_stuck(board):  # so nobody has to think about another idea now
+        close_doubt_if_resolved(project, board["idea"]["name"])
     return ranking
 
 

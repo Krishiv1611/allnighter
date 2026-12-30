@@ -6,6 +6,7 @@ a short note. Two rules:
 2. Never break the agent: if something goes wrong, write it to a log and exit normally.
 """
 import json
+import os
 import re
 import sys
 import tempfile
@@ -16,13 +17,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from allnighter.agents import make_answer, make_event, make_refusal, read_message
-from allnighter.board import NOT_SHOWN, renew, say_active, say_done
+from allnighter.board import NOT_SHOWN, read_board, renew, say_active, say_done
 from allnighter.briefing import split_sections
 from allnighter.code_version import get_code_version
-from allnighter.hackathon import one_line
+from allnighter.hackathon import find_waiting, one_line
 from allnighter.locks import RENEW_AFTER, WORK_LASTS, end_turn
 from allnighter.notes import get_role, hear, make_activity_note, make_note, may_change_project
 from allnighter.proof import is_test_command
+from allnighter.reminders import daily_agent_hint
 from allnighter.roles import can_edit
 from allnighter.secrets_filter import hide_secrets
 from allnighter.settings import find_project, get_test_commands, read_settings
@@ -130,7 +132,11 @@ def handle_prompt(project, event):
         fetch_if_old(project)
     if not can_edit(project, get_role(project, event["agent"], [*session, event])):  # then its answer is a review
         save_event(project, make_event(event["agent"], event["session_id"], "role", "reviewer"))
-    return make_note(project, event["agent"], event["session_id"], event["text"], events)
+    note = make_note(project, event["agent"], event["session_id"], event["text"], events)
+    if event["text"].startswith(OUR_PROMPTS) or os.environ.get("ALLNIGHTER_AGENT"):  # nobody reads along there
+        return note
+    hint = daily_agent_hint(project, lambda: find_waiting(read_board(project), get_code_version(project)), team["me"] if team else "me")
+    return "\n\n".join(filter(None, [note, hint]))
 
 
 def record(project, agent, event_name, data):

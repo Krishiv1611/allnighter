@@ -23,15 +23,18 @@ from allnighter.settings import get_test_commands, read_settings, set_role
 from allnighter.shared_handoff import has_unshared_code
 from allnighter.storage import read_events
 from allnighter.tasks import OUR_PROMPT, find_tasks, get_task
-from allnighter.board import get, put, say_active
+from allnighter.board import get, put, read_board, say_active
+from allnighter.code_version import get_code_version
 from allnighter.final_check import watch_online
 from allnighter.first_place import join_goal
 from allnighter.hack_commands import get_person, introduce, list_agents, share
+from allnighter.hackathon import find_waiting
 from allnighter.jobs import Worker
 from allnighter.laptops import share_key_names
 from allnighter.naming import follow_repositories, settle
 from allnighter.pilot import Pilot
 from allnighter.plan_page import add_plan, try_to
+from allnighter.reminders import maybe_notify
 from allnighter.rules_watch import look_if_old
 from allnighter.shared_keys import receive_keys
 from allnighter.team_sync import fetch_everything, has_unsaved_changes, read_state, read_team, start_saving
@@ -44,6 +47,7 @@ SYNC_EVERY = 4  # seconds
 TEAM_EVERY = 20  # seconds
 VISIT_EVERY = 60 * 60  # seconds. The live project, as judges open it
 NAME_EVERY = 5 * 60  # seconds. A teammate can give the repository another name
+REMIND_EVERY = 5 * 60  # seconds. How often we look; a notification comes at most every two hours
 
 
 # ---------- What the page shows ----------
@@ -195,9 +199,17 @@ def look_after(server):
         print(f"Autopilot: {error}", flush=True)
 
 
+def remind(project, address):
+    """A notification about what can't wait and only this person can do. It decides itself how often."""
+    board = read_board(project)
+    waiting = find_waiting(board, get_code_version(project))
+    maybe_notify(project, waiting, get_person(project), deadline=(board.get("brief") or {}).get("deadline_time", 0), address=address)
+
+
 def keep_in_sync(project, server):
     """Runs in the background while the page is open."""
     last_fetch = last_look = last_visit = 0
+    last_reminder = time.time()  # whoever has just opened the page sees it there
     while not server.should_exit:
         try:
             if time.time() - last_look > NAME_EVERY:
@@ -224,6 +236,9 @@ def keep_in_sync(project, server):
                 join_goal(project, server.worker)
                 if look_if_old(project):
                     share(project)
+            if time.time() - last_reminder > REMIND_EVERY:
+                last_reminder = time.time()
+                remind(project, f"http://{THIS_COMPUTER}:{server.config.port}")
         except Exception as error:  # without this, one bad moment, such as a busy database, would end the exchange with the team for good
             print(f"Couldn't sync with the team: {error}", flush=True)
         look_after(server)

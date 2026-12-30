@@ -12,11 +12,12 @@ function hasNextStep(page) {
 
 // What the plan knows about each point that must be submitted. Only a link that Python opened on this very code is verified.
 const POINT_STATES = {
-  opened: ["done", "good", "Verified"], broken: ["bad", "bad", "Link doesn't open"], said: ["todo", "link", "Claimed"], missing: ["warn", "warn", "Missing"], unknown: ["todo", "", ""],
+  opened: ["done", "good", "Verified"], broken: ["bad", "bad", "Link doesn't open"], said: ["todo", "link", "Claimed"], missing: ["warn", "warn", "Missing"],
+  confirmed: ["done", "good", "Confirmed"], needless: ["done", "muted", "Not needed"], unknown: ["todo", "", ""],
 };
 
-function describePoint({ name, answer, state }) {
-  if (plan.submission) return { name, detail: answer, state };
+function describePoint({ name, answer, state, why }) {
+  if (plan.submission || state !== "missing") return { name, detail: why || answer, state };
   // Nobody has written the answers yet, so only these two can be known.
   if (/video/i.test(name)) return plan.video ? { name, detail: "The video is made. Upload it before you submit.", state: "unknown" } : { name, detail: "", state: "missing" };
   if (/\b(live|online|hosted|deployed)\b.*\b(demo|link|url|app|site|version)\b|\bdemo (link|url)\b/i.test(name)) return { name, detail: plan.online, state: plan.online ? "said" : "missing" };

@@ -18,6 +18,7 @@ How to change things:
 - How long new features are built: allnighter features-until <hours before the deadline>. 0 means up to the end. What a person asks for is built in any case.
 - The video: .allnighter/video/story.json is its story, and the look is beside it. Then allnighter video --preview, and allnighter video. Keep what they didn't mention as it is.
 - The answers for the form: the same with submission
+- How we meet the organisers' rules: allnighter answer lists the ones without an answer, and says how to save one
 - A better plan because of something new: read what the team found out (allnighter research), decide about each point with allnighter finding <id> <use, park or reject> "<why>", then add, change or drop tasks. At most 3 changes, and tell the person which ones and why.
 - Something that you or they found out: allnighter research --add "<what, and where it stands>". Teammates and their agents see it at once.
 - A decision that everybody must follow: allnighter note "..."
