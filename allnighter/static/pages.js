@@ -62,7 +62,7 @@ const OTHERS = [
   { page: "agents", name: "Agents", lead: "Who can work on this laptop" },
   { page: "activity", name: "Activity", lead: "What people and agents did, and where the tokens went" },
   { page: "chat", name: "Chat" },
-  { page: "settings", name: "Settings", lead: "Autopilot, agents, GitHub and the look" },
+  { page: "settings", name: "Settings", lead: "Autopilot, agents and GitHub" },
 ];
 const PAGES = [{ page: "tonight", name: "Overview" }, ...STAGES, ...OTHERS];
 // The tabs. A tab with several pages shows them in a row below it.
@@ -247,27 +247,8 @@ function splitWaiting(text) {
   return [title, more.length ? `Done when: ${more.join(" ")}` : ""];
 }
 
-const THEMES = [["light", "Light", "sun"], ["dark", "Dark", "moon"]];
-
-function setTheme(theme) {
-  localStorage.setItem("theme", theme);
-  document.documentElement.dataset.theme = theme;
-  showThemes();
-}
-
-function showThemes() {
-  const chosen = document.documentElement.dataset.theme;
-  redraw("themes", chosen, () => THEMES.map(([id, name]) => {
-    const button = makeButton(name, () => setTheme(id));
-    button.setAttribute("aria-pressed", id === chosen);
-    return button;
-  }));
-}
-
 find("me").addEventListener("click", () => {
-  const [id, name, icon] = THEMES.find(([theme]) => theme !== document.documentElement.dataset.theme);
   openMenu(find("me"), [
-    { name: `${name} look`, icon, work: () => setTheme(id) },
     { name: "Settings", icon: "settings", href: "#/settings" },
     { name: "How a team works together", icon: "help", work: tellAboutTeam },
   ]);
@@ -286,5 +267,4 @@ function tellAboutTeam() {
 function buildFrame() {
   find("pages").append(...TABS.map(makeTab));
   for (const page of [...STAGES, ...OTHERS]) if (page.lead) find(`page-${page.page}`).prepend(...makeHeader(page));
-  showThemes();
 }

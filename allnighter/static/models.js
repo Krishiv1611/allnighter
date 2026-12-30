@@ -38,13 +38,6 @@ find("learn-open").addEventListener("click", () => openForm("learn-dialog"));
 connectForm("role-form", "plan/role", (fields) => ({ name: fields.name.value, text: fields.text.value, can_edit: fields.can_edit.checked }), "Saved. Give it to an agent on the page Agents.");
 connectForm("learn-form", "plan/learn", (fields) => ({ text: fields.text.value }), "Saved. Your next hackathon starts with it.");
 
-// The other pages and the first page of the Windows app have addresses of their own, so they don't know the look.
-find("all-projects").addEventListener("click", () => {
-  const address = new URL(find("all-projects").href);
-  address.searchParams.set("look", document.documentElement.dataset.theme);
-  find("all-projects").href = address;
-});
-
 // ---------- Models and effort ----------
 
 let models = null; // asked for once, because the agents' programs need some seconds to list them

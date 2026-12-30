@@ -23,7 +23,7 @@
 #next-row > * { margin-top: 0; }
 
 /* The next step, or what runs now */
-.now { padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--dawn); }
+.now { padding: 24px 0; border: 0; background: none; }
 .now h2 { margin: 6px 0; font-size: 1.25rem; line-height: 1.75rem; }
 .now > p { max-width: 72ch; }
 .now .plain-list { margin-top: 10px; }
@@ -67,7 +67,7 @@
 .setup .done .icon { color: var(--good); }
 
 /* A team, or alone? A box of its own where joining is the first thing to do, and a quiet row inside a list */
-.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--link-soft); }
+.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 16px 0; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: none; }
 .choose .words { flex: 1 1 280px; min-width: 0; }
 .choose p { color: var(--muted); }
 .choose .result { flex-basis: 100%; }

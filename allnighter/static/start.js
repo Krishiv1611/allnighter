@@ -11,10 +11,8 @@ function sayProblem(text) {
   if (text) place.scrollIntoView({ block: "nearest" });
 }
 
-// Each project has an address of its own, so it doesn't know the look of this page.
 function goToProject(address, link = "") {
-  const theme = localStorage.getItem("theme");
-  location.href = address + (link && `&link=${encodeURIComponent(link)}`) + (theme ? `&look=${theme}` : "");
+  location.href = address + (link ? `&link=${encodeURIComponent(link)}` : "");
 }
 
 async function openProject(folder, startGit = false) {
@@ -210,15 +208,8 @@ find("copy-form").addEventListener("submit", (event) => {
   begin("copy", { link: event.target.elements.link.value });
 });
 
-function changeLook() {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("theme", next);
-  document.documentElement.dataset.theme = next;
-}
-
 find("page-acts").append(makeMore("More", () => [
   { name: "Tools on this laptop", detail: "Git, GitHub, agents and video", icon: "terminal", work: () => openForm("tools-dialog") },
-  document.documentElement.dataset.theme === "dark" ? { name: "Light look", icon: "sun", work: changeLook } : { name: "Dark look", icon: "moon", work: changeLook },
 ]));
 find("projects-empty").append(makeBlank("plan", "What are you building tonight?", "Start with a hackathon, join your team, or open a folder that you have already.", makeButton("New project", () => openForm("kind-dialog"), "main")));
 if (location.hash === "#tools") openForm("tools-dialog"); // the page Agents sends people here to install one

@@ -7,12 +7,7 @@
   <link rel="icon" href="/static/icon.svg">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/start.css">
-  <script>
-    // Each project has an address of its own, so the browser keeps the look for each of them. The link back to this page brings it along.
-    const look = new URLSearchParams(location.search).get("look");
-    if (["light", "dark"].includes(look)) localStorage.setItem("theme", look);
-    document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
-  </script>
+  <script>document.documentElement.dataset.theme = "dark";</script>
 </head>
 <body class="first">
   <header class="top">

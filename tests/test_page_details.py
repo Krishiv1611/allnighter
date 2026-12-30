@@ -706,14 +706,13 @@ def test_before_the_start_a_person_can_say_that_code_is_allowed(project, real_pa
     assert get(project, "early_allowed") is True and "Slides <b>for round 1</b>" in page.locator("body").inner_html().replace("&lt;", "<").replace("&gt;", ">")
 
 
-def test_light_is_default_and_the_chosen_look_survives_reload(real_page):
+def test_every_page_stays_dark_even_with_light_saved(real_page):
     page = real_page
-    page.emulate_media(color_scheme="dark")
+    page.emulate_media(color_scheme="light")
     page.go("settings")
+    page.evaluate('localStorage.setItem("theme", "light")')
+    page.reload()
     scheme = "getComputedStyle(document.documentElement).colorScheme"
-    assert page.evaluate(scheme) == "light"
-    for theme, system in (("dark", "light"), ("light", "dark")):
-        page.emulate_media(color_scheme=system)
-        page.locator("#themes").get_by_role("button", name=theme.title()).click()
-        page.reload()
-        assert page.evaluate(scheme) == theme
+    assert page.evaluate(scheme) == "dark"
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    assert not page.locator("#themes").count()
