@@ -211,7 +211,7 @@ function connectForm(id, path, makeData, doneText) {
       button.disabled = true;
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
-      result.textContent = doneText || answer.said;
+      result.textContent = typeof doneText === "function" ? doneText(answer) : doneText || answer.said;
       if (path !== "plan/read") form.reset(); // reading can still fail, and then the person needs what they pasted
       if ("goesOn" in form.dataset) form.querySelector("textarea").focus(); // a chat
     } catch (error) {

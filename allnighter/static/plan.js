@@ -161,7 +161,7 @@ function showAgentChoice() {
 function describeNow() {
   const { step, tasks, brief } = plan;
   const [title, text] = STEPS[step];
-  if (isJobRunning()) return [title, `${text} ${plan.job.step === step ? "An agent is on it now" : "Something else runs on this laptop now"}. You see it at the bottom of this page, and you can stop it there.`];
+  if (isJobRunning()) return [title, `${text} ${plan.job.step === step ? "An agent is on it now" : "Something else runs on this laptop now"}. You see it at the bottom of this page, and you can stop it there. What you start now waits its turn.`];
   if (!getChosenAgent()) return [title, `${text} No agent is installed on this laptop yet. The page Agents says what to do.`];
   const next = !plan.solo && !plan.idea && ["adopt", "hunt", "research"].includes(step) ? " One agent is enough for it. After it comes the search for ideas, and up to 3 of you can do that at the same time. Until then, let your agent look into a question on the page Research." : "";
   if (plan.holder) return [title, `${describeHolder(plan.holder)} is doing this right now.${next}`];
@@ -222,9 +222,10 @@ function showNow() {
   find("skip-step").hidden = !plan.can_skip || isBusy;
   find("agent-choice").hidden = step in WITHOUT_AGENT || (!canStart && step !== "read");
   const agent = getChosenAgent() ? getAgentName(getChosenAgent()) : "an agent";
-  find("start-step").textContent = WITHOUT_AGENT[step] || `Let ${agent} do it`;
+  find("start-step").textContent = isJobRunning() ? "Do the step after this one too" : WITHOUT_AGENT[step] || `Let ${agent} do it`;
   find("start-together").textContent = `Open ${agent} and do it together`;
-  find("start-step").disabled = find("start-together").disabled = isBusy || !getChosenAgent();
+  find("start-step").disabled = Boolean(plan.holder) || !getChosenAgent();
+  find("start-together").disabled = isBusy || !getChosenAgent();
   find("start-together").hidden = find("together-hint").hidden = !canStart || step in WITHOUT_AGENT;
   find("alone").hidden = !canStart || step === "read";
   showAgentChoice();
@@ -345,8 +346,8 @@ function showResearch() {
     item.append(makeElement("b", "", project.name), ` ${project.what || ""}`, makeElement("span", "detail", [project.prize, project.event].filter(Boolean).join(", ")));
     return item;
   }), 3)] : []));
-  find("start-scan").disabled = isJobRunning() || !brief;
-  find("start-hunt").disabled = isJobRunning() || !brief || !plan.agents.length;
+  find("start-scan").disabled = !brief;
+  find("start-hunt").disabled = !brief || !plan.agents.length;
   find("scan-first").hidden = Boolean(brief);
   find("found-title").textContent = plan.rivals ? `${formatNumber(plan.rivals)} ${plan.rivals === 1 ? "rival" : "rivals"} in this hackathon` : "No rivals found yet";
   if (plan.coverage) find("coverage").textContent = plan.coverage;
@@ -470,7 +471,10 @@ function makeTask(task) {
   }
   if (task.by_hand && task.notes) words.append(makeElement("span", "detail", task.notes));
   if (!plan.solo) buttons.append(makeOwners(task));
+  const waits = plan.line.waiting.some((item) => item.task === task.id);
+  if (waits) words.append(makeElement("span", "detail holder", "Waits its turn on this laptop"));
   buttons.append(
+    ...(!task.by_hand && !task.holder && !waits && getChosenAgent() ? [makeButton(isJobRunning() ? "Build it next" : "Build it", () => act("start", { what: "build", task: task.id, agent: getChosenAgent() }))] : []),
     makeButton("Done", () => finishByHand(task)),
     ...(task.by_hand && task.kind !== "submit" ? [makeButton("Give it to the agents", () => act("task/change", { id: task.id, by_hand: false }), "quiet")] : []),
     ...(task.holder ? [makeButton("Free it", async () => {
@@ -520,14 +524,14 @@ function showPlanTasks() {
   find("progress-bar").style.width = `${tasks.length ? (done.length / tasks.length) * 100 : 0}%`;
   // While a plan for proof or a name is still missing, building can go on already.
   find("build-now").hidden = !open.some((task) => !task.holder && !task.by_hand) || !["evidence", "name"].includes(plan.step);
-  find("start-build").disabled = isJobRunning() || !getChosenAgent();
+  find("start-build").disabled = !getChosenAgent();
   const groups = [
     ["Free to take", open.filter((task) => !task.holder && !task.by_hand), "Every free task is taken."],
     ["Being done now", open.filter((task) => task.holder), "Nobody has started one."],
     ["For a person", open.filter((task) => !task.holder && task.by_hand), "Nothing needs a person."],
     ["Done", done, "The first one is the hardest."],
   ];
-  redraw("task-list", [groups, plan.people.map((person) => person.name), plan.solo, plan.together.teammates.map((mate) => [mate.last, mate.planned, mate.planned && describeAgo(mate.saved)])], () => groups.map(([title, group, empty]) => {
+  redraw("task-list", [groups, plan.line.waiting, isJobRunning(), getChosenAgent(), plan.people.map((person) => person.name), plan.solo, plan.together.teammates.map((mate) => [mate.last, mate.planned, mate.planned && describeAgo(mate.saved)])], () => groups.map(([title, group, empty]) => {
     const column = makeElement("section");
     const list = makeElement("ul", "list");
     list.append(...(group.length ? shorten(title, group.map(makeTask), group === done ? 1 : 3) : [makeElement("li", "nobody", empty)]));
@@ -603,16 +607,18 @@ async function saveAbout() { // whoever types and then starts the agent wants th
 function connectStart(buttonId, resultId, makeData) {
   find(buttonId).addEventListener("click", async () => {
     find(buttonId).disabled = true;
-    find(resultId).textContent = "";
+    const result = find(resultId);
+    result.textContent = "";
     try {
       const data = await makeData();
-      if (data) await sendToAllnighter("plan/start", data); // otherwise the person changed their mind
+      result.textContent = data ? (await sendToAllnighter("plan/start", data)).said : ""; // without data, the person changed their mind
+      result.classList.remove("bad");
     } catch (error) {
-      find(resultId).textContent = error.message;
+      result.classList.add("bad");
+      result.textContent = error.message;
     }
     await refresh();
-    const active = document.activeElement;
-    if (isJobRunning() && (active === document.body || active === find(buttonId))) find("job").focus(); // the button is off now, and "Stop" is one Tab away
+    if (isJobRunning() && document.activeElement === document.body) find("job").focus(); // the button was off for a moment, and "Stop" is one Tab away
   });
 }
 

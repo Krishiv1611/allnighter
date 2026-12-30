@@ -9,6 +9,7 @@ import time
 from contextlib import contextmanager
 
 import pytest
+import uvicorn
 
 from allnighter import hosting, shared_keys
 from allnighter.board import get, put, read_board, read_rows
@@ -17,7 +18,7 @@ from allnighter.laptops import describe_missing_keys, share_key_names
 from allnighter.people import remove_member
 from allnighter.plan_page import describe_plan
 from allnighter.shared_keys import find_rule, receive_keys, save_settings, share_settings, stop_sharing, use_theirs
-from allnighter.web import make_server
+from allnighter.web import create_app
 from tests.test_hackathon import TASK, prepare
 from tests.test_locks import no_program_in_the_background, sync  # noqa: F401 (fixture)
 from tests.test_plan_page import FakeWorker
@@ -243,9 +244,13 @@ def test_the_page_shares_with_one_click_and_shows_no_value(both_in_team, monkeyp
     assert (asha / ".env.local").read_text() == "BLOB_TOKEN=hidden1\n"
 
 
-@contextmanager
 def serve(project):
-    server = make_server(project, 0)  # any free port, because tests run side by side
+    return serve_app(create_app(project))
+
+
+@contextmanager
+def serve_app(app):
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning"))  # any free port, because tests run side by side
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:

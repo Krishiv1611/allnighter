@@ -1035,6 +1035,8 @@ def run_loop(project, options):
     if options.hunt:
         hunt_again(project)
         options.rounds = 1
+    if options.task:
+        os.environ["ALLNIGHTER_TASK"] = options.task  # also for the agent's own command "allnighter next"
     if options.test:
         ask_for_round(project)
         options.rounds = len(LOOKS)
@@ -1262,6 +1264,7 @@ def add_commands(commands, get_project):
     loop.add_argument("--stop", action="store_true", help="end the run in this folder, also one whose window is closed")
     loop.add_argument("--first", action="store_true", help="go for first place with the whole team: research, build, test and compare until we lead. With --stop, end it for everybody")
     loop.add_argument("--plan", action="store_true", help="make the plan better with what the team found out, and nothing else")
+    loop.add_argument("--task", help="with --build: the ID of the task that comes first")
     loop.add_argument("--build", action="store_true", help="do the next task now, although a proof plan or a name is still missing")
     loop.add_argument("--hunt", action="store_true", help="let an agent look for more rivals now, and nothing else")
     loop.add_argument("--test", action="store_true", help="let agents try to break the project now, in three sessions")

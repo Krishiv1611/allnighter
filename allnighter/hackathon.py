@@ -4,6 +4,7 @@ Python decides the next step, so no agent has to read the whole plan. The hook
 uses this file, so it needs only Python's standard library.
 """
 import json
+import os
 import re
 import secrets
 import time
@@ -793,7 +794,10 @@ def list_open_tasks(board, person="", agent="", beside=False):
         {**task, "id": task_id} for task_id, task in read_tasks(board).items()
         if task["status"] == "open" and not task.get("by_hand") and not is_too_late(task)
     ]
+    chosen = os.environ.get("ALLNIGHTER_TASK")  # a person pressed the button of this task
     main_path = [task for task in tasks if task.get("first")]
+    if any(task["id"] == chosen for task in tasks):
+        main_path = []
     if beside:
         tasks = [
             task for task in tasks if not task.get("first") and task.get("files")
@@ -806,7 +810,7 @@ def list_open_tasks(board, person="", agent="", beside=False):
         other_person = task.get("person", "").lower() not in ("", person.lower())
         other_agent = task.get("agent", "") not in ("", agent)
         unassigned = not task.get("person") and not task.get("agent")
-        return other_person, other_agent, unassigned, task["order"]
+        return task["id"] != chosen, other_person, other_agent, unassigned, task["order"]
 
     return sorted(tasks, key=distance)
 

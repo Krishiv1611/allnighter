@@ -54,6 +54,7 @@ from allnighter.testing import LOOKS
 from allnighter.terminal import Terminal, Terminals, add_terminals
 from allnighter.together import describe_together
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
+from allnighter.waiting_line import Wait, describe_line, is_busy, leave_line, start_next, start_or_wait
 
 MAX_RIVALS = 60  # that the page lists
 DECIDED = {"use": "put this into the plan", "park": "kept this for later", "reject": "left this out"}
@@ -219,6 +220,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project), "left_out": details.get("left_out", False)} for agent, details in AGENTS.items()],
         "installed": leave_out(list_installed_agents()),
         "job": worker.describe(),
+        "line": describe_line(project, worker, board),
         "talk": describe_talk(project, talks),
         "step": step,
         "part": ("video" if needs_fresh_eyes(board) == "video" else "check") if step == "eyes" else PART_OF.get(step, step),
@@ -347,7 +349,8 @@ def start_job(project, worker, data):
         put(project, wish, None if before == "again" else before)
 
     if what in ("step", "build"):
-        return worker.start("step", [["run", "--rounds", "1", *(["--build"] if what == "build" else []), "--agents", get_agent(project, data)]])
+        chosen = ["--task", data["task"]] if what == "build" and data.get("task") else []
+        return worker.start("step", [["run", "--rounds", "1", *(["--build"] if what == "build" else []), *chosen, "--agents", get_agent(project, data)]])
     if what == "hunt":
         agent, holder = get_agent(project, data), find_holder(read_rows(project), "hunt")
         if holder.partition("/")[0] not in ("", get_person(project)):
@@ -447,8 +450,8 @@ def start_talk(project, worker, talks, data):
         raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
     message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20))
     talks[message] = Worker(project, f"talk/{message}.log", beside="chat")
-    is_busy = worker.job and not worker.job["ended"]
-    talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy else [])]])
+    talks[message].on_end = lambda: worker.on_end()  # a step can have waited for it
+    talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy(worker) else [])]])
 
 
 def start_research(project, searches, data):
@@ -473,13 +476,12 @@ def stop_research(searches, data):
             worker.stop()
 
 
-def plan_again(project, worker, data):
+def plan_again(project, worker, data, start):
     """If the agents work alone already, they do it as their next step."""
     if worker.job and not worker.job["ended"] and worker.job["name"] in ("loop", "first"):
         ask_for_plan(project)
         return "The agents do it as their next step."
-    start_job(project, worker, {**data, "what": "replan"})
-    return "An agent is making the plan better now."
+    return start_or_wait(project, worker, {**data, "what": "replan"}, start) or "An agent is making the plan better now."
 
 
 def share_ours(project, data):
@@ -495,7 +497,7 @@ def need_no_talk(project, talks):
     """An agent that does what a person asked for changes the project. A step would wait for it, and a check would see half of its work."""
     for message in list_messages(project):
         if message.get("alone") and message["id"] in talks and not talks[message["id"]].job["ended"]:
-            raise ValueError("An agent is doing what you asked for in the chat. Wait for its answer, or stop it there.")
+            raise Wait("An agent is doing what you asked for in the chat. Wait for its answer, or stop it there.")
 
 
 def stop_talk(project, talks, data):
@@ -510,11 +512,24 @@ def add_plan(app, project, worker, our_page_only):
     talks = {}  # {ID of a message: the Worker that waits for its answer}
     searches = {}  # {ID: (what somebody wants to know, the Worker that looks for it)}
     terminals = Terminals()
+
+    def start(data):
+        need_no_talk(project, talks)
+        start_job(project, worker, data)
+
+    worker.on_end = lambda: start_next(project, worker, start)
+
+    def go_on():
+        worker.is_paused = False
+        worker.on_end()
+
     add_terminals(app, terminals)
     actions = {
         "talk": lambda data: start_talk(project, worker, talks, data),
         "talk/stop": lambda data: stop_talk(project, talks, data),
-        "start": lambda data: need_no_talk(project, talks) or start_job(project, worker, data),
+        "start": lambda data: start_or_wait(project, worker, data, start),
+        "line/leave": lambda data: leave_line(worker, data.get("id")),
+        "line/go": lambda data: go_on(),
         "stop": lambda data: worker.stop(),
         "first/stop": lambda data: stop_goal(project),
         "first/join": lambda data: join_by_itself(project, bool(data.get("on")), *get_limits(data, HOURS, TOKENS)),
@@ -522,7 +537,7 @@ def add_plan(app, project, worker, our_page_only):
         "research/stop": lambda data: stop_research(searches, data),
         "finding": lambda data: add_finding(project, get_text(data, "text"), get_person(project)) and "",
         "finding/decide": lambda data: decide(project, data.get("id"), data.get("verdict"), get_text(data, "why", 300), get_person(project)),
-        "replan": lambda data: need_no_talk(project, talks) or plan_again(project, worker, data),
+        "replan": lambda data: plan_again(project, worker, data, start),
         "name": lambda data: vote(project, get_person(project), get_text(data, "name", 60)),
         "open": lambda data: open_from_page(project, worker, terminals, data),
         "terminal/end": lambda data: terminals.end(get_text(data, "id", 20)),

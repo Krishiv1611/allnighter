@@ -31,7 +31,7 @@ function showCheck() {
   const { check, pictures } = plan;
   showEyes("app");
   showTest();
-  find("start-check").disabled = isJobRunning();
+  find("start-check").disabled = false;
   find("check-text").textContent = !check ? "Not checked yet. This part needs no AI, so do it as often as you like." : check.is_old ? "The code changed since this check, so run it again."
     : check.problems.length ? "These problems are on the newest code. An agent repairs them as its next step." : `${describePassed(check)}, on the newest code.`;
   redraw("check-list", check, () => (check ? shorten("check-list", [
@@ -47,7 +47,7 @@ function showCheck() {
   redraw("online-text", [plan.online, plan.demo, hosting, plan.me], () => (plan.online ? ["Judges get ", makeLink(plan.online, plan.online), `. The agents put it into the README and the answers.${follows}`] : [`So far the project works only on a laptop: ${plan.demo}. Allnighter can put it on GitHub Pages or Vercel, whichever fits.`]));
   find("host").hidden = !isOurs || hosting?.host === "pages" || Boolean(plan.online && !hosting);
   find("host").textContent = hosting?.commit ? "Put the newest version online" : "Put it online";
-  find("host").disabled = isJobRunning();
+  find("host").disabled = false;
   find("shots-text").textContent = pictures.desktop || pictures.phone ? "Python clicked through the demo and took these at its end." : "After a check, pictures of the demo on a computer and on a phone appear here.";
   redraw("shots", [pictures.desktop, pictures.phone], () => [
     ...(pictures.desktop ? [makePicture("desktop", "Our project on a computer")] : []),
@@ -72,7 +72,7 @@ function makeLook(name, look) {
 function showTest() {
   const { test, brief, step } = plan;
   const looks = test?.looks || [];
-  find("start-test").disabled = isJobRunning() || !brief;
+  find("start-test").disabled = !brief;
   find("test-text").textContent = !test ? "Nobody tried yet. This happens by itself when the tasks are done and the check has passed."
     : step === "test" ? `Round ${Math.max(1, test.round)} is going on.`
     : test.serious ? `Round ${test.round} found serious problems. They are tasks now, and agents test again after the repair.` : `Round ${test.round} found nothing serious.`;
@@ -107,7 +107,7 @@ function showProofPlan() {
   redraw("not-chosen", chosen?.others || [], () => makeItems((chosen?.others || []).map((proof) => `${proof.claim} Not chosen, because ${proof.why_not}.`)));
   find("start-evidence").hidden = !idea;
   find("start-evidence").textContent = chosen ? "Choose again" : "Choose the proof now";
-  find("start-evidence").disabled = isJobRunning();
+  find("start-evidence").disabled = false;
   const known = kinds.filter((row) => row.of);
   redraw("proof-kinds", known, () => shorten("proof-kinds", (known.length ? known : [null]).map((row) => {
     if (!row) return makeElement("li", "nobody", "No rival's README has been read yet. That happens before the proof is chosen, and with each comparison.");
@@ -226,7 +226,7 @@ function makeCells(cells) {
 function showRank() {
   const { ranking, rivals, brief } = plan;
   find("rank-block").hidden = !ranking;
-  find("start-rank").disabled = isJobRunning() || !rivals || !brief || !plan.has_readme;
+  find("start-rank").disabled = !rivals || !brief || !plan.has_readme;
   find("start-rank").textContent = ranking ? "Compare us again" : "Compare us now";
   if (!ranking) {
     find("rank-title").textContent = "Not compared yet";
@@ -269,7 +269,7 @@ function showVideo() {
   const { video, pictures } = plan;
   showEyes("video");
   showVoice();
-  find("start-preview").disabled = find("start-video").disabled = isJobRunning() || !plan.scenes.length;
+  find("start-preview").disabled = find("start-video").disabled = !plan.scenes.length;
   find("video").hidden = !pictures.video;
   const address = pictures.video ? `/api/file/video?${pictures.video}` : "";
   if (address && find("video").getAttribute("src") !== address) find("video").src = address;
@@ -299,7 +299,7 @@ function showSubmission() {
     return item;
   }));
   showHandingIn();
-  find("start-final").disabled = isJobRunning();
+  find("start-final").disabled = false;
   find("final-text").textContent = !final ? "Python opens your public repository and every link, and installs a fresh copy. After that, an agent plays the jury."
     : final.is_old ? "The code changed since the last look." : final.problems.length ? "A stranger still runs into these:" : "A stranger can open, install and test everything.";
   redraw("final-list", final, () => (final?.problems || []).map((text) => makeChecked("Failed", "Problem", text)));
@@ -356,9 +356,28 @@ function adviseAfter(reason, hasConversation) {
   return hasConversation ? "Start it again, or press \"Open its conversation\" and ask what went wrong." : "Start it again, or look at everything it printed.";
 }
 
+function nameJob({ what, title }) {
+  if (what === "build") return title ? `Build: ${title}` : "Build the next free task";
+  return { step: "The next step", loop: "Keep going without you", first: "Go for first place", replan: "Make the plan better" }[what] || JOB_NAMES[what];
+}
+
+// What waits until the agents of this laptop are free. One after another, because two would change the same files.
+function showLine() {
+  const { waiting, is_paused: isPaused, left_out: leftOut } = plan.line;
+  find("turns").hidden = !waiting.length && !leftOut;
+  find("turns-left-out").textContent = leftOut ? `Left out: ${nameJob(leftOut)}. ${leftOut.why}` : "";
+  find("turns-go").hidden = !isPaused || isJobRunning();
+  redraw("turns-list", [waiting, isPaused], () => shorten("turns-list", waiting.map((item, place) => {
+    const row = makeElement("li");
+    row.append(makeElement("span", "detail", place ? "Then" : isPaused ? "Paused" : "Next"), makeElement("b", "", nameJob(item)), makeButton("Remove", () => act("line/leave", { id: item.id }), "quiet"));
+    return row;
+  }), 2));
+}
+
 function showJob() {
   const { job } = plan;
-  find("job").hidden = !job || job.started === closedJob;
+  showLine();
+  find("job").hidden = (!job || job.started === closedJob) && find("turns").hidden;
   if (!job) return;
   const foundProblems = job.result === "failed" && plan[job.name]?.problems?.length && plan[job.name].time >= job.started; // a check that finds something has worked
   const ends = { finished: "Finished", stopped: "Stopped", failed: foundProblems ? "Finished, and found problems" : "It didn't work" };
@@ -401,6 +420,7 @@ connectStart("start-final", "final-result", () => ({ what: "final" }));
 connectStart("start-preview", "video-result", () => ({ what: "preview" }));
 connectStart("start-video", "video-result", () => ({ what: "video" }));
 find("job-stop").addEventListener("click", () => act("stop", {}));
+find("turns-go").addEventListener("click", () => act("line/go", {}));
 find("job-open").addEventListener("click", () => openAgent({ last_step: true }));
 find("job-close").addEventListener("click", () => {
   closedJob = plan.job.started;

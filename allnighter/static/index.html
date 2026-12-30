@@ -803,7 +803,7 @@
             <label>New tokens at most <input name="tokens" type="text" inputmode="numeric" data-least="10000" data-most="20000000" value="3,000,000" required></label>
             <button>Start</button>
           </form>
-          <p class="hint">Step after step, with every agent on this laptop. They stop after the step that reaches a limit. When a decision is yours, they wait for it. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
+          <p class="hint">If something runs already, this starts right after it. Step after step, with every agent on this laptop. They stop after the step that reaches a limit. When a decision is yours, they wait for it. Finished work goes to your repository on GitHub, unless you turn that off on the page Build. They never submit or post anything.</p>
         </details>
       </div>
     </section>
@@ -816,6 +816,11 @@
         <button id="job-stop" type="button">Stop</button>
         <button id="job-open" type="button">Open its conversation</button>
         <button id="job-close" type="button">Close</button>
+      </div>
+      <div id="turns" class="turns" hidden>
+        <p id="turns-left-out" class="notice" role="status"></p>
+        <ol id="turns-list" class="list"></ol>
+        <button id="turns-go" type="button">Go on with these</button>
       </div>
       <details id="job-details">
         <summary>Show everything it printed</summary>

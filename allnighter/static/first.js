@@ -23,13 +23,13 @@ function showFirst() {
   find("first-old").textContent = `${old.join(" and ")} must install the new Allnighter first. The old one doesn't see who does what, so two agents would do the same work.`;
   find("first-form").hidden = isOurs || (goal && goal.state === "over");
   find("first-button").textContent = goal ? "Join with my agents" : "Go for first place: work until we lead";
-  find("first-button").disabled = isJobRunning() || !plan.agents.some((agent) => agent.here) || (!goal && old.length > 0);
+  find("first-button").disabled = !plan.agents.some((agent) => agent.here) || (!goal && old.length > 0);
   find("first-stop").hidden = !goal;
   find("first-join").checked = Boolean(join.hours);
   find("first-join-row").hidden = Boolean(plan.solo) || !plan.has_team;
 }
 
-connectForm("first-form", "plan/start", (fields) => ({ what: "first", hours: fields.hours.value, tokens: readNumber(fields.tokens) }), "Your agents have started.");
+connectForm("first-form", "plan/start", (fields) => ({ what: "first", hours: fields.hours.value, tokens: readNumber(fields.tokens) }), (answer) => answer.said || "Your agents have started.");
 find("first-stop").addEventListener("click", async () => {
   if (await askPerson("Stop this for the whole team?", "Stop it for everybody", "Every agent finishes the step that it is doing.")) act("first/stop", {});
 });

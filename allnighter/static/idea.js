@@ -135,7 +135,7 @@ function showIdeas() {
   find("chosen-name").textContent = idea.name;
   find("chosen-line").textContent = idea.one_line;
   find("not-judged").hidden = Boolean(plan.council[idea.name] || idea.council?.length) || plan.brief?.phase !== "build";
-  find("start-council").disabled = isJobRunning();
+  find("start-council").disabled = false;
   const council = describeCouncil(idea.name);
   const judges = (plan.winners?.judges?.people || []).map((person) => `${person.who} cares about ${person.cares.replace(/\.$/, "")}`).join("; ");
   const estimate = council.total !== undefined && `${Math.round(council.total)} of 100${council.human === undefined ? "" : `. Criteria ${Math.round(council.rules)}, remembered by people ${Math.round(council.human)}`}`;

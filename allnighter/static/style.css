@@ -451,6 +451,11 @@ td { overflow-wrap: anywhere; }
 .job-last { flex: 1; min-width: 12ch; overflow: hidden; color: var(--quiet); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
 .job.finished .job-last { flex-basis: 100%; order: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* what the agent did */
 .job.failed .job-last { flex-basis: 100%; order: 1; max-height: 6em; overflow-y: auto; white-space: normal; overflow-wrap: anywhere; } /* the reason matters most now */
+.turns { flex-basis: 100%; }
+.turns li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 0; }
+.turns li b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turns li b::before { content: none; }
+.turns button { margin: 0; }
 .job details { margin: 0; }
 .job details[open] { flex-basis: 100%; }
 .job pre { max-height: 40vh; margin-top: 4px; overflow: auto; }
