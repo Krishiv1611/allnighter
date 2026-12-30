@@ -4,7 +4,6 @@ Before an agent begins and after it ends, Git keeps the state of all files, with
 staged. The difference is what changed meanwhile. A person can type in the same folder while the agent works, so the page
 offers "Undo" only for files whose content comes from the agent alone. live_steps.py keeps a fingerprint for each edit.
 """
-import shutil
 import tempfile
 from contextlib import suppress
 from pathlib import Path
@@ -25,9 +24,8 @@ def take_snapshot(project):
     with suppress(ValueError, OSError), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         index = Path(folder, "index")  # our own list of staged files
         left_out = [file["name"] for file in find_unsafe_files(project)]
-        real_index = Path(project) / git(project, "rev-parse", "--git-path", "index")
-        if real_index.exists():
-            shutil.copy(real_index, index)  # Git then knows what hasn't changed, which is much faster
+        # A copied index can make Git trust stale timestamps for rapid, same-size edits.
+        # Start with the committed tree so git add checks the working files themselves.
         git(project, "read-tree", "--reset", "HEAD", index=index)
         git(project, "-c", "core.safecrlf=false", "add", "--all", "--", ":/", *[f":(top,exclude,literal){name}" for name in left_out], index=index)
         return {"tree": git(project, "write-tree", index=index), "left_out": left_out}

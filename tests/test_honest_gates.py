@@ -25,7 +25,7 @@ GOOD = {"url": "http://localhost:3000", "steps": [{"type": "Pad Thai", "into": "
 def saved(project):  # noqa: F811
     """A project with its first commit."""
     run_git(project, "init", "-q")
-    (project / ".gitignore").write_text(".allnighter\n")
+    (project / ".gitignore").write_text(".allnighter\n__pycache__/\n")
     run_git(project, "config", "user.email", "a@example.com")
     run_git(project, "config", "user.name", "a")
     commit(project, "app.py", "x = 1\n")
