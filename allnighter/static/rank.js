@@ -52,20 +52,32 @@ function makeChart(history, width) {
 
 // ---------- The parts of the page ----------
 
-// Two marks on a line from 0 to 10: ours is full, the best rival's is empty.
+function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function pointsToWin(gap) {
+  return Math.max(0, (gap.weight * (gap.best - gap.ours)) / 10);
+}
+
+// One calm bar per criterion: ours in white, the best rival as a mark, sorted by points to win.
 function makeGap(gap) {
   const item = makeElement("li");
   const line = makeElement("div", "gap");
-  for (const [name, value] of [["best", gap.best], ["ours", gap.ours]]) {
-    const mark = makeElement("i", name);
-    mark.style.left = `${value * 10}%`;
-    line.append(mark);
-  }
-  const between = makeElement("span", "between");
-  between.style.left = `${Math.min(gap.ours, gap.best) * 10}%`;
-  between.style.width = `${Math.abs(gap.best - gap.ours) * 10}%`;
-  line.prepend(between);
-  item.append(makeElement("b", "", gap.criterion), makeElement("span", "numbers", `We ${gap.ours.toFixed(1)}, best ${gap.best.toFixed(1)}`), line);
+  const gain = pointsToWin(gap);
+  line.setAttribute("role", "img");
+  line.setAttribute("aria-label", `${gap.criterion}: we ${gap.ours.toFixed(1)}, best ${gap.best.toFixed(1)} of 10${gain ? `, ${gain.toFixed(1)} points to win` : ""}`);
+  const fill = makeElement("span", "ours-bar");
+  fill.style.width = `${Math.max(0, Math.min(100, gap.ours * 10))}%`;
+  const mark = makeElement("i", "best");
+  mark.style.left = `${Math.max(0, Math.min(100, gap.best * 10))}%`;
+  line.append(fill, mark);
+  item.append(
+    makeElement("b", "", gap.criterion),
+    makeElement("span", "numbers detail", gain > 0 ? `+${gain.toFixed(1)} pts` : `We ${gap.ours.toFixed(1)}, best ${gap.best.toFixed(1)}`),
+    line,
+  );
   return item;
 }
 
@@ -144,13 +156,18 @@ function showRank() {
   find("start-rank").disabled = false;
   if (isCarded && (ranking || plan.step === "rank")) find("start-rank").hidden = true; // the card has the button, or the menu
   find("rank-block").hidden = !ranking;
-  if (!ranking) return tellHead("rank", "Rank", RANK_LEAD);
+  if (!ranking) return tellHead("rank", "Not compared yet", RANK_LEAD);
   const isBare = Boolean(ranking.without_video && !plan.video); // the video is made at the very end, so until then its points say nothing about our work
-  const place = `Place ${(isBare ? ranking.without_video : ranking).rank} of ${ranking.of}${isBare ? ", without the video" : ""}`;
-  tellHead("rank", "Rank", `${place}. ${RANK_LEAD}${ranking.is_old ? ". The code changed since then" : ""}`);
+  const shown = isBare ? ranking.without_video : ranking;
+  const place = `${ordinal(shown.rank)} of ${ranking.of}`;
+  const videoNote = isBare ? "video not counted yet" : "video counted";
+  tellHead("rank", place, `${RANK_LEAD} · ${videoNote}${ranking.is_old ? " · code changed since" : ""}`);
+  const lead = find("page-rank").querySelector(".page-head .lead");
+  lead.classList.toggle("tone-warn", Boolean(ranking.is_old));
   showRaise(ranking);
   showProjects(ranking, isBare);
-  redraw("gaps", ranking.gaps, () => shorten("gaps", ranking.gaps.map(makeGap), 5));
+  const sortedGaps = [...ranking.gaps].sort((a, b) => pointsToWin(b) - pointsToWin(a));
+  redraw("gaps", sortedGaps, () => shorten("gaps", sortedGaps.map(makeGap), 5));
   showLeaders();
   find("rank-text").textContent = describeRank(ranking, isBare);
   find("chart-block").hidden = history.length < 2; // one point is no line

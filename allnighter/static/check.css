@@ -32,9 +32,9 @@ dialog > .command-line { margin: 12px 0; }
 .key.ours, .gap .ours { background: var(--main); }
 .gaps { display: grid; gap: 18px; }
 .gaps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
-.gap { position: relative; grid-column: 1 / -1; height: 4px; margin: 8px; border-radius: 99px; background: var(--inset); }
-.gap i { position: absolute; top: 50%; width: 14px; height: 14px; border: 2px solid var(--text); border-radius: 50%; background: var(--canvas); transform: translate(-50%, -50%); }
-.gap .between { position: absolute; height: 100%; background: var(--control); }
+.gap { position: relative; grid-column: 1 / -1; height: 6px; margin: 6px 0; border-radius: var(--radius-pill); background: var(--inset); }
+.gap .ours-bar { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-pill); background: var(--text); }
+.gap i.best { position: absolute; top: -3px; width: 2px; height: 12px; border: 0; border-radius: 1px; background: var(--muted); transform: translateX(-50%); }
 .chart svg { display: block; width: 100%; max-width: 860px; height: auto; font-family: var(--font); }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .line { fill: none; stroke: var(--main); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -74,7 +74,7 @@ button.recording, button.recording:hover:enabled { border-color: var(--bad); bac
 .job-line > :is(button, b) { flex: none; }
 .job-line > b { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-mark { display: grid; color: var(--main); }
-#job-log { flex-basis: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+#job-log { flex-basis: 100%; margin-bottom: 8px; padding: 12px 14px; border: 0; border-radius: var(--radius-field); background: var(--overlay); }
 .job.finished .job-last { flex-basis: 0; order: 0; display: block; white-space: nowrap; }
 .job:is(.failed, .finished) .job-line { flex-wrap: wrap; }
 

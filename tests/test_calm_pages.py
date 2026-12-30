@@ -26,9 +26,9 @@ BUDGET = {
 PAGES = [
     "tonight",
     "build",
-    pytest.param("rank", marks=pytest.mark.xfail(reason="Step 6: Score", strict=False)),
-    pytest.param("check", marks=pytest.mark.xfail(reason="Step 6: Score", strict=False)),
-    pytest.param("proof", marks=pytest.mark.xfail(reason="Step 6: Score", strict=False)),
+    "rank",
+    "check",
+    "proof",
     pytest.param("submit", marks=pytest.mark.xfail(reason="Step 7: Submit", strict=False)),
     pytest.param("video", marks=pytest.mark.xfail(reason="Step 7: Submit", strict=False)),
     pytest.param("idea", marks=pytest.mark.xfail(reason="Step 7: Plan", strict=False)),
