@@ -245,6 +245,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "next_task": next((task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True) if not find_holder(rows, task["id"])), ""),
         "online": find_online(board),
         "hosting": board.get("hosting"),
+        "leaders_have": board.get("leaders_have"),
         "submitted": board.get("submitted"),
         "stage": board.get("stage"),
         "begins": get_begin(brief or {}),

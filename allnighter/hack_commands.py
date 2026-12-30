@@ -255,6 +255,7 @@ def describe_problems(project, board):
 def describe_improve(project, board):
     from allnighter.competitors import mark_as_data
     from allnighter.judge import describe_ranking
+    from allnighter.leaders import describe_leaders
 
     rows, hours = read_rows(project), max(0, get_freeze_time(board["brief"]) - time.time()) / 3600
     tasks = [
@@ -267,6 +268,7 @@ def describe_improve(project, board):
         describe_sponsors(board["brief"]),
         f"{hours:.0f} hours until new features stop, so one change may take at most {max(0.5, hours / 4):.1f} hours.",
         mark_as_data(describe_ranking(board["ranking"])) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
+        describe_leaders(project, board),
         describe_rounds(board),
         compare_memory(board),
         "Tasks so far, so don't repeat them: " + "; ".join(tasks),
@@ -579,6 +581,10 @@ def run_save(project, options):
     except json.JSONDecodeError as error:
         raise ValueError(f"This isn't valid JSON: {error}")
     missing = []
+    if options.kind == "tasks" and find_holder(read_rows(project), "improve").startswith(f"{get_person(project)}/"):
+        from allnighter.leaders import need_seen
+
+        need_seen(project, read_board(project))
     if options.kind == "brief":
         from allnighter.sources import find_missing_quotes
 

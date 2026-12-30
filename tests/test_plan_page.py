@@ -1048,3 +1048,16 @@ def test_putting_it_online_asks_first_and_names_the_keys(project, worker, real_p
     real_page.click("dialog button.main")
     wait_for(lambda: worker.started)
     assert worker.started == [["host", "--yes", "--keys=MENU_KEY"]]
+
+
+def test_the_page_shows_what_the_leaders_have(project, real_page):
+    from tests.test_leaders import RANKING, SEEN
+
+    row = {"total": 60.0, "scores": {}, "best": "x"}
+    put(project, "ranking", {**RANKING, "total": 60.0, "lowest": 60, "highest": 60, "found": 1, "code_version": "v", "gaps": [], "judges_said": [], "missing": [], "table": [{**row, "name": "asha/menu"}, {**row, "name": "us"}]})
+    put(project, "leaders_have", {"time": time.time(), "items": SEEN})
+    real_page.go("rank")
+    real_page.wait_for_selector("#leaders li")
+    text = real_page.inner_text("#leaders")
+    assert "We take it" in text and "A sample menu without an account" in text and "Not for us" in text
+    real_page.locator("#leaders").screenshot(path=project / "leaders.png")

@@ -245,6 +245,9 @@ function showRank() {
   redraw("gaps", ranking.gaps, () => shorten("gaps", ranking.gaps.map(makeGap), 5));
   const weak = [...new Set(ranking.judges_said.filter(Boolean)), ...ranking.missing.map((name) => `Strong rivals have this and we don't: ${name}`)];
   redraw("weak", weak, () => (weak.length ? shorten("weak", makeItems(weak), 5) : [makeElement("li", "nobody", "The judge found nothing specific.")]));
+  const { items: seen = [], time: seenAt = 0 } = plan.leaders_have || {};
+  find("leaders-text").textContent = seenAt >= ranking.time ? "An agent looked at their live demos, READMEs and code. What we take becomes a task, built our own way." : "After each comparison an agent opens their live demos, READMEs and code, and says here what we take.";
+  redraw("leaders", seen, () => shorten("leaders", seen.map(({ feature, who, where, verdict, why }) => makeChecked({ take: "Proven", have: "Unknown", skip: "Outdated" }[verdict], { take: "We take it", have: "We have it", skip: "Not for us" }[verdict], feature, `${who.join(", ")}, seen in the ${where === "readme" ? "README" : where}. ${why}`)), 6));
   redraw("rivals", ranking.table, () => shorten("rivals", ranking.table.map((entry, index) => {
     const isUs = entry.name === "us";
     const row = makeCells([[index + 1, "number"], [""], [entry.total, "number"], [entry.best || ""]]);

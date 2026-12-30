@@ -22,7 +22,6 @@ README_LENGTH = 5000  # characters that a judge sees
 
 # What a strong README shows. We look for the same things in our own.
 SIGNALS = {
-    "live demo": r"live (?:demo|app|site)|try it|vercel\.app|netlify\.app|streamlit\.app|hf\.space|\.fly\.dev|onrender\.com|web\.app",
     "demo video": r"youtu\.?be|loom\.com|vimeo\.com|\.mp4|demo video",
     "screenshots": r"!\[[^\]]*\]\([^)]+\.(?:png|jpe?g|gif|webp)|<img |user-images|user-attachments",
     "install steps": r"npm (?:i|install|ci)|pnpm |yarn |pip install|uv (?:sync|pip|run|tool)|docker(?: compose)? (?:up|run|build)|git clone"
@@ -61,10 +60,25 @@ def trim_readme(text):
     return re.sub(r"\n\s*\n+", "\n", re.sub(r"[ \t]+", " ", text)).strip()
 
 
+LINK = r"https?://[\w-]+(?:\.[\w-]+)+[^\s)\]\"'<>`|]*"  # with a real domain, because "https://your-address/" is only an example
+HOSTED = re.compile(r"https?://[\w.-]+\.(?:vercel|netlify|streamlit|web|railway|lovable|replit)\.app\b[^\s)\]\"'<>`|]*|https?://[\w.-]+\.(?:hf\.space|fly\.dev|onrender\.com|github\.io|pages\.dev|workers\.dev)\b[^\s)\]\"'<>`|]*", re.IGNORECASE)
+CALLED_DEMO = re.compile(rf"\b(?:live|demo|try it|open the app)\b[^\n]{{0,60}}?({LINK})", re.IGNORECASE)
+NO_DEMO = re.compile(
+    r"//(?:[\w-]+\.)*(?:github\.com|githubusercontent\.com|gitlab\.com|youtube\.com|youtu\.be|loom\.com|vimeo\.com|shields\.io|example\.(?:com|org)|devpost\.com|npmjs\.com|twitter\.com|x\.com)(?![\w.-])"
+    r"|\.(?:png|jpe?g|gif|webp|svg|mp4|webm|pdf)\b|//\d+\.", re.IGNORECASE)
+
+
+def find_demo(readme, homepage=""):
+    """The address where anybody can try the project, or "". The words "try it" alone are no demo."""
+    links = [homepage or "", *CALLED_DEMO.findall(readme), *HOSTED.findall(readme)]
+    return next((link.rstrip(".,;:*_") for link in links if link.startswith("http") and not NO_DEMO.search(link)), "")
+
+
 def make_card(name, readme, files, description="", homepage="", license=""):
     """The same facts for every project, ours included."""
     signals = {signal: bool(re.search(pattern, readme, re.IGNORECASE)) for signal, pattern in SIGNALS.items()}
-    signals["live demo"] = signals["live demo"] or bool(homepage)
+    demo = find_demo(readme, homepage)
+    signals["live demo"] = bool(demo)
     signals["tests"] = any(re.search(r"(^|/)(tests?|__tests__|spec)/|\.(test|spec)\.|(^|/)test_", file) for file in files)
     signals["automatic checks"] = any(file.startswith(".github/workflows/") for file in files)
     signals["license"] = bool(license) or any(re.match(r"licen[sc]e", file, re.IGNORECASE) for file in files)
@@ -76,7 +90,7 @@ def make_card(name, readme, files, description="", homepage="", license=""):
     further_down = [quote for quote in proof.values() if quote in text and quote not in shown]
     return {
         "name": name, "description": description, "readme": "\n".join([shown, *(f"[further down] {quote}" for quote in further_down)]),
-        "files": len(files), "signals": signals, "proof": proof, "limits": " ".join(" ".join(LIMITS.findall(text)).split())[:300],
+        "files": len(files), "demo": demo, "signals": signals, "proof": proof, "limits": " ".join(" ".join(LIMITS.findall(text)).split())[:300],
     }
 
 
@@ -96,7 +110,7 @@ def fetch_card(project, rival):
     """Read a rival's README and file names. Kept on this computer until the project changes."""
     path = cards_folder(project) / f"{rival['name'].replace('/', '__')}.json"
     card = read_card(path)
-    if card.get("pushed") == rival["pushed"] and card.get("length") == README_LENGTH:  # an older version of Allnighter read less
+    if card.get("pushed") == rival["pushed"] and card.get("length") == README_LENGTH and "demo" in card:  # an older version of Allnighter read less
         return card
     try:
         readme = run_gh(project, "api", f"repos/{rival['name']}/readme", "-H", "Accept: application/vnd.github.raw")

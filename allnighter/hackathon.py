@@ -384,6 +384,10 @@ def save(project, kind, value, is_same=False):
         from allnighter.adopt import save_ours  # it needs this file
 
         return save_ours(project, value)
+    if kind == "leaders":
+        from allnighter.leaders import save_seen  # it needs this file
+
+        return save_seen(project, value)
     if kind in ("test", "jury"):
         return save_findings(project, kind, value)
     if kind == "brief":
@@ -431,7 +435,7 @@ def save(project, kind, value, is_same=False):
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "names", "demo", "test", "submission", "jury", "stage")
+SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "names", "demo", "test", "submission", "jury", "stage", "leaders")
 
 
 def check_names(project, names):
