@@ -43,6 +43,7 @@ def do_round(project, *bugs):
 
 
 def test_three_agents_look_and_bugs_become_tasks(project, built):
+    put(project, "pace", "thorough")  # tests/test_pace.py has the other choices
     assert built["next"]() == "test" and "YOUR LOOK: the user" in make_step_text(project, "claude")
     said = save(project, "test", {**FOUND, "bugs": [{**BUG, "severity": "small"}, BUG, *[{**BUG, "severity": "better"}] * 3]})
     tasks = sorted((task for task in list_work(project) if task.get("found_by")), key=lambda task: task["order"])
@@ -61,6 +62,7 @@ def test_three_agents_look_and_bugs_become_tasks(project, built):
 
 
 def test_agents_look_again_until_nothing_serious_is_found(project, built):
+    put(project, "pace", "thorough")
     def repair(version):
         finish_everything(project)
         built["code"] = version

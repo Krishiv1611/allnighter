@@ -8,6 +8,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+from allnighter.activity import say_plainly
 from allnighter.agents import AGENTS
 from allnighter.autopilot import STEP_TIMEOUT, only_one, run_prompt, stop_file
 from allnighter.board import add_usage, get, list_values, put, read_board, read_rows, say_done
@@ -17,9 +18,11 @@ from allnighter.hackathon import choose_step, describe_freeze, describe_time, on
 from allnighter.notes import told_folder
 from allnighter.people import describe_team_now, find_work, name_agent
 from allnighter.push import push_work
+from allnighter.sessions import note_session
 from allnighter.tasks import NAMES_STEP, TALK_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
 
+PAGE_NAMES = {"tonight": "Overview", "build": "Tasks"}  # where the address of a page isn't its name
 EARLIER = 8  # messages that the next agent sees
 SHOWN_TASKS = 60
 LASTS = STEP_TIMEOUT + 5 * 60  # seconds. After that, no answer will come any more
@@ -83,8 +86,10 @@ def answer(project, message_id, is_busy=False):
         put(project, key, message)
         prompt = PROMPT.format(command=allnighter_command(), message=message_id, text=name_step("", {"title": one_line(message["text"], 300)}))
         for agent in sorted(list_agents(project), key=lambda agent: agent != message["agent"]):  # the chosen one first
+            began = time.time()
             result = run_prompt(project, agent, prompt, "talk", stop_file(project).exists if is_alone else lambda: False)
             add_usage(project, get_person(project), agent, result["tokens"])
+            note_session(project, "talk", agent, result["tokens"], (time.time() - began) / 60, one_line(message["text"], 200), result["answer"], "limit" if result["out_of_usage"] else "failed" if result["failed"] else "done")
             say_done(project, get_person(project), f"{agent}+chat")  # one that crashed can't say it itself
             if not result["failed"]:
                 break
@@ -142,7 +147,7 @@ def make_talk_text(project, message_id):
             f"Done: {'; '.join(done[-20:])}" if done else "",
         ])),
         "WHAT YOU SAID TO EACH OTHER BEFORE\n" + "\n".join(earlier) if earlier else "",
-        f"THEIR MESSAGE{', written on the page ' + message['page'].capitalize() if message.get('page') else ''}\n{message['text']}",
+        f"THEIR MESSAGE{', written on the page ' + PAGE_NAMES.get(message['page'], message['page'].capitalize()) if message.get('page') else ''}\n{message['text']}",
     ]))
 
 
@@ -155,5 +160,5 @@ def describe_talk(project, workers):
         state = "failed" if message.get("failed") else "answered" if "answer" in message else "failed" if is_over else "working"
         last = job["lines"][-1].strip() if job and job["lines"] else ""
         missing = f"It ended without an answer. {last}".strip()
-        talk.append({**message, "state": state, "doing": last if state == "working" else "", "answer": message.get("answer") or (missing if state == "failed" else "")})
+        talk.append({**message, "state": state, "doing": say_plainly(last) if state == "working" else "", "answer": message.get("answer") or (missing if state == "failed" else "")})
     return talk

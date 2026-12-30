@@ -1,4 +1,4 @@
-"""The small things on the page that people notice: its own windows, nothing jumps away while it draws itself again, long lists, readable numbers, and stickers only for what is done."""
+"""The small things on the page that people notice: its own windows, nothing jumps away while it draws itself again, long lists, readable numbers, and ticks only for what is done."""
 import base64
 import re
 import time
@@ -7,6 +7,7 @@ from pathlib import Path
 
 from allnighter.board import get, put, read_board
 from allnighter.hackathon import read_tasks, save
+from allnighter.settings import read_settings
 from tests.test_hackathon import TASK
 from tests.test_plan_page import add_teammates, answer, project, real_page, worker  # noqa: F401 (fixtures)
 
@@ -32,6 +33,7 @@ def test_what_a_person_uses_stays_when_the_page_draws_itself_again(real_page):  
     page.go("build")
     page.locator("#mates summary").first.click()
     row = page.locator(".task").first
+    row.locator(".menu summary").click()
     row.get_by_role("button", name="Drop").focus()
     page.evaluate("""() => {
         const next = structuredClone(plan);
@@ -62,7 +64,9 @@ def change_plan(page, change):
 def test_only_the_button_with_the_name_does_it(project, real_page):  # noqa: F811
     page = real_page
     page.go("build")
-    drop = page.locator(".task", has_text="Main path").get_by_role("button", name="Drop")
+    row = page.locator(".task", has_text="Main path")
+    drop = row.get_by_role("button", name="Drop")
+    row.locator(".menu summary").click()
     drop.click()
     assert page.evaluate("document.activeElement.textContent") == "Cancel", "Enter alone changes nothing"
     page.keyboard.press("Escape")
@@ -74,7 +78,7 @@ def test_only_the_button_with_the_name_does_it(project, real_page):  # noqa: F81
     assert drop.count() == 1
     drop.click()
     answer(page, "Drop the task")
-    page.get_by_text("Every free task is taken.").wait_for()
+    page.get_by_text("No free task right now.").wait_for()
     assert [task["status"] for task in read_tasks(read_board(project)).values() if task["title"] == "Main path"] == ["dropped"]
 
 
@@ -86,39 +90,40 @@ def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811
 
     change_plan(page, add_many)
     page.go("build")
-    page.get_by_role("button", name="Show 17 more").click()
+    page.get_by_role("button", name="Show 14 more").click()
     shown = page.locator(".task:visible")
     assert shown.count() == 20
     count = 21
     page.evaluate("refresh()")
-    page.get_by_role("heading", name="Free to take (21)").wait_for()
+    page.get_by_role("heading", name="To do (21)").wait_for()
     assert shown.count() == 21, "it stays open when a task is added"
     page.get_by_role("button", name="Show fewer").click()
-    assert shown.count() == 3
+    assert shown.count() == 6
 
 
-def test_big_numbers_and_far_days_are_readable(worker, real_page):  # noqa: F811
+def test_big_numbers_and_far_days_are_readable(project, worker, real_page):  # noqa: F811
     page = real_page
     page.go("tonight")
-    field, start = page.locator("#first-form [name=tokens]"), page.get_by_role("button", name="Go for first place: work until we lead")
+    page.get_by_role("button", name="Settings").click()
+    field, start = page.locator("#pilot-tokens"), page.get_by_role("button", name="Save and turn on")
     field.wait_for()
     assert field.input_value() == "3,000,000"
     field.fill("5")
     start.click()
-    assert field.evaluate("field => field.validationMessage") == "Write a number between 10,000 and 20,000,000." and worker.started is None
+    assert field.evaluate("field => field.validationMessage") == "Write a number between 100,000 and 20,000,000." and worker.started is None
     field.fill("2500000")
     page.keyboard.press("Tab")
     assert field.input_value() == "2,500,000"
     start.click()
-    page.get_by_text("Your agents have started.").wait_for()
-    assert worker.started[0][-2:] == ["--max-tokens", "2500000"]
+    page.locator("#toast", has_text="Autopilot is on").wait_for()
+    assert read_settings(project)["autopilot"]["tokens"] == 2_500_000
 
     left = lambda days: page.evaluate("days => describeLeft(Date.now() / 1000 + days * 86400 + 30)", days)
     assert (left(0.5), left(5)) == ("12 h 0 min left", "5 days left")
     assert re.fullmatch(r"Until .*20\d\d.*", left(400)), "nobody can picture 400 days"
 
 
-def test_a_sticker_means_that_the_stage_is_done(real_page):  # noqa: F811
+def test_a_tick_means_that_the_stage_is_done(real_page):  # noqa: F811
     """Submit had one without a video and with a broken check, and Proof with 1 of 2 claims verified."""
     page = real_page
     page.go("submit")
@@ -153,9 +158,9 @@ def test_a_new_project_asks_for_a_team_first_and_hides_the_stages(project, real_
     page.evaluate("showEverything({ ...structuredClone(plan), installed: ['claude'] })")
     assert page.get_by_role("button", name=re.compile("alone|solo")).count() == 1  # with one agent there is nothing to choose, so it isn't offered twice
     names = page.locator("#pages a:visible b")
-    assert names.all_inner_texts() == ["Tonight", "Team", "Agents"]
+    assert names.all_inner_texts() == ["Overview", "Team", "Agents", "Activity"]
     page.get_by_role("button", name="Show the nine stages").click()
-    assert names.count() == 12 and page.evaluate("document.activeElement.dataset.stage") == "rules"
+    assert names.count() == 13 and page.evaluate("document.activeElement.dataset.stage") == "rules"
     page.go("rules")
     page.locator("#rules-empty").wait_for()
     assert not choice.is_visible()
@@ -411,7 +416,7 @@ def test_the_next_task_has_a_name_and_says_what_a_teammate_left(project, real_pa
 
 
 def test_the_keyboard_reaches_the_content_and_stays_there(worker, real_page):  # noqa: F811
-    """"Skip to the content" led to the page Tonight, and after a click on "Let Claude Code do it" the keyboard was nowhere."""
+    """"Skip to the content" led to the page Overview, and after a click on "Let Claude Code do it" the keyboard was nowhere."""
     page = real_page
     page.go("build")
     page.locator("#now-title", has_text="Build next").wait_for()

@@ -17,6 +17,7 @@ from pathlib import Path
 from allnighter.code_version import get_code_version
 from allnighter.git_tools import EMPTY_FOLDER, check_name, git
 from allnighter.secrets_filter import hide_secrets
+from allnighter.sessions import note_session
 from allnighter.storage import connect, database_path
 from allnighter.team_save import fetch_team, make_commit
 
@@ -83,7 +84,9 @@ def book_spent(project, person):
     """Count the questions that Python asked agents, whichever command did it. Emptied here, so nothing counts twice."""
     model = sys.modules.get("allnighter.agent_model")  # it's slow to load, and without it nobody asked anything
     while model and model.spent:
-        add_usage(project, person, *model.spent.pop(0))
+        agent, tokens, *step = model.spent.pop(0)
+        add_usage(project, person, agent, tokens)
+        note_session(project, step[0] if step else "", agent, tokens)
 
 
 def read_rows(project):
@@ -112,7 +115,7 @@ def join_parts(board):
         looks = {name: look for name, look in looks.items() if look["begun"] == begun}
         newest = max(looks.values(), key=lambda look: look["time"])
         board["test"] = {
-            "looks": looks, "begun": begun, "round": newest["round"], "time": newest["time"], "code_version": newest["code_version"],
+            "looks": looks, "begun": begun, "due": newest.get("due"), "round": newest["round"], "time": newest["time"], "code_version": newest["code_version"],
             "serious": sum(look["serious"] for look in looks.values()),
         }
     if ranked := list_values(board, "ranked"):

@@ -14,7 +14,7 @@ function showPage() {
   const shown = getPage();
   document.body.dataset.page = shown;
   for (const { page } of PAGES) find(`page-${page}`).hidden = page !== shown;
-  for (const link of find("pages").children) {
+  for (const link of listPageLinks()) {
     if (link.dataset.stage === shown) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
@@ -39,7 +39,7 @@ function showPart() {
   part.focus({ preventScroll: true });
 }
 
-// The question "a team, or alone?" stands on top of Tonight and Team until it's answered.
+// The question "a team, or alone?" stands on top of Overview and Team until it's answered.
 function placeChoice() {
   const { has_team: hasTeam, solo, repository } = plan;
   const page = getPage(), choice = find("no-team");
@@ -68,11 +68,13 @@ function placeNow() {
   find("start").hidden = [...find("start").querySelectorAll("button, a")].every((element) => element.closest("[hidden]:not(#start)")); // nothing to press
 }
 
-// On a phone the next step comes before the news of the team. Otherwise its button stood below the first screen.
+// On a phone the next step comes before Autopilot and the news of the team. Otherwise its button stood below the first screen.
 const phone = matchMedia("(max-width: 860px)");
 function placeTogether() {
-  const strip = find("together"), before = phone.matches && getPage() === "tonight" ? document.querySelector("#page-tonight .now-slot") : find("connection");
+  const strip = find("together"), row = find("next-row"), pilot = find("pilot");
+  const before = phone.matches && getPage() === "tonight" ? row : find("connection");
   if (strip.previousElementSibling !== before) before.after(strip);
+  if (phone.matches === Boolean(pilot.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) row[phone.matches ? "after" : "before"](pilot);
 }
 phone.addEventListener("change", placeTogether);
 
@@ -80,9 +82,10 @@ function showEverything(newPlan) {
   plan = newPlan;
   document.body.classList.remove("loading");
   document.title = `${PAGES.find(({ page }) => page === getPage()).name} - ${plan.name}`;
-  find("project-name").textContent = plan.name;
+  find("project-name").textContent = find("top-project").textContent = plan.name;
+  find("top-page").textContent = PAGES.find(({ page }) => page === getPage()).name;
   for (const show of [
-    showJob, showTime, showNow, placeNow, placeTogether, placeChoice, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
+    showJob, showTime, showNow, placeNow, showSetup, showPilot, placeTogether, placeChoice, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
     showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showTogether, showNotes, showRoles, showModels, showTalk, showTerminals,
   ]) show();
 }
@@ -105,6 +108,7 @@ async function refresh() {
       if (work !== lastWork) showProject(JSON.parse(work)); // only redraw when something changed
       lastWork = work;
     }
+    if (getPage() === "activity") showActivity(JSON.parse(await ask("/api/sessions")));
     find("connection").textContent = "";
   } catch (error) {
     const isThere = error.message !== NOT_THERE;

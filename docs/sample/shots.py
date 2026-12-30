@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 words = [w for w in sys.argv[1:] if not w.startswith("--")]
-port, folder, pages = words[0], Path(words[1]), words[2:] or ["tonight", "rules", "research", "idea", "build", "check", "proof", "rank", "video", "submit", "team", "agents"]
+port, folder, pages = words[0], Path(words[1]), words[2:] or ["tonight", "rules", "research", "idea", "build", "check", "proof", "rank", "video", "submit", "team", "agents", "activity"]
 folder.mkdir(parents=True, exist_ok=True)
 phone = "--phone" in sys.argv
 with sync_playwright() as p:

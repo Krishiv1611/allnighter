@@ -21,10 +21,10 @@ function makeShape(tag, attributes, text) {
   return shape;
 }
 
-function makeSticker(page) {
-  const sticker = makeShape("svg", { class: "sticker", viewBox: "0 0 100 100", "aria-hidden": "true" });
-  sticker.append(makeShape("use", { href: `/static/stickers.svg#${page}` }));
-  return sticker;
+function makeIcon(name) {
+  const icon = makeShape("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" });
+  icon.append(makeShape("use", { href: `/static/icons.svg#${name}` }));
+  return icon;
 }
 
 async function sendToAllnighter(path, data) {
@@ -130,6 +130,14 @@ function openDialog(title, text, action, field) {
 
 function tellPerson(text) {
   return openDialog(text);
+}
+
+// One sentence at the edge of the window that goes away by itself: "Autopilot is on."
+let toastTimer = 0;
+function showToast(text) {
+  clearTimeout(toastTimer);
+  find("toast").textContent = text;
+  toastTimer = setTimeout(() => { find("toast").textContent = ""; }, 6000);
 }
 
 function askPerson(question, action, more = "") {

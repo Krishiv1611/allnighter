@@ -36,7 +36,9 @@ function makeProject(project, index) {
   const item = makeElement("li");
   const words = makeElement("div"), folder = makeElement("p", "detail", project.exists ? shortenPath(project.folder) : `${project.folder} doesn't exist any more.`);
   folder.title = project.folder;
-  words.append(makeElement("h3", "", project.name), folder);
+  const name = makeElement("h3", "", project.name);
+  if (project.autopilot) name.append(" ", makeElement("span", "status working", "Autopilot on"));
+  words.append(name, folder);
   const facts = makeElement("div");
   facts.append(makeElement("p", "", [project.idea, project.hackathon].filter(Boolean).join(", ")), makeElement("p", "detail", project.deadline && `Submit by ${formatDate(project.deadline)}`));
   const buttons = makeElement("div", "buttons");

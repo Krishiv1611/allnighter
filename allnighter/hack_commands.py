@@ -14,7 +14,7 @@ from allnighter.code_version import get_code_version, list_project_files, run_gi
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
     NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, is_forgettable, is_main_path_late,
-    has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_next,
+    has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_more, take_next,
 )
 from allnighter.first_place import HOURS, start_goal, stop_goal
 from allnighter.human_judges import describe_judges
@@ -24,9 +24,11 @@ from allnighter.notes import take_told
 from allnighter.models import KINDS, STEPS as MODEL_STEPS
 from allnighter.dates import describe_due, format_date, get_begin, is_final_ahead, list_papers
 from allnighter.own_app import find_online
+from allnighter.pace import PACES, check_pace, get_pace
 from allnighter.people import describe_team_now, play_solo, play_together
 from allnighter.push import describe_problem, find_problem, get_newer_work, push_work, take_stuck_push
 from allnighter.research import VERDICTS, add_finding, ask_for_plan, decide, describe_finding, describe_findings, research, scout
+from allnighter.sessions import count_today
 from allnighter.settings import read_settings
 from allnighter.sponsors import describe_sponsors
 from allnighter.team_notes import allnighter_command
@@ -478,13 +480,13 @@ def describe_end(project, board):
     ]))
 
 
-def make_step_text(project, agent, take=False, skip=()):
-    """Everything an agent needs for its next step, and nothing more."""
+def make_step_text(project, agent, take=False, skip=(), mine=False):
+    """Everything an agent needs for its next step, and nothing more. mine: only the tasks with this person's name."""
     person = get_person(project)
     if text := take_stuck_push(project, person):
         return text
     get_newer_work(project)
-    step, task, owner = take_next(project, person, agent, take, skip)
+    step, task, owner = take_next(project, person, agent, take, skip, mine)
     board = read_board(project)
     if step == "early":
         return (
@@ -529,6 +531,11 @@ def make_step_text(project, agent, take=False, skip=()):
         if task["kind"] == "evidence":
             parts.append((STEPS / "proof.md").read_text(encoding="utf-8").strip())
         parts.append(f"NOW\nYour task: {to_text(pick(task, 'id', 'title', 'done_when', 'kind', 'files', 'notes'))}\n{describe_build(project, board)}")
+        if more := take_more(project, person, agent, task, mine):
+            parts.append(
+                "AFTER THAT, IN THIS SESSION\nThese small repairs are yours too, because you know the project now. Do them one after another, each with its own test, commit and `allnighter done`. "
+                "If one turns out to be big, leave it open and stop.\n" + "\n".join(to_text(pick(other, "id", "title", "done_when", "files", "notes")) for other in more)
+            )
     elif step in FACTS:
         parts.append("NOW\n" + FACTS[step](project, board))
     parts.append(describe_earlier_try(project, step, task))
@@ -546,7 +553,7 @@ def make_step_text(project, agent, take=False, skip=()):
 def run_next(project, options):
     fetch_if_old(project)
     introduce(project)
-    print(make_step_text(project, options.agent, options.take, options.skip.split(",")))
+    print(make_step_text(project, options.agent, options.take, options.skip.split(","), options.mine))
     if told := take_told(project):
         print("\n" + told)
     share(project)
@@ -1014,6 +1021,29 @@ def run_video(project, options):
     share(project)
 
 
+def run_autopilot(project, options):
+    from allnighter import pilot
+    from allnighter.hosting import is_agent
+
+    if options.state == "on":
+        before = pilot.read_pilot(project)
+        limit = before["tokens"] if is_agent() or not options.tokens else options.tokens  # an agent can't raise what a person allowed
+        print(pilot.turn_on(project, "mine" if options.mine else "win" if options.improve else "plan", limit, before["decides"]))
+        print("It works while Allnighter's app is open with this project: in a terminal, that is allnighter open.")
+    elif options.state == "off":
+        print(pilot.turn_off(project))
+    else:
+        now = pilot.read_pilot(project)
+        print(f"Autopilot is {'on: ' + pilot.SCOPES[now['scope']] if now['on'] else 'off'}. Today: {count_today(project):,} of {now['tokens']:,} new tokens.")
+
+
+def run_pace(project, options):
+    if options.pace:
+        put(project, "pace", check_pace(options.pace))
+        share(project)
+    print(f"{get_pace(read_board(project))['name']}: {get_pace(read_board(project))['text']}")
+
+
 def run_loop(project, options):
     from allnighter.autopilot import run, stop_running
 
@@ -1038,8 +1068,8 @@ def run_loop(project, options):
     if options.test:
         ask_for_round(project)
         options.rounds = len(LOOKS)
-    print(run(project, agents, get_person(project), options.rounds, options.hours or (HOURS if options.first else 3), options.max_tokens, goal, NOT_BLOCKING if options.build else ()))
-    if options.rounds > 1 and (waiting := list_waiting(read_board(project), get_code_version(project))):
+    print(run(project, agents, get_person(project), options.rounds, options.hours or (HOURS if options.first else 3), options.max_tokens, goal, NOT_BLOCKING if options.build else (), options.auto, options.mine))
+    if options.rounds > 1 and not options.auto and (waiting := list_waiting(read_board(project), get_code_version(project))):
         print("Only you can do this:\n" + "\n".join(f"- {one_line(item, 300)}" for item in waiting))
     share(project)
 
@@ -1111,6 +1141,7 @@ def add_commands(commands, get_project):
     following.add_argument("agent", choices=AGENTS)
     following.add_argument("--take", action="store_true", help="take the step over from an agent that has stopped")
     following.add_argument("--skip", default="", metavar="STEPS", help="steps to leave out this time, such as evidence,rank")
+    following.add_argument("--mine", action="store_true", help="only tasks with your name")
     skip = add("skip", run_skip, "go on without a step, for example if this hackathon needs no video")
     skip.add_argument("step", choices=SKIPPABLE)
     skip.add_argument("--undo", action="store_true", help="do this step after all")
@@ -1207,7 +1238,7 @@ def add_commands(commands, get_project):
 
     ranking = add("rank", run_rank, "score our project against the rivals")
     ranking.add_argument("--judge", action="append", choices=AGENTS, help="which agent judges; repeat it for several. All of yours by default")
-    ranking.add_argument("--rivals", type=int, default=30, help="how many rivals to score that have no score yet; each new one costs about 1,500 tokens for each judge, once")
+    ranking.add_argument("--rivals", type=int, default=0, help="how many rivals to score that have no score yet, 30 the first time; each new one costs about 1,500 tokens for each judge, once")
     ranking.add_argument("--rows", type=int, default=10, help="how many lines of the table to show")
 
     evidence = add("evidence", run_evidence, "collect proof that Python checks")
@@ -1257,6 +1288,13 @@ def add_commands(commands, get_project):
     eyes.add_argument("what", nargs="?", choices=("app", "video"))
     eyes.add_argument("--agent", choices=tuple(AGENTS))
 
+    auto = add("autopilot", run_autopilot, "let the agents work by themselves from now on, also after a restart")
+    auto.add_argument("state", nargs="?", choices=("on", "off", "status"), default="status")
+    auto.add_argument("--mine", action="store_true", help="only tasks with your name")
+    auto.add_argument("--improve", action="store_true", help="the whole plan, and then go on until we lead")
+    auto.add_argument("--tokens", type=int, default=0, help="new tokens a day at most")
+    add("pace", run_pace, "choose how careful the team's agents are with tokens").add_argument("pace", nargs="?", choices=tuple(PACES))
+
     loop = add("run", run_loop, "let the agents do the next steps by themselves")
     loop.add_argument("--rounds", type=int, default=500, help="stop after this many steps; the hours and tokens usually end it first")
     loop.add_argument("--stop", action="store_true", help="end the run in this folder, also one whose window is closed")
@@ -1265,6 +1303,8 @@ def add_commands(commands, get_project):
     loop.add_argument("--build", action="store_true", help="do the next task now, although a proof plan or a name is still missing")
     loop.add_argument("--hunt", action="store_true", help="let an agent look for more rivals now, and nothing else")
     loop.add_argument("--test", action="store_true", help="let agents try to break the project now, in three sessions")
+    loop.add_argument("--auto", action="store_true", help="the switch Autopilot uses this: end as soon as there is nothing to do")
+    loop.add_argument("--mine", action="store_true", help="only tasks with your name")
     loop.add_argument("--hours", type=float, help="3, or 6 with --first")
     loop.add_argument("--agents", help="for example claude,codex; all installed ones by default")
     loop.add_argument("--max-tokens", type=int, default=3_000_000, help="stop after this many new tokens")

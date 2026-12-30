@@ -109,7 +109,27 @@ def describe_known_project(folder):
     except Exception:  # its database is busy, for example. The other projects must still be there
         board = {}
     brief = board.get("brief") or {}
-    return {**known, "hackathon": brief.get("name", ""), "deadline": brief.get("deadline_time"), "idea": (board.get("idea") or {}).get("name", "")}
+    return {**known, "hackathon": brief.get("name", ""), "deadline": brief.get("deadline_time"), "idea": (board.get("idea") or {}).get("name", ""), "autopilot": is_on_autopilot(folder)}
+
+
+def is_on_autopilot(folder):
+    from allnighter.settings import read_settings
+
+    try:
+        return Path(folder).is_dir() and bool(read_settings(folder)["autopilot"].get("on"))
+    except (OSError, ValueError):
+        return False
+
+
+def go_on_by_itself(start_port):
+    """Whoever left Autopilot on only has to open Allnighter. The agents go on before anybody chooses a project."""
+    from allnighter.setup_project import read_projects
+
+    for folder in filter(is_on_autopilot, read_projects()):
+        try:
+            open_project(folder, False, start_port)
+        except Exception as error:  # the person can still open it, and then they see why it doesn't work
+            print(f"Autopilot couldn't open {folder}: {error}", flush=True)
 
 
 def pick_folder(title):
@@ -324,6 +344,7 @@ def run_app():
     wait_until(lambda: server.started)
     address = f"http://127.0.0.1:{app.state.port}"
     (HOME / "app.address").write_text(address, encoding="utf-8")
+    threading.Thread(target=go_on_by_itself, args=[app.state.port], daemon=True).start()
     try:
         open_window(address).wait()
     finally:

@@ -364,7 +364,9 @@ function showJob() {
   const ends = { finished: "Finished", stopped: "Stopped", failed: foundProblems ? "Finished, and found problems" : "It didn't work" };
   const time = describeDuration((job.ended || Date.now() / 1000) - job.started);
   find("job").className = `job ${!job.ended ? "running" : foundProblems ? "stopped" : job.result}`;
-  const what = job.step === "read" ? JOB_NAMES.read : STEPS[job.step]?.[0] || JOB_NAMES[job.name]; // its title is a question
+  const step = job.step === "read" ? JOB_NAMES.read : STEPS[job.step]?.[0]; // the title of "read" is a question
+  const work = !job.ended && findOwnWork(); // Autopilot does many steps in one job
+  const what = job.name !== "autopilot" ? step || JOB_NAMES[job.name] : work ? `Autopilot: ${nameWork(work)}` : "Autopilot";
   find("job-title").textContent = job.ended ? `${what}: ${ends[job.result].toLowerCase()} after ${time}` : `${what}, ${time}`;
   find("job-stop").hidden = Boolean(job.ended);
   find("job-close").hidden = !job.ended;
@@ -372,7 +374,7 @@ function showJob() {
   const last = job.lines.findLast((line) => line.trim()) || "";
   // The last line is often about the push. What the agent itself said is more important, and stood hidden above it.
   const [, said] = (job.result === "finished" && ["step", "read", "replan"].includes(job.name) && job.lines.findLast((line) => / new tokens: /.test(line))?.match(/ new tokens: (.*)/)) || [];
-  find("job-last").textContent = job.result === "failed" && !foundProblems ? `${last} ${adviseAfter(last, !find("job-open").hidden)}` : said ? `${said}${last.endsWith(said) ? "" : ` ${last}`}` : last;
+  find("job-last").textContent = job.result === "failed" && !foundProblems ? `${last} ${adviseAfter(last, !find("job-open").hidden)}` : said ? `${said}${last.endsWith(said) ? "" : ` ${last}`}` : (!job.ended && job.doing) || last;
   const text = job.lines.join("\n");
   const log = find("job-log");
   if (log.textContent === text) return;
@@ -400,7 +402,7 @@ connectStart("start-test", "test-result", () => ({ what: "test" }));
 connectStart("start-final", "final-result", () => ({ what: "final" }));
 connectStart("start-preview", "video-result", () => ({ what: "preview" }));
 connectStart("start-video", "video-result", () => ({ what: "video" }));
-find("job-stop").addEventListener("click", () => act("stop", {}));
+find("job-stop").addEventListener("click", () => (plan.job?.name === "autopilot" && plan.autopilot.on ? turnPilotOff() : act("stop", {})));
 find("job-open").addEventListener("click", () => openAgent({ last_step: true }));
 find("job-close").addEventListener("click", () => {
   closedJob = plan.job.started;

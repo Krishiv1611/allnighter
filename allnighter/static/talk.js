@@ -13,6 +13,7 @@ const WISHES = { // an example for each page, so that you see what you can say t
   submit: "Say more about the sponsor's tool in the answers",
   team: "Give the design tasks to asha",
   agents: "What did Antigravity change in the last hour?",
+  activity: "Do all the tasks with my name, one after the other",
 };
 let seenAnswers = Number(localStorage.getItem("seen-answers")); // the time of the newest answer that the person has seen
 

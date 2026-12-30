@@ -40,7 +40,7 @@ def test_an_agent_answers_and_knows_what_was_said_before(project, agents):
     assert talk.answer(project, first) == "It's in the plan."
     assert agents["prompts"][0][0] == "codex" and f"talk --show {first}" in agents["prompts"][0][1]
     text = talk.make_talk_text(project, talk.say(project, "And as PDF?", "build"))
-    assert "- They: Add an export\n  Codex: It's in the plan." in text and text.endswith("written on the page Build\nAnd as PDF?")
+    assert "- They: Add an export\n  Codex: It's in the plan." in text and text.endswith("written on the page Tasks\nAnd as PDF?")
     assert "Main path" in text and get(project, "usage/me/codex") == 7
 
 
@@ -166,7 +166,7 @@ def test_the_page_sends_messages_and_shows_answers(project, monkeypatch):
     for worker, _ in started:
         worker.log.write_text("  > allnighter show video\n")
     shown = app.get("/api/plan").json()["talk"]
-    assert [(message["text"], message["state"], message["doing"]) for message in shown] == [("Make the opening shorter", "working", "> allnighter show video"), ("And louder", "working", "> allnighter show video")]
+    assert [(message["text"], message["state"], message["doing"]) for message in shown] == [("Make the opening shorter", "working", "Reads the plan"), ("And louder", "working", "Reads the plan")]
     talk.answer(project, first)
     step.job["ended"] = time.time()
     assert "in the chat" in press(app, "start", 400, what="check")["detail"], "it changes the project, so a step waits"

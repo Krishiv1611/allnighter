@@ -63,6 +63,7 @@ def test_it_improves_until_every_score_says_that_we_lead(project, loop, monkeypa
 def test_the_video_waits_until_nothing_is_left_to_improve(project):
     """It was made after three flat rankings, and then the building went on for three more."""
     get_ready(project)
+    put(project, "pace", "thorough")  # the other choices end it earlier
     first_place.start_goal(project, "me")
 
     def see():

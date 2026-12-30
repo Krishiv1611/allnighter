@@ -9,6 +9,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from allnighter.activity import SAYS, one_line
+
 
 def make_event(agent, session_id, kind, text, output="", passed=None):
     return {
@@ -172,6 +174,7 @@ AGENTS = {
         "think": {"effort": "high"},
         "work": {},
         "quick": {"model": "sonnet"},
+        "saver": {"think": {"effort": "medium"}, "work": {"model": "sonnet"}},  # instead of these, if the team wants to save tokens
         "choose": {"model": ["--model", "{}"], "effort": ["--effort", "{}"]},
         # This is how the editor extensions ask for its models. No model is asked, so it costs nothing.
         "list_models": ["-p", "--safe-mode", "--setting-sources", "project,local", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
@@ -197,6 +200,7 @@ AGENTS = {
         "think": {"effort": "high"},
         "work": {},
         "quick": {"effort": "low"},
+        "saver": {"think": {"effort": "medium"}, "work": {"effort": "low"}},
         # shortcut: Codex 0.180 warns that -c is old, but older versions know nothing else. Use --effort after "exec" when -c stops working
         "choose": {"model": ["-c", "model={}"], "effort": ["-c", "model_reasoning_effort={}"]},
         "list_models": ["debug", "models"],
@@ -218,6 +222,7 @@ AGENTS = {
         "think": {"effort": "high"},
         "work": {},
         "quick": {"effort": "low"},
+        "saver": {"think": {"effort": "medium"}, "work": {"effort": "low"}},
         "choose": {"model": ["--model", "{}"], "effort": ["--effort", "{}"]},
         "list_models": ["models"],
         "efforts": ["low", "medium", "high", "xhigh"],
@@ -282,7 +287,8 @@ def describe_part(part):
     if part["type"] != "tool_use":
         return ""
     if "command" in part["input"]:
-        return f"> {part['input']['command']}"
+        words = f"{SAYS}{part['input']['description']}" if part["input"].get("description") else ""  # its own words for what the command does
+        return f"> {one_line(part['input']['command'], 200)}{words}" if words else f"> {part['input']['command']}"
     about = next((part["input"][name] for name in ("file_path", "pattern", "query", "url") if name in part["input"]), "")
     return f"{part['name']} {about}".strip()
 
