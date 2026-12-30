@@ -1170,13 +1170,68 @@ def test_the_page_shows_the_place_with_and_without_the_video(project, real_page)
     ranking = {"time": 100, "rank": 2, "of": 2, "total": 45.0, "lowest": 45, "highest": 45, "found": 1, "code_version": "v", "gaps": [], "judges_said": [], "missing": [], "leaders": [], "table": table}
     put(project, "ranking", ranking)
     real_page.go("rank")
-    real_page.wait_for_selector("#rivals tr")
-    assert "Place 1 of 2, without the video" in real_page.inner_text("#page-rank .lead")
+    real_page.get_by_text("All 2 projects").click()
+    real_page.locator("#page-rank h1", has_text="1st of 2").wait_for()
+    assert "The video doesn't count yet. The code changed since then." in real_page.inner_text("#page-rank .lead")
     real_page.get_by_text("How sure this is").click()
     assert "80 of 100" in real_page.inner_text("#rank-text") and "place 2 with 45 points" in real_page.inner_text("#rank-text")
     assert "(you)" in real_page.inner_text("#rivals tr:first-child")
     put(project, "video", {"file": "video.mp4", "seconds": 60, "time": time.time()})
     real_page.reload()
-    real_page.locator("#page-rank .lead", has_text="Place 2 of 2.").wait_for()
+    real_page.locator("#page-rank h1", has_text="2nd of 2").wait_for()
+    assert "video" not in real_page.inner_text("#page-rank .lead")
     real_page.get_by_text("How sure this is").click()
     assert "Without the video: place 1 with 80 points" in real_page.inner_text("#rank-text")
+
+
+def test_each_point_of_the_entry_stands_where_somebody_can_settle_it(project, real_page):
+    """The page was one list of 21 rows, most of them "Missing", with nothing to press."""
+    rules = ["A public repository", "Every member is at least 18", "No copyrighted music", "Never share keys", "Demo video of 3 minutes or less", "Submit the form before Friday"]
+    put(project, "brief", {**get(project, "brief"), "must": rules})
+    page = real_page
+    page.go("submit")
+    box = lambda title: page.locator("#met section", has=page.get_by_role("heading", name=title, exact=True))
+    count = lambda text: page.locator("#page-submit h1", has_text=text).wait_for()
+    count("1 of 7 ready")  # five rules, the form, which is written here, and the visitor. The last press isn't a point
+    assert "A public repository" in box("For the agents").inner_text() and "Demo video" in box("At the very end").inner_text()
+
+    box("For you").locator("li", has_text="at least 18").get_by_role("button", name="Confirm").click()
+    count("2 of 7 ready")
+    page.locator("#toast button").click()
+    count("1 of 7 ready")
+    box("For you").locator("li", has_text="2 rules forbid something").get_by_role("button", name="Read them").click()
+    assert "Never share keys" in page.get_by_role("dialog").inner_text()
+    page.get_by_role("button", name="Yes, all of them").click()
+    count("3 of 7 ready")
+
+    page.get_by_role("button", name="More about: Demo video").click()
+    page.get_by_role("button", name="We don't need it").click()
+    page.get_by_label("Why you don't need it").fill("Only finalists")
+    page.get_by_role("button", name="Leave it out").click()
+    count("4 of 7 ready")
+    page.get_by_text("Show the 4 finished points").click()
+    assert "You left it out: Only finalists" in page.locator("#entry-done").inner_text()
+    page.get_by_role("button", name="More about: No copyrighted music").click()
+    page.get_by_role("button", name="Open again").click()
+    count("3 of 7 ready")
+
+
+def test_the_horizon_shows_the_time_and_the_work(project, real_page):
+    page = real_page
+    page.go("tonight")
+    page.wait_for_function("plan")
+    look = lambda change: page.evaluate("(change) => { const next = structuredClone(plan), now = Date.now() / 1000; Object.assign(next.brief, { started: now - 3600, deadline_time: now + 3600 }); Object.assign(next, change); showEverything(next); const sky = document.getElementById('horizon'); return [Math.round(100 * sky.style.getPropertyValue('--now')), sky.dataset.running]; }", change)
+    assert look({"job": None}) == [50, "false"]
+    assert look({"job": {"name": "check", "started": 1, "ended": None, "log": [], "lines": [], "steps": [], "doing": ""}}) == [50, "true"]
+    page.evaluate("() => { const next = structuredClone(plan); next.brief = null; next.step = 'read'; showEverything(next); }")
+    assert page.locator("#horizon").is_hidden(), "without a deadline there is no sun"
+
+
+def test_the_switch_for_reminders_stays_as_a_person_sets_it(project, real_page):
+    page = real_page
+    page.go("settings")
+    switch = page.get_by_label("Remind me of what only I can do")
+    assert switch.is_checked()
+    switch.uncheck()
+    page.reload()
+    page.wait_for_function("!document.body.classList.contains('loading') && !document.getElementById('reminds').checked")

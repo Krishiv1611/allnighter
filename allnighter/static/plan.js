@@ -98,41 +98,27 @@ function isFirstUse() {
   return !plan.brief;
 }
 
+function describeFreeze({ phase, freeze_time: freeze, deadline_time: deadline }) {
+  return phase !== "build" ? "They have stopped" : freeze >= deadline ? "At the deadline" : formatDay(freeze);
+}
+
 function showTime() {
-  const { brief, idea } = plan;
+  const { brief } = plan;
   find("page-tonight").classList.toggle("first-use", isFirstUse());
   find("side").hidden = true;
   find("news").hidden = true;
   find("home").className = isFirstUse() ? "for-readers" : "home";
   find("home-acts").hidden = !brief;
-  if (find("night")) find("night").hidden = !brief;
   find("time-left").textContent = brief ? describeLeft(brief.deadline_time) : "Which hackathon?";
   const hoursLeft = brief ? (brief.deadline_time - Date.now() / 1000) / 3600 : Infinity;
   find("side-left").textContent = brief && hoursLeft > 0 && hoursLeft <= 6 ? describeLeft(brief.deadline_time) : "";
   find("side-left").classList.toggle("soon", brief && hoursLeft > 0 && hoursLeft <= 6);
   find("hack-name").textContent = brief ? `${brief.name}, submit by ${formatDay(brief.deadline_time)}` : "";
-  const summary = idea ? `${idea.name}: ${idea.one_line}` : brief ? "No idea chosen yet." : "";
-  redraw("hack-idea", summary, () => {
-    if (summary.length <= 180) return [summary];
-    const link = Object.assign(makeElement("a", "", "Read the idea"), { href: "#/idea" });
-    return [`${Array.from(summary).slice(0, 160).join("").trimEnd()}… `, link];
-  });
   const horizon = find("horizon");
-  if (horizon) {
-    horizon.hidden = !brief;
-    if (brief) {
-      horizon.style.setProperty("--now", getPlace(Date.now() / 1000));
-      horizon.dataset.running = String(isJobRunning());
-    }
-  }
+  horizon.hidden = !brief;
   if (!brief) return;
-  const night = find("night");
-  if (night) {
-    for (const [name, value] of [["--now", getPlace(Date.now() / 1000)], ["--freeze", getPlace(brief.freeze_time)]]) night.style.setProperty(name, value);
-  }
-  const untilTheEnd = brief.freeze_time >= brief.deadline_time;
-  find("mark-freeze").textContent = brief.phase !== "build" ? "New features have stopped" : untilTheEnd ? "New features until the deadline" : `New features stop ${formatDay(brief.freeze_time)}`;
-  find("mark-freeze").hidden = brief.phase === "over";
+  horizon.style.setProperty("--now", getPlace(Date.now() / 1000));
+  horizon.dataset.running = String(isJobRunning());
 }
 
 function showLid() {
@@ -334,18 +320,17 @@ function makeWaitingMeta(item) {
 }
 
 function makeWaiting(item) {
-  const row = makeElement("li", "row"), icon = makeIcon("person"), words = makeElement("div", "words"), link = makeElement("a"), [title, more] = describeWaiting(item);
-  icon.classList.add("tone-warn");
+  const row = makeElement("li", "row"), words = makeElement("div", "words"), link = makeElement("a"), [title, more] = describeWaiting(item);
   link.href = `#/${item.page}`;
   link.title = more || title;
-  link.append(makeElement("b", "", title));
+  link.append(title);
   link.addEventListener("click", (event) => {
     event.preventDefault();
     goTo(item.page, () => findWaiting(item));
   });
   const meta = makeWaitingMeta(item);
   words.append(link, ...(meta ? [makeElement("span", "detail", meta)] : []));
-  row.append(icon, words, makeWaitingAct(item));
+  row.append(words, makeWaitingAct(item));
   return row;
 }
 
@@ -365,11 +350,11 @@ function showWaiting() {
     if (!waiting.length) return [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")];
     const items = [];
     if (mine.length) {
-      items.push(makeElement("li", "small hint", "You"));
+      if (free.length) items.push(makeElement("li", "small hint", "You"));
       items.push(...shorten("waiting-mine", mine.map(makeWaiting), 3));
     }
     if (free.length) {
-      items.push(makeElement("li", "small hint", "Nobody yet"));
+      if (hasTeammates()) items.push(makeElement("li", "small hint", "Nobody has these yet"));
       items.push(...shorten("waiting-free", free.map(makeWaiting), 3));
     }
     if (others.length) {
@@ -462,7 +447,6 @@ async function chooseFeaturesUntil() {
   if (await openDialog("Until when do the agents build new features?", said, "Save for the team", field)) await act("features-until", { hours: Number(field.value) });
 }
 
-find("mark-freeze").addEventListener("click", chooseFeaturesUntil);
 find("allow-early").addEventListener("click", async () => {
   if (await askPerson("Do the rules allow code from before the start?", "Yes, start building", "Read them once more first. If they don't, commits from today can disqualify you.")) act("early", { on: true });
 });
@@ -470,6 +454,7 @@ find("allow-early").addEventListener("click", async () => {
 // What people need less often on the Overview. It has no head, so its three dots stand beside the time.
 PAGE_MENUS.tonight = () => [
   !plan.goal && plan.brief?.phase === "build" && { name: "Go for first place", detail: "Compare, improve, and repeat until you lead", icon: "rank", work: startFirst },
+  plan.brief && plan.brief.phase !== "over" && { name: "When new features stop", detail: describeFreeze(plan.brief), icon: "clock", work: chooseFeaturesUntil },
   hasTeammates() && { name: "Set your status", detail: "Your team sees what you do by hand", icon: "edit", work: () => openForm("doing-dialog") },
   { name: "Autopilot settings", icon: "settings", work: openPilotSettings },
 ];

@@ -347,12 +347,16 @@ def test_gits_own_words_are_one_click_away(real_page):  # noqa: F811
 def test_the_team_chooses_until_when_features_are_built(project, real_page):  # noqa: F811
     page = real_page
     page.go("tonight")
-    page.get_by_role("button", name="New features stop").click()
+    menu = page.get_by_role("button", name="More on the page Overview")
+    menu.click()
+    page.get_by_role("button", name="When new features stop").click()
     window = page.get_by_role("dialog")
     assert "the video and the form come first" in window.inner_text()
     window.get_by_label("New features stop").select_option("No stop: build until the deadline")
     window.get_by_role("button", name="Save for the team").click()
-    page.get_by_role("button", name="New features until the deadline").wait_for()
+    page.wait_for_function("plan.brief.freeze_time >= plan.brief.deadline_time")
+    menu.click()
+    assert "At the deadline" in page.get_by_role("button", name="When new features stop").inner_text()
     assert get(project, "brief")["finish_hours"] == 0
 
 
@@ -645,7 +649,7 @@ def test_what_needs_a_person_has_one_button(project, real_page):  # noqa: F811
     save(project, "tasks", [{**TASK, "title": "Ask a doctor", "by_hand": True}])
     add_teammates(page)
     page.go("tonight")
-    row = page.locator("#waiting li", has_text="Ask a doctor")
+    row = page.locator("#waiting li.row", has_text="Ask a doctor")
     owner = lambda: next(task.get("person", "") for task in read_tasks(read_board(project)).values() if task["title"] == "Ask a doctor")
     row.get_by_role("button", name="I'll do it").click()
     row.get_by_role("button", name="Mark as done").wait_for()
@@ -654,6 +658,7 @@ def test_what_needs_a_person_has_one_button(project, real_page):  # noqa: F811
     row.get_by_role("button", name="I'll do it").wait_for()
     assert not owner()
     page.evaluate("() => { const next = structuredClone(plan); next.tasks.find((task) => task.title === 'Ask a doctor').person = 'ravi'; showEverything(next); }")
+    page.get_by_text("Your teammates (1)").click()
     assert "Needs ravi" in row.inner_text() and row.get_by_role("button").count() == 0
 
 

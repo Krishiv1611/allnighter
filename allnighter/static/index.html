@@ -46,20 +46,18 @@
 
     <!-- ==================== Now ==================== -->
     <div id="page-tonight" class="page" hidden>
-      <div id="horizon" class="horizon" aria-hidden="true"><i></i></div>
-      <header id="home" class="home">
-        <div class="words">
+      <div class="hero">
+        <div id="horizon" class="horizon" aria-hidden="true"></div>
+        <header id="home" class="home">
           <p id="hack-name" class="small hack-name"></p>
           <h1 id="time-left"></h1>
-          <p id="hack-idea" class="lead"></p>
-        </div>
-        <div id="home-acts" class="buttons"><button id="mark-freeze" type="button" class="quiet" title="Choose another moment"></button></div>
-      </header>
+          <div id="home-acts"></div>
+        </header>
+        <div class="now-slot"></div>
+      </div>
       <div id="join-slot" class="team-slot"></div>
 
       <div id="next-row" class="now-flow stack">
-        <div class="now-slot"></div>
-
         <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
           <h2 id="setup-title" class="for-readers">Your first steps</h2>
           <ol id="setup-steps">
@@ -414,21 +412,22 @@
       <p id="rank-result" class="result bad" role="status"></p>
       <div id="rank-blank" hidden><button id="start-rank" type="button">Compare with the rivals</button></div>
       <div id="rank-block" class="stack" hidden>
+        <section class="box" aria-labelledby="gaps-title">
+          <header><h2 id="gaps-title">Where points are missing</h2><span class="detail push"><i class="key ours"></i> We <i class="key best"></i> Best rival</span></header>
+          <ul id="gaps" class="pad gaps"></ul>
+        </section>
         <section class="box" aria-labelledby="raise-title">
           <header><h2 id="raise-title">What would raise us most</h2></header>
           <div class="pad"><h3 id="raise-name" class="big"></h3><p id="raise-text"></p></div>
           <details id="weak-block"><summary>What the AI judge found weak <span id="weak-count" class="count"></span></summary><div class="pad"><ul id="weak" class="plain-list"></ul></div></details>
         </section>
-        <section class="box" aria-labelledby="table-title">
-          <header><h2 id="table-title">Projects</h2></header>
-          <table>
-            <thead><tr><th scope="col" class="number">Place</th><th scope="col">Project</th><th scope="col" class="wide-only">Strongest point</th><th scope="col" class="number" id="bare-head">Without video</th><th scope="col" class="number">Points</th></tr></thead>
-            <tbody id="rivals"></tbody>
-          </table>
-        </section>
-        <section class="box" aria-labelledby="gaps-title">
-          <header><h2 id="gaps-title">Where points are missing</h2><span class="detail push"><i class="key ours"></i> We <i class="key best"></i> Best rival</span></header>
-          <ul id="gaps" class="pad gaps"></ul>
+        <section class="box" aria-label="All projects">
+          <details id="projects"><summary id="projects-title"></summary>
+            <table>
+              <thead><tr><th scope="col" class="number">Place</th><th scope="col">Project</th><th scope="col" class="wide-only">Strongest point</th><th scope="col" class="number" id="bare-head">Without video</th><th scope="col" class="number">Points</th></tr></thead>
+              <tbody id="rivals"></tbody>
+            </table>
+          </details>
         </section>
         <section id="leaders-block" class="box" aria-label="What the strongest rivals have" hidden>
           <details><summary>What the strongest rivals have <span id="leaders-count" class="count"></span></summary><ul id="leaders" class="list"></ul></details>
@@ -485,10 +484,7 @@
             <button id="submitted-undo" type="button" class="quiet">It isn't submitted yet</button>
           </div>
         </section>
-        <section class="box" aria-labelledby="met-title">
-          <header><h2 id="met-title">Ready to submit?</h2><span id="ready-count" class="detail push"></span></header>
-          <ul id="met" class="list"></ul>
-        </section>
+        <div id="met" class="stack"></div>
         <section id="final-block" class="box" aria-labelledby="final-title" hidden>
           <header><h2 id="final-title">What a new visitor runs into</h2></header>
           <ul id="final-list" class="list"></ul>
@@ -710,6 +706,10 @@
             <summary>Is that safe?</summary>
             <p class="pad hint">Allnighter looks for keys in the commits first, joins what your teammates pushed, and never replaces anything. If something stops it, you find the reason on the page Overview.</p>
           </details>
+        </section>
+        <section class="box" aria-labelledby="remind-title">
+          <header><h2 id="remind-title">Reminders</h2></header>
+          <label class="pad row"><span class="words">Remind me of what only I can do<span class="detail">At most every two hours, and not at night unless the deadline is near.</span></span><input id="reminds" class="toggle" type="checkbox"></label>
         </section>
         <section id="shares-row" class="box" aria-labelledby="shares-title" hidden>
           <header><h2 id="shares-title">What teammates can see</h2></header>

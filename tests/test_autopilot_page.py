@@ -217,5 +217,5 @@ def test_no_page_scrolls_sideways_on_a_phone(project, real_page):  # noqa: F811
         assert page.evaluate("document.documentElement.scrollWidth") <= 390, name
         if name == "tonight":
             assert page.locator("#now-title").bounding_box()["y"] < 844
-            page.get_by_role("link", name="Read the idea").click()
+            page.go("idea")
             page.locator("#page-idea .lead", has_text=long_idea).wait_for()

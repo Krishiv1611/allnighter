@@ -1,6 +1,6 @@
 // The page "Rank": how an AI judge compares us with the rivals, and what would raise us.
 
-const RANK_LEAD = "An estimate by AI agents, not by the judges";
+const RANK_LEAD = "An estimate by AI agents, not by the judges.";
 
 // ---------- Our score over time ----------
 
@@ -82,7 +82,7 @@ function makeGap(gap) {
   if (matching.length) {
     const sub = makeElement("span", "detail");
     matching.slice(0, 2).forEach((t, idx) => {
-      if (idx) sub.append(" · ");
+      if (idx) sub.append(", ");
       const link = makeElement("a", "", t.title);
       link.href = `#/build/${t.id}`;
       sub.append(link);
@@ -126,6 +126,7 @@ function showProjects(ranking, isBare) {
   const bare = ranking.without_video, us = plan.title || plan.idea?.name || "Our project";
   const table = isBare ? [...ranking.table].sort((one, other) => bare.totals[other.name] - bare.totals[one.name]) : ranking.table;
   find("bare-head").hidden = !bare;
+  find("projects-title").textContent = `All ${table.length} projects`;
   redraw("rivals", [table, bare, us], () => shorten("rivals", table.map((entry, index) => {
     const isUs = entry.name === "us", row = makeElement("tr", isUs ? "us" : ""), name = makeElement("td");
     name.append(isUs ? makeElement("b", "", `${us} (you)`) : makeProjectLink(entry.name));
@@ -171,13 +172,11 @@ function showRank() {
   const isBare = Boolean(ranking.without_video && !plan.video); // the video is made at the very end, so until then its points say nothing about our work
   const shown = isBare ? ranking.without_video : ranking;
   const place = `${ordinal(shown.rank)} of ${ranking.of}`;
-  const videoNote = isBare ? "video not counted yet" : "video counted";
-  tellHead("rank", place, `${RANK_LEAD} · ${videoNote}${ranking.is_old ? " · code changed since" : ""}`);
-  const lead = find("page-rank").querySelector(".page-head .lead");
-  lead.classList.toggle("tone-warn", Boolean(ranking.is_old));
+  tellHead("rank", place, [RANK_LEAD, isBare && "The video doesn't count yet.", ranking.is_old && "The code changed since then."].filter(Boolean).join(" "));
   showRaise(ranking);
   showProjects(ranking, isBare);
   const sortedGaps = [...ranking.gaps].sort((a, b) => pointsToWin(b) - pointsToWin(a));
+  find("gaps").closest("section").hidden = !sortedGaps.length;
   redraw("gaps", sortedGaps, () => shorten("gaps", sortedGaps.map(makeGap), 5));
   showLeaders();
   find("rank-text").textContent = describeRank(ranking, isBare);

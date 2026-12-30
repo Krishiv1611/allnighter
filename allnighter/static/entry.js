@@ -5,45 +5,110 @@ function describeVideoFile() {
   return !video ? "Allnighter has made no video yet." : pictures.video ? "The video is on this laptop: .allnighter/video/final.mp4" : describeVideoPlace(video);
 }
 
-// ---------- The list of what the rules ask for ----------
+// ---------- The points of the entry, sorted by who can do them ----------
 
-const ENTRY_STATES = { // the icon, its colour, and the word
-  verified: ["done", "good", "Verified"], written: ["done", "good", "Written"], made: ["done", "good", "Made"], claimed: ["chat", "muted", "Claimed"],
-  missing: ["warn", "warn", "Missing"], untested: ["warn", "warn", "Not tested"], broken: ["bad", "bad", "Doesn't work"],
-};
+const SETTLED = ["opened", "confirmed", "needless"];
+const ASK_FOR_ANSWERS = "Answer the organisers' rules that nobody has answered yet: allnighter answer";
 
-// An agent wrote these answers. Only a link that opened for a stranger counts as verified.
-function describeRule({ name, answer, state }) {
-  const isVideo = /\bvideo\b/i.test(name);
-  const said = { opened: "Opens for a new visitor:", broken: "Doesn't open for a new visitor:", said: "The agent says:", missing: "Nobody has answered this yet." }[state];
-  return { name: capitalize(name), state: { opened: "verified", broken: "broken", said: "claimed", missing: "missing" }[state], detail: `${said} ${answer}`.trim() + (isVideo && state !== "opened" ? `${/[.!?]$/.test(answer || said) ? "" : "."} ${describeVideoFile()}` : "") };
+function describeAnswer({ kind, answer, state, by, why }) {
+  if (state === "needless") return `${describePerson(by)} left it out: ${why}`;
+  if (state === "confirmed") return `${describePerson(by)} confirmed it${answer ? `: ${answer}` : ""}`;
+  if (state === "missing") return kind === "video" ? describeVideoFile() : "";
+  return `${{ opened: "Opens for a new visitor:", broken: "Doesn't open for a new visitor:", said: "An agent says:" }[state]} ${answer}`;
 }
 
-function describeVisit(final) {
-  const name = "Works for a new visitor";
-  if (!final) return { name, state: "untested", test: true, detail: "Allnighter opens your public repository and every link, and installs a fresh copy." };
-  if (final.is_old) return { name, state: "untested", test: true, detail: `The code changed since the last test, ${describeAgo(final.time)}.` };
-  if (final.problems.length) return { name, state: "broken", test: true, detail: `${countProblems(final.problems.length)}. They stand below.` };
-  return { name, state: "verified", detail: "A new visitor can open, install and try everything." };
+function isAskedForAnswers() {
+  return plan.talk.some(({ text, state }) => text === ASK_FOR_ANSWERS && state === "working");
 }
 
+async function settleRules(rules, said, why = "") {
+  const ids = rules.map(({ id }) => id);
+  if (await act("rule", { ids, why })) showToast(said, () => act("rule", { ids, undo: true }));
+}
+
+async function confirmBans(bans) {
+  const list = makeElement("ul", "plain-list");
+  list.append(...makeItems(bans.map(({ name, answer }) => `${capitalize(name)}${answer ? `. An agent says: ${answer}` : ""}`)));
+  if (await openDialog("Does your project keep to all of these?", "", "Yes, all of them", list)) settleRules(bans, `You confirmed ${bans.length} rules.`);
+}
+
+async function leaveOutRule(rule) {
+  const field = makeElement("input");
+  field.maxLength = 300;
+  field.setAttribute("aria-label", "Why you don't need it");
+  field.placeholder = "Only finalists need it";
+  if (!await openDialog("Why don't you need it?", capitalize(rule.name), "Leave it out", field)) return;
+  if (field.value.trim()) settleRules([rule], "It doesn't count any more.", field.value.trim());
+  else tellPerson("Write the reason, so that your team knows it too.");
+}
+
+// Each point: its group, one sentence, and the one thing to do about it.
 function listEntry() {
-  const { answers, submission, video, online, brief, final } = plan, names = answers.map(({ name }) => name).join(" ");
-  const rows = answers.map(describeRule);
-  if (brief && brief.video_seconds !== 0 && !/\bvideo\b/i.test(names)) rows.push({ name: "Video", state: video ? "made" : "missing", detail: describeVideoFile() });
-  if (!/\b(live|demo|deployed|online|url)\b/i.test(names) && (online || plan.demo)) rows.push({ name: "Live link", state: online ? "claimed" : "missing", detail: online ? `Saved by your team: ${online}` : "The project runs only on a laptop. Put it online on the page Tests." });
-  rows.push({ name: "Answers for the form", state: submission?.text ? "written" : "missing", detail: submission?.text ? "Read them once yourself. An agent wrote them." : "An agent writes them when the video is ready." });
-  rows.push(describeVisit(final));
-  return rows;
+  const { answers, submission, video, online, brief, final, submitted } = plan, names = answers.map(({ name }) => name).join(" ");
+  const test = (name) => ({ name, work: () => startWork("final") }), bans = [], rows = [];
+  for (const rule of answers) {
+    const row = { name: capitalize(rule.name), detail: describeAnswer(rule), rule }, confirm = { name: "Confirm", work: () => settleRules([rule], "You confirmed it.") };
+    if (rule.kind === "handing") rows.push({ ...row, group: "last", detail: "You press Submit yourself. No agent ever does.", isDone: Boolean(submitted), isExtra: true });
+    else if (SETTLED.includes(rule.state)) rows.push({ ...row, group: "done", isDone: true });
+    else if (rule.state === "broken") rows.push({ ...row, group: "you", button: test("Test again") });
+    else if (rule.kind === "forbids") bans.push(rule);
+    else if (rule.state === "said" || rule.kind === "person") rows.push({ ...row, group: "you", button: confirm });
+    else rows.push({ ...row, group: rule.kind === "video" ? "last" : "agents", button: rule.kind === "video" && { name: "Open", href: "#/video" } });
+  }
+  if (bans.length === 1) rows.push({ name: capitalize(bans[0].name), detail: describeAnswer(bans[0]), rule: bans[0], group: "you", button: { name: "Confirm", work: () => settleRules(bans, "You confirmed it.") } });
+  if (bans.length > 1) rows.push({ name: `${bans.length} rules forbid something`, detail: "Read them once, and say that your project keeps to them.", count: bans.length, group: "you", button: { name: "Read them", work: () => confirmBans(bans) } });
+  if (!/\b(live|deployed|online|hosted|url)\b/i.test(names) && (online || plan.demo)) rows.push({ name: "Live link", isDone: Boolean(online), detail: online || "The project runs only on a laptop.", group: "you", button: { name: "Put it online", href: "#/check" } });
+  if (brief.video_seconds !== 0 && !/\bvideo\b/i.test(names)) rows.push({ name: "Video", isDone: Boolean(video), detail: describeVideoFile(), group: "last", button: { name: "Open", href: "#/video" } });
+  rows.push({ name: "Answers for the form", isDone: Boolean(submission?.text), detail: submission?.text ? "An agent wrote them, so read them once yourself." : "An agent writes them when the video is ready.", group: "last" });
+  rows.push(describeVisit(final, test));
+  return rows.map((row) => (row.isDone ? { ...row, group: "done" } : row));
 }
 
-function makeEntryRow({ name, state, detail, test }, canTest) {
-  const [icon, tone, word] = ENTRY_STATES[state], label = makeLabel(word, tone === "muted" ? "" : tone);
-  const actBtn = test && canTest ? makeButton("Test as a new visitor", () => startWork("final"))
-    : name === "Video" && state === "missing" ? Object.assign(makeElement("a", "button", "Open"), { href: "#/video" })
-    : name === "Live link" && state === "missing" ? Object.assign(makeElement("a", "button", "Open"), { href: "#/check" })
-    : null;
-  return makeResult(icon, tone, name, detail, label, ...(actBtn ? [actBtn] : []));
+function describeVisit(final, test) {
+  const row = { name: "Works for a new visitor", group: "agents" };
+  if (!final) return { ...row, button: test("Test it"), detail: "Allnighter opens every link and installs a fresh copy." };
+  if (final.is_old) return { ...row, button: test("Test again"), detail: `The code changed since the last test, ${describeAgo(final.time)}.` };
+  if (final.problems.length) return { ...row, button: test("Test again"), detail: `${countProblems(final.problems.length)}. They stand below.` };
+  return { ...row, isDone: true, detail: "A new visitor can open, install and try everything." };
+}
+
+function makeEntryRow({ name, detail, rule, button, isDone, isExtra }, canTest) {
+  const row = makeElement("li", "row"), words = makeElement("div", "words"), actions = [];
+  words.append(makeElement("span", "", name), ...(detail ? [makeElement("span", "detail", detail)] : []));
+  if (button?.href) actions.push(Object.assign(makeElement("a", "button", button.name), { href: button.href }));
+  else if (button && (canTest || !button.name.startsWith("Test"))) actions.push(makeButton(button.name, button.work));
+  if (rule && !isExtra) actions.push(makeMore(`More about: ${name}`, () => (isDone
+    ? [rule.state !== "opened" && { name: "Open again", icon: "undo", work: () => act("rule", { ids: [rule.id], undo: true }) }].filter(Boolean)
+    : [{ name: "We don't need it", detail: "You say why", icon: "close", work: () => leaveOutRule(rule) }])));
+  row.append(words, ...(rule?.state === "opened" ? actions.slice(1) : actions));
+  return row;
+}
+
+function makeEntryBoxes(rows, canTest) {
+  const boxes = [["you", "For you"], ["agents", "For the agents"], ["last", "At the very end"]].map(([group, title]) => {
+    const own = rows.filter((row) => row.group === group), list = makeElement("ul", "list");
+    if (!own.length) return null;
+    list.append(...shorten(`entry-${group}`, own.map((row) => makeEntryRow(row, canTest)), 5));
+    const box = makeBox(title, list);
+    if (group === "agents" && isAskedForAnswers()) box.firstChild.append(makeElement("span", "detail push", "An agent looks for the answers"));
+    else if (group === "agents" && own.some(({ rule }) => rule) && getChosenAgent()) {
+      const ask = makeButton("Let an agent answer these", () => waitWith(ask, "Asking...", async () => {
+        if (await act("talk", makeTalkData(ASK_FOR_ANSWERS, "do"))) showToast("An agent looks for the answers. It tells you on the page Ask.");
+      }), "quiet push");
+      box.firstChild.append(ask);
+    }
+    return box;
+  });
+  const done = rows.filter((row) => row.group === "done");
+  if (done.length) {
+    const box = makeElement("section", "box"), details = makeElement("details"), list = makeElement("ul", "list");
+    details.id = "entry-done";
+    details.append(makeElement("summary", "", `Show the ${done.length} finished ${done.length === 1 ? "point" : "points"}`), list);
+    list.append(...done.map((row) => makeEntryRow({ ...row, button: null }, canTest)));
+    box.append(details);
+    boxes.push(box);
+  }
+  return boxes.filter(Boolean);
 }
 
 function isNearTheEnd() {
@@ -51,13 +116,12 @@ function isNearTheEnd() {
 }
 
 function showSubmission() {
-  const { submission, submitted, final, jury, step } = plan, rows = listEntry();
-  const goodCount = rows.filter(({ state }) => ENTRY_STATES[state][1] === "good").length;
-  const isReady = rows.every(({ state }) => ["verified", "written", "made", "claimed"].includes(state));
-  tellHead("submit", submitted ? "Submitted" : `${goodCount} of ${rows.length} ready`, submitted ? "Keep the project online until the winners are named." : "You submit it yourself. No agent ever does");
-  find("ready-count").textContent = `${goodCount} of ${rows.length}`;
+  const { submission, submitted, final, jury, step, brief } = plan, rows = brief ? listEntry() : [];
+  const size = (list) => list.filter(({ isExtra }) => !isExtra).reduce((sum, { count = 1 }) => sum + count, 0); // the last press isn't a point
+  const total = size(rows), done = size(rows.filter(({ isDone }) => isDone)), isReady = Boolean(brief) && done === total;
+  tellHead("submit", submitted ? "Submitted" : !brief ? "Submit" : isReady ? "Ready to submit" : `${done} of ${total} ready`, submitted ? "Keep the project online until the winners are named." : "You submit it yourself. No agent ever does.");
   const canTest = !(hasCard("submit") && step === "final"); // the card has this button
-  redraw("met", [rows, canTest], () => rows.map((row) => makeEntryRow(row, canTest)));
+  redraw("met", [rows, canTest, getChosenAgent(), isAskedForAnswers()], () => (brief ? makeEntryBoxes(rows, canTest) : [makeBlank("rules", "No rules yet", "An agent reads the hackathon's page first. Then this page shows what you must submit.")]));
 
   placeButton("submit", "open-submitted");
   find("open-submitted").hidden = !plan.brief || Boolean(submitted) || !(isReady || isNearTheEnd());

@@ -240,7 +240,7 @@ def test_a_teammate_who_stops_the_race_is_heard(flight, project):  # noqa: F811
 
 def test_tasks_are_shared_out_evenly(project):  # noqa: F811
     prepare(project, {**TASK, "person": "asha"}, *({**TASK, "title": f"Task {number}"} for number in range(3)), {**TASK, "title": "By hand", "by_hand": True})
-    assert share_out_tasks(project, ["asha", "ravi"]) == 3
+    assert share_out_tasks(project, ["asha", "ravi"]) == 5, "the three free ones, and two that only people can do"
     tasks = read_tasks(read_board(project)).values()
     people = [task.get("person", "") for task in tasks if not task.get("by_hand")]
     assert sorted(people) == ["asha", "asha", "ravi", "ravi"]

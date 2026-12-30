@@ -13,6 +13,9 @@
   --good: #4cd07d;
   --warn: #ffb340;
   --bad: #ff6961;
+  --dawn: #ffd6aa;      /* the light of the horizon on the first page, and nothing else */
+  --ember: #ff8c46;
+  --dusk: #785aff;
 
   /* Derived aliases built strictly from the palette above */
   --subtle: var(--overlay);
@@ -196,6 +199,7 @@ details[open] > summary::before { rotate: 45deg; }
 
 .list > li { overflow-wrap: anywhere; padding: 12px 0; border-top: 1px solid var(--line); }
 .list > li:last-child { border-bottom: 1px solid var(--line); }
+.list > .hint { max-width: none; }
 .row { display: flex; align-items: center; gap: 12px; }
 .row > .words { flex: 1; min-width: 0; }
 .row > .icon { width: 18px; height: 18px; }

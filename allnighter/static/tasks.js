@@ -221,6 +221,7 @@ function showTaskHead() {
 function showPlanTasks() {
   const { tasks, queue } = plan, showsMine = tasksShown === "mine" && hasTeammates();
   find("push").checked = plan.pushes;
+  find("reminds").checked = plan.reminds;
   showTaskHead();
   showTaskPanel();
   find("tasks-block").hidden = !plan.idea && !tasks.length; // what the rules ask of people is known before the idea
@@ -494,3 +495,4 @@ find("task-agent").addEventListener("click", () => {
 
 connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "The task is in the plan.");
 find("push").addEventListener("change", () => act("push", { on: find("push").checked }));
+find("reminds").addEventListener("change", () => act("remind", { on: find("reminds").checked }));
