@@ -1,0 +1,92 @@
+/* People, Agents, Activity and Settings. The colours and the shared parts stand in style.css. */
+
+/* .stack and .columns have their own gaps, so the page's gap would come on top */
+.page > .stack > * { margin-top: 0; }
+.page > .now-slot + *, .team-slot:is(:empty, :has(> [hidden])) + .stack { margin-top: 0; }
+dialog > h2 { margin-bottom: 12px; }
+
+/* ---------- People ---------- */
+
+.person-agents { color: var(--muted); text-align: right; }
+
+/* ---------- Agents: what they did last ---------- */
+
+.box > .notice, .box > .list.notice:not(:empty) { padding: 10px 16px; }
+.box > details + details { border-top: 1px solid var(--line-soft); }
+#shared-title { padding-bottom: 0; }
+.task-choice { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.task-choice select { flex: 1; width: 340px; min-width: 0; }
+.goal { display: grid; gap: 8px; }
+.goal .long { font-weight: 400; }
+.goal + .tests:not(:empty) { border-top: 1px solid var(--line-soft); }
+.timeline .about { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 0.8125rem; }
+.timeline .about b { color: var(--text); }
+.timeline .about time { margin-left: auto; white-space: nowrap; }
+.timeline .text { margin-top: 2px; white-space: pre-wrap; }
+.timeline .text.long { max-height: 6em; overflow: auto; }
+.timeline details pre { max-height: 240px; overflow: auto; }
+.handoff { display: grid; gap: 12px; }
+#handoff { max-height: 45vh; overflow: auto; }
+.command { display: flex; align-items: center; gap: 12px; }
+.command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#copy { min-width: 88px; }
+
+/* ---------- Activity ---------- */
+
+.tokens-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-bottom: 8px; }
+.days { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 2px; height: 96px; margin-top: 20px; border-bottom: 1px solid var(--control); }
+.days li { display: flex; align-items: end; justify-content: center; border-radius: 4px 4px 0 0; }
+.days li:is(:hover, :focus-visible) { background: var(--subtle); }
+.days i { width: min(100%, 36px); min-height: 1px; border-radius: 4px 4px 0 0; background: var(--main); }
+.days li:is(:hover, :focus-visible) i { background: var(--main-over); }
+.days-ends { display: flex; justify-content: space-between; margin: 4px 0; color: var(--muted); font-size: 0.75rem; }
+#days .hint { max-width: none; }
+.feed a { color: var(--text); text-decoration: none; }
+.feed a:hover { color: var(--link); text-decoration: underline; }
+.feed-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.feed-facts { display: flex; flex: none; align-items: center; gap: 4px 12px; color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.feed-facts time { min-width: 84px; text-align: right; }
+.feed .blank { border: 0; }
+#steps-box table { min-width: 620px; } /* on a phone it scrolls inside its own box */
+.bar-cell { width: 30%; min-width: 80px; }
+.bar-cell .bar { margin-top: 7px; }
+
+/* ---------- Settings ---------- */
+
+.settings { max-width: 760px; }
+.settings .pad.row { padding-block: 12px; }
+.box > .pad.row + :is(.pad.row, details) { border-top: 1px solid var(--line-soft); }
+label.row { font-weight: 400; cursor: pointer; }
+/* A checkbox that looks like the switch at the top of the page */
+.toggle:is(input) { appearance: none; position: relative; width: 28px; height: 16px; border-radius: 99px; background: var(--control); cursor: pointer; transition: background 0.15s; }
+.toggle::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--canvas); transition: translate 0.15s; }
+.toggle:checked { background: var(--good); }
+.toggle:checked::after { translate: 12px; }
+.models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 20px 32px; margin-top: 16px; }
+.models section { display: grid; align-content: start; }
+.step-models section { margin-top: 16px; }
+.choice { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 4px 8px; margin-top: 10px; }
+.choice b, .choice .result { grid-column: 1 / -1; }
+.choice label { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+.choice select { width: 100%; min-width: 0; margin-top: 2px; }
+.choice .own select { border-color: var(--link); background: var(--link-soft); }
+.step-model { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 28px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.step-model > b { grid-column: 1 / -1; }
+.step-model .choice { margin-top: 4px; }
+.step-model .choice b { color: var(--muted); font-weight: 400; }
+
+/* ---------- Narrow: a phone, or a page beside a panel ---------- */
+
+@container main (max-width: 620px) {
+  .feed .row { flex-wrap: wrap; }
+  .feed-facts { flex-wrap: wrap; width: 100%; padding-left: 36px; }
+  .feed-facts time { min-width: 0; margin-left: auto; }
+  .person-agents .detail { display: none; }
+  .person-agents { max-width: 34%; }
+  .task-choice { flex: 1 1 100%; margin: 0; }
+}
+@media (forced-colors: active) {
+  .toggle:is(input) { border: 1px solid; }
+  .toggle::after { background: ButtonText; }
+  .toggle:checked::after, .days i { background: Highlight; }
+}

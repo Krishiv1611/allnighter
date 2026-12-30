@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from allnighter import checks, hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board, read_rows, say_active
-from allnighter.hackathon import add_note, read_begin, save
+from allnighter.hackathon import add_note, read_begin, save, take_next
 from allnighter.jobs import Worker
 from allnighter.rival_lists import CLOSED, read_file
 from allnighter.settings import read_settings
@@ -165,6 +165,47 @@ def test_tasks_can_be_added_given_finished_and_dropped(project):
     assert (changed["person"], changed["agent"], changed["status"], changed["title"]) == ("asha", "codex", "done", "Login")
     press(app, "task/change", id=task["id"], status="dropped")
     assert see(app)["tasks"] == []
+
+
+def test_a_dropped_task_can_come_back(project):
+    prepare(project, TASK)
+    app = open_app(project)
+    task_id = see(app)["tasks"][0]["id"]
+    assert see(app)["dropped"] == []
+    press(app, "task/change", id=task_id, status="dropped", result="Dropped by you")
+    assert see(app)["tasks"] == [] and [(task["id"], task["result"]) for task in see(app)["dropped"]] == [(task_id, "Dropped by you")]
+    press(app, "task/change", id=task_id, status="open", result="")
+    assert (see(app)["tasks"][0]["status"], see(app)["tasks"][0]["result"], see(app)["dropped"]) == ("open", "", [])
+    put(project, f"task/{task_id}", {**get(project, f"task/{task_id}"), "idea": "An earlier idea"})
+    press(app, "task/change", id=task_id, status="dropped")
+    assert see(app)["dropped"] == [], "nobody wants the tasks of an idea that we left"
+
+
+def test_a_person_starts_this_very_task(project, worker):
+    """"Build the next task" does what the plan needs first, for example a repair. This button does what it stands on."""
+    prepare(project, {**TASK, "title": "Mine", "first": False, "person": "me"}, {**TASK, "title": "That one", "first": False, "agent": "codex"}, {**TASK, "title": "Mine too", "first": False, "person": "me"})
+    put(project, "check", {"problems": ["The tests fail"], "passed": [], "skipped": [], "code_version": "x", "time": 1})
+    app = open_app(project, worker)
+    ids = {task["title"]: task["id"] for task in see(app)["tasks"]}
+    press(app, "start", what="task", id=ids["That one"], agent="claude")
+    assert worker.started == [["run", "--rounds", "1", "--mine", "--agents", "claude"]]
+    assert take_next(project, "me", "claude", mine=True)[1]["title"] == "That one", "its own tasks from before wait"
+    worker.started = None
+    assert "is on another task: That one" in press(app, "start", 400, what="task", id=ids["Mine"], agent="claude")["detail"]
+    press(app, "free", name=ids["That one"])
+    claim(project, f"claim/{ids['Mine']}", "asha/codex", 60)
+    assert "asha/codex is on it" in press(app, "start", 400, what="task", id=ids["Mine"], agent="claude")["detail"]
+    press(app, "task/change", id=ids["Mine too"], by_hand=True)
+    assert "No agent" in press(app, "start", 400, what="task", id=ids["Mine too"], agent="claude")["detail"]
+    assert worker.started is None
+
+
+def test_the_main_path_comes_before_a_chosen_task(project, worker):
+    prepare(project, {**TASK, "title": "The heart", "first": True, "person": "me"}, {**TASK, "title": "Later", "first": False})
+    app = open_app(project, worker)
+    later = next(task for task in see(app)["tasks"] if task["title"] == "Later")
+    assert "main path comes first" in press(app, "start", 400, what="task", id=later["id"], agent="claude")["detail"]
+    assert worker.started is None and not get(project, f"task/{later['id']}").get("person"), "nothing changed"
 
 
 def test_a_person_can_take_a_task_from_the_agents_and_give_it_back(project):
@@ -639,7 +680,8 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}")
             go_to = lambda name: page.locator(f'#pages a[href="#/{name}"]').click()
-            page.get_by_role("link", name="Open Idea").click()  # the home page leads to the current step
+            page.get_by_role("button", name="More for this step").click()  # the home page leads to the current step
+            page.get_by_role("link", name="Open Idea").click()
             page.get_by_text("<img src=x onerror=alert(1)>").wait_for()  # shown as text, never run
             idea = page.locator(".idea", has_text="NightNurse")
             idea.get_by_role("button", name="Vote").click()
@@ -653,16 +695,17 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             page.locator("#page-idea .state a", has_text="Next: ").click()
             page.get_by_role("heading", name="Split the work").wait_for()
 
-            page.get_by_text("Add a task").click()
+            page.get_by_role("button", name="New task").click()
             page.get_by_label("What to do").fill("Login")
             page.get_by_label("How anyone can see that it's done").fill("It works")
             page.get_by_role("button", name="Add task").click()
-            page.get_by_role("heading", name="To do (1)").wait_for()
-            page.get_by_label('Which agent does "Login"').select_option("antigravity")
+            page.locator(".task button", has_text="Login").click()
+            page.locator("#task-agent").click()
+            page.locator("#open-menu").get_by_role("button", name="Antigravity").click()
             wait_for(lambda: any(task.get("agent") == "antigravity" for key, task in read_board(project).items() if key.startswith("task/")))
-            page.get_by_label('More for "Login"').click()
-            page.locator(".task", has_text="Login").get_by_role("button", name="Mark as done").click()
-            page.get_by_role("heading", name="Done (1)").wait_for()
+            page.get_by_label("More about this task").click()
+            page.get_by_role("button", name="Mark as done").click()
+            page.locator("#tasks-done .count", has_text="1").wait_for()
 
             go_to("team")
             page.get_by_label("Add a teammate, with their GitHub name").fill("asha")
@@ -681,7 +724,6 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
             for name in ("rules", "research", "check", "proof", "rank", "video", "submit", "tonight", "agents"):
                 go_to(name)
                 page.locator(f"#page-{name} h1").wait_for()
-            assert page.locator("#stars i").count() == 1
             page.get_by_text("Make a role of your own").click()
             page.get_by_label("Name, in one word").fill("tester")
             page.get_by_label("What it does").fill("break it.")
@@ -743,19 +785,19 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
     page.route("**/api/plan/open", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={}))
     for name in ("build", "video"):
         page.go(name)
-        asha = page.locator("#mates li").first
-        asha.wait_for()
-        seen = asha.locator("summary").inner_text()
-        assert all(words in seen for words in ("asha", "working", "Claude Code: Read a photo of a menu", "menu.py, <b>न.py and 2 more", "2 min ago")), "files are text, never HTML"
+        page.locator("#clashes li").wait_for()
         assert "live" not in page.locator("#together").inner_text().lower(), "news from another laptop is always a little old"
         assert page.locator("#clashes").inner_text() == "asha and you changed the same lines of menu.py: line 5. 2 min ago"
         assert "No contact with GitHub for 15 min" in page.locator("#together-old").inner_text()
+    page.go("tonight")
+    asha, ravi = page.locator("#mates li").nth(1), page.locator("#mates li").nth(2)
     asha.locator("summary").click()
     page.evaluate("refresh()")
-    assert "Their agent edited menu.py." in asha.locator("p").inner_text(), "it stays open"
+    seen = asha.inner_text()
+    assert all(words in seen for words in ("asha", "Claude Code: Read a photo of a menu, for", "Their agent edited menu.py.", "menu.py, <b>न.py and 2 more", "2 min ago")), "files are text, never HTML, and it stays open"
     page.go("build")
     assert "asha's Claude Code is on it. It edited menu.py 2 min ago" in page.locator("#task-list").inner_text()
-    ravi = page.locator("#mates li").nth(1)
+    page.go("tonight")
     assert "Save \"two\" allergies & more" in ravi.inner_text() and asha.get_by_role("button").count() == 0
     ravi.get_by_role("button", name="Go on with it").click()
     assert "Go on with ravi's work: Save two allergies?" in answer(page, "Go on with it")
@@ -766,13 +808,15 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
 def test_a_person_tells_the_team_what_they_do_by_hand_and_can_stop_sharing(project, real_page):
     page = real_page
     add_teammates(page)
-    page.go("team")
-    page.locator("#doing-title").click()
+    page.go("tonight")
+    page.get_by_role("button", name="Set your status").click()
     page.get_by_label("I'm working on").fill("The login <page>")
     page.get_by_role("button", name="Tell the team").click()
-    page.get_by_text("You: The login <page>").wait_for()
+    page.locator("#mates").get_by_text("By hand: The login <page>").wait_for()
+    page.get_by_role("button", name="Change your status").click()
     page.get_by_role("button", name="I'm done with it").click()
-    page.get_by_text("What are you doing by hand?").wait_for()
+    page.get_by_role("button", name="Set your status").wait_for()
+    page.go("settings")
     page.get_by_label("My teammates see what I ask my agents").uncheck()
     wait_for(lambda: read_settings(project)["quiet"])
 
@@ -815,7 +859,7 @@ def test_two_quick_presses_of_enter_are_one_message(project, real_page, monkeypa
     monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)
     page = real_page
     page.go("build")
-    page.get_by_role("button", name="Talk to an agent").click()
+    page.locator("#talk-open").click()
     page.get_by_label("What do you want?").fill("Add an export")
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")

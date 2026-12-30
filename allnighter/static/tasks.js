@@ -1,0 +1,437 @@
+// The page "Tasks": one list of who does what, and one task beside it. The address "#/build/3f2a" keeps which one is open.
+
+const KINDS = { feature: "Feature", design: "Design", fix: "Fix", evidence: "Evidence", submit: "Submit" };
+const TASK_STATES = { // the head of its box, its icon and its colour
+  person: ["Needs you", "person", "warn"], doing: ["In progress", "doing", "link"], todo: ["To do", "todo", ""], done: ["Done", "finished", "good"],
+};
+let tasksShown = localStorage.getItem("tasks-shown") || "all"; // or "mine"
+
+function getTaskState(task) {
+  return task.status === "done" ? "done" : task.holder ? "doing" : task.by_hand ? "person" : "todo";
+}
+
+function isMyTask(task) {
+  return task.person === plan.me || Boolean(task.holder?.startsWith(`${plan.me}/`));
+}
+
+function hasTeammates() {
+  return !plan.solo && plan.people.length > 1;
+}
+
+// Whoever began this task and stopped. Their work is saved, and somebody else can go on with it.
+function findLeftWork(task) {
+  return !task.holder && task.status === "open" && plan.together.teammates.find((mate) => mate.planned === task.id);
+}
+
+// ---------- What a person can do with a task ----------
+
+// One change that needs no question before it, because "Undo" takes it back. before: the values that it had.
+async function changeTask(task, data, said, before) {
+  const undo = before && (() => act("task/change", { id: task.id, ...before }));
+  if (await act("task/change", { id: task.id, ...data })) showToast(said, undo);
+}
+
+function describeMe() {
+  return plan.me === "me" ? "you" : plan.me;
+}
+
+// Whoever put the project online has its link at hand now. Later nobody remembers to write it down.
+async function finishByHand(task) {
+  if (task.by_hand && !plan.online && /online|deploy|\bhost|\blive\b/i.test(task.title)) {
+    const field = Object.assign(makeElement("input"), { maxLength: 500, placeholder: "https://menu-guard.vercel.app" });
+    field.setAttribute("aria-label", "The link");
+    if (!await openDialog("What is its link?", "Judges open it, and the agents put it into the README and the answers. Leave this empty if the task has no link.", "Finish the task", field)) return;
+    if (field.value.trim()) {
+      const said = (await act("online", { link: field.value }))?.said;
+      if (!said) return; // the page has said why
+      if (!said.startsWith("Saved. ")) return tellPerson(`${said} The task stays open until then.`);
+    }
+  }
+  await changeTask(task, { status: "done", result: `Marked as done by ${describeMe()}` }, `Done: ${task.title}`, { status: "open", result: "" });
+}
+
+async function dropTask(task) {
+  if (task.holder && !await askPerson(`Drop the task "${task.title}"?`, "Drop the task", `${describeHolder(task.holder)} is on it right now, and that work would be for nothing.`)) return;
+  await changeTask(task, { status: "dropped", result: `Dropped by ${describeMe()}` }, `Dropped: ${task.title}`, { status: "open", result: "" });
+}
+
+async function freeTask(task) {
+  if (await askPerson("Has this agent stopped?", "Free the task", "Then others may take it.")) await act("free", { name: task.id });
+}
+
+function giveTaskTo(task, name) {
+  const said = name ? `${name === plan.me ? "You have" : `${name} has`} this task now.` : "Nobody has this task now.";
+  if (name !== (task.person || "")) return changeTask(task, { person: name }, said, { person: task.person || "" });
+}
+
+function giveTaskToAgent(task, agent) {
+  if (agent !== (task.agent || "")) return changeTask(task, { agent }, agent ? `${getAgentName(agent)} does this task.` : "Any agent may do this task.", { agent: task.agent || "" });
+}
+
+async function doTaskNext(task) {
+  if (await act("task/next", { id: task.id })) showToast("The next free agent takes this task.");
+}
+
+function askAboutTask(task) {
+  closeTask();
+  openTalk(true);
+  const field = find("talk-text");
+  field.value = `About the task "${task.title}": `;
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
+  field.dispatchEvent(new Event("input")); // the field grows, and "Send" is on
+}
+
+// The agent that this task wants, if it's on this laptop. Otherwise the one that the person uses.
+function getTaskAgent(task) {
+  return plan.agents.some((agent) => agent.here && agent.id === task.agent) ? task.agent : getChosenAgent();
+}
+
+function startTask(task, button) {
+  return waitWith(button, "Starting...", () => act("start", { what: "task", id: task.id, agent: getTaskAgent(task) }));
+}
+
+function listTaskActions(task) {
+  if (task.status === "done") return [
+    { name: "Ask about this task", icon: "chat", work: () => askAboutTask(task) },
+    { name: "Open again", icon: "undo", work: () => changeTask(task, { status: "open" }, "This task is open again.", task.proof_kind ? undefined : { status: "done" }) },
+  ];
+  const isFree = !task.holder && !task.by_hand, hasButton = task.by_hand && (task.person || !hasTeammates());
+  return [
+    { name: "Ask about this task", icon: "chat", work: () => askAboutTask(task) },
+    isFree && plan.queue.includes(task.id) && task.id !== plan.next_task && { name: "Do this next", detail: "The next free agent takes it", icon: "tasks", work: () => doTaskNext(task) },
+    !hasButton && !task.proof_kind && { name: "Mark as done", icon: "done", work: () => finishByHand(task) },
+    task.by_hand && task.kind !== "submit" && { name: "Give it to the agents", icon: "spark", work: () => changeTask(task, { by_hand: false }, "The agents do this task now.", { by_hand: true }) },
+    Boolean(task.holder) && { name: "Free it", detail: "If its agent has stopped", icon: "undo", work: () => freeTask(task) },
+    null,
+    { name: "Drop", icon: "delete", danger: true, work: () => dropTask(task) },
+  ];
+}
+
+// ---------- The list ----------
+
+// "asha's Claude Code is on it. It edited menu.py 2 min ago". What our own agent does stands in its log.
+function tellHolder(element, task) {
+  const isOurJob = isJobRunning() && ["step", "autopilot"].includes(plan.job.name) && task.holder.startsWith(`${plan.me}/`);
+  element.append(`${describeHolder(task.holder)} is on it`);
+  if (isOurJob && plan.job.doing) element.append(`. ${plan.job.doing}`);
+  else addLast(element, task.holder);
+}
+
+// One muted line below the title: the thing about it that matters most now.
+function makeTaskLine(task, state) {
+  const line = makeElement("span", "detail"), left = findLeftWork(task);
+  if (state === "doing") {
+    line.classList.add("live-words");
+    tellHolder(line, task);
+  } else if (left) {
+    line.classList.add("notice");
+    line.append(`${left.name} began this and stopped`);
+  } else if (state === "done") line.append(task.result || "Done");
+  else if (state === "person") line.append(task.until ? `Until ${task.until}` : task.done_when);
+  else line.append(task.agent ? getAgentName(task.agent) : "Any agent");
+  return line;
+}
+
+function makeTask(task) {
+  const item = makeElement("li", "task"), row = makeButton("", () => openTask(task.id), "row"), words = makeElement("span", "words");
+  const state = getTaskState(task), [, icon, tone] = TASK_STATES[state], mark = makeIcon(icon);
+  mark.classList.add(`tone-${tone || "muted"}`);
+  row.id = `row-${task.id}`;
+  row.dataset.task = task.id;
+  if (task.id === getOpenTask()) row.setAttribute("aria-current", "true");
+  words.append(makeElement("b", "", task.title), makeTaskLine(task, state));
+  row.append(mark, words);
+  if (state === "todo" && task.id === plan.next_task) row.append(makeLabel("Next", "link"));
+  const kind = makeLabel(KINDS[task.kind] || task.kind);
+  kind.classList.add("wide-only");
+  row.append(kind);
+  if (hasTeammates()) row.append(makeFace(task.person), makeElement("span", "for-readers", task.person ? `Owner: ${describePerson(task.person)}` : "Nobody has it yet"));
+  item.append(row);
+  return item;
+}
+
+function makeTaskBox(state, tasks) {
+  const [title] = TASK_STATES[state], list = makeElement("ul", "list"), count = makeElement("span", "count", String(tasks.length));
+  list.append(...(state === "person" ? tasks.map(makeTask) : shorten(`tasks-${state}`, tasks.map(makeTask), 6))); // a link from another page leads to what needs a person, so none of these is hidden
+  if (state !== "done") {
+    const box = makeBox(title, list);
+    count.classList.add("push");
+    box.firstChild.append(count);
+    return box;
+  }
+  const box = makeElement("section", "box"), details = makeElement("details"), summary = makeElement("summary", "", title);
+  details.id = "tasks-done"; // so that it stays open when the list changes
+  summary.append(count);
+  details.append(summary, list);
+  box.append(details);
+  return box;
+}
+
+function makeNoTasks(showsMine) {
+  if (!showsMine) return makeBlank("tasks", "No tasks yet", "An agent splits the idea into tasks. You can also add one yourself.");
+  return makeBlank("tasks", "No task has your name", "Open a free one and make yourself its owner, or share them out.", makeButton("Show everyone's tasks", () => showTasksOf("all")));
+}
+
+function showTasksOf(who) {
+  tasksShown = who;
+  localStorage.setItem("tasks-shown", who);
+  showPlanTasks();
+}
+
+function showTaskHead() {
+  const { tasks, idea } = plan, button = find("new-task"), done = tasks.filter((task) => task.status === "done").length;
+  tellHead("build", "Tasks", tasks.length ? `${tasks.length - done} open, ${done} done` : "Who does what");
+  button.hidden = !idea;
+  button.className = getStage(plan.part)?.page === "build" ? "" : "main"; // the card with the next step has the main button then
+  find("task-filter").hidden = !hasTeammates() || !tasks.length;
+  for (const name of ["all", "mine"]) find(`tasks-${name}`).setAttribute("aria-pressed", tasksShown === name);
+  find("tasks-empty").hidden = Boolean(idea);
+  redraw("tasks-empty", Boolean(idea), () => idea ? [] : [makeBlank("idea", "Choose an idea first", "Then an agent splits it into tasks, and all of you can work at once.", Object.assign(makeElement("a", getStage(plan.part)?.page === "build" ? "button" : "button main", "Open Idea"), { href: "#/idea" }))]);
+}
+
+function showPlanTasks() {
+  const { tasks, queue } = plan, showsMine = tasksShown === "mine" && hasTeammates();
+  find("push").checked = plan.pushes;
+  showTaskHead();
+  showTaskPanel();
+  find("tasks-block").hidden = !plan.idea && !tasks.length; // what the rules ask of people is known before the idea
+  const place = (task) => (queue.includes(task.id) ? queue.indexOf(task.id) : queue.length); // in the order in which our agent takes them
+  const shown = showsMine ? tasks.filter(isMyTask) : tasks;
+  const groups = Object.keys(TASK_STATES).map((state) => [state, shown.filter((task) => getTaskState(task) === state)]).filter(([, group]) => group.length);
+  for (const [state, group] of groups) {
+    if (state === "todo") group.sort((one, other) => place(one) - place(other));
+    if (state === "done") group.sort((one, other) => other.changed - one.changed);
+  }
+  const facts = [plan.next_task, getOpenTask(), plan.people.map((person) => person.name), plan.solo, plan.me, plan.agents, isJobRunning() && plan.job.doing, plan.together.teammates.map((mate) => [mate.name, mate.last, mate.saved, mate.planned])];
+  redraw("task-list", [groups, showsMine, facts], () => groups.length ? groups.map(([state, group]) => makeTaskBox(state, group)) : plan.idea ? [makeNoTasks(showsMine)] : []);
+}
+
+// ---------- One task, beside the list ----------
+
+function getOpenTask() {
+  return getPage() === "build" ? location.hash.split("/")[2] || "" : "";
+}
+
+// "Back" closes it. A second task takes the place of the first one, so one step back is always enough.
+function openTask(id) {
+  const address = `#/build/${id}`;
+  if (getPage() !== "build") {
+    location.hash = address; // the page changes, and then it shows the task
+    return;
+  }
+  const isBeside = getOpenTask() || history.state?.isTask;
+  history[isBeside ? "replaceState" : "pushState"](isBeside ? history.state : { isTask: true }, "", address);
+  showPlanTasks();
+  find("task-name").focus({ preventScroll: true });
+}
+
+// The chat and the terminals call this too, because they need the same place.
+function closeTask() {
+  if (!getOpenTask()) return;
+  history.replaceState(history.state, "", "#/build");
+  showPlanTasks();
+}
+
+function leaveTask() {
+  const row = find(`row-${getOpenTask()}`);
+  closeTask();
+  focusRow(row?.id);
+}
+
+function focusRow(id) {
+  const row = find(id);
+  if (row?.checkVisibility()) row.focus();
+  else (listRows()[0] || find("main")).focus({ preventScroll: true });
+}
+
+function makeRoomForTask() {
+  if (!find("talk").hidden) openTalk(false);
+  if (!find("terminal").hidden) hideTerminal();
+}
+
+function showTaskPanel() {
+  const panel = find("task-panel"), id = getOpenTask(), task = plan.tasks.find((one) => one.id === id), wasOpen = !panel.hidden, shown = panel.dataset.task;
+  if (!task) {
+    const hadFocus = wasOpen && (panel.contains(document.activeElement) || document.activeElement === document.body);
+    panel.hidden = true;
+    if (!id) return;
+    history.replaceState(history.state, "", "#/build"); // somebody dropped it, or the link is old
+    if (hadFocus) find("main").focus({ preventScroll: true });
+    return;
+  }
+  if (!wasOpen) makeRoomForTask();
+  panel.hidden = false;
+  panel.dataset.task = task.id;
+  drawTask(task);
+  if (wasOpen && shown === task.id) return;
+  panel.querySelector(".panel-body").scrollTop = 0;
+  find("task-name").focus({ preventScroll: true });
+}
+
+function drawTask(task) {
+  const state = getTaskState(task), [title, icon, tone] = TASK_STATES[state], left = findLeftWork(task), agent = task.agent ? getAgentName(task.agent) : "Any agent";
+  redraw("task-state", state, () => [makeLabel(state === "person" ? "Needs a person" : title, tone, icon)]);
+  redraw("task-name", task.title, () => [task.title]);
+  const last = plan.together.teammates.map((mate) => [mate.name, mate.last, mate.saved]);
+  redraw("task-work", [task, left, last, plan.step, plan.queue.includes(task.id), getTaskAgent(task), isJobRunning(), isJobRunning() && plan.job.doing, hasTeammates()], () => makeTaskWork(task, state, left));
+  redraw("task-goal", [task.done_when, task.until], () => [makeElement("h3", "", "Done when"), makeLinkedText(task.done_when), ...(task.until ? [makeElement("p", "detail", `Until ${task.until}`)] : [])]);
+  find("task-picks").hidden = state === "done" || (!hasTeammates() && Boolean(task.by_hand));
+  find("task-owner").hidden = !hasTeammates();
+  find("task-agent").hidden = Boolean(task.by_hand);
+  redraw("task-owner-name", [task.person, plan.me], () => [makeFace(task.person), task.person ? describePerson(task.person) : "Nobody yet", makeIcon("down")]);
+  redraw("task-agent-name", agent, () => [agent, makeIcon("down")]);
+  redraw("task-more-facts", [task, plan.me], () => listTaskFacts(task));
+}
+
+// At most one main button: what this person can do about the task now. Otherwise a sentence that says who does it, or why nobody can.
+function makeTaskWork(task, state, left) {
+  const makeMain = (text, work) => Object.assign(makeButton(text, work, "main large"), { id: "task-act" }), hint = (text) => makeElement("p", "hint", text);
+  if (state === "done") return [];
+  if (state === "doing") {
+    const box = makeElement("div", "at-work"), words = makeElement("p"), wheel = makeElement("span", "turning");
+    wheel.setAttribute("aria-hidden", "true");
+    tellHolder(words, task);
+    box.append(wheel, words);
+    return [box];
+  }
+  if (task.proof_kind && task.by_hand) return [makeMain("Record the proof", () => { location.hash = "#/proof"; }), hint("The task is done when its proof stands on the page Proof.")];
+  if (state === "person") return [task.person || !hasTeammates() ? makeMain("Mark as done", () => finishByHand(task)) : makeMain("I'll do it", () => giveTaskTo(task, plan.me))];
+  if (left) return [
+    makeElement("p", "notice", `${left.name} began this and stopped${left.saved ? ` ${describeAgo(left.saved)}` : ""}.`), makeMain("Go on with it", (button) => goOnWith(left, button)), hint("Whoever takes it starts from that work."),
+  ];
+  const problem = findStartProblem(task);
+  if (problem) return [hint(problem)];
+  const button = makeMain(`Start with ${getAgentName(getTaskAgent(task))}`, () => startTask(task, button));
+  button.disabled = isJobRunning();
+  return [button, ...(button.disabled ? [hint("Something else runs on this laptop now.")] : [])];
+}
+
+// Why nobody can start this free task here, or "".
+function findStartProblem(task) {
+  if (!getChosenAgent()) return "No agent is installed on this laptop yet. The page Agents says what to do.";
+  if (plan.step === "early") return "The hackathon hasn't begun yet, so the agents wait.";
+  if (plan.step === "over") return "The deadline has passed, so no agent builds any more.";
+  if (!plan.queue.includes(task.id)) return plan.tasks.some((one) => one.first && one.status === "open" && !one.by_hand) ? "The main path comes first. After that, an agent can do this." : "The deadline is near, so the agents only repair and collect proof now.";
+  return task.person && task.person !== plan.me && hasTeammates() ? `This is ${task.person}'s task. Make yourself its owner to start it here.` : "";
+}
+
+// A sponsor's page or a form stands in the text, and people want to press it.
+function makeLinkedText(text) {
+  const words = makeElement("p");
+  words.append(...text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((part, index) => (index % 2 ? makeLink(part, part) : part)));
+  return words;
+}
+
+function listTaskFacts(task) {
+  const part = (title, ...children) => {
+    const box = makeElement("div");
+    box.append(makeElement("h3", "", title), ...children);
+    return box;
+  };
+  const files = (task.files || []).map((name) => {
+    const item = makeElement("li");
+    item.append(makeElement("code", "", name));
+    return item;
+  }), list = makeElement("ul"), isDone = task.status === "done", who = task.by || task.person;
+  list.append(...files);
+  return [
+    isDone && task.result && part("Result", makeLinkedText(task.result)),
+    isDone && part("Finished", makeElement("p", "", `${who ? `${describePerson(who)}, ` : ""}${formatDate(task.changed)}`)),
+    isDone && task.commit && part("Commit", makeElement("code", "", task.commit.slice(0, 7))),
+    files.length && part("Files", list),
+    task.notes && part("Notes", makeLinkedText(task.notes)),
+  ].filter(Boolean);
+}
+
+// ---------- The keyboard ----------
+
+function listRows() {
+  return [...find("task-list").querySelectorAll("button.row")].filter((row) => row.checkVisibility());
+}
+
+function moveInList(step) {
+  const rows = listRows(), at = rows.indexOf(document.activeElement), open = rows.findIndex((row) => row.dataset.task === getOpenTask());
+  const from = at < 0 ? open : at;
+  rows[from < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, from + step))]?.focus();
+}
+
+document.addEventListener("keydown", (event) => {
+  if (!plan || getPage() !== "build" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+  if (event.target.closest("input, textarea, select, [contenteditable], .terminal-panel") || document.querySelector("dialog[open]") || find("open-menu")) return; // the person types, or something lies on top
+  const isRow = event.target.matches("#task-list button.row"), steps = { j: 1, k: -1, ...(isRow && { ArrowDown: 1, ArrowUp: -1 }) }; // the arrows scroll the page otherwise
+  if (event.key === "Escape" && getOpenTask()) leaveTask();
+  else if (event.key in steps) {
+    event.preventDefault();
+    moveInList(steps[event.key]);
+  } else if (event.key === "c" && plan.idea) {
+    event.preventDefault(); // or the letter stands in the field
+    openForm("task-dialog");
+  }
+});
+
+// ---------- Rare things behind the three dots, and the buttons ----------
+
+async function shareOutTasks() {
+  if (!await askPerson("Share out the free tasks?", "Share them out", "Each of you gets a fair part of the tasks without a name. Names that somebody chose stay, and you can change every one.")) return;
+  const said = (await act("tasks/split", {}))?.said;
+  if (said) showToast(said);
+}
+
+function showDropped() {
+  const list = makeElement("ul", "list dropped");
+  list.append(...plan.dropped.map((task) => {
+    const item = makeElement("li", "row"), words = makeElement("span", "words");
+    words.append(makeElement("b", "", task.title), makeElement("span", "detail", task.result));
+    const button = makeButton("Open again", async () => {
+      list.closest("dialog").close();
+      await changeTask(task, { status: "open", result: "" }, "This task is in the plan again.", { status: "dropped", result: task.result });
+    });
+    button.setAttribute("aria-label", `Open "${task.title}" again`);
+    item.append(words, button);
+    return item;
+  }));
+  openDialog("Dropped tasks", "", "", list);
+}
+
+PAGE_MENUS.build = () => {
+  const { tasks, step, autopilot: pilot, dropped } = plan, agent = getChosenAgent();
+  const free = tasks.filter((task) => getTaskState(task) === "todo"), mine = free.some((task) => task.person === plan.me);
+  return [
+    !pilot.on && agent && free.length > 0 && { name: mine ? "Start Autopilot on my tasks" : "Start Autopilot on the tasks", detail: "One after the other, without you", icon: "moon", work: () => startPilot(mine ? "mine" : "plan") },
+    // While a plan for proof or a name is still missing, building can go on already.
+    agent && !isJobRunning() && free.length > 0 && ["build", "evidence", "name"].includes(step) && { name: "Build only the next task", icon: "play", work: () => act("start", { what: "build", agent }) },
+    hasTeammates() && free.some((task) => !task.person) && { name: "Share out the tasks", detail: "Each of you gets a fair part", icon: "team", work: shareOutTasks },
+    dropped.length > 0 && { name: "Show dropped tasks", icon: "delete", work: showDropped },
+  ].filter(Boolean);
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  const button = makeButton("New task", () => openForm("task-dialog"));
+  button.id = "new-task";
+  button.prepend(makeIcon("plus"));
+  addToHead("build", button);
+});
+for (const name of ["all", "mine"]) find(`tasks-${name}`).addEventListener("click", () => showTasksOf(name));
+
+const getShownTask = () => plan.tasks.find((task) => task.id === getOpenTask());
+find("task-close").append(makeIcon("close"));
+find("task-close").addEventListener("click", leaveTask);
+find("task-close").before(Object.assign(makeMore("More about this task", () => listTaskActions(getShownTask())), { id: "task-more" }));
+find("task-owner").addEventListener("click", () => {
+  const task = getShownTask(), people = [...new Set([...plan.people.map((person) => person.name), task.person].filter(Boolean))];
+  openMenu(find("task-owner"), [
+    ...people.map((name) => ({ name: describePerson(name), chosen: name === task.person, work: () => giveTaskTo(task, name) })),
+    null, { name: "Nobody yet", chosen: !task.person, work: () => giveTaskTo(task, "") },
+  ]);
+});
+find("task-agent").addEventListener("click", () => {
+  const task = getShownTask(), agents = plan.agents.filter((agent) => agent.here || !agent.left_out || agent.id === task.agent);
+  openMenu(find("task-agent"), [
+    { name: "Any agent", detail: "Whoever is free first", chosen: !task.agent, work: () => giveTaskToAgent(task, "") }, null,
+    ...agents.map((agent) => ({ name: agent.name, detail: agent.here ? "" : "Not on this laptop", chosen: agent.id === task.agent, work: () => giveTaskToAgent(task, agent.id) })),
+  ]);
+});
+
+connectForm("task-form", "plan/task", (fields) => ({ title: fields.title.value, done_when: fields.done_when.value, kind: fields.kind.value, by_hand: fields.by_hand.checked }), "The task is in the plan.");
+find("push").addEventListener("change", () => act("push", { on: find("push").checked }));

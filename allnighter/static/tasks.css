@@ -1,0 +1,27 @@
+/* Tasks: the list, and one task beside it. The colours and the shared parts stand in style.css. */
+
+#task-filter { margin-bottom: 20px; }
+#task-list { gap: 16px; }
+.task b, .task .detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.task .detail { -webkit-line-clamp: 1; }
+.task .detail.live-words { color: var(--link); }
+.task .detail.notice { color: var(--warn); }
+#task-list details .count { font-weight: 600; }
+
+/* The panel */
+#task-work:empty, #task-goal:empty, #task-more-facts:empty { display: none; }
+#task-work { display: grid; gap: 8px; }
+#task-work .large { width: 100%; }
+#task-panel h3 { margin-bottom: 2px; }
+#task-panel :is(p, li) { overflow-wrap: anywhere; }
+.at-work { display: flex; align-items: start; gap: 10px; padding: 10px 14px; border-radius: 8px; background: var(--link-soft); }
+.at-work .turning { margin-top: 3px; color: var(--link); }
+/* A name and its value. A press on it opens the menu with the other values */
+#task-picks { margin-inline: -10px; }
+.pick { justify-content: space-between; width: 100%; min-height: 40px; padding: 5px 10px; border-color: transparent; background: none; text-align: left; }
+.pick > :first-child { color: var(--muted); }
+.pick > :last-child { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.pick .icon { color: var(--muted); }
+
+/* What somebody took off the plan */
+.dropped { max-height: 50vh; overflow-y: auto; }

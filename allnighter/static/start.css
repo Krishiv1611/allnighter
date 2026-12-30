@@ -1,0 +1,18 @@
+/* The first page of the Windows app. The colours and the shared parts stand in style.css. */
+
+.first { --wide: 860px; }
+.first .stack > * { margin-top: 0; }
+.first dialog > h2 { margin-bottom: 12px; }
+.first .night { --now: 1; }
+.first .page { padding-top: 32px; }
+.first.opening { cursor: progress; }
+.first.opening button { pointer-events: none; opacity: 0.6; }
+.opening-text { display: none; position: fixed; inset: auto 0 0; padding: 12px var(--pad); background: var(--main); color: var(--main-text); font-weight: 600; text-align: center; }
+.opening .opening-text { display: block; }
+.project-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+/* The three ways to begin: a whole row is the button */
+.kinds { display: grid; gap: 8px; margin-top: 12px; }
+.kind { justify-content: start; gap: 14px; width: 100%; padding: 12px 14px; border-color: var(--line); border-radius: 8px; background: none; text-align: left; }
+.kind .icon { width: 20px; height: 20px; color: var(--link); }
+.more-fields { display: grid; gap: 6px; padding: 4px 0 8px 18px; }
+.more-fields label:not(:first-child) { margin-top: 8px; }

@@ -1,8 +1,7 @@
-// The strip on top of every page: what each teammate does right now, and where our changes don't fit together.
+// What each teammate does right now, on the Overview, and where our changes don't fit together, on top of every page.
 // News from another laptop takes about a minute, so each line says how old it is.
 
 const OLD_NEWS = 3 * 60; // seconds. Every minute is normal
-const STATES = { working: "working", here: "here", away: "away", stopped: "stopped", invited: "invited", "no news": "no news" };
 
 // The text gets older by itself, without drawing the list again.
 function makeAge(time) {
@@ -13,16 +12,6 @@ function makeAge(time) {
 
 function showAges() {
   for (const age of document.querySelectorAll("[data-time]")) age.textContent = describeAgo(age.dataset.time);
-}
-
-function describeMate(mate) {
-  const [work] = plan.people.find((person) => person.name === mate.name)?.work || [];
-  return work ? describeWork(work) : nameSteps(mate.text);
-}
-
-// "The hackathon's step 'fix'" is its name in our records. People know it by the name on this page.
-function nameSteps(text) {
-  return text.replace(/The hackathon's step '(\w+)'/, (name, step) => STEPS[step]?.[0] || name);
 }
 
 // What the teammate's agent did last on this task: "edited menu.py", 2 min ago.
@@ -62,27 +51,39 @@ async function waitWith(button, text, work) {
   button.textContent = before;
 }
 
-function makeMate(mate) {
-  const item = makeElement("li", mate.state);
-  const details = makeElement("details");
-  const summary = makeElement("summary");
-  // The first line says who and when, the second line what. A long text is cut there, and whole after a click.
-  const files = mate.files.join(", ") + (mate.more ? ` and ${mate.more} more` : ""), time = mate.saved || mate.seen;
-  summary.append(makeElement("b", "", mate.name), makeElement("span", `status ${mate.state}`, STATES[mate.state]), makeElement("span", "files", files), ...(time ? [makeAge(time)] : []), makeElement("span", "words", describeMate(mate)));
-  const facts = [
-    mate.last && `Their agent ${mate.last}.`,
-    mate.files.length ? "These files have changes that you don't have yet." : mate.shares ? "No changes that you don't have." : "They don't show what they change.",
-    mate.state === "invited" && "They have to accept GitHub's invitation first.",
-  ];
-  details.append(summary, makeElement("p", "detail", facts.filter(Boolean).join(" ")));
-  item.append(details);
-  if (mate.task) item.append(makeButton("Go on with it", (button) => goOnWith(mate, button)));
+// What somebody does right now, in one line.
+function describeDoing(person, mate) {
+  const [work] = person.work, since = work && `${describeWork(work)}, for ${describeDuration(Date.now() / 1000 - work.since)}`;
+  if (person.name === plan.me) return since || (person.doing ? `By hand: ${person.doing}` : "Nothing running");
+  if (mate?.state === "no news") return `No news for ${describeDuration(Date.now() / 1000 - Math.max(mate.saved || 0, mate.seen || 0))}${work ? `. Last: ${describeWork(work)}` : ""}`;
+  if (person.status === "invited") return "Has to accept GitHub's invitation first";
+  if (since) return since;
+  if (mate?.text) return nameSteps(mate.text);
+  return person.status === "away" ? `Away${person.seen ? `, last seen ${describeAgo(person.seen)}` : ""}` : "Here, nothing running";
+}
+
+// Somebody of the team. A click shows which files they changed and what their agent did last.
+function makeMate(person, mate) {
+  const item = makeElement("li", mate?.state || ""), words = makeElement("span", "words"), name = makeElement("b", "", person.name === plan.me ? "You" : person.name);
+  words.append(name, makeElement("span", "detail doing", describeDoing(person, mate)));
+  if (mate?.state === "stopped") name.after(makeLabel("stopped", "warn"));
+  const hasMore = mate && (mate.files.length || mate.last), row = makeElement(hasMore ? "summary" : "div", "mate");
+  row.append(makeFace(person.name), words);
+  if (!hasMore) item.append(row);
+  else {
+    const details = makeElement("details"), more = makeElement("p", "detail more-words");
+    if (mate.last) more.append(`Their agent ${mate.last}. `);
+    if (mate.files.length) more.append(`Changed, and you don't have it yet: ${mate.files.join(", ")}${mate.more ? ` and ${mate.more} more` : ""}. `);
+    if (mate.saved) more.append("Saved ", makeAge(mate.saved), ".");
+    details.append(row, more);
+    item.append(details);
+  }
+  if (mate?.task) item.append(makeButton("Go on with it", (button) => goOnWith(mate, button)));
   return item;
 }
 
 function showTogether() {
-  const { teammates, clashes, news, shares } = plan.together;
-  find("together").hidden = Boolean(plan.solo) || !teammates.length;
+  const { teammates, clashes, news, shares } = plan.together, minute = Math.floor(Date.now() / 60000);
   find("shares-row").hidden = !plan.has_team;
   find("shares").checked = shares;
   const isAskedFor = (clash) => plan.talk.some((message) => message.text === clash.wish && message.state === "working");
@@ -93,15 +94,21 @@ function showTogether() {
     if (clash.wish && !isAskedFor(clash)) item.append(makeButton("Let my agent fit it in", (button) => waitWith(button, "Asking...", () => fitIn(clash))));
     return item;
   }));
-  redraw("mates", [teammates, plan.people.map((person) => person.work)], () => teammates.map(makeMate));
-  const doing = plan.people[0].doing;
-  find("doing-title").textContent = doing ? `You: ${doing}` : "What are you doing by hand?";
-  find("doing-clear").hidden = !doing;
   const age = Date.now() / 1000 - news;
   find("together-old").textContent = plan.has_team && news && age > OLD_NEWS ? `No contact with GitHub for ${describeDuration(age)}. What you see here can be old.` : "";
+  find("together").hidden = Boolean(plan.solo) || (!clashes.length && !find("together-old").textContent);
+
+  find("mates-block").hidden = !hasTeammates();
+  redraw("mates", [teammates, plan.people, minute], () => plan.people.map((person) => makeMate(person, teammates.find(({ name }) => name === person.name))));
+  const doing = plan.people.find(({ name }) => name === plan.me)?.doing || "";
+  find("doing-open").textContent = doing ? "Change your status" : "Set your status";
+  find("doing-clear").hidden = !doing;
   showAges();
 }
 
 connectForm("doing-form", "plan/doing", (fields) => ({ text: fields.text.value }), "Your team sees it in about a minute. It ends by itself after 4 hours.");
-find("doing-clear").addEventListener("click", () => act("doing", { text: "" }));
+find("doing-open").addEventListener("click", () => openForm("doing-dialog"));
+find("doing-clear").addEventListener("click", async () => {
+  if (await act("doing", { text: "" })) find("doing-dialog").close();
+});
 find("shares").addEventListener("change", () => act("quiet", { on: find("shares").checked }));

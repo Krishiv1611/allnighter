@@ -1,51 +1,64 @@
 // What the team found out (on the page "Research"), and the name that everybody agrees on (on the page "Idea").
 
-const VERDICTS = { use: ["working", "In the plan"], park: ["invited", "For later"], reject: ["invited", "Left out"] };
+const VERDICTS = { use: ["done", "good", "In the plan"], park: ["clock", "", "For later"], reject: ["close", "", "Left out"] };
 // What we found when we looked up a quote at its link.
 const DOUBTS = { no: "Not found on that page", gone: "This link doesn't open", closed: "Page closed to programs" };
 
 function makeFinding(finding) {
-  const item = makeElement("li", "finding");
-  const [style, text] = finding.verdict ? VERDICTS[finding.verdict.verdict] : ["online", "New"];
-  const top = makeElement("div");
-  top.append(makeElement("b", "", finding.topic), makeElement("span", `status ${style}`, text));
+  const [icon, tone, text] = finding.verdict ? VERDICTS[finding.verdict.verdict] : ["spark", "link", "New"];
+  const row = makeElement("li", "row finding"), words = makeElement("div", "words"), mark = makeIcon(icon);
+  mark.classList.add(`tone-${tone || "muted"}`);
   const who = `${finding.person === plan.me ? "You" : finding.person}${finding.agent ? `, with ${getAgentName(finding.agent)}` : ""}, ${describeAgo(finding.time)}`;
-  item.append(top, makeElement("span", "detail", who), makeElement("p", "", finding.summary));
-  if (finding.verdict) item.append(makeElement("p", "detail", `${text}, because: ${finding.verdict.why}`));
-  const last = makeElement("div", "finding-more");
-  if (finding.facts.length || finding.so.length) {
-    const more = makeElement("details");
-    const facts = makeElement("ul", "quotes");
-    facts.append(...finding.facts.map((entry) => {
-      const fact = makeElement("li", "", `${entry.fact} `);
-      fact.append(makeLink(entry.source, "Read it there"));
-      if (entry.seen !== "yes") fact.append(" ", makeElement("span", "status Outdated", DOUBTS[entry.seen] || "Nobody looked it up"));
-      return fact;
-    }), ...finding.so.map((entry) => makeElement("li", "", `So: ${entry}`)));
-    more.append(makeElement("summary", "", "Facts and where they stand"), facts);
-    if (finding.unsure) more.append(makeElement("p", "detail", `Not sure: ${finding.unsure}`));
-    last.append(more);
-  }
-  item.append(last);
-  if (!finding.verdict) last.prepend(makeButton("Leave it out", () => act("finding/decide", { id: finding.id, verdict: "reject", why: "A person looked at it and left it out." }), "quiet"));
-  return item;
+  words.append(makeElement("b", "", finding.topic), ...(finding.summary === finding.topic ? [] : [makeElement("p", "", finding.summary)]),
+    makeElement("span", "detail", `${who}.${finding.verdict ? ` ${text}, because: ${finding.verdict.why}` : ""}`));
+  if (finding.facts.length || finding.so.length) words.append(makeSources(finding));
+  row.append(mark, words, makeLabel(text, tone));
+  const choices = listFindingChoices(finding);
+  if (choices.length) row.append(makeMore(`More for ${finding.topic}`, () => choices));
+  return row;
+}
+
+function makeSources(finding) {
+  const more = makeElement("details"), facts = makeElement("ul", "quotes");
+  facts.append(...finding.facts.map((entry) => {
+    const fact = makeElement("li", "", `${entry.fact} `);
+    fact.append(makeLink(entry.source, "Read it there"));
+    if (entry.seen !== "yes") fact.append(" ", makeLabel(DOUBTS[entry.seen] || "Nobody looked it up", "warn"));
+    return fact;
+  }), ...finding.so.map((entry) => makeElement("li", "", `So: ${entry}`)));
+  more.append(makeElement("summary", "", "Facts and where they stand"), facts);
+  if (finding.unsure) more.append(makeElement("p", "detail", `Not sure: ${finding.unsure}`));
+  return more;
+}
+
+// What is in the plan has become tasks, so it can't be left out here any more.
+function listFindingChoices({ id, verdict }) {
+  const decide = (choice, why) => act("finding/decide", { id, verdict: choice, why });
+  if (verdict?.verdict === "use") return [];
+  return [
+    verdict?.verdict !== "park" && { name: "Keep it for later", icon: "clock", work: () => decide("park", "A person looked at it and kept it for later.") },
+    verdict?.verdict !== "reject" && { name: "Leave it out", detail: "No agent plans with it", icon: "close", work: () => decide("reject", "A person looked at it and left it out.") },
+  ].filter(Boolean);
 }
 
 function makeSearch(search) {
-  const item = makeElement("li", "finding");
-  const top = makeElement("div");
-  top.append(makeElement("b", "", search.topic), makeElement("span", `status ${search.problem ? "Failed" : "working"}`, search.problem ? "It didn't work" : "An agent looks into it"));
-  item.append(top, makeElement("span", "detail", search.problem || `for ${describeDuration(Date.now() / 1000 - search.since)}`));
-  item.append(makeButton(search.problem ? "Close" : "Stop", () => act("research/stop", { id: search.id }), "quiet"));
-  return item;
+  const row = makeElement("li", "row finding"), words = makeElement("div", "words"), mark = search.problem ? makeIcon("bad") : makeElement("span", "turning");
+  mark.classList.add(search.problem ? "tone-bad" : "tone-link");
+  words.append(makeElement("b", "", search.topic), makeElement("span", "detail", search.problem || `An agent has looked into it for ${describeDuration(Date.now() / 1000 - search.since)}`));
+  row.append(mark, words, ...(search.problem ? [makeLabel("It didn't work", "bad")] : []), makeButton(search.problem ? "Close" : "Stop", async () => {
+    if (search.problem || await askPerson("Stop this search?", "Stop the search", "What the agent has read so far is lost.")) act("research/stop", { id: search.id });
+  }, "quiet"));
+  return row;
 }
 
 function showFindings() {
-  const { findings, searches, brief } = plan;
-  const open = findings.filter((finding) => !finding.verdict);
+  const { findings, searches, brief, winners } = plan;
+  const open = findings.filter((finding) => !finding.verdict), isOut = ({ verdict }) => verdict?.verdict === "reject";
+  const sorted = [...findings].sort((a, b) => isOut(a) - isOut(b)); // what is left out stands last
+  const isEmpty = !findings.length && !searches.length && !winners?.lessons?.length;
   find("research-button").disabled = !getChosenAgent();
-  redraw("findings", [findings, searches, Math.floor(Date.now() / 60000)], () => (findings.length + searches.length ? shorten("findings", [...searches.map(makeSearch), ...findings.map(makeFinding)], searches.length + 3)
-    : [makeElement("li", "nobody", "Nothing yet. Ask something, and all of you can read the answer here.")]));
+  redraw("findings", [sorted, searches, isEmpty, plan.me, Math.floor(Date.now() / 60000)], () => (isEmpty ? [makeElement("li", "nobody", "Nothing yet. An agent studies past winners, and what you ask or add appears here too.")]
+    : shorten("findings", [...searches.map(makeSearch), ...sorted.map(makeFinding)], searches.length + 3)));
   find("replan").hidden = !open.length || !brief || brief.phase !== "build";
   find("replan").disabled = !getChosenAgent();
   find("replan").textContent = `Make a better plan with ${open.length === 1 ? "this" : `these ${open.length}`}`;
@@ -54,33 +67,44 @@ function showFindings() {
 connectForm("research-form", "plan/research", (fields) => ({ topic: fields.topic.value, agent: getChosenAgent() }), "An agent looks into it. You can go on meanwhile.");
 connectForm("finding-form", "plan/finding", (fields) => ({ text: fields.text.value }), "Saved. Your team and its agents see it now.");
 find("replan").addEventListener("click", async () => {
-  find("replan-result").textContent = (await act("replan", { agent: getChosenAgent() }))?.said || "";
+  const answer = await act("replan", { agent: getChosenAgent() });
+  if (answer?.said) showToast(answer.said);
 });
 
 // ---------- The name ----------
 
+function hasOthers() {
+  return plan.people.length > 1 && !plan.solo;
+}
+
+// The names that agents suggested, and those that somebody wrote.
+function listNames() {
+  const { names, named } = plan;
+  return [...names, ...[...new Set(Object.values(named))].filter((name) => !names.some((item) => item.name === name)).map((name) => ({ name, why: "" }))];
+}
+
+function makeName({ name, why }) {
+  const voters = Object.entries(plan.named).filter(([, choice]) => choice === name).map(([person]) => person), isMine = voters.includes(plan.me);
+  const row = makeElement("li", "row"), words = makeElement("div", "words");
+  words.append(makeElement("b", "", name), ...(why ? [makeElement("span", "detail", why)] : []));
+  const button = makeButton(isMine ? "Your choice" : hasOthers() ? "Say yes" : "Choose it", async () => {
+    const answer = await act("name", { name });
+    find("name-dialog").close();
+    if (answer?.said) showToast(answer.said);
+  });
+  button.setAttribute("aria-pressed", isMine);
+  row.append(words, ...(hasOthers() ? [makeVoters(voters)] : []), button);
+  return row;
+}
+
+// It has a box of its own only while the team has to decide. After that, "Change the name" in the menu shows the same names.
 function showName() {
-  const { idea, names, named, title, people, solo } = plan;
-  find("name-block").hidden = !idea;
-  if (!idea) return;
-  const others = people.length > 1 && !solo;
-  find("name-title").textContent = title ? `It's called ${title}` : "What is it called?";
-  find("name-text").textContent = title ? "All of you agreed on this name. To change it, say yes to another one."
-    : `${names.length ? "" : "An agent suggests names after the plan is made. You can write one down already. "}${others ? "When everybody says yes to the same name, it" : "The name you choose"} counts for the README, the page, the video and the repository.`;
-  const listed = [...names, ...[...new Set(Object.values(named))].filter((name) => !names.some((item) => item.name === name)).map((name) => ({ name, why: "" }))];
-  redraw("names", [listed, named, title], () => listed.map(({ name, why }) => {
-    const item = makeElement("li");
-    const voters = Object.entries(named).filter(([, choice]) => choice === name).map(([person]) => person);
-    const isMine = voters.includes(plan.me);
-    const words = makeElement("div");
-    words.append(makeElement("b", "", name), makeElement("span", "detail", why), ...(others && voters.length ? [makeElement("span", "voters", `Yes from ${voters.map(describePerson).join(", ").replace("You", "you")}`)] : []));
-    const button = makeButton(isMine ? "Your choice" : others ? "Say yes" : "Choose it", async () => {
-      find("name-result").textContent = (await act("name", { name }))?.said || "";
-    });
-    button.setAttribute("aria-pressed", isMine);
-    item.append(words, button);
-    return item;
-  }));
+  const { idea, named, title } = plan, listed = listNames();
+  const uses = "the README, the page, the video and the repository";
+  find("name-block").hidden = !idea || Boolean(title) || !listed.length;
+  find("name-text").textContent = hasOthers() ? `When everybody says yes to the same name, it counts for ${uses}.` : `The name you choose counts for ${uses}.`;
+  find("name-now").textContent = `${title ? `It's called ${title}. ` : ""}${hasOthers() ? "A new name counts when everybody says yes to it." : `The new name counts for ${uses}.`}`;
+  for (const id of ["names", "name-choices"]) redraw(id, [listed, named, plan.people.length, plan.solo, plan.me], () => listed.map(makeName));
 }
 
 connectForm("name-form", "plan/name", (fields) => ({ name: fields.name.value }));

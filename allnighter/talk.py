@@ -2,7 +2,10 @@
 
 Each message gets a short session of its own, so its answer never waits for the step that runs. But only one agent at a
 time may change the project. While another one works, this agent answers, changes the plan, or passes the message on.
+
+A person can also ask for a plan first, or only for an answer. Then the session has no tools that change anything.
 """
+import re
 import secrets
 import time
 from contextlib import ExitStack
@@ -12,13 +15,16 @@ from allnighter.activity import say_plainly
 from allnighter.agents import AGENTS
 from allnighter.autopilot import STEP_TIMEOUT, only_one, run_prompt, stop_file
 from allnighter.board import add_usage, get, list_values, put, read_board, read_rows, say_done
-from allnighter.code_version import get_code_version
+from allnighter.code_version import get_code_version, list_project_files
 from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_text
 from allnighter.hackathon import choose_step, describe_freeze, describe_time, one_line, read_tasks
+from allnighter.live_steps import MARK, StepsFile, read_steps
 from allnighter.notes import told_folder
 from allnighter.people import describe_team_now, find_work, name_agent
 from allnighter.push import push_work
+from allnighter.safe_files import has_secret_name
 from allnighter.sessions import note_session
+from allnighter.talk_changes import describe_changes, list_changes, note_changes, take_snapshot, undo_changes
 from allnighter.tasks import NAMES_STEP, TALK_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
 
@@ -26,12 +32,26 @@ PAGE_NAMES = {"tonight": "Overview", "build": "Tasks"}  # where the address of a
 EARLIER = 8  # messages that the next agent sees
 SHOWN_TASKS = 60
 LASTS = STEP_TIMEOUT + 5 * 60  # seconds. After that, no answer will come any more
-MARK = "ANSWER:"  # some agents print everything they said, so this shows where the answer begins
+SHOWN_MESSAGES = 60  # that the page gets
+SHOWN_FILES = 300  # names that an agent sees which can't look for them itself
+ORDER = TALK_PROMPT + ": {command} talk --show {message}\n"
 PROMPT = (
-    TALK_PROMPT + ": {command} talk --show {message}\n"
-    "Nobody can press a key while you work. Never use git push: Allnighter pushes your commits afterwards. Never publish or post anything. "
+    ORDER + "Nobody can press a key while you work. Never use git push: Allnighter pushes your commits afterwards. Never publish or post anything. "
     f"Your last message goes to the person. Begin it with {MARK}\n" + NAMES_STEP + "{text}"
 )
+# For a session that can't change anything. It can't run a command either, so the text waits in a file.
+READ_PROMPT = (
+    ORDER + "You can't run commands in this session, so read the file {file} instead. It holds what this command would show. "
+    f"You also can't change anything: you read, and you answer. Your last message goes to the person. Begin it with {MARK}\n" + NAMES_STEP + "{text}"
+)
+MODES = {
+    "do": "",
+    "plan": """They want to see a plan before anything happens. You can read the project, and you can't change it.
+Find out what has to be done, and answer with the plan only: at most 6 numbered steps, each one short line about what a person then sees or which file changes. After them one line: how many files it touches, about how long it takes, and what could go wrong. If something isn't clear, ask it at the end.
+They read the plan and press "Do it", or say what should be different. Another agent then does it, and sees this plan. This plan is all that you leave behind, so ignore what is said below about saving a wish.""",
+    "answer": """They want only an answer. You can read the project and look on the web, and you can't change anything, not even the plan.
+So ignore what is said below about changing things. If the message is a wish, say what you would do and what it costs, and that they can choose "Do it" below the text field and send it again.""",
+}
 ALONE = """Nobody else works on this project right now, so do what they want now, not later: change it, add a test, try it as a person would (allnighter browse), and commit. After a change to the video, render it again.
 Only if it would take you more than about half an hour, make tasks of it instead, and tell them to press Start."""
 BUSY = """{who} the project right now. So don't change its files, don't start it, and don't make the video. You can answer, and change the plan. Agents take the tasks one after another.
@@ -43,15 +63,20 @@ def make_key(project, message):
     return f"talk/{get_person(project)}/{message}"
 
 
-def say(project, text, page="", agent=""):
-    """Keep what the person wrote. Returns its ID."""
+def say(project, text, page="", agent="", mode="do", chat=None):
+    """Keep what the person wrote. Returns its ID. chat: the ID of a conversation. Without one, it belongs to the newest."""
     agents = list_agents(project)
     if not text.strip():
         raise ValueError("Write something first.")
     if not agents or agent and agent not in agents:
         raise ValueError("Choose an agent that is installed on this laptop.")
+    if mode not in MODES:
+        raise ValueError(f"A message can be one of these: {', '.join(MODES)}")
+    if chat is None:
+        chat = next((message.get("chat", "") for message in reversed(list_messages(project))), "")
     message = secrets.token_hex(4)
-    put(project, make_key(project, message), {"text": text.strip(), "page": page, "agent": agent or agents[0], "time": time.time()})
+    more = {} if mode == "do" else {"alone": False}  # it changes nothing, so no step has to wait for it
+    put(project, make_key(project, message), {"text": text.strip(), "page": page, "agent": agent or agents[0], "time": time.time(), "mode": mode, "chat": chat, **more})
     return message
 
 
@@ -69,11 +94,25 @@ def find_worker(project):
     return ""
 
 
+def is_free(project):
+    """Does no other agent work in this folder?"""
+    if find_worker(project):
+        return False
+    try:
+        with only_one(project):
+            return True
+    except ValueError:
+        return False
+
+
 def answer(project, message_id, is_busy=False):
     """Let an agent answer. is_busy: something else runs in this project, also if no agent does it."""
     key = make_key(project, message_id)
-    if get(project, key) is None:
+    message = get(project, key)
+    if message is None:
         raise ValueError("This message doesn't exist any more.")
+    if message.get("mode", "do") != "do":
+        return answer_only(project, message_id, is_busy)
     with ExitStack() as held:
         worker = find_worker(project)
         is_alone = not (is_busy or worker)
@@ -82,23 +121,60 @@ def answer(project, message_id, is_busy=False):
                 held.enter_context(only_one(project))
             except ValueError:  # somebody has the lock
                 is_alone = False
-        message = {**get(project, key), "alone": is_alone, "worker": worker or "Another agent changes"}
+        before = take_snapshot(project) if is_alone else None
+        message = {**message, "alone": is_alone, "worker": worker or "Another agent changes", "before": before}
         put(project, key, message)
-        prompt = PROMPT.format(command=allnighter_command(), message=message_id, text=name_step("", {"title": one_line(message["text"], 300)}))
-        for agent in sorted(list_agents(project), key=lambda agent: agent != message["agent"]):  # the chosen one first
-            began = time.time()
-            result = run_prompt(project, agent, prompt, "talk", stop_file(project).exists if is_alone else lambda: False)
-            add_usage(project, get_person(project), agent, result["tokens"])
-            note_session(project, "talk", agent, result["tokens"], (time.time() - began) / 60, one_line(message["text"], 200), result["answer"], "limit" if result["out_of_usage"] else "failed" if result["failed"] else "done")
-            say_done(project, get_person(project), f"{agent}+chat")  # one that crashed can't say it itself
-            if not result["failed"]:
-                break
+        prompt = PROMPT.format(command=allnighter_command(), message=message_id, text=name_message(message))
+        agent, result = ask_in_turn(project, message_id, message, prompt, stop_file(project).exists if is_alone else lambda: False)
+        changed = note_changes(project, message_id, before)
         pushed = push_work(project, get_person(project)) if is_alone else ""
+    return "\n".join(filter(None, [save_answer(project, key, message, agent, result, changed=changed), pushed]))
+
+
+def answer_only(project, message_id, is_busy):
+    """For "Plan first" and "Only answer". It goes on beside everything else, because it only reads."""
+    key = make_key(project, message_id)
+    message, path = get(project, key), Path(project, ".allnighter", "talk", f"{message_id}.md")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(make_talk_text(project, message_id), encoding="utf-8")
+    # Claude Code gets no tool that could change a file. The others only promise it, so we look, if nobody else works here.
+    before = take_snapshot(project) if not is_busy and is_free(project) else None
+    try:
+        prompt = READ_PROMPT.format(command=allnighter_command(), message=message_id, file=path.relative_to(project).as_posix(), text=name_message(message))
+        agent, result = ask_in_turn(project, message_id, message, prompt, lambda: False, can_change=False)
+    finally:
+        path.unlink(missing_ok=True)
+    after = take_snapshot(project) if before and agent != "claude" and is_free(project) else None
+    surprise = [file["name"] for file in list_changes(project, before, after)][:10] if after else []
+    return save_answer(project, key, message, agent, result, surprise=surprise)
+
+
+def name_message(message):
+    return name_step("", {"title": one_line(message["text"], 300)})
+
+
+def ask_in_turn(project, message_id, message, prompt, should_stop, can_change=True):
+    """The chosen agent first, and another one if it fails. Returns (the agent, its result)."""
+    steps = StepsFile(project, message_id)
+    for agent in sorted(list_agents(project), key=lambda agent: agent != message["agent"]):
+        began = time.time()
+        result = run_prompt(project, agent, prompt, "talk", should_stop, steps, can_change)
+        add_usage(project, get_person(project), agent, result["tokens"])
+        note_session(project, "talk", agent, result["tokens"], (time.time() - began) / 60, one_line(message["text"], 200), result["answer"], "limit" if result["out_of_usage"] else "failed" if result["failed"] else "done")
+        say_done(project, get_person(project), f"{agent}+chat")  # one that crashed can't say it itself
+        if not result["failed"]:
+            break
+        steps.say(f"{name_agent(agent)} {'reached its limit' if result['out_of_usage'] else 'stopped with an error'}.")
+    steps.close()
+    return agent, result
+
+
+def save_answer(project, key, message, agent, result, **more):
     said = result["answer"].rpartition(MARK)[2].strip()
     if result["failed"]:  # the end of what it printed is often an error of a program, which helps nobody alone
         said = f"{name_agent(agent)} didn't finish. Send it again, or choose another agent. The last thing it said: {one_line(said[-300:], 300)}"
-    put(project, key, {**message, "agent": agent, "answer": said, "failed": bool(result["failed"]), "ended": time.time()})
-    return "\n".join(filter(None, [said, pushed]))
+    put(project, key, {**message, "agent": agent, "answer": said, "failed": bool(result["failed"]), "tokens": result["tokens"], "ended": time.time(), **{name: value for name, value in more.items() if value}})
+    return said
 
 
 def stop_answer(project, message_id):
@@ -106,7 +182,27 @@ def stop_answer(project, message_id):
     key = make_key(project, message_id)
     message = get(project, key)
     if message and "answer" not in message:
-        put(project, key, {**message, "answer": "You stopped it.", "failed": True, "ended": time.time()})
+        message = {**message, "answer": "You stopped it.", "failed": True, "stopped": True, "ended": time.time()}
+        put(project, key, message)  # first, because the rest takes a moment
+        if changed := note_changes(project, message_id, message.get("before")):
+            put(project, key, {**message, "changed": changed})
+
+
+def undo_message(project, message_id):
+    """Take back exactly what this message changed. Returns what to tell."""
+    key = make_key(project, message_id)
+    message = get(project, key) or {}
+    if not message.get("changed") or message.get("undone"):
+        raise ValueError("There is nothing to undo.")
+    if find_worker(project):
+        raise ValueError("An agent works on the project right now. Undo this when it's done.")
+    try:
+        with only_one(project):
+            said = undo_changes(project, message["changed"], one_line(message["text"], 60))
+    except ValueError as error:
+        raise ValueError("An agent works on the project right now. Undo this when it's done." if "already working in this folder" in str(error) else str(error))
+    put(project, key, {**message, "undone": time.time()})
+    return said
 
 
 def tell(project, text):
@@ -122,8 +218,9 @@ def tell(project, text):
 # ---------- What the agent sees ----------
 
 def describe_message(message):
-    said = f"\n  {AGENTS[message['agent']]['name']}: {one_line(message['answer'], 600)}" if message.get("answer") and not message.get("failed") else "\n  (not answered)"
-    return f"- They: {one_line(message['text'], 600)}{said}"
+    """What was said, short. A plan stays complete, because the next message is often "Do it"."""
+    said = f"\n  {AGENTS[message['agent']]['name']}: {one_line(message['answer'], 4000 if message.get('mode') == 'plan' else 600)}" if message.get("answer") and not message.get("failed") else "\n  (not answered)"
+    return f"- They: {one_line(message['text'], 600)}{said}{' (They took these changes back.)' if message.get('undone') else ''}"
 
 
 def make_talk_text(project, message_id):
@@ -133,11 +230,12 @@ def make_talk_text(project, message_id):
     tasks = sorted(read_tasks(board).values(), key=lambda task: task["order"])
     shown = [{"id": task_id, **pick(task, "title", "status", "kind", "by_hand", "person")} for task_id, task in sorted(read_tasks(board).items(), key=lambda item: item[1]["order"]) if task["status"] == "open"]
     done = [one_line(task["title"], 80) for task in tasks if task["status"] == "done"]
-    earlier = [describe_message(item) for item in list_messages(project) if item["time"] < message["time"]][-EARLIER:]
+    earlier = [describe_message(item) for item in list_messages(project) if item["time"] < message["time"] and item.get("chat", "") == message.get("chat", "")][-EARLIER:]
+    mode = message.get("mode", "do")
     brief, idea = board.get("brief"), board.get("idea")
     return "\n\n".join(filter(None, [
         (STEPS / "talk.md").read_text(encoding="utf-8").strip(),
-        ALONE if message.get("alone") else BUSY.format(who=message.get("worker", "Another agent changes")),
+        MODES[mode] or (ALONE if message.get("alone") else BUSY.format(who=message.get("worker", "Another agent changes"))),
         "\n".join(filter(None, [
             "NOW",
             brief and f"{brief['name']}: {describe_time(brief)}. {describe_freeze(brief)}",
@@ -146,19 +244,54 @@ def make_talk_text(project, message_id):
             "Open tasks: " + (to_text(shown[:SHOWN_TASKS]) if shown else "none"),
             f"Done: {'; '.join(done[-20:])}" if done else "",
         ])),
+        "THE FILES OF THE PROJECT\n" + "\n".join(find_files(project, "", SHOWN_FILES)) if mode != "do" else "",
         "WHAT YOU SAID TO EACH OTHER BEFORE\n" + "\n".join(earlier) if earlier else "",
         f"THEIR MESSAGE{', written on the page ' + PAGE_NAMES.get(message['page'], message['page'].capitalize()) if message.get('page') else ''}\n{message['text']}",
     ]))
 
 
+def find_files(project, words="", most=50):
+    """The project's files whose name holds these words, those whose name begins with them first. Nothing that Git ignores, and no file with keys."""
+    words = words.lower()
+    names = [path.as_posix() for path in list_project_files(project) if not has_secret_name(path.name)]
+    fits = [name for name in names if words in name.lower()]
+    return sorted(fits, key=lambda name: not Path(name).name.lower().startswith(words))[:most]
+
+
+# ---------- What the page sees ----------
+
+def describe_one(message, job):
+    """A message with its state, and what its agent is doing. job: of the Worker that waits for the answer, or None."""
+    is_over = job["ended"] if job else time.time() - message["time"] > LASTS
+    state = "failed" if message.get("failed") else "answered" if "answer" in message else "failed" if is_over else "working"
+    last = job["lines"][-1].strip() if job and job["lines"] else ""
+    missing = f"It ended without an answer. {last}".strip()
+    changed = message.get("changed") and {name: message["changed"][name] for name in ("files", "plus", "minus")}
+    return {
+        **{name: value for name, value in message.items() if name != "before"}, "mode": message.get("mode", "do"), "chat": message.get("chat", ""), "changed": changed or None,
+        "state": state, "doing": say_plainly(last) if state == "working" else "", "answer": message.get("answer") or (missing if state == "failed" else ""),
+    }
+
+
 def describe_talk(project, workers):
-    """For the page: each message with its state, and what its agent is doing. workers: {ID: the Worker that waits for the answer}."""
-    talk = []
-    for message in list_messages(project)[-30:]:
-        job = workers[message["id"]].describe() if message["id"] in workers else None
-        is_over = job["ended"] if job else time.time() - message["time"] > LASTS
-        state = "failed" if message.get("failed") else "answered" if "answer" in message else "failed" if is_over else "working"
-        last = job["lines"][-1].strip() if job and job["lines"] else ""
-        missing = f"It ended without an answer. {last}".strip()
-        talk.append({**message, "state": state, "doing": say_plainly(last) if state == "working" else "", "answer": message.get("answer") or (missing if state == "failed" else "")})
-    return talk
+    """For the page: each message with its state. workers: {ID: the Worker that waits for the answer}."""
+    return [describe_one(message, workers[message["id"]].describe() if message["id"] in workers else None) for message in list_messages(project)[-SHOWN_MESSAGES:]]
+
+
+def describe_steps(project, workers, message_id, after=0, run=0):
+    """What the agent did for this message since the page looked last."""
+    message = get(project, make_key(project, message_id)) if re.fullmatch(r"[0-9a-f]{8}", message_id) else None
+    if message is None:
+        raise ValueError("This message doesn't exist any more.")
+    shown = describe_one({**message, "id": message_id}, workers[message_id].describe() if message_id in workers else None)
+    found = read_steps(project, message_id, after, run)
+    # An agent that forgets our mark ends with a sentence that is its answer. It would stand there twice.
+    found["steps"] = [step for step in found["steps"] if not (step["kind"] == "say" and shown["answer"] and shown["answer"].startswith(step["text"].removesuffix("\n...")))]
+    return {**found, "state": shown["state"], "doing": shown["doing"]}
+
+
+def show_changes(project, message_id):
+    changed = (get(project, make_key(project, message_id)) or {}).get("changed")
+    if not changed:
+        raise ValueError("This message changed nothing.")
+    return describe_changes(project, changed)

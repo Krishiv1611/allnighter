@@ -3,765 +3,636 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
   <title>Allnighter</title>
   <link rel="icon" href="/static/icon.svg">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/overview.css">
+  <link rel="stylesheet" href="/static/tasks.css">
+  <link rel="stylesheet" href="/static/plan.css">
+  <link rel="stylesheet" href="/static/check.css">
+  <link rel="stylesheet" href="/static/team.css">
+  <link rel="stylesheet" href="/static/chat.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 </head>
 <body class="loading">
   <a class="skip" href="#main">Skip to the content</a>
 
-  <!-- ==================== Where am I, and how far are we? ==================== -->
-  <header class="side">
-    <div class="side-top">
-      <a class="brand" href="#/tonight">Allnighter</a>
-      <a id="all-projects" hidden>All projects</a>
-      <span id="project-name" class="project"></span>
-      <a id="side-team" class="side-team" href="#/tonight"></a>
-    </div>
-    <div id="side-time" class="side-time" hidden>
-      <b id="side-left"></b>
-      <div class="bar" aria-hidden="true"><i id="side-bar"></i></div>
-    </div>
-    <nav id="pages" aria-label="Pages"></nav>
-    <button id="all-stages" class="quiet" type="button" hidden>Show the nine stages</button>
-  </header>
-
-  <main id="main" tabindex="-1">
-    <!-- ==================== On top of every page: where am I, Autopilot, and the chat ==================== -->
-    <div class="topbar">
-      <p class="crumbs"><span id="top-project"></span> <b id="top-page"></b></p>
-      <div class="top-pilot">
-        <span id="pilot-label">Autopilot</span>
+  <!-- ==================== The frame on top of every page: the project, Autopilot, what needs you, and the tabs ==================== -->
+  <header class="top">
+    <div class="head">
+      <a class="brand" href="#/tonight"><img src="/static/icon.svg" width="24" height="24" alt=""><span>Allnighter</span></a>
+      <a id="all-projects" class="crumb" hidden>Projects</a>
+      <b id="project-name" class="crumb"></b>
+      <span id="side-left" class="head-time"></span>
+      <span class="push"></span>
+      <div class="head-pilot">
         <button id="pilot-switch" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pilot-label" aria-describedby="pilot-word"></button>
+        <span id="pilot-label">Autopilot</span>
         <span id="pilot-word" class="status"></span>
       </div>
       <button id="terminal-show" type="button" hidden></button>
-      <button id="talk-open" type="button">Talk to an agent</button>
+      <button id="inbox" class="icon-button" type="button" aria-haspopup="true"></button>
+      <button id="me" class="icon-button head-me" type="button" aria-haspopup="true" aria-label="Settings and more"></button>
     </div>
+    <nav id="pages" class="tabs" aria-label="Main"></nav>
+    <div id="night" class="night" aria-hidden="true"><i></i><u></u></div>
+  </header>
 
+  <main id="main" tabindex="-1">
     <p id="connection" class="connection" role="status">Loading your hackathon...</p>
 
-    <p id="hand-in" class="careful hand-in" role="status" hidden></p>
+    <p id="hand-in" class="careful above" role="status" hidden></p>
+    <nav id="subpages" class="above subpages" aria-label="Pages of this tab" hidden></nav>
 
-    <!-- ==================== What the others do, on top of every page ==================== -->
-    <section id="together" class="together" aria-label="What your team does" hidden>
+    <!-- ==================== What the others do, on top of every page: only what doesn't fit together ==================== -->
+    <section id="together" class="together" aria-label="Your work and your team's" hidden>
       <ul id="clashes" class="clashes" role="status"></ul>
-      <div class="mates-row">
-      <ul id="mates" class="mates"></ul>
-      <details id="doing-box">
-        <summary id="doing-title"></summary>
-        <form id="doing-form">
-          <label for="doing">I'm working on</label>
-          <div class="field-row">
-            <input id="doing" name="text" maxlength="120" placeholder="The login page" autocomplete="off" required>
-            <button>Tell the team</button>
-            <button id="doing-clear" type="button" class="quiet">I'm done with it</button>
-          </div>
-        </form>
-      </details>
-      </div>
       <p id="together-old" class="careful" role="status"></p>
     </section>
 
     <!-- ==================== Overview ==================== -->
     <div id="page-tonight" class="page" hidden>
-      <header class="home">
-        <p id="hack-name" class="hack-name"></p>
-        <h1 id="time-left"></h1>
-        <p id="hack-idea" class="lead"></p>
-        <div id="line" class="line" hidden>
-          <div class="track" aria-hidden="true"><i id="line-now" class="line-now"></i><i class="line-freeze"></i><div id="stars"></div></div>
-          <div class="marks"><span id="mark-start"></span><button id="mark-freeze" type="button" title="Choose another moment"></button><b id="mark-end"></b></div>
+      <header id="home" class="home">
+        <div class="words">
+          <p id="hack-name" class="small hack-name"></p>
+          <h1 id="time-left"></h1>
+          <p id="hack-idea" class="lead"></p>
         </div>
+        <div id="home-acts" class="buttons"><button id="mark-freeze" type="button" class="quiet" title="Choose another moment"></button></div>
       </header>
-
-      <div class="team-slot"></div>
-      <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
-        <header><h2 id="setup-title"></h2><button id="setup-close" class="quiet" type="button">Hide this</button></header>
-        <ol id="setup-steps"></ol>
-      </section>
-
-      <section id="pilot" class="pilot" aria-labelledby="pilot-title" hidden>
-        <div class="pilot-head">
-          <div>
-            <h2 id="pilot-title"></h2>
-            <p id="pilot-text"></p>
-          </div>
-          <div class="buttons">
-            <button id="pilot-toggle" type="button"></button>
-            <button id="pilot-change" type="button" class="quiet" aria-expanded="false" aria-controls="pilot-form">Settings</button>
-          </div>
-        </div>
-        <ul id="pilot-doings" class="doings" aria-label="What it did last"></ul>
-        <div id="pilot-more" class="pilot-more">
-          <div>
-            <h3 id="pilot-next-title"></h3>
-            <ol id="pilot-next"></ol>
-          </div>
-          <div>
-            <h3>Tokens today</h3>
-            <p id="pilot-used"></p>
-            <div class="bar" aria-hidden="true"><i id="pilot-bar"></i></div>
-          </div>
-        </div>
-        <p id="pilot-how" class="hint"></p>
-        <form id="pilot-form" hidden>
-          <fieldset id="pilot-scopes" class="options"></fieldset>
-          <fieldset id="pilot-paces" class="options"></fieldset>
-          <label for="pilot-tokens">New tokens at most, each day on this laptop</label>
-          <input id="pilot-tokens" name="tokens" type="text" inputmode="numeric" data-least="100000" data-most="20000000" required>
-          <label class="check"><input id="pilot-decides" name="decides" type="checkbox"> <span>If nobody chooses an idea, take the agents' favourite after a while</span></label>
-          <label id="first-join-row" class="check"><input id="first-join" type="checkbox"> <span>When a teammate goes for first place, my agents join</span></label>
-          <p class="hint">Autopilot runs while this laptop is on and Allnighter is open. It never submits or posts anything. Finished work goes to GitHub, unless you turn that off on the page Tasks.</p>
-          <div class="buttons"><button id="pilot-save" class="main"></button><button id="pilot-cancel" type="button">Cancel</button></div>
-        </form>
-      </section>
+      <div id="join-slot" class="team-slot"></div>
 
       <div id="next-row" class="columns">
-        <div class="now-slot"></div>
-        <section aria-labelledby="waiting-title">
-          <h2 id="waiting-title">Needs you</h2>
-          <p class="hint">Only a person can do these. The agents go on with the rest meanwhile.</p>
-          <ul id="waiting" class="list todo"></ul>
-        </section>
-      </div>
+        <div class="stack">
+          <div class="now-slot"></div>
 
-      <section id="shelf" aria-labelledby="lid-text">
-        <h2 id="lid-text"></h2>
-        <ol id="lid" class="stages"></ol>
-      </section>
+          <section id="setup" class="setup" aria-labelledby="setup-title" hidden>
+            <h2 id="setup-title" class="for-readers">Your first steps</h2>
+            <ol id="setup-steps">
+              <li data-step="agent"><span class="state"></span><div><b>1. Connect an agent</b></div></li>
+              <li data-step="rules"><span class="state"></span><div><b>2. Read the rules</b></div></li>
+              <li data-step="team"><span class="state"></span><div><b>3. Invite your team, or play alone</b><div class="team-slot"></div></div></li>
+              <li data-step="pilot"><span class="state"></span><div><b>4. Start Autopilot</b></div></li>
+            </ol>
+          </section>
 
-      <section id="first" class="race" aria-labelledby="first-title" hidden>
-        <h2 id="first-title"></h2>
-        <p id="first-text"></p>
-        <dl id="first-facts" class="facts wide"></dl>
-        <p id="first-old" class="notice" hidden></p>
-        <div class="buttons">
-          <button id="first-button" type="button">Join with my agents</button>
-          <button id="first-stop" type="button">Stop it for the whole team</button>
+          <section id="needs" class="box" aria-labelledby="waiting-title">
+            <header><h2 id="waiting-title">Needs you</h2><span id="waiting-count" class="count push"></span></header>
+            <div class="team-slot"></div>
+            <ul id="waiting" class="list"></ul>
+          </section>
+
+          <section id="first" class="box" aria-labelledby="first-title" hidden>
+            <header id="first-head"><h2 id="first-title"></h2><button id="first-button" type="button" class="push">Join with my agents</button></header>
+            <p id="first-text"></p>
+            <p id="first-old" class="notice" hidden></p>
+            <details><summary>All details</summary><div class="pad"><dl id="first-facts" class="facts"></dl></div></details>
+          </section>
+
+          <section id="news" class="box" aria-labelledby="events-title">
+            <header><h2 id="events-title">What happened</h2><a href="#/activity" class="push">See all</a></header>
+            <ul id="events" class="list"></ul>
+          </section>
         </div>
-      </section>
 
-      <div class="columns even">
-        <section aria-labelledby="busy-title">
-          <h2 id="busy-title">The team right now</h2>
-          <ul id="busy" class="list"></ul>
-        </section>
-        <section aria-labelledby="events-title">
-          <h2 id="events-title">Recent activity</h2>
-          <ul id="events" class="list"></ul>
-        </section>
+        <div id="side" class="stack">
+          <section id="shelf" aria-labelledby="shelf-title">
+            <h2 id="shelf-title">Progress</h2>
+            <p id="lid-text" class="hint"></p>
+            <div id="pieces" class="pieces" aria-hidden="true"></div>
+            <ol id="lid" class="lid"></ol>
+          </section>
+          <section id="mates-block" aria-labelledby="mates-title" hidden>
+            <h2 id="mates-title">Team</h2>
+            <ul id="mates" class="mates"></ul>
+            <button id="doing-open" type="button" class="quiet"></button>
+          </section>
+        </div>
       </div>
     </div>
 
     <!-- ==================== Rules ==================== -->
     <div id="page-rules" class="page" hidden>
-      <p id="rules-empty" class="empty">Nothing is saved yet. Paste the hackathon's link above, and this page fills itself.</p>
-      <div id="rules-block" hidden>
+      <div id="rules-empty"></div>
+      <div id="rules-block" class="stack" hidden>
         <p id="unconfirmed" class="careful" hidden></p>
-        <div class="columns">
-          <section aria-labelledby="criteria-title">
-            <h2 id="criteria-title">How judges decide</h2>
-            <p class="hint">The longer the bar, the more points it brings. Every score in this app uses these weights.</p>
-            <ul id="criteria" class="criteria"></ul>
-            <p id="rules-judges" hidden><a href="#/research">Who judges, and what they care about</a></p>
-          </section>
-          <section aria-labelledby="must-title">
-            <h2 id="must-title">What we must hand in</h2>
-            <p class="hint">Missing one of these can disqualify a project.</p>
-            <ul id="must" class="list todo"></ul>
-          </section>
-        </div>
-        <section id="sponsors-block" aria-labelledby="sponsors-title" hidden>
-          <h2 id="sponsors-title">Sponsors</h2>
-          <p class="hint">Where judges look at the use of a tool, every idea has to be built around it. The agents ask each question only once, so that the credits last until the judging.</p>
-          <ul id="sponsors" class="sponsors"></ul>
+        <section class="box" aria-labelledby="must-title">
+          <header><h2 id="must-title">What we must submit</h2></header>
+          <ul id="must" class="list"></ul>
+          <p id="must-hint" class="foot" hidden>Claimed means that an agent says so. Nobody has opened that link yet.</p>
         </section>
-        <div class="columns">
-          <section aria-labelledby="more-title">
-            <h2 id="more-title">Good to know</h2>
-            <dl id="rules-more" class="facts wide"></dl>
-          </section>
-          <section aria-labelledby="deadline-title">
-            <h2 id="deadline-title">Deadline</h2>
-            <p id="deadline-text" class="big"></p>
-            <details>
-              <summary>Did the deadline change?</summary>
-              <form id="deadline-form">
-                <label for="deadline">New deadline, in this laptop's time</label>
-                <input id="deadline" name="deadline" type="datetime-local" required>
-                <button>Save deadline</button>
-              </form>
-            </details>
-            <details>
-              <summary>Is this project for another hackathon now?</summary>
-              <p class="hint">A new hackathon belongs into a new folder. If this project itself takes part in another one, clear the old plan first, for the whole team. The code stays, and so does what you know about your team.</p>
-              <button id="start-fresh" type="button">Clear the plan for everybody</button>
-              <p id="fresh-result" class="result" role="status"></p>
-            </details>
-          </section>
-        </div>
+        <section class="box" aria-labelledby="criteria-title">
+          <header><h2 id="criteria-title">How judges score</h2></header>
+          <ul id="criteria" class="pad criteria"></ul>
+        </section>
+        <section id="sponsors-block" class="box" aria-labelledby="sponsors-title" hidden>
+          <header><h2 id="sponsors-title">Sponsors</h2></header>
+          <ul id="sponsors" class="list"></ul>
+        </section>
+        <section class="box" aria-label="All details">
+          <details>
+            <summary>All details <span class="detail">prizes, dates and who may enter</span></summary>
+            <dl id="rules-more" class="pad facts"></dl>
+          </details>
+        </section>
       </div>
+      <dialog id="deadline-dialog" aria-labelledby="deadline-title">
+        <h2 id="deadline-title">The deadline changed</h2>
+        <p class="hint">Everybody in the team sees the new one, and every agent works towards it.</p>
+        <form id="deadline-form">
+          <label for="deadline">New deadline, in this laptop's time</label>
+          <input id="deadline" name="deadline" type="datetime-local" required>
+          <button>Save deadline</button>
+        </form>
+      </dialog>
     </div>
 
     <!-- ==================== Research ==================== -->
     <div id="page-research" class="page" hidden>
-      <section class="columns" aria-labelledby="findings-title">
-        <div>
-          <h2 id="findings-title">What we found out</h2>
-          <p class="hint">Everybody in the team sees this at once, and so do their agents. Whoever plans next must decide about each point.</p>
-          <button id="replan" type="button" hidden></button>
-          <p id="replan-result" class="result" role="status"></p>
+      <div class="stack">
+        <section class="box" aria-labelledby="findings-title">
+          <header><h2 id="findings-title">What this means for us</h2><span class="push"></span><button id="replan" type="button" hidden></button></header>
           <ul id="findings" class="list"></ul>
-        </div>
-        <div>
-          <form id="research-form">
-            <label for="topic">What should an agent find out?</label>
-            <textarea id="topic" name="topic" rows="2" placeholder="Which free dataset could prove that our captions are right?" required></textarea>
-            <button id="research-button">Research this</button>
-            <p class="hint">It searches the web beside everything else that runs, and brings links. It can't change the project.</p>
-          </form>
-          <form id="finding-form">
-            <label for="finding">Do you know something that helps?</label>
-            <textarea id="finding" name="text" rows="2" placeholder="The jury's lead runs a school for the deaf" required></textarea>
-            <button>Tell the team</button>
-          </form>
-        </div>
-      </section>
-      <section id="judges" aria-labelledby="judges-title" hidden>
-        <h2 id="judges-title">Who judges, and how</h2>
-        <p id="judges-how"></p>
-        <div class="columns even">
-          <ul id="judges-people" class="plain-list"></ul>
-          <div>
-            <h3>What they notice</h3>
-            <ul id="judges-notice" class="plain-list"></ul>
-          </div>
-        </div>
-        <p class="hint">Every idea is measured twice: on the criteria, and by whether these people would remember it and argue for it.</p>
-      </section>
-      <div class="columns even">
-        <section aria-labelledby="lessons-title">
-          <h2 id="lessons-title">What winners did</h2>
-          <ul id="lessons" class="plain-list"></ul>
-          <div id="winners"></div>
+          <ul id="lessons" class="list"></ul>
         </section>
-        <section aria-labelledby="gaps-here-title">
-          <h2 id="gaps-here-title">Where there is room</h2>
-          <h3>Still open</h3>
-          <ul id="open" class="plain-list"></ul>
-          <h3>Too many teams build this</h3>
-          <ul id="crowded" class="plain-list"></ul>
-          <h3 id="strongest-title">The strongest so far</h3>
-          <ul id="strongest" class="plain-list"></ul>
+        <section class="box" aria-labelledby="found-title">
+          <header><h2 id="found-title">Rivals</h2><span id="found-count" class="count push"></span></header>
+          <div id="closed-lists" class="closed-lists" hidden></div>
+          <div id="no-rivals"></div>
+          <ul id="found" class="list"></ul>
+          <button id="all-rivals" type="button" class="quiet" hidden></button>
+          <p id="coverage" class="foot"></p>
+        </section>
+        <section id="room" class="box" aria-labelledby="room-title" hidden>
+          <header><h2 id="room-title">Where there is room</h2></header>
+          <div class="pad columns even">
+            <div><h3 class="tone-good">Still open</h3><ul id="open" class="plain-list"></ul></div>
+            <div><h3 class="tone-warn">Too many teams build this</h3><ul id="crowded" class="plain-list"></ul></div>
+            <div id="strongest-block"><h3>The strongest so far</h3><ul id="strongest" class="plain-list"></ul></div>
+          </div>
+        </section>
+        <section id="judges" class="box" aria-label="Who judges" hidden>
+          <details>
+            <summary>Who judges <span id="judges-count" class="detail"></span></summary>
+            <p id="judges-how"></p>
+            <dl id="judges-people" class="pad facts"></dl>
+            <div id="judges-notice-block" class="pad"><h3>What they notice</h3><ul id="judges-notice" class="plain-list"></ul></div>
+          </details>
+        </section>
+        <section id="winners-block" class="box" aria-label="They won before" hidden>
+          <details>
+            <summary>They won before <span id="winners-count" class="detail"></span></summary>
+            <ul id="winners" class="list"></ul>
+          </details>
         </section>
       </div>
-      <section aria-labelledby="found-title">
-        <h2 id="found-title">Rivals</h2>
-        <div class="columns">
-          <div>
-            <p id="coverage" class="hint">The scan looks for lists of entries, then searches GitHub for everybody who names this hackathon. It needs no AI, so repeat it when more teams publish.</p>
-            <p id="scan-first" class="hint">Read the hackathon first, on the page <a href="#/rules">Rules</a>. The scan needs its name.</p>
-            <div class="buttons">
-              <button id="start-hunt" type="button">Find rivals with an agent</button>
-              <button id="start-scan" type="button">Quick look on GitHub, no tokens</button>
-            </div>
-            <p id="scan-result" class="result bad" role="status"></p>
-            <p class="hint">An agent leads the search on GitHub and the web, reads what it finds, and decides who is a rival. This uses tokens. What it learns is used by every later quick look.</p>
-          </div>
-          <form id="list-form">
-            <h3>Do you know a gallery or a list of all entries?</h3>
-            <p class="hint">It's the only way to find everybody, because most teams never mention the hackathon on GitHub.</p>
-            <p id="closed-lists" class="careful" hidden></p>
-            <label for="list-link">Its link</label>
-            <input id="list-link" name="link" type="url" placeholder="https://">
-            <details id="list-paste">
-              <summary>The site doesn't let programs read it?</summary>
-              <label for="list-pasted">Open the gallery, press Ctrl+A and Ctrl+C there, and paste it here. Repeat this for each of its pages.</label>
-              <textarea id="list-pasted" name="pasted" rows="4"></textarea>
-            </details>
-            <button>Add these entries</button>
-          </form>
-        </div>
-        <ul id="found" class="found"></ul>
-        <button id="all-rivals" type="button" class="quiet" hidden></button>
-      </section>
+      <dialog id="research-dialog" aria-labelledby="research-title">
+        <h2 id="research-title">Ask a question</h2>
+        <p class="hint">An agent searches the web beside everything else that runs, and brings links. It can't change the project.</p>
+        <form id="research-form">
+          <label for="topic">What should an agent find out?</label>
+          <textarea id="topic" name="topic" rows="3" placeholder="Which free dataset could prove that our captions are right?" required></textarea>
+          <button id="research-button">Research this</button>
+        </form>
+      </dialog>
+      <dialog id="finding-dialog" aria-labelledby="finding-title">
+        <h2 id="finding-title">Add something you know</h2>
+        <form id="finding-form">
+          <label for="finding">What helps the team?</label>
+          <textarea id="finding" name="text" rows="3" placeholder="The jury's lead runs a school for the deaf" required></textarea>
+          <button>Tell the team</button>
+        </form>
+      </dialog>
+      <dialog id="list-dialog" aria-labelledby="list-title">
+        <h2 id="list-title">Add a list of entries</h2>
+        <p class="hint">A gallery is the only way to find everybody, because most teams never name the hackathon on GitHub.</p>
+        <form id="list-form">
+          <label for="list-link">Link to the gallery or the list</label>
+          <input id="list-link" name="link" type="url" placeholder="https://">
+          <details id="list-paste">
+            <summary>The site doesn't let programs read it?</summary>
+            <label for="list-pasted">Open the gallery, press Ctrl+A and Ctrl+C there, and paste it here. Repeat this for each of its pages.</label>
+            <textarea id="list-pasted" name="pasted" rows="4"></textarea>
+          </details>
+          <button>Add these entries</button>
+        </form>
+      </dialog>
     </div>
 
     <!-- ==================== Idea ==================== -->
     <div id="page-idea" class="page" hidden>
-      <p id="ideas-empty" class="empty">No ideas yet. Read the rules first, because the ideas must fit them.</p>
-      <p id="ours-found" class="info" hidden></p>
-      <button id="ours-change" type="button" hidden>Change your idea</button>
-      <section id="ours-block" aria-labelledby="ours-name" hidden>
-        <p class="hint">What you had when the agents took over:</p>
-        <h2 id="ours-name" class="name"></h2>
-        <p id="ours-line" class="big"></p>
-        <dl id="ours-facts" class="facts wide"></dl>
-        <div class="columns even">
-          <div><h3>Works already</h3><ul id="ours-works" class="plain-list"></ul></div>
-          <div><h3>Broken or missing</h3><ul id="ours-missing" class="plain-list"></ul></div>
+      <div class="stack">
+        <div id="chosen" class="stack" hidden>
+          <div id="not-judged" class="info not-judged" hidden>
+            <p>No agent has judged this idea yet, so nobody looked for what exists already and why it could lose.</p>
+            <button id="start-council" type="button">Ask the council</button>
+            <span id="council-result" class="result bad" role="status"></span>
+          </div>
+          <section class="box" aria-labelledby="four-title">
+            <header><h2 id="four-title">The idea in four lines</h2></header>
+            <dl id="chosen-lines" class="pad facts"></dl>
+          </section>
         </div>
-      </section>
-      <section id="chosen" aria-labelledby="chosen-name" hidden>
-        <p id="chosen-by" class="hint"></p>
-        <h2 id="chosen-name" class="name"></h2>
-        <p id="chosen-line" class="big"></p>
-        <div id="not-judged" hidden>
-          <p>No agent has judged this idea yet, so nobody looked for what exists already and why it could lose.</p>
-          <button id="start-council" type="button">Ask the council</button><span id="council-result" class="result" role="status"></span>
-        </div>
-        <dl id="chosen-facts" class="facts wide"></dl>
-        <details id="change-idea"><summary>Build another idea instead</summary><ul id="other-ideas" class="plain-list"></ul></details>
-      </section>
-      <section id="name-block" aria-labelledby="name-title" hidden>
-        <h2 id="name-title"></h2>
-        <p id="name-text" class="hint"></p>
-        <ul id="names" class="list names"></ul>
-        <p id="name-result" class="result" role="status"></p>
+        <section id="name-block" class="box" aria-labelledby="name-title" hidden>
+          <header><h2 id="name-title">Choose a name</h2></header>
+          <ul id="names" class="list"></ul>
+          <p id="name-text" class="foot"></p>
+        </section>
+        <section id="chosen-more" class="box" aria-label="All details" hidden>
+          <details>
+            <summary>All details <span class="detail">points, rivals and features</span></summary>
+            <dl id="chosen-facts" class="pad facts"></dl>
+          </details>
+        </section>
+
+        <div id="ideas-empty" hidden></div>
+        <section id="ideas-block" aria-labelledby="ideas-title" hidden>
+          <h2 id="ideas-title">Choose what to build</h2>
+          <p id="ideas-hint" class="hint"></p>
+          <div id="ideas" class="ideas"></div>
+        </section>
+        <section id="ours-found" class="box" aria-labelledby="ours-found-title" hidden>
+          <header><h2 id="ours-found-title">What you have already</h2><button id="ours-change" class="quiet push" type="button">Change it</button></header>
+          <p id="ours-found-text"></p>
+        </section>
+        <section id="ours-block" class="box" aria-labelledby="ours-title" hidden>
+          <header><h2 id="ours-title">What you had before</h2></header>
+          <p><b id="ours-name"></b> <span id="ours-line"></span></p>
+          <details>
+            <summary>What works, and what is missing</summary>
+            <dl id="ours-facts" class="pad facts"></dl>
+          </details>
+        </section>
+        <p id="ideas-found" class="info" hidden></p>
+        <section id="longlist-block" class="box" aria-label="All ideas" hidden>
+          <details>
+            <summary id="longlist-title"></summary>
+            <ol id="longlist" class="list"></ol>
+            <p class="foot">Every agent judged every idea without knowing whose it is. The number is their estimate, of 100.</p>
+          </details>
+        </section>
+      </div>
+      <dialog id="ours-dialog" aria-labelledby="ours-form-title">
+        <h2 id="ours-form-title">Start from what you have</h2>
+        <p class="hint">The agents keep what works, look for a stronger version of your idea, and compare both with what else could win.</p>
+        <form id="ours-form">
+          <label for="ours-text">Your idea, in your own words. If you have code, it must be in this project's folder.</label>
+          <textarea id="ours-text" name="text" rows="4" placeholder="An app that reads the menu and warns parents of kids with allergies. The photo part works."></textarea>
+          <button>Start from this</button>
+        </form>
+      </dialog>
+      <dialog id="others-dialog" aria-labelledby="others-title">
+        <h2 id="others-title">Build another idea instead</h2>
+        <ul id="other-ideas" class="list"></ul>
+      </dialog>
+      <dialog id="name-dialog" aria-labelledby="name-dialog-title">
+        <h2 id="name-dialog-title">Change the name</h2>
+        <p id="name-now" class="hint"></p>
+        <ul id="name-choices" class="list"></ul>
         <form id="name-form">
-          <label for="name">Or your own</label>
+          <label for="name">Your own name for it</label>
           <input id="name" name="name" maxlength="40" autocomplete="off" required>
           <button>Suggest and say yes</button>
         </form>
-      </section>
-      <section id="ideas-block" aria-labelledby="ideas-title" hidden>
-        <h2 id="ideas-title">The ideas to choose from</h2>
-        <p id="ideas-hint" class="hint"></p>
-        <div id="ideas" class="ideas"></div>
-      </section>
-      <section id="ours-ask" aria-labelledby="ours-title" hidden>
-        <h2 id="ours-title">Do you have an idea or a project already?</h2>
-        <p class="hint">Then nobody starts from zero. The agents keep what works, look for a stronger version of your idea, and compare both with what else could win.</p>
-        <form id="ours-form">
-          <label for="ours-text">Your idea, in your own words. If you have code, it must be in this project's folder.</label>
-          <textarea id="ours-text" name="text" rows="3" placeholder="An app that reads the menu and warns parents of kids with allergies. The photo part works."></textarea>
-          <button>Start from this</button>
-        </form>
-      </section>
-      <p id="ideas-found" class="hint" hidden></p>
-      <details id="longlist-block" hidden>
-        <summary id="longlist-title"></summary>
-        <p class="hint">Each agent searched from another starting point, and then all of them judged every idea without knowing whose it is. The number is their estimate, of 100.</p>
-        <ol id="longlist" class="list longlist"></ol>
-      </details>
+      </dialog>
     </div>
 
     <!-- ==================== Tasks ==================== -->
     <div id="page-build" class="page" hidden>
-      <p id="tasks-empty" class="empty">No tasks yet. Choose an idea first. Then an agent splits it into tasks.</p>
+      <div id="tasks-empty" hidden></div>
       <section id="tasks-block" aria-label="Tasks" hidden>
-        <div class="toolbar">
-          <div class="progress"><h2 id="progress-text"></h2><div class="bar" aria-hidden="true"><i id="progress-bar"></i></div></div>
-          <div id="task-filter" class="segments" role="group" aria-label="Which tasks">
-            <button id="tasks-all" type="button"></button>
-            <button id="tasks-mine" type="button"></button>
-          </div>
-          <button id="pilot-tasks" type="button"></button>
-          <button id="split-tasks" type="button">Share out the tasks</button>
+        <div id="task-filter" class="segments" role="group" aria-label="Which tasks">
+          <button id="tasks-all" type="button">Everyone</button>
+          <button id="tasks-mine" type="button">Mine</button>
         </div>
-        <div id="build-now" class="buttons"><button id="start-build" type="button">Build the next task</button><span id="build-result" class="result" role="status"></span></div>
-        <div id="task-list" class="board"></div>
-        <details>
-          <summary>Add a task</summary>
+        <div id="task-list" class="stack"></div>
+        <dialog id="task-dialog" aria-labelledby="task-dialog-title">
+          <h2 id="task-dialog-title">New task</h2>
           <form id="task-form">
             <label for="task-title">What to do</label>
-            <input id="task-title" name="title" maxlength="200" required>
+            <input id="task-title" name="title" maxlength="200" autocomplete="off" required>
             <label for="task-done">How anyone can see that it's done</label>
-            <input id="task-done" name="done_when" maxlength="300" required>
-            <div class="inline">
-              <label>Kind
-                <select name="kind">
-                  <option value="feature">Feature</option>
-                  <option value="design">Design</option>
-                  <option value="fix">Fix</option>
-                  <option value="evidence">Evidence</option>
-                </select>
-              </label>
-              <label class="check"><input name="by_hand" type="checkbox"> Only a person can do this</label>
-              <button>Add task</button>
-            </div>
+            <input id="task-done" name="done_when" maxlength="300" autocomplete="off" required>
+            <label for="task-kind">Kind</label>
+            <select id="task-kind" name="kind">
+              <option value="feature">Feature</option>
+              <option value="design">Design</option>
+              <option value="fix">Fix</option>
+              <option value="evidence">Evidence</option>
+            </select>
+            <label class="check"><input name="by_hand" type="checkbox"> Only a person can do this</label>
+            <button>Add task</button>
           </form>
-        </details>
-      </section>
-      <section aria-labelledby="push-title">
-        <h2 id="push-title">On GitHub</h2>
-        <label class="check"><input id="push" type="checkbox"> Push finished work by itself</label>
-        <p class="hint">After each step, your commits go to the project's repository on GitHub, on the branch that is open here. This counts for the whole team.</p>
-        <details>
-          <summary>Is that safe?</summary>
-          <p class="hint">Allnighter looks for keys in the commits first, joins what your teammates pushed, and never replaces anything. If something stops it, you find the reason on the page Overview.</p>
-        </details>
+        </dialog>
       </section>
     </div>
 
     <!-- ==================== Check ==================== -->
     <div id="page-check" class="page" hidden>
-      <div class="columns even">
-        <section aria-labelledby="check-title">
-          <h2 id="check-title">Does it work?</h2>
-          <p id="check-text"></p>
-          <button id="start-check" type="button">Check everything now</button>
-          <p id="check-result" class="result bad" role="status"></p>
+      <p id="check-result" class="result bad" role="status"></p>
+      <div class="stack">
+        <div id="check-blank" hidden><button id="start-check" type="button">Run the tests</button></div>
+        <section id="problems-block" class="box" aria-labelledby="problems-title" hidden>
+          <header><h2 id="problems-title">Problems</h2><span id="problems-count" class="count warn push"></span></header>
           <ul id="check-list" class="list"></ul>
         </section>
-        <section aria-labelledby="shots-title">
-          <h2 id="shots-title">What judges will see</h2>
-          <p id="shots-text" class="hint"></p>
-          <div id="shots" class="shots"></div>
-          <div id="online-block" hidden>
-            <h3>The link that judges open</h3>
-            <p id="online-text"></p>
-            <div class="buttons"><button id="host" type="button">Put it online</button><span id="host-result" class="result bad" role="status"></span></div>
-            <form id="online-form">
-              <label for="online">Or save a link that you made yourself</label>
-              <div class="field-row">
-                <input id="online" name="link" maxlength="500" placeholder="https://menu-guard.vercel.app" autocomplete="off" required>
-                <button>Save the link</button>
-              </div>
-            </form>
+        <section id="online" class="box" aria-label="Live link" hidden>
+          <div class="row live-link">
+            <svg class="icon tone-muted" viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#link"/></svg>
+            <div class="words"><b>Live link</b><span id="online-text" class="detail"></span></div>
+            <button id="host" type="button">Put it online</button>
           </div>
+          <p id="host-result" class="result bad" role="status"></p>
+        </section>
+        <section id="shots-block" class="box" aria-labelledby="shots-title" hidden>
+          <header><h2 id="shots-title">What judges will see</h2></header>
+          <div id="shots" class="pad shots"></div>
+        </section>
+        <section id="test-block" class="box" aria-labelledby="test-title" hidden>
+          <header><h2 id="test-title">Deep test</h2></header>
+          <p id="test-text" class="hint"></p>
+          <ul id="test-list" class="list"></ul>
+        </section>
+        <section id="untested-block" class="box" aria-labelledby="untested-title" hidden>
+          <header><h2 id="untested-title">Not tested</h2></header>
+          <ul id="untested-list" class="list"></ul>
+        </section>
+        <section id="passed-block" class="box" aria-label="Passed" hidden>
+          <details><summary>Passed <span id="passed-count" class="count"></span></summary><ul id="passed-list" class="list"></ul></details>
+        </section>
+        <section id="eyes-app-block" class="box" aria-label="What a stranger saw" hidden>
+          <details><summary>What a stranger saw</summary><div class="pad"><p class="hint">An agent that knows nothing about the project saw only these pictures. Its advice became tasks.</p><div id="eyes-app"></div></div></details>
         </section>
       </div>
-      <section aria-labelledby="test-title">
-        <h2 id="test-title">What the testers found</h2>
-        <p id="test-text"></p>
-        <button id="start-test" type="button">Let agents try to break it</button>
-        <p id="test-result" class="result bad" role="status"></p>
-        <p class="hint">Three sessions, by the agents that built the least of it: one uses it like a real user, one attacks it, and one reads its code and tests its tests. What they find becomes tasks.</p>
-        <ul id="test-list" class="list"></ul>
-      </section>
-      <section id="eyes-app-block" aria-labelledby="eyes-app-title" hidden>
-        <h2 id="eyes-app-title">What a stranger saw</h2>
-        <p class="hint">An agent that knows nothing about the project looked at these pictures. Its advice became tasks. Drop one if it's wrong.</p>
-        <div id="eyes-app"></div>
-      </section>
+      <dialog id="online-dialog" aria-labelledby="online-title">
+        <h2 id="online-title">Save a link of your own</h2>
+        <form id="online-form">
+          <label for="online-link">The link that judges open</label>
+          <input id="online-link" name="link" maxlength="500" placeholder="https://menu-guard.vercel.app" autocomplete="off" required>
+          <p class="hint">The agents put it into the README and the answers.</p>
+          <button>Save the link</button>
+        </form>
+      </dialog>
     </div>
 
     <!-- ==================== Proof ==================== -->
     <div id="page-proof" class="page" hidden>
-      <div class="columns">
-        <div>
-          <section aria-labelledby="proof-plan-title">
-            <h2 id="proof-plan-title">What would convince these judges</h2>
-            <p id="proof-plan-text" class="hint"></p>
-            <ol id="proof-plan" class="list"></ol>
-            <details id="not-chosen-block"><summary>What wasn't chosen, and why</summary><ul id="not-chosen" class="plain-list"></ul></details>
-            <button id="start-evidence" type="button">Choose again</button>
-            <p id="evidence-result" class="result bad" role="status"></p>
-          </section>
-          <section aria-labelledby="evidence-title">
-            <h2 id="evidence-title">What we can prove</h2>
-            <ul id="evidence" class="list"></ul>
-          </section>
-          <section aria-labelledby="proof-kinds-title">
-            <h2 id="proof-kinds-title">What the rivals show</h2>
-            <p class="hint">From their READMEs and file lists. Nobody checked these claims.</p>
-            <ul id="proof-kinds" class="kinds"></ul>
-          </section>
-        </div>
-        <section aria-labelledby="add-proof-title">
-          <h2 id="add-proof-title">Add proof</h2>
-          <form id="evidence-form">
-            <label for="claim">What it shows</label>
-            <input id="claim" name="claim" maxlength="300" placeholder="Our agent fixed a real bug" required>
-            <label for="proof">A merged pull request, a link, or a file in the project</label>
-            <input id="proof" name="proof" maxlength="500" placeholder="https://github.com/owner/project/pull/12" required>
-            <label for="proof-task">Which task does it finish?</label>
-            <select id="proof-task" name="task"></select>
-            <button>Check and save</button>
-          </form>
-          <h3>Prove that it runs for hours</h3>
-          <p class="hint">Your agent can start this, or you in a terminal, with your command at the end.</p>
-          <pre class="command-line" tabindex="0">allnighter evidence run "Ran alone for 6 hours" --hours 6 --background -- python agent.py</pre>
+      <div class="stack">
+        <div id="proof-blank" hidden><button id="add-proof" type="button">Add proof</button></div>
+        <section id="claims-block" class="box" aria-labelledby="evidence-title" hidden>
+          <header><h2 id="evidence-title">Claims</h2><span id="claims-count" class="detail push"></span></header>
+          <ul id="evidence" class="list"></ul>
+        </section>
+        <section id="proof-plan-block" class="box" aria-labelledby="proof-plan-title" hidden>
+          <header><h2 id="proof-plan-title">What would convince these judges</h2></header>
+          <ol id="proof-plan" class="list"></ol>
+        </section>
+        <section id="not-chosen-block" class="box" aria-label="What wasn't chosen" hidden>
+          <details><summary>What wasn't chosen <span id="not-chosen-count" class="count"></span></summary><ul id="not-chosen" class="list"></ul></details>
+        </section>
+        <section id="proof-kinds-block" class="box" aria-label="What rivals show" hidden>
+          <details><summary>What rivals show</summary><div class="pad"><p class="hint">From their READMEs and file lists. Nobody checked these claims.</p><ul id="proof-kinds" class="kinds"></ul></div></details>
         </section>
       </div>
+      <dialog id="proof-dialog" aria-labelledby="add-proof-title">
+        <h2 id="add-proof-title">Add proof</h2>
+        <form id="evidence-form">
+          <label for="claim">What it shows</label>
+          <input id="claim" name="claim" maxlength="300" placeholder="Our agent fixed a real bug" required>
+          <label for="proof">A merged pull request, a link, or a file in the project</label>
+          <input id="proof" name="proof" maxlength="500" placeholder="https://github.com/owner/project/pull/12" required>
+          <label for="proof-task">Which task does it finish?</label>
+          <select id="proof-task" name="task"></select>
+          <button>Check and save</button>
+        </form>
+      </dialog>
+      <dialog id="run-dialog" aria-labelledby="run-title">
+        <h2 id="run-title">Prove that it runs for hours</h2>
+        <p class="hint">Your agent can start this, or you in a terminal, with your own command at the end. Allnighter measures the run and saves the proof.</p>
+        <pre id="run-command" class="command-line" tabindex="0">allnighter evidence run "Ran alone for 6 hours" --hours 6 --background -- python agent.py</pre>
+        <div class="inline"><button id="copy-run" type="button">Copy the command</button><span id="run-copied" class="result" role="status"></span></div>
+      </dialog>
     </div>
 
     <!-- ==================== Rank ==================== -->
     <div id="page-rank" class="page" hidden>
-      <section aria-labelledby="rank-title">
-        <h2 id="rank-title" class="name"></h2>
-        <p id="rank-text"></p>
-        <button id="start-rank" type="button">Compare us again</button>
-        <p id="rank-result" class="result bad" role="status"></p>
-      </section>
-      <div id="rank-block" hidden>
-        <div class="columns even">
-          <section aria-labelledby="gaps-title">
-            <h2 id="gaps-title">Where points are missing</h2>
-            <p class="hint"><i class="key ours"></i> We <i class="key best"></i> Best rival. The widest gaps come first.</p>
-            <ul id="gaps" class="gaps"></ul>
-          </section>
-          <section aria-labelledby="chart-title">
-            <h2 id="chart-title">Our score after each comparison</h2>
-            <div id="chart" class="chart"></div>
-          </section>
-        </div>
-        <section aria-labelledby="weak-title">
-          <h2 id="weak-title">What to fix</h2>
-          <ul id="weak" class="list todo"></ul>
+      <p id="rank-result" class="result bad" role="status"></p>
+      <div id="rank-blank" hidden><button id="start-rank" type="button">Compare with the rivals</button></div>
+      <div id="rank-block" class="stack" hidden>
+        <section class="box" aria-labelledby="raise-title">
+          <header><h2 id="raise-title">What would raise us most</h2></header>
+          <div class="pad"><h3 id="raise-name" class="big"></h3><p id="raise-text"></p></div>
+          <details id="weak-block"><summary>What the AI judge found weak <span id="weak-count" class="count"></span></summary><div class="pad"><ul id="weak" class="plain-list"></ul></div></details>
         </section>
-        <section aria-labelledby="leaders-title">
-          <h2 id="leaders-title">What the strongest rivals have</h2>
-          <p id="leaders-text" class="hint"></p>
-          <ul id="leaders" class="list"></ul>
+        <section class="box" aria-labelledby="table-title">
+          <header><h2 id="table-title">Projects</h2></header>
+          <table>
+            <thead><tr><th scope="col" class="number">Place</th><th scope="col">Project</th><th scope="col" class="wide-only">Strongest point</th><th scope="col" class="number" id="bare-head">Without video</th><th scope="col" class="number">Points</th></tr></thead>
+            <tbody id="rivals"></tbody>
+          </table>
         </section>
-        <section aria-labelledby="table-title">
-          <h2 id="table-title">All projects</h2>
-          <div class="scroll">
-            <table>
-              <thead><tr><th scope="col" class="number">Place</th><th scope="col">Project</th><th scope="col" class="number">Points</th><th scope="col" class="number" id="bare-head">Without video</th><th scope="col">Strongest point</th></tr></thead>
-              <tbody id="rivals"></tbody>
-            </table>
-          </div>
+        <section class="box" aria-labelledby="gaps-title">
+          <header><h2 id="gaps-title">Where points are missing</h2><span class="detail push"><i class="key ours"></i> We <i class="key best"></i> Best rival</span></header>
+          <ul id="gaps" class="pad gaps"></ul>
+        </section>
+        <section id="leaders-block" class="box" aria-label="What the strongest rivals have" hidden>
+          <details><summary>What the strongest rivals have <span id="leaders-count" class="count"></span></summary><ul id="leaders" class="list"></ul></details>
+        </section>
+        <section id="chart-block" class="box" aria-label="Our score over time" hidden>
+          <details><summary>Our score over time</summary><div class="pad"><div id="chart" class="chart"></div></div></details>
+        </section>
+        <section class="box" aria-label="How sure this is">
+          <details><summary>How sure this is</summary><div class="pad"><p id="rank-text"></p></div></details>
         </section>
       </div>
     </div>
 
     <!-- ==================== Video ==================== -->
     <div id="page-video" class="page" hidden>
-      <section aria-labelledby="video-title">
-        <h2 id="video-title">The finished video</h2>
-        <p id="video-text"></p>
-        <video id="video" controls preload="metadata" hidden></video>
-        <div class="inline">
-          <button id="start-video" type="button">Make the video</button>
-          <button id="start-preview" type="button">Make preview pictures</button>
-        </div>
-        <p id="video-result" class="result bad" role="status"></p>
-      </section>
-      <section aria-labelledby="voice-title">
-        <h2 id="voice-title">Who tells the story</h2>
-        <p class="hint">Choose a voice for the whole team, or let the agent find one that fits the project. The next video uses it.</p>
-        <div class="inline">
-          <label class="voice">Voice <select id="voice"><option value="">The agent chooses one that fits</option></select></label>
+      <p id="video-result" class="result bad" role="status"></p>
+      <div class="stack">
+        <video id="video" controls preload="metadata" aria-label="Your finished video" hidden></video>
+        <div id="video-blank" hidden><button id="start-video" type="button">Make the video</button></div>
+        <section id="scenes-block" class="box" aria-label="Scene by scene" hidden>
+          <details><summary>Scene by scene</summary><div class="pad"><a href="/api/file/overview" target="_blank" rel="noopener"><img id="overview" alt="One picture of each scene in the video"></a></div></details>
+        </section>
+        <section id="eyes-video-block" class="box" aria-label="What a stranger saw" hidden>
+          <details><summary>What a stranger saw</summary><div class="pad"><p class="hint">An agent that knows nothing about the project looked at the scenes and read the words.</p><div id="eyes-video"></div></div></details>
+        </section>
+      </div>
+      <dialog id="voice-dialog" aria-labelledby="voice-title">
+        <h2 id="voice-title">Choose a voice</h2>
+        <p class="hint">It speaks in the next video, for the whole team.</p>
+        <div class="inline voice">
+          <select id="voice" aria-label="Voice"><option value="">The agent chooses one that fits</option></select>
           <button id="listen" type="button">Listen</button>
-          <audio id="sample" controls hidden aria-label="How this voice sounds"></audio>
         </div>
+        <audio id="sample" controls hidden aria-label="How this voice sounds"></audio>
         <p id="voice-result" class="result bad" role="status"></p>
         <details>
           <summary>Use your own voice instead</summary>
           <p id="readings-empty" class="hint">The scenes appear here when the agent has written the story on this laptop.</p>
-          <p class="hint">Read the words of a scene aloud. Some judges trust a real voice more, and the first and last scene count most. If you leave a scene out, the voice above speaks it. Your recordings stay on this laptop, and end up only in the video.</p>
+          <p id="readings-hint" class="hint">Read the words of a scene aloud. The first and the last scene count most. If you leave one out, the voice above speaks it.</p>
           <ul id="readings" class="readings"></ul>
           <p id="reading-result" class="result bad" role="status"></p>
         </details>
-      </section>
-      <section id="eyes-video-block" aria-labelledby="eyes-video-title" hidden>
-        <h2 id="eyes-video-title">What a stranger saw</h2>
-        <p class="hint">An agent that knows nothing about the project looked at the scenes and read the words.</p>
-        <div id="eyes-video"></div>
-      </section>
-      <section id="scenes-block" aria-labelledby="scenes-title" hidden>
-        <h2 id="scenes-title">Scene by scene</h2>
-        <a href="/api/file/overview" target="_blank" rel="noopener"><img id="overview" alt="One picture of each scene in the video"></a>
-      </section>
+      </dialog>
     </div>
 
     <!-- ==================== Submit ==================== -->
     <div id="page-submit" class="page" hidden>
-      <div class="columns">
-        <section aria-labelledby="submission-title">
-          <div id="submitted-block">
-            <h2>Did you press Submit?</h2>
-            <p id="submitted-text"></p>
-            <form id="submitted-form">
-              <label for="submitted">The entry's own page, if it has one</label>
-              <div class="field-row">
-                <input id="submitted" name="link" maxlength="500" placeholder="https://devpost.com/software/menu-guard" autocomplete="off">
-                <button>Yes, it's handed in</button>
-              </div>
-            </form>
-            <p id="submitted-result" class="result" role="status"></p>
-            <button id="submitted-undo" type="button" class="quiet" hidden>No, it isn't handed in yet</button>
-          </div>
-          <h2 id="submission-title">Answers for the form</h2>
-          <p id="submission-video"></p>
-          <div id="submission-block" hidden>
-            <div class="inline"><button id="copy-submission" type="button">Copy all answers</button><span id="copy-result" class="result" role="status"></span></div>
-            <pre id="submission" class="answers" tabindex="0"></pre>
+      <div class="stack">
+        <div id="submit-blank" hidden><button id="open-submitted" type="button">I have submitted it</button></div>
+        <section id="submitted-block" class="box submitted" aria-labelledby="submitted-title" hidden>
+          <div class="row">
+            <svg class="icon tone-good" viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#done"/></svg>
+            <div class="words"><h2 id="submitted-title">Submitted</h2><p id="submitted-text"></p></div>
+            <button id="submitted-undo" type="button" class="quiet">It isn't submitted yet</button>
           </div>
         </section>
-        <div>
-          <section aria-labelledby="met-title">
-            <h2 id="met-title">Did we meet every rule?</h2>
-            <p class="hint">An agent wrote these answers, so read them yourself. A tick means that the link opens for strangers.</p>
-            <ul id="met" class="list ticks"></ul>
-          </section>
-          <section aria-labelledby="final-title">
-            <h2 id="final-title">What a stranger gets</h2>
-            <p id="final-text"></p>
-            <button id="start-final" type="button">Look as a stranger would</button>
-            <p id="final-result" class="result bad" role="status"></p>
-            <ul id="final-list" class="list"></ul>
-          </section>
-          <section id="jury-block" aria-labelledby="jury-title" hidden>
-            <h2 id="jury-title">What our own jury says</h2>
-            <p class="hint">An agent followed the README, watched the video and checked every claim. It's an AI's opinion, not the jury's. What it found became tasks.</p>
-            <ul id="jury" class="list"></ul>
-          </section>
-        </div>
+        <section class="box" aria-labelledby="met-title">
+          <header><h2 id="met-title">Ready to submit?</h2><span id="ready-count" class="detail push"></span></header>
+          <ul id="met" class="list"></ul>
+        </section>
+        <section id="final-block" class="box" aria-labelledby="final-title" hidden>
+          <header><h2 id="final-title">What a new visitor runs into</h2></header>
+          <ul id="final-list" class="list"></ul>
+        </section>
+        <section id="submission-block" class="box" aria-labelledby="submission-title" hidden>
+          <header><h2 id="submission-title">Answers for the form</h2><span id="copy-result" class="result push" role="status"></span><button id="copy-submission" type="button">Copy all answers</button></header>
+          <details><summary>Read them here</summary><pre id="submission" class="pad answers" tabindex="0"></pre></details>
+        </section>
+        <section id="jury-block" class="box" aria-label="What the AI judge says" hidden>
+          <details><summary>What the AI judge says</summary><ul id="jury" class="list"></ul></details>
+        </section>
       </div>
+      <dialog id="submitted-dialog" aria-labelledby="submitted-ask">
+        <h2 id="submitted-ask">Did you press Submit on the hackathon's page?</h2>
+        <p class="hint">No agent can see it, so say it here. Look there once more for changed rules.</p>
+        <form id="submitted-form">
+          <label for="submitted">The entry's own page, if it has one</label>
+          <input id="submitted" name="link" maxlength="500" placeholder="https://devpost.com/software/menu-guard" autocomplete="off">
+          <button>Yes, it's submitted</button>
+        </form>
+      </dialog>
     </div>
 
     <!-- ==================== Team ==================== -->
     <div id="page-team" class="page" hidden>
       <div class="team-slot"></div>
-      <section aria-labelledby="how-team-title">
-        <h2 id="how-team-title">How a team works together</h2>
-        <ol class="steps">
-          <li><b>One plan for everybody</b><span class="detail">One of you puts the project on GitHub and adds the others below. Everyone presses "Join the team" once.</span></li>
-          <li><b>Share out the tasks</b><span class="detail">On the page <a href="#/build">Tasks</a>, one click gives each of you a fair part. You can change every name.</span></li>
-          <li><b>Everyone turns on Autopilot</b><span class="detail">Your agents do your tasks first. Two agents never take the same task.</span></li>
-          <li><b>Decide together</b><span class="detail">What only a person can do stands under "Needs you" on the page <a href="#/tonight">Overview</a>.</span></li>
-        </ol>
-      </section>
-      <div class="columns even">
-        <section aria-labelledby="people-title">
-          <h2 id="people-title">Who is in</h2>
-          <p id="people-hint" class="hint">Who is working or has this app open right now. Teammates' laptops report it about once a minute.</p>
+      <div class="stack">
+        <div id="alone" hidden></div>
+        <section id="people-box" class="box" aria-labelledby="people-title">
+          <header><h2 id="people-title">Who does what</h2></header>
           <ul id="people" class="list people"></ul>
-          <p id="people-result" class="result" role="status"></p>
-          <form id="member-form">
-            <label for="member">Add a teammate, with their GitHub name</label>
-            <div class="field-row">
-              <input id="member" name="name" maxlength="39" pattern="\s*[A-Za-z0-9][A-Za-z0-9\-]*\s*" title="Letters, numbers and dashes" autocomplete="off" required>
-              <button>Add to the team</button>
-            </div>
-          </form>
-          <div id="shares-row" hidden>
-            <label class="check"><input id="shares" type="checkbox"> My teammates see what I ask my agents, which files I change, and what an agent did last</label>
-            <details>
-              <summary>What does this switch change?</summary>
-              <p class="hint">If you switch this off, the page shows them only the steps of our plan. Your agents' unfinished work is still saved for the team, so that others can go on with it. To stop that too, run in a terminal: allnighter team off</p>
-            </details>
-          </div>
         </section>
-        <section aria-labelledby="notes-title">
-          <h2 id="notes-title">Decisions</h2>
-          <form id="note-form">
-            <label for="note">Every agent of the team hears this with its next message</label>
-            <div class="field-row">
-              <input id="note" name="text" placeholder="The API lives at /api" required>
-              <button>Save decision</button>
-            </div>
-          </form>
+        <section class="box" aria-labelledby="notes-title">
+          <header><h2 id="notes-title">Decisions</h2><button id="note-open" class="quiet push" type="button" aria-label="Add a decision">Add</button></header>
           <ul id="notes" class="list"></ul>
         </section>
       </div>
-      <div class="columns three">
-        <section aria-labelledby="repository-title">
-          <h2 id="repository-title">On GitHub</h2>
+    </div>
+    <!-- Dialogs of Team, Agents and Settings. They stand outside of the pages, because a hidden page hides them too -->
+    <div>
+      <dialog id="member-dialog" aria-labelledby="member-title">
+        <h2 id="member-title">Add a teammate</h2>
+        <form id="member-form">
+          <label for="member">Their name on GitHub</label>
+          <input id="member" name="name" maxlength="39" pattern="\s*[A-Za-z0-9][A-Za-z0-9\-]*\s*" title="Letters, numbers and dashes" autocomplete="off" required>
+          <p id="member-text" class="hint"></p>
+          <button id="member-send">Add to the team</button>
+        </form>
+      </dialog>
+      <dialog id="note-dialog" aria-labelledby="note-title">
+        <h2 id="note-title">Add a decision</h2>
+        <form id="note-form">
+          <label for="note">What did you decide?</label>
+          <input id="note" name="text" placeholder="The API lives at /api" autocomplete="off" required>
+          <p class="hint">Every agent of the team hears this with its next message.</p>
+          <button>Save decision</button>
+        </form>
+      </dialog>
+      <dialog id="repository-dialog" aria-labelledby="repository-title">
+        <h2 id="repository-title"></h2>
+        <form id="repository-form">
           <p id="repository-text"></p>
-          <form id="repository-form">
-            <label id="repository-label" for="repository"></label>
-            <input id="repository" name="name" maxlength="80" autocomplete="off" required>
-            <button id="repository-button"></button>
-          </form>
-        </section>
-        <section id="solo" aria-labelledby="solo-title">
-          <h2 id="solo-title">Play alone</h2>
-          <p id="solo-text"></p>
-          <div id="solo-buttons" class="buttons"></div>
-        </section>
-        <section aria-labelledby="learned-title">
-          <h2 id="learned-title">What earlier hackathons taught us</h2>
-          <ul id="learned" class="plain-list"></ul>
-          <form id="learn-form">
-            <label for="learn">What would you do differently next time?</label>
-            <input id="learn" name="text" maxlength="300" placeholder="Record the video a day earlier" required>
-            <button>Save for next time</button>
-          </form>
-        </section>
-      </div>
+          <label id="repository-label" for="repository"></label>
+          <input id="repository" name="name" maxlength="80" autocomplete="off" required>
+          <button id="repository-button"></button>
+        </form>
+      </dialog>
+      <dialog id="role-dialog" aria-labelledby="role-title">
+        <h2 id="role-title">Make a role of your own</h2>
+        <form id="role-form">
+          <label for="role-name">Name, in one word</label>
+          <input id="role-name" name="name" maxlength="20" placeholder="tester" autocomplete="off" required>
+          <label for="role-text">What it does</label>
+          <input id="role-text" name="text" maxlength="500" placeholder="write tests for new code, run them, and report what fails." autocomplete="off" required>
+          <label class="check"><input name="can_edit" type="checkbox" checked> It may edit files</label>
+          <button>Save role</button>
+        </form>
+      </dialog>
+      <dialog id="learn-dialog" aria-labelledby="learn-title">
+        <h2 id="learn-title">Add a lesson</h2>
+        <form id="learn-form">
+          <label for="learn">What would you do differently next time?</label>
+          <input id="learn" name="text" maxlength="300" placeholder="Record the video a day earlier" autocomplete="off" required>
+          <button>Save for next time</button>
+        </form>
+      </dialog>
     </div>
 
     <!-- ==================== Agents ==================== -->
     <div id="page-agents" class="page" hidden>
-      <section class="block" aria-labelledby="agents-title">
-        <h2 id="agents-title">Your agents</h2>
-        <p class="hint">Open one to ask or change anything, as you always do. Allnighter records it, so the others hear about it.</p>
-        <ul id="agents" class="list rows"></ul>
-        <label class="check"><input id="own-window" type="checkbox"> Open agents in a window of their own, and not inside this page</label>
-        <div id="team" class="hint" role="status" hidden></div>
-        <details>
-          <summary>Make a role of your own</summary>
-          <form id="role-form">
-            <label for="role-name">Name, in one word</label>
-            <input id="role-name" name="name" maxlength="20" placeholder="tester" required>
-            <label for="role-text">What it does</label>
-            <input id="role-text" name="text" maxlength="500" placeholder="write tests for new code, run them, and report what fails." required>
-            <label class="check"><input name="can_edit" type="checkbox" checked> It may edit files</label>
-            <button>Save role</button>
-          </form>
-          <ul id="roles" class="list rows"></ul>
-        </details>
-      </section>
-
-      <section class="block" aria-labelledby="models-title">
-        <h2 id="models-title">Models and effort</h2>
-        <p class="hint">"Default" fits the kind of work. A stronger model costs more of your limit, a smaller one makes it last longer.</p>
-        <details>
-          <summary>What happens when I change one?</summary>
-          <p class="hint">Each change is tried with one short question before it's saved. It counts on this laptop, for all your hackathons. "Default" fits the kind of work, or leaves it to the agent's own settings.</p>
-        </details>
-        <div id="models" class="models"><p class="hint">Your agents are listing their models...</p></div>
-        <details>
-          <summary>Choose for single steps, such as planning or building</summary>
-          <p class="hint">What you choose here counts only for this step, and more than your choice above.</p>
-          <div id="step-models" class="step-models"></div>
-        </details>
-      </section>
-
-      <section id="room" class="block" aria-labelledby="room-title" hidden>
-        <h2 id="room-title"></h2>
-        <p id="room-problem" class="notice" role="alert" hidden></p>
-        <ul id="overlaps"></ul>
-        <ul id="join-requests" class="list rows"></ul>
-        <ul id="members" class="list rows"></ul>
-        <h3 id="shared-title">Shared by friends</h3>
-        <p id="shared-hint" class="hint">Your agents can already read these. Just ask one to continue the work.</p>
-        <ul id="shared-handoffs" class="list rows"></ul>
-      </section>
-
-      <p id="empty" class="empty" hidden>Nothing recorded yet. Open any connected agent in this project and give it a task. Its work will appear here.</p>
-
-      <div id="content" hidden>
-        <section class="goal" aria-labelledby="goal">
-          <div id="task-choice" class="task-choice">
-            <label for="tasks">Task</label>
-            <select id="tasks"></select>
-          </div>
-          <h2 id="goal"></h2>
-          <ul id="later-requests" class="later"></ul>
+      <div class="stack">
+        <div id="team" class="careful" role="status" hidden></div>
+        <section class="box" aria-labelledby="agents-title">
+          <header><h2 id="agents-title">On this laptop</h2></header>
+          <ul id="agents" class="list"></ul>
         </section>
 
-        <section class="proof" aria-labelledby="proof-title">
-          <h2 id="proof-title"></h2>
-          <ul id="tests" class="list tests"></ul>
+        <section id="room" class="box" aria-labelledby="room-title" hidden>
+          <header><h2 id="room-title"></h2></header>
+          <p id="room-problem" class="notice" role="alert" hidden></p>
+          <ul id="overlaps" class="list notice"></ul>
+          <ul id="join-requests" class="list rows"></ul>
+          <ul id="members" class="list rows"></ul>
+          <div id="shared-title" class="pad"><h3>Shared by friends</h3><p id="shared-hint" class="hint">Your agents can already read these. Just ask one to continue the work.</p></div>
+          <ul id="shared-handoffs" class="list rows"></ul>
         </section>
 
-        <div class="columns even">
-          <section aria-labelledby="timeline-title">
-            <h2 id="timeline-title">What happened</h2>
-            <button id="open-conversation" type="button"></button>
+        <div id="empty" hidden></div>
+        <div id="content" class="stack" hidden>
+          <section class="box" aria-labelledby="last-title">
+            <header>
+              <h2 id="last-title">What the agents did last</h2>
+              <div id="task-choice" class="task-choice push"><label for="tasks">Task</label><select id="tasks"></select></div>
+            </header>
+            <div class="pad goal">
+              <h3 id="goal"></h3>
+              <ul id="later-requests" class="plain-list later"></ul>
+              <p id="proof-title"></p>
+            </div>
+            <ul id="tests" class="list tests"></ul>
+          </section>
+          <section class="box" aria-labelledby="timeline-title">
+            <header><h2 id="timeline-title">What happened</h2><button id="open-conversation" class="quiet push" type="button"></button></header>
             <ol id="timeline" class="list timeline"></ol>
           </section>
-
-          <section class="handoff" aria-labelledby="handoff-title">
-            <h2 id="handoff-title">What the next agent will know</h2>
-            <p class="hint">Any agent you open here can read this. You don't need to copy it.</p>
-            <pre id="handoff" tabindex="0"></pre>
-            <button id="share" type="button" hidden>Share this task with the room</button>
-            <p id="share-result" class="hint" role="status"></p>
+          <section class="box" aria-label="For the next agent">
             <details>
-              <summary>Open an agent on this task straight away</summary>
-              <div id="next-agents" class="choices" role="group" aria-label="Choose an agent"></div>
-              <div class="command">
-                <code id="command"></code>
-                <button id="copy" type="button">Copy</button>
+              <summary>What the next agent will know</summary>
+              <div class="pad handoff">
+                <p class="hint">Any agent that you open here can read this. You don't need to copy it. <span id="handoff-saved"></span></p>
+                <pre id="handoff" tabindex="0"></pre>
+                <div class="buttons"><button id="share" type="button" hidden>Share this task with the room</button><span id="share-result" class="hint" role="status"></span></div>
+              </div>
+            </details>
+            <details>
+              <summary>Go on with this task in a terminal</summary>
+              <div class="pad handoff">
+                <div id="next-agents" class="segments" role="group" aria-label="Choose an agent"></div>
+                <div class="command"><code id="command"></code><button id="copy" type="button">Copy</button></div>
               </div>
             </details>
           </section>
@@ -771,41 +642,111 @@
 
     <!-- ==================== Activity ==================== -->
     <div id="page-activity" class="page" hidden>
-      <p id="activity-empty" class="empty">No agent has worked here yet. After the first session, you see here what it did and how many tokens it used.</p>
-      <div id="activity-block" hidden>
-        <dl id="tiles" class="tiles"></dl>
-        <section aria-labelledby="days-title">
-          <h2 id="days-title">New tokens each day</h2>
-          <div id="days"></div>
-        </section>
-        <section aria-labelledby="steps-title">
-          <h2 id="steps-title">Where they went</h2>
-          <div class="scroll">
-            <table>
-              <thead><tr><th scope="col">Step</th><th scope="col"><span class="for-readers">Share</span></th><th scope="col" class="number">New tokens</th><th scope="col" class="number">Sessions</th><th scope="col" class="number">Without a result</th></tr></thead>
-              <tbody id="step-rows"></tbody>
-            </table>
+      <div class="stack">
+        <section class="box" aria-labelledby="tokens-title">
+          <header><h2 id="tokens-title">Tokens today</h2></header>
+          <div class="pad">
+            <div id="tokens-today"></div>
+            <div id="days"></div>
           </div>
         </section>
-        <section aria-labelledby="sessions-title">
-          <h2 id="sessions-title">Sessions</h2>
-          <p class="hint">One line for each time an agent worked, the newest first. Only this laptop. What you do in an agent's own window isn't counted.</p>
-          <div class="scroll">
-            <table>
-              <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Agent</th><th scope="col">Result</th><th scope="col" class="number">Time</th><th scope="col" class="number">New tokens</th></tr></thead>
-              <tbody id="session-rows"></tbody>
-            </table>
-          </div>
+        <section class="box" aria-labelledby="feed-title">
+          <header>
+            <h2 id="feed-title">What happened</h2>
+            <div id="feed-filter" class="segments push" role="group" aria-label="Whose activity" hidden>
+              <button id="feed-all" type="button">Everyone</button>
+              <button id="feed-mine" type="button">Mine</button>
+            </div>
+          </header>
+          <ul id="feed" class="list feed"></ul>
+        </section>
+        <section id="steps-box" class="box" aria-label="Tokens for each step" hidden>
+          <details>
+            <summary>Tokens for each step</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="Tokens for each step">
+              <table>
+                <thead><tr><th scope="col">Step</th><th scope="col"><span class="for-readers">Share</span></th><th scope="col" class="number">New tokens</th><th scope="col" class="number">Sessions</th><th scope="col" class="number">Without a result</th></tr></thead>
+                <tbody id="step-rows"></tbody>
+              </table>
+            </div>
+          </details>
         </section>
       </div>
     </div>
 
-    <!-- ==================== A team or alone? On top of Overview and Team, until the person has chosen ==================== -->
+    <!-- ==================== Chat ==================== -->
+    <div id="page-chat" class="page" hidden><h1 class="for-readers">Chat</h1></div>
+
+    <!-- ==================== Settings ==================== -->
+    <div id="page-settings" class="page" hidden>
+      <div class="stack settings">
+        <section class="box" aria-labelledby="autopilot-title">
+          <header><h2 id="autopilot-title">Autopilot</h2></header>
+          <div class="pad row"><p id="autopilot-text" class="words"></p><button id="autopilot-change" type="button" aria-label="Change Autopilot">Change</button></div>
+        </section>
+        <section class="box" aria-labelledby="look-title">
+          <header><h2 id="look-title">Look</h2></header>
+          <div class="pad"><div id="themes" class="segments" role="group" aria-label="Look"></div></div>
+        </section>
+        <section class="box" aria-labelledby="push-title">
+          <header><h2 id="push-title">GitHub</h2></header>
+          <div class="pad row">
+            <div class="words"><b id="repository-name"></b><span id="repository-detail" class="detail"></span></div>
+            <button id="repository-open" type="button"></button>
+          </div>
+          <label class="pad row"><span class="words">Push finished work by itself<span class="detail">After each step, to the branch that is open here. This counts for the whole team.</span></span><input id="push" class="toggle" type="checkbox"></label>
+          <details>
+            <summary>Is that safe?</summary>
+            <p class="pad hint">Allnighter looks for keys in the commits first, joins what your teammates pushed, and never replaces anything. If something stops it, you find the reason on the page Overview.</p>
+          </details>
+        </section>
+        <section id="shares-row" class="box" aria-labelledby="shares-title" hidden>
+          <header><h2 id="shares-title">What teammates can see</h2></header>
+          <label class="pad row"><span class="words">My teammates see what I ask my agents<span class="detail">Also which files I change, and what an agent did last.</span></span><input id="shares" class="toggle" type="checkbox"></label>
+          <details>
+            <summary>What stays visible without it</summary>
+            <p class="pad hint">They still see the steps of our plan, and your agents' unfinished work is still saved for the team, so that others can go on with it. To stop that too, run in a terminal: allnighter team off</p>
+          </details>
+        </section>
+        <section class="box" aria-labelledby="working-title">
+          <header><h2 id="working-title">Agents</h2></header>
+          <label class="pad row"><span class="words">Open agents in a window of their own<span class="detail">Otherwise they open inside this page.</span></span><input id="own-window" class="toggle" type="checkbox"></label>
+          <details id="models-box">
+            <summary>Models and effort</summary>
+            <div class="pad">
+              <p class="hint">"Default" fits the kind of work. A stronger model costs more of your limit. Each change is tried with one short question, and counts on this laptop for all your hackathons.</p>
+              <div id="models" class="models"><p class="hint">Your agents are listing their models...</p></div>
+            </div>
+          </details>
+          <details id="step-models-box" hidden>
+            <summary>Models for single steps</summary>
+            <div class="pad">
+              <p class="hint">What you choose here counts only for this step, and more than your choice above.</p>
+              <div id="step-models" class="step-models"></div>
+            </div>
+          </details>
+          <details id="roles-box">
+            <summary>Roles of your own</summary>
+            <ul id="roles" class="list"></ul>
+            <div class="pad"><button id="role-open" type="button">Add a role</button></div>
+          </details>
+        </section>
+        <section id="solo" class="box" aria-labelledby="solo-title">
+          <header><h2 id="solo-title">Working alone</h2></header>
+          <div class="pad row"><p id="solo-text" class="words"></p><div id="solo-buttons" class="buttons"></div></div>
+        </section>
+        <section class="box" aria-labelledby="learned-title">
+          <header><h2 id="learned-title">What earlier hackathons taught us</h2><button id="learn-open" class="quiet push" type="button" aria-label="Add a lesson">Add</button></header>
+          <ul id="learned" class="list"></ul>
+        </section>
+      </div>
+    </div>
+
+    <!-- ==================== A team or alone? On Overview and Team, until the person has chosen ==================== -->
     <section id="no-team" class="choose" aria-labelledby="choose-title" hidden>
-      <div>
-        <h2 id="choose-title">Do you play with a team, or alone?</h2>
+      <div class="words">
+        <h2 id="choose-title"></h2>
         <p id="choose-text"></p>
-        <p id="team-hint" class="hint">In a terminal: allnighter team on</p>
       </div>
       <div class="buttons">
         <button id="start-team" type="button"></button>
@@ -814,63 +755,112 @@
       <p id="team-result" class="result bad" role="status"></p>
     </section>
 
-    <!-- ==================== The next step. The page moves this to where it belongs ==================== -->
+    <!-- ==================== The next step, or what runs now. The page moves this to where it belongs ==================== -->
     <section id="now" class="now" aria-labelledby="now-title">
+      <div id="now-state"></div>
       <h2 id="now-title"></h2>
       <p id="now-text"></p>
       <ul id="now-list" class="plain-list"></ul>
 
-      <form id="about-form" hidden>
-        <label for="about">What do you know well, and who could try the project this week?</label>
-        <textarea id="about" name="text" rows="3" placeholder="My sister is a vet. I know maps and Python." required></textarea>
-        <button>Save for the agents</button>
-      </form>
-
-      <fieldset id="agent-choice" class="agent-choice"></fieldset>
-
       <form id="read-form" hidden>
-        <label for="links">Links to the hackathon's page, rules and prizes</label>
-        <textarea id="links" name="links" rows="2" placeholder="https://"></textarea>
+        <label for="links" class="for-readers">Links to the hackathon's page, rules and prizes</label>
+        <div class="field-row">
+          <textarea id="links" name="links" rows="1" placeholder="https://"></textarea>
+          <button id="read-button" class="main large">Read the rules</button>
+        </div>
         <details>
           <summary>The page doesn't let programs read it?</summary>
           <label for="pasted">Copy its text in your browser and paste it here</label>
           <textarea id="pasted" name="pasted" rows="6"></textarea>
         </details>
-        <button id="read-button" class="main">Read the hackathon</button>
         <p id="read-own" class="hint">You have an idea or code already? Say it on the page <a href="#/idea">Idea</a>, and the agents start from there.</p>
       </form>
-      <p id="solo-hint" hidden>Playing alone, or with friends? Say so on the page <a href="#/team">Team</a> first, because the plan depends on it.</p>
+      <p id="solo-hint" class="hint" hidden>Playing alone, or with friends? Say so on the page <a href="#/team">People</a> first, because the plan depends on it.</p>
 
-      <div id="start" class="start">
-        <div class="buttons">
-          <button id="start-step" class="main" type="button"></button>
-          <button id="start-together" type="button"></button>
-          <button id="free-step" type="button">Has it stopped? Take this step over</button>
-          <button id="allow-early" type="button" hidden>The rules allow it, so start now</button>
-          <button id="skip-step" type="button">Skip this step</button>
-          <a id="open-step" class="button quiet"></a>
-        </div>
-        <p id="together-hint" class="hint">Together, the agent opens in its own terminal. There you can type anything, and it asks you first.</p>
-        <p id="start-result" class="result bad" role="status"></p>
-        <div id="left-out" class="buttons"></div>
+      <ul id="pilot-doings" class="doings" aria-label="What it did last"></ul>
+      <div id="pilot-coming" hidden>
+        <h3>After that</h3>
+        <ol id="pilot-next" class="doings"></ol>
       </div>
+      <div id="start" class="now-acts">
+        <button id="pilot-toggle" type="button"></button>
+        <a id="open-step" class="button main large" hidden></a>
+        <button id="allow-early" type="button" hidden>The rules allow it, so start now</button>
+        <a id="pilot-watch" class="button" href="#/chat" hidden>Watch it work</a>
+        <button id="pilot-finish" type="button" class="quiet" hidden>Stop after this step</button>
+        <p id="now-hint" class="hint"></p>
+        <div id="pilot-tokens-today" class="tokens-today" hidden><span id="pilot-used"></span><div class="bar" aria-hidden="true"><i id="pilot-bar"></i></div></div>
+      </div>
+      <p id="start-result" class="result bad" role="status"></p>
     </section>
+
+    <div id="dialogs">
+      <dialog id="about-dialog" aria-labelledby="about-title">
+        <h2 id="about-title">Tell the agents what you know</h2>
+        <form id="about-form">
+          <label for="about">What do you know well, and who could try the project this week?</label>
+          <textarea id="about" name="text" rows="3" placeholder="My sister is a vet. I know maps and Python." required></textarea>
+          <button>Save for the agents</button>
+        </form>
+      </dialog>
+      <dialog id="agent-dialog" aria-labelledby="agent-title">
+        <h2 id="agent-title">Which agent does the step?</h2>
+        <p class="hint">This counts when you start a single step, a chat or a terminal. Autopilot chooses by itself.</p>
+        <fieldset id="agent-choice"></fieldset>
+      </dialog>
+      <dialog id="pilot-dialog" class="wide" aria-labelledby="pilot-title">
+        <h2 id="pilot-title">Autopilot settings</h2>
+        <form id="pilot-form">
+          <fieldset id="pilot-scopes" class="options"></fieldset>
+          <fieldset id="pilot-paces" class="options"></fieldset>
+          <label for="pilot-tokens">New tokens at most, each day on this laptop</label>
+          <input id="pilot-tokens" name="tokens" type="text" inputmode="numeric" data-least="100000" data-most="20000000" required>
+          <label class="check"><input id="pilot-decides" name="decides" type="checkbox"> <span>If nobody chooses an idea, take the agents' favourite after a while</span></label>
+          <label id="first-join-row" class="check"><input id="first-join" type="checkbox"> <span>When a teammate goes for first place, my agents join</span></label>
+          <p class="hint">Autopilot runs while this laptop is on and Allnighter is open. It never submits or posts anything.</p>
+          <button id="pilot-save"></button>
+        </form>
+      </dialog>
+      <dialog id="doing-dialog" aria-labelledby="doing-title">
+        <h2 id="doing-title">What are you doing by hand?</h2>
+        <form id="doing-form">
+          <p class="hint">Your team and their agents see it, so nobody does the same. It ends by itself after 4 hours.</p>
+          <label for="doing">I'm working on</label>
+          <input id="doing" name="text" maxlength="120" placeholder="The login page" autocomplete="off" required>
+          <button id="doing-clear" type="button" class="quiet">I'm done with it</button>
+          <button>Tell the team</button>
+        </form>
+      </dialog>
+    </div>
 
     <!-- ==================== What runs right now, at the bottom of every page ==================== -->
     <section id="job" class="job" aria-label="Running now" tabindex="-1" hidden>
       <div class="job-line">
+        <span id="job-mark" class="job-mark"></span>
         <b id="job-title"></b>
         <span id="job-last" class="job-last"></span>
         <button id="job-stop" type="button">Stop</button>
         <button id="job-open" type="button">Open its conversation</button>
         <button id="job-close" type="button">Close</button>
       </div>
-      <details id="job-details">
-        <summary>Show everything it printed</summary>
-        <pre id="job-log" tabindex="0"></pre>
-      </details>
+      <pre id="job-log" tabindex="0" aria-label="Everything it printed" hidden></pre>
     </section>
   </main>
+
+  <!-- ==================== One task, beside the list. Its parts stay the same elements, so that a redraw never takes the keyboard away ==================== -->
+  <aside id="task-panel" class="panel" aria-labelledby="task-name" hidden>
+    <header><span id="task-state"></span><span class="push"></span><button id="task-close" class="icon-button" type="button" aria-label="Close the task"></button></header>
+    <div class="panel-body stack">
+      <h2 id="task-name" class="name" tabindex="-1"></h2>
+      <div id="task-work"></div>
+      <div id="task-goal"></div>
+      <div id="task-picks">
+        <button id="task-owner" class="pick" type="button" aria-haspopup="true"><span>Owner</span><span id="task-owner-name"></span></button>
+        <button id="task-agent" class="pick" type="button" aria-haspopup="true"><span>Agent</span><span id="task-agent-name"></span></button>
+      </div>
+      <div id="task-more-facts" class="stack"></div>
+    </div>
+  </aside>
 
   <!-- ==================== The agents' real terminals ==================== -->
   <aside id="terminal" class="panel terminal-panel" aria-labelledby="terminal-title" hidden>
@@ -885,22 +875,36 @@
     <p id="terminal-hint" class="detail">It goes on while it's hidden. With the keyboard, F6 leaves the terminal.</p>
   </aside>
 
+  <button id="talk-open" class="main ask" type="button" aria-expanded="false"></button>
+
   <!-- ==================== Talk to an agent, on every page ==================== -->
-  <aside id="talk" class="panel talk" aria-labelledby="talk-title" hidden>
+  <aside id="talk" class="panel" aria-labelledby="talk-title" hidden>
     <header>
-      <h2 id="talk-title">Talk to an agent</h2>
-      <button id="talk-close" class="quiet" type="button">Close</button>
+      <h2 id="talk-title">Chat</h2>
+      <a id="talk-expand" class="button icon-button push" href="#/chat" aria-label="Open the chat as a page"></a>
+      <button id="talk-close" class="icon-button" type="button" aria-label="Close the chat"></button>
     </header>
-    <p id="talk-empty" class="hint">Ask anything, wish for a feature, or change the plan, the idea or the video. If nothing else runs, the agent does it now. If a step runs, it changes the plan, or tells the agent that works on it.</p>
-    <ul id="talk-list" aria-live="polite"></ul>
-    <form id="talk-form" data-goes-on>
-      <label for="talk-text">What do you want?</label>
-      <textarea id="talk-text" name="text" rows="3" required></textarea>
-      <div class="talk-send">
-        <select id="talk-agent" name="agent" aria-label="Who answers"></select>
-        <button class="main">Send</button>
+    <!-- The page Chat shows these same parts. talk.js moves them there and back. -->
+    <div id="chat" class="chat">
+      <div id="chat-head" class="chat-head">
+        <h2 id="chat-title"></h2>
+        <button id="chat-earlier" class="quiet" type="button" aria-haspopup="true">Earlier</button>
+        <button id="chat-new" class="quiet" type="button">New</button>
       </div>
-    </form>
+      <div id="talk-list" class="chat-log" role="region" aria-label="Conversation" tabindex="0"></div>
+      <p id="chat-news" class="for-readers" role="status"></p>
+      <form id="talk-form" class="compose" data-goes-on>
+        <div id="chat-hints" class="menu chat-hints" role="listbox" aria-label="Suggestions" hidden></div>
+        <label for="talk-text" class="for-readers">What do you want?</label>
+        <textarea id="talk-text" name="text" rows="1" autocomplete="off" aria-controls="chat-hints" aria-autocomplete="list" placeholder="Ask, or tell it what to build.  / for commands, @ for files"></textarea>
+        <div class="compose-row">
+          <button id="chat-more" class="icon-button" type="button" aria-label="Mention a file or use a command" aria-haspopup="true"></button>
+          <button id="talk-mode" class="quiet" type="button" aria-haspopup="true"></button>
+          <button id="talk-agent" class="quiet" type="button" aria-haspopup="true"></button>
+          <button id="talk-send" class="main send"></button>
+        </div>
+      </form>
+    </div>
   </aside>
   <p id="toast" class="toast" role="status"></p>
   <script src="/static/base.js"></script>
@@ -908,6 +912,10 @@
   <script src="/static/work.js"></script>
   <script src="/static/terminal.js"></script>
   <script src="/static/plan.js"></script>
+  <script src="/static/rules.js"></script>
+  <script src="/static/research.js"></script>
+  <script src="/static/tasks.js"></script>
+  <script src="/static/team.js"></script>
   <script src="/static/idea.js"></script>
   <script src="/static/findings.js"></script>
   <script src="/static/first.js"></script>
@@ -915,8 +923,15 @@
   <script src="/static/pilot.js"></script>
   <script src="/static/activity.js"></script>
   <script src="/static/results.js"></script>
+  <script src="/static/tests.js"></script>
+  <script src="/static/proof.js"></script>
+  <script src="/static/rank.js"></script>
+  <script src="/static/video.js"></script>
+  <script src="/static/entry.js"></script>
+  <script src="/static/job.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/models.js"></script>
+  <script src="/static/chat.js"></script>
   <script src="/static/talk.js"></script>
   <script src="/static/app.js"></script>
 </body>

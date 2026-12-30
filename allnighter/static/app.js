@@ -6,7 +6,7 @@ let newestQuestion = 0;
 const NOT_THERE = "Allnighter doesn't answer";
 
 function getPage() {
-  const page = location.hash.slice(2); // "#/rules", because "#rules" would jump to an element with that name
+  const [page] = location.hash.slice(2).split("/"); // "#/rules", because "#rules" would jump to an element with that name. "#/build/3f2a" is one task on the page Tasks
   return PAGES.some((known) => known.page === page) ? page : "tonight";
 }
 
@@ -14,11 +14,8 @@ function showPage() {
   const shown = getPage();
   document.body.dataset.page = shown;
   for (const { page } of PAGES) find(`page-${page}`).hidden = page !== shown;
-  for (const link of listPageLinks()) {
-    if (link.dataset.stage === shown) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
-  find("pages").querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" }); // on a phone the list is one row
+  closeMenu();
+  showPlace(shown);
 }
 
 // A link that leads to one part of a page. getPart runs when that page is there.
@@ -39,54 +36,39 @@ function showPart() {
   part.focus({ preventScroll: true });
 }
 
-// The question "a team, or alone?" stands on top of Overview and Team until it's answered.
+// The question "a team, or alone?" stands on the Overview and on People until it's answered. Whoever was invited has to join before anything else.
 function placeChoice() {
   const { has_team: hasTeam, solo, repository } = plan;
   const page = getPage(), choice = find("no-team");
   choice.hidden = hasTeam || Boolean(solo) || !["tonight", "team"].includes(page);
   if (choice.hidden) return;
-  const slot = document.querySelector(`#page-${page} .team-slot`);
+  const slot = document.querySelector(page === "team" ? "#page-team .team-slot" : repository ? "#join-slot" : isFirstUse() ? "#setup .team-slot" : "#needs .team-slot");
   if (choice.parentElement !== slot) slot.append(choice);
   const isNext = wantsTeam && !repository && page === "team"; // they pressed "Play with a team" already
-  find("choose-title").textContent = isNext ? "Now put this project on GitHub" : "Do you play with a team, or alone?";
+  find("choose-title").textContent = isNext ? "Now put this project on GitHub" : repository ? "Join your team" : "Do you play with a team, or alone?";
   find("start-team").hidden = isNext;
-  find("choose-text").textContent = isNext ? 'Press "Create it on GitHub" below. After that, your friends can join.' : repository ? "Only this laptop sees this plan so far. Join, and the whole team sees the same one. Each of you does this once, in your own copy, and the project's owner goes first."
-    : "Your friends need this project on GitHub before they can join. The plan depends on your answer.";
-  find("team-hint").hidden = !repository;
+  find("choose-text").textContent = isNext ? 'Press "Create it on GitHub" below. After that, your friends can join.' : repository ? "Only this laptop sees this plan so far. Join, and the whole team sees the same one. The project's owner goes first."
+    : "Your friends need this project on GitHub before they can join.";
   find("start-team").textContent = repository ? "Join the team" : "Play with a team";
   find("start-team").className = repository ? "main" : "";
   find("start-solo").disabled = !getChosenAgent();
 }
 
-// The next step stands on the home page, and on the page of its own stage.
+// The card with the next step stands on the Overview, and on the page of its own step.
 function placeNow() {
-  const stage = getStage(plan.part);
-  const isHome = getPage() !== stage?.page;
-  const slot = document.querySelector(`#page-${isHome ? "tonight" : stage.page} .now-slot`);
+  const stage = getStage(plan.part), page = getPage() === stage?.page ? stage.page : "tonight";
+  const slot = document.querySelector(`#page-${page} .now-slot`);
   if (find("now").parentElement !== slot) slot.append(find("now"));
-  find("open-step").hidden = !isHome || plan.step === "read"; // its form is here already
-  find("start").hidden = [...find("start").querySelectorAll("button, a")].every((element) => element.closest("[hidden]:not(#start)")); // nothing to press
 }
-
-// On a phone the next step comes before Autopilot and the news of the team. Otherwise its button stood below the first screen.
-const phone = matchMedia("(max-width: 860px)");
-function placeTogether() {
-  const strip = find("together"), row = find("next-row"), pilot = find("pilot");
-  const before = phone.matches && getPage() === "tonight" ? row : find("connection");
-  if (strip.previousElementSibling !== before) before.after(strip);
-  if (phone.matches === Boolean(pilot.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) row[phone.matches ? "after" : "before"](pilot);
-}
-phone.addEventListener("change", placeTogether);
 
 function showEverything(newPlan) {
   plan = newPlan;
   document.body.classList.remove("loading");
   document.title = `${PAGES.find(({ page }) => page === getPage()).name} - ${plan.name}`;
-  find("project-name").textContent = find("top-project").textContent = plan.name;
-  find("top-page").textContent = PAGES.find(({ page }) => page === getPage()).name;
+  find("project-name").textContent = plan.name;
   for (const show of [
-    showJob, showTime, showNow, placeNow, showSetup, showPilot, placeTogether, placeChoice, showBusy, showFirst, showPageLinks, showStates, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
-    showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showTogether, showNotes, showRoles, showModels, showTalk, showTerminals,
+    showJob, showTime, showNow, placeNow, showWaiting, showSetup, showPilot, placeChoice, showEvents, showFirst, showPageLinks, showInbox, showLid, showRules, showResearch, showFindings, showIdeas, showName, showPlanTasks,
+    showCheck, showEvidence, showRank, showVideo, showSubmission, showPeople, showTogether, showNotes, showRoles, showModels, showAgents, showTalk, showTerminals,
   ]) show();
 }
 
@@ -124,10 +106,11 @@ async function keepRefreshing() {
 }
 
 window.addEventListener("hashchange", () => {
+  const isSamePage = document.body.dataset.page === getPage(); // only a task was opened or closed
   showPage();
   if (plan) showEverything(plan); // at once, and then with the newest data
   refresh();
-  window.scrollTo(0, 0);
+  if (!isSamePage) window.scrollTo(0, 0);
   showPart();
 });
 // Its address would be the name of a page.
@@ -150,5 +133,8 @@ if (startPort) {
     if (!isLeaving && isBusy) event.preventDefault(); // closing the window stops these agents
   });
 }
+buildFrame();
+// Whatever sticks to the top is as high as the frame, also when its words need two rows.
+new ResizeObserver(([{ target }]) => document.documentElement.style.setProperty("--top", `${target.offsetHeight}px`)).observe(document.querySelector(".top"));
 showPage();
 keepRefreshing();

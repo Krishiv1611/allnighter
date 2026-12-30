@@ -182,6 +182,8 @@ AGENTS = {
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "ask_options": ["-p", "--tools", "", "--safe-mode", "--system-prompt", "Answer exactly in the format you are asked for."],
         "run_options": ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--setting-sources", "project,local", "--disallowedTools", "Agent"],
+        # For a session that may read and answer, but change nothing: without these tools it can't, whatever a file tells it to do.
+        "read_options": ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--setting-sources", "project,local", "--strict-mcp-config", "--tools", "Read,Grep,Glob,WebSearch,WebFetch"],
         # Things of the person's account that no step uses. Without them a session starts with 18,000 tokens instead of 31,000.
         "run_settings": {"ENABLE_CLAUDEAI_MCP_SERVERS": "false", "CLAUDE_CODE_DISABLE_ARTIFACT": "1", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1"},
         "read": read_claude,
@@ -207,6 +209,7 @@ AGENTS = {
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "ask_options": ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
         "run_options": ["exec", "--json", "-c", CODEX_LIMITS, "-c", 'default_permissions="step"', "-"],
+        "read_options": ["exec", "--json", "--sandbox", "read-only", "-"],
         "run_settings": {"npm_config_cache": str(Path(tempfile.gettempdir()) / "allnighter-npm")},  # its usual place is closed for the sandbox
         "read": read_codex,
         "hook_file": ".codex/hooks.json",
@@ -228,6 +231,7 @@ AGENTS = {
         "efforts": ["low", "medium", "high", "xhigh"],
         "ask_options": ["--settings", json.dumps({"permissions": {"deny": NO_RIGHTS}}), "-p"],
         "run_options": ["--output-format", "json"],
+        "read_options": ["--output-format", "json", "--settings", json.dumps({"permissions": {"deny": [right for right in NO_RIGHTS if right != "read_file(*)"]}})],
         "read": read_antigravity,
         "hook_file": ".agents/hooks.json",
         "hook_events": ["PreInvocation", "PreToolUse", "PostToolUse", "Stop"],

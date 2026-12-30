@@ -101,7 +101,8 @@ async function showTerminal(id) {
     tellPerson(error.message);
     return;
   }
-  if (!find("talk").hidden) find("talk-close").click(); // both have the same place
+  if (!find("talk").hidden) find("talk-close").click(); // all three have the same place
+  closeTask();
   shownTerminal = id;
   sessionStorage.setItem("terminal", id); // after a reload it's open again
   find("terminal").hidden = false;

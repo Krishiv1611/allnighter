@@ -39,11 +39,16 @@ def shorten_path(text):
     return "/".join(text.replace("\\", "/").rstrip("/").split("/")[-2:])
 
 
+def find_ours(command):
+    """What one of Allnighter's own commands does, or ""."""
+    ours = re.search(r"\ballnighter(?:\.exe)?[\"']?(?:\.cli)? (\w+)", command)
+    return OURS.get(ours[1], "") if ours else ""
+
+
 def describe_command(command):
     command = " ".join(command.split())
-    if ours := re.search(r"\ballnighter(?:\.exe)?[\"']?(?:\.cli)? (\w+)", command):
-        if ours[1] in OURS:
-            return OURS[ours[1]]
+    if ours := find_ours(command):
+        return ours
     if written := WRITES.search(command):
         return f"Writes {shorten_path(written[1] or written[2])}"
     if READS.search(command):

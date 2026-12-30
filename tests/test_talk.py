@@ -24,7 +24,7 @@ def agents(monkeypatch):
     """Two agents. Set seen["does"] to what one of them does."""
     seen = {"prompts": [], "does": lambda agent, prompt: {"tokens": 7, "answer": "I look at it. ANSWER: It's in the plan.", "failed": False, "out_of_usage": False}}
 
-    def run_prompt(project, agent, prompt, step, should_stop):
+    def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change=True):
         seen["prompts"].append((agent, prompt))
         return seen["does"](agent, prompt)
 

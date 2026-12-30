@@ -106,6 +106,125 @@ function shorten(id, rows, count) {
   return [...rows, last];
 }
 
+// ---------- Small parts that look the same everywhere ----------
+
+// A state in a pill. tone: "good", "warn", "bad", "link", or nothing for a quiet one.
+function makeLabel(text, tone = "", icon = "") {
+  const label = makeElement("span", `label ${tone}`.trim());
+  label.append(...(icon ? [makeIcon(icon)] : []), text);
+  return label;
+}
+
+// The first letter of a person, always in the same colour. Without a name: nobody has it yet.
+function makeFace(name, isLarge = false) {
+  const order = plan ? plan.people.map((person) => person.name).indexOf(name) : 0;
+  const face = makeElement("span", `face ${name ? ["", "three", "two", "four"][Math.max(0, order) % 4] : "none"}${isLarge ? " large" : ""}`, name ? (name === "me" ? "You" : name)[0].toUpperCase() : "?");
+  face.title = name ? describePerson(name) : "Nobody yet";
+  face.setAttribute("aria-hidden", "true"); // the name stands beside it, or in a .for-readers
+  return face;
+}
+
+// Nothing here yet: an icon, a title, one sentence, and at most one button or link.
+function makeBlank(icon, title, text, action) {
+  const blank = makeElement("div", "blank");
+  blank.append(makeIcon(icon), makeElement("h2", "", title), makeElement("p", "", text), ...(action ? [action] : []));
+  return blank;
+}
+
+// A box with a head. count and action stand at the right of its title.
+function makeBox(title, ...children) {
+  const box = makeElement("section", "box"), head = makeElement("header");
+  head.append(makeElement("h2", "", title));
+  box.append(head, ...children);
+  return box;
+}
+
+// ---------- Menus: what people need less often stands behind one button ----------
+
+// items: { name, detail, icon, work, href, chosen, danger }, and null for a line between them.
+// The keyboard goes back to the button before `work` runs, so that a "Cancel" in a dialog leads back there too.
+function openMenu(opener, items, empty = "") {
+  if (opener.getAttribute("aria-expanded") === "true") return closeMenu();
+  closeMenu();
+  const menu = makeElement("div", "menu");
+  menu.id = "open-menu";
+  menu.popover = "auto";
+  menu.append(...items.map((item) => {
+    if (!item) return makeElement("hr");
+    const row = item.href ? makeElement("a") : makeElement("button"), words = makeElement("span", "words", item.name);
+    if (item.href) row.href = item.href;
+    else row.type = "button";
+    if (item.detail) words.append(makeElement("span", "detail", item.detail));
+    if (item.danger) row.className = "danger";
+    row.append(...(item.icon ? [makeIcon(item.icon)] : []), words);
+    if (item.chosen) {
+      const mark = makeIcon("done");
+      mark.classList.add("chosen");
+      row.append(mark, makeElement("span", "for-readers", " (chosen)"));
+    }
+    row.addEventListener("click", () => {
+      closeMenu();
+      item.work?.(opener);
+    });
+    return row;
+  }), ...(items.length ? [] : [makeElement("p", "", empty)]));
+  (opener.closest("dialog") || document.body).append(menu);
+  const place = opener.getBoundingClientRect();
+  opener.setAttribute("aria-expanded", "true");
+  menu.opener = opener;
+  menu.addEventListener("toggle", (event) => {
+    if (event.newState !== "closed") return;
+    opener.setAttribute("aria-expanded", "false");
+    menu.remove();
+  });
+  menu.showPopover();
+  const { offsetWidth: width, offsetHeight: height } = menu, fitsBelow = place.bottom + height + 12 < innerHeight;
+  menu.style.top = `${fitsBelow ? place.bottom + 6 : Math.max(8, place.top - height - 6)}px`;
+  menu.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, place.left < innerWidth / 2 && place.left + width < innerWidth ? place.left : place.right - width))}px`;
+  menu.querySelector("button, a")?.focus();
+}
+
+function closeMenu() {
+  const menu = find("open-menu");
+  if (!menu) return;
+  const hadFocus = menu.contains(document.activeElement);
+  menu.hidePopover();
+  if (hadFocus) menu.opener.focus();
+}
+
+document.addEventListener("keydown", (event) => {
+  const menu = event.target.closest?.("#open-menu");
+  if (!menu || !["ArrowDown", "ArrowUp", "Tab"].includes(event.key)) return;
+  if (event.key === "Tab") return closeMenu();
+  event.preventDefault();
+  const rows = [...menu.querySelectorAll("button, a")], next = rows.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1);
+  rows.at(next % rows.length).focus();
+});
+
+// The button with three dots. listItems runs when it's pressed, so the menu always shows the newest state.
+function makeMore(label, listItems) {
+  const button = makeButton("", () => openMenu(button, listItems().filter((item) => item !== false && item !== undefined)), "icon-button");
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-haspopup", "true");
+  button.append(makeIcon("more"));
+  return button;
+}
+
+// ---------- Forms that open only when a person asks for them ----------
+
+// <dialog id="task-dialog" aria-labelledby="..."> with a form in it. It closes when the form has worked, or with "Cancel".
+function openForm(id) {
+  const dialog = find(id);
+  if (!dialog.querySelector(".dialog-buttons")) {
+    const buttons = makeElement("div", "dialog-buttons"), form = dialog.querySelector("form"), send = form?.querySelector(":scope > button:last-of-type");
+    buttons.append(makeButton(send ? "Cancel" : "Close", () => dialog.close()), ...(send ? [send] : []));
+    if (send) send.classList.add("main");
+    (form || dialog).append(buttons);
+  }
+  dialog.showModal();
+  dialog.querySelector("input:not([type=hidden]), textarea, select")?.focus();
+}
+
 // ---------- Our own small windows, because the browser's can't say what their buttons do ----------
 
 // Resolves to true only if the person pressed the button `action`. Its name says what happens: "Drop the task".
@@ -133,11 +252,16 @@ function tellPerson(text) {
 }
 
 // One sentence at the edge of the window that goes away by itself: "Autopilot is on."
+// With `undo` it has a button that takes the last action back, and stays longer.
 let toastTimer = 0;
-function showToast(text) {
+function showToast(text, undo) {
   clearTimeout(toastTimer);
   find("toast").textContent = text;
-  toastTimer = setTimeout(() => { find("toast").textContent = ""; }, 6000);
+  if (undo) find("toast").append(makeButton("Undo", () => {
+    find("toast").textContent = "";
+    undo();
+  }));
+  toastTimer = setTimeout(() => { find("toast").textContent = ""; }, undo ? 10000 : 6000);
 }
 
 function askPerson(question, action, more = "") {
@@ -220,6 +344,12 @@ function connectForm(id, path, makeData, doneText) {
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
       result.textContent = doneText || answer.said;
+      const dialog = form.closest("dialog");
+      if (dialog) {
+        dialog.close();
+        showToast(result.textContent);
+        result.textContent = "";
+      }
       if (path !== "plan/read") form.reset(); // reading can still fail, and then the person needs what they pasted
       if ("goesOn" in form.dataset) form.querySelector("textarea").focus(); // a chat
     } catch (error) {

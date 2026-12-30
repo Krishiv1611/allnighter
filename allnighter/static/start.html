@@ -3,75 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
   <title>Allnighter</title>
   <link rel="icon" href="/static/icon.svg">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/start.css">
+  <script>
+    // Each project has an address of its own, so the browser keeps the look for each of them. The link back to this page brings it along.
+    const look = new URLSearchParams(location.search).get("look");
+    if (["light", "dark"].includes(look)) localStorage.setItem("theme", look);
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";
+  </script>
 </head>
 <body class="first">
-  <main>
+  <header class="top">
+    <div class="head"><span class="brand"><img src="/static/icon.svg" width="24" height="24" alt=""><span>Allnighter</span></span></div>
+    <div class="night" aria-hidden="true"><i></i></div>
+  </header>
+
+  <main id="main">
     <div class="page">
       <header class="page-head">
-        <h1>Allnighter</h1>
-        <p class="lead">What are you building tonight?</p>
-      </header>
-      <p id="open-result" class="result bad" role="alert"></p>
-
-      <section aria-labelledby="projects-title">
-        <h2 id="projects-title">Your projects</h2>
-        <ul id="projects" class="list projects"></ul>
-      </section>
-
-      <div class="columns even">
-        <div>
-          <section aria-labelledby="copy-title">
-            <h2 id="copy-title">A friend invited you?</h2>
-            <p>First accept the invitation in GitHub's mail. Then paste the project's address here. When it's open, press "Join the team".</p>
-            <form id="copy-form">
-              <label for="link">The project's address on GitHub</label>
-              <div class="field-row">
-                <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" required>
-                <button>Copy it and open it</button>
-              </div>
-            </form>
-          </section>
-
-          <section aria-labelledby="begun-title">
-            <h2 id="begun-title">You have begun already?</h2>
-            <p>Open your project's folder here, or copy it from GitHub with the field above. The agents find out what works and go on from there. They change only this project, and push finished work to its own repository. You can turn that off.</p>
-            <div class="buttons"><button id="pick" type="button">Open a folder</button></div>
-          </section>
-
-          <section aria-labelledby="tools-title">
-            <h2 id="tools-title">This laptop</h2>
-            <p id="tools-text" class="hint"></p>
-            <ul id="tools" class="list tools"></ul>
-            <p id="tools-result" class="result" role="status"></p>
-          </section>
+        <div class="words">
+          <h1>Your projects</h1>
+          <p class="lead">Each hackathon has a folder of its own</p>
         </div>
-
-        <section aria-labelledby="open-title">
-          <h2 id="open-title">A new hackathon</h2>
-          <p>It gets a folder of its own, so its rules, rivals and ideas never mix with those of another one.</p>
-          <form id="new-form">
-            <label for="new-name">What is it called? Its name, or its link</label>
-            <input id="new-name" name="name" maxlength="80" placeholder="Kiro Hackathon" required aria-describedby="new-name-hint">
-            <p id="new-name-hint" class="hint">If you have only the link, paste it here. The name is filled in from it.</p>
-            <label for="new-repository">What should its repository be called?</label>
-            <input id="new-repository" name="repository" maxlength="80" placeholder="night-owls" autocomplete="off" aria-describedby="new-repository-hint">
-            <p id="new-repository-hint" class="hint">No idea yet? Any name works. You can change it on the page Team when you know what you build. Left empty, it gets the hackathon's name.</p>
-            <label class="check"><input name="on_github" type="checkbox" checked> Create it on GitHub too. It's private, and your teammates need it to join.</label>
-            <label for="new-friends">Who is in your team? Their GitHub names</label>
-            <input id="new-friends" name="friends" maxlength="400" placeholder="asha, ravi" autocomplete="off" aria-describedby="new-friends-hint">
-            <p id="new-friends-hint" class="hint">GitHub invites them to this repository and to every later one, until you change this. They can read your unfinished code, requests and plans, and so can the AI companies behind their agents. Left empty, you start alone.</p>
-            <button id="new-button" class="main">Start this hackathon</button>
-          </form>
+        <div id="page-acts" class="buttons page-acts"><button id="new-project" class="main" type="button">New project</button></div>
+      </header>
+      <div class="stack">
+        <p id="open-result" class="result bad" role="alert"></p>
+        <section id="tools-box" class="box" aria-labelledby="tools-title" hidden>
+          <header><h2 id="tools-title">Missing on this laptop</h2><button id="tools-all" class="quiet push" type="button">Show all tools</button></header>
+          <ul id="tools-missing" class="list"></ul>
         </section>
+        <section id="projects-box" class="box" aria-label="Your projects" hidden><ul id="projects" class="list"></ul></section>
+        <div id="projects-empty" hidden></div>
+        <p id="version" class="hint small"></p>
       </div>
-      <p id="version" class="hint"></p>
     </div>
     <p class="opening-text" role="status">One moment. Allnighter prepares the project...</p>
   </main>
+
+  <dialog id="kind-dialog" aria-labelledby="kind-title">
+    <h2 id="kind-title">New project</h2>
+    <ul class="kinds">
+      <li><button id="kind-new" class="kind" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg><span class="words"><b>New hackathon</b><span class="detail">Start with its name or its link</span></span></button></li>
+      <li><button id="kind-join" class="kind" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#team"/></svg><span class="words"><b>Join my team</b><span class="detail">A friend invited you, or your project is on GitHub already</span></span></button></li>
+      <li><button id="pick" class="kind" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons.svg#folder"/></svg><span class="words"><b>Open a folder</b><span class="detail">Go on with what you have. The agents change only this project, and push finished work to its own repository. You can turn that off.</span></span></button></li>
+    </ul>
+    <p class="result bad" role="alert"></p>
+  </dialog>
+
+  <dialog id="new-dialog" aria-labelledby="new-title">
+    <h2 id="new-title">New hackathon</h2>
+    <form id="new-form">
+      <label for="new-name">What is it called?</label>
+      <input id="new-name" name="name" maxlength="300" placeholder="Kiro Hackathon" autocomplete="off" required aria-describedby="new-name-hint">
+      <p id="new-name-hint" class="hint">Its name, or the link to its page.</p>
+      <details>
+        <summary id="new-summary"></summary>
+        <div class="more-fields">
+          <label class="check"><input name="on_github" type="checkbox" checked> Create it on GitHub too. It's private, and your teammates need it to join.</label>
+          <label for="new-friends">Who is in your team? Their GitHub names</label>
+          <input id="new-friends" name="friends" maxlength="400" placeholder="asha, ravi" autocomplete="off" aria-describedby="new-friends-hint">
+          <p id="new-friends-hint" class="hint">GitHub invites them to this repository and to every later one, until you change this. They can read your unfinished code, requests and plans, and so can the AI companies behind their agents.</p>
+          <label for="new-repository">What should its repository be called?</label>
+          <input id="new-repository" name="repository" maxlength="80" placeholder="night-owls" autocomplete="off" aria-describedby="new-repository-hint">
+          <p id="new-repository-hint" class="hint">Left empty, it gets the hackathon's name. You can change it later.</p>
+        </div>
+      </details>
+      <p class="result bad" role="alert"></p>
+      <button id="new-button">Start this hackathon</button>
+    </form>
+  </dialog>
+
+  <dialog id="join-dialog" aria-labelledby="join-title">
+    <h2 id="join-title">Join my team</h2>
+    <form id="copy-form">
+      <label for="link">The project's address on GitHub</label>
+      <input id="link" name="link" type="url" placeholder="https://github.com/owner/project" autocomplete="off" required aria-describedby="link-hint">
+      <p id="link-hint" class="hint">Accept the invitation in GitHub's mail first. When the project is open, press "Join the team".</p>
+      <p class="result bad" role="alert"></p>
+      <button>Copy it and open it</button>
+    </form>
+  </dialog>
+
+  <dialog id="tools-dialog" aria-labelledby="all-tools-title">
+    <h2 id="all-tools-title">Tools on this laptop</h2>
+    <ul id="tools" class="list"></ul>
+    <p class="result" role="status"></p>
+  </dialog>
+
+  <p id="toast" class="toast" role="status"></p>
   <script src="/static/base.js"></script>
   <script src="/static/start.js"></script>
 </body>

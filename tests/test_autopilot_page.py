@@ -25,7 +25,7 @@ def test_one_switch_on_every_page_turns_it_on_and_off(project, worker, real_page
     said = answer(page, "Cancel")
     assert "At most 3,000,000 new tokens a day" in said and "never submits or posts anything" in said and not is_on(project)
     switch.click()
-    answer(page, "Turn it on")
+    answer(page, "Start it")
     page.locator("#toast", has_text="Autopilot is on").wait_for()
     assert switch.get_attribute("aria-checked") == "true" and is_on(project)
     switch.click()  # nothing runs, so nothing can be lost
@@ -46,66 +46,104 @@ def test_whoever_turns_it_off_decides_about_the_step_that_runs(project, worker, 
 
     change_plan(page, work)
     page.go("tonight")
-    page.get_by_role("heading", name="Autopilot is working").wait_for()
-    assert "Try to break it" in page.locator("#pilot-text").inner_text() and "Edits <b>app.py</b>" in page.locator("#pilot-doings").inner_text(), "text, never HTML"
+    page.locator("#now-state", has_text="Autopilot is working").wait_for()
+    assert "Try to break it" in page.locator("#now-title").inner_text() and "Edits <b>app.py</b>" in page.locator("#pilot-doings").inner_text(), "text, never HTML"
+    assert not page.locator("#pilot-toggle").is_visible(), "nobody has to press anything"
+    page.go("rules")  # the Overview says it in its card, the other pages in the bar
+    page.locator("#job-stop").wait_for()
     assert page.locator("#job-title").inner_text().startswith("Autopilot: Try to break it") and page.locator("#job-last").inner_text() == "Runs the tests"
-    assert not page.locator("#start-step").is_visible(), "nobody has to press anything"
     page.locator("#job-stop").click()
     page.get_by_label("Let the agent finish the step").uncheck()
     answer(page, "Turn it off")
     page.get_by_role("switch").click()
     answer(page, "Turn it off")
+    page.go("tonight")
+    page.get_by_role("button", name="Stop after this step").click()  # nothing gets lost, so it doesn't ask
     page.wait_for_timeout(300)
-    assert sent == [{"on": False, "finish": False}, {"on": False, "finish": True}]
+    assert sent == [{"on": False, "finish": False}, {"on": False, "finish": True}, {"on": False, "finish": True}]
+
+
+def test_the_card_has_one_main_button_that_fits(project, worker, real_page):  # noqa: F811
+    page = real_page
+    page.go("tonight")
+    page.locator("#now-title").wait_for()
+    look = lambda changes, pilot={}: page.evaluate("""([changes, pilot]) => {
+        window.before ??= structuredClone(plan);
+        const next = structuredClone(window.before);
+        showEverything({ ...next, ...changes, autopilot: { ...next.autopilot, ...pilot } });
+        return [...document.querySelectorAll("#now .main")].filter((button) => button.offsetParent).map((button) => button.textContent);
+    }""", [changes, pilot])
+    limit = {"on": True, "state": "limit", "text": "Today's limit of 3,000,000 new tokens is used."}
+    choose = {"step": "choose", "part": "idea", "idea": None}
+    assert look({}) == ["Start Autopilot"] and look(choose) == ["Open Idea"]
+    assert look({}, limit) == ["Change the limit"] and "Today's limit" in page.locator("#now-text").inner_text()
+    assert look({}, {"on": True, "state": "paused", "text": "It tries again at 14:30."}) == ["Try it now"]
+    failed = {"name": "step", "step": "", "started": 1, "ended": 2, "result": "failed", "lines": ["You've hit your session limit."], "doing": "", "can_ask": False}
+    assert look({"job": failed}) == ["Start Autopilot"] and "session limit. Try again when" in page.locator("#now-text").inner_text()
+
+
+def test_only_this_step_stands_in_the_menu(project, worker, real_page):  # noqa: F811
+    page, sent = real_page, []
+    page.route("**/api/plan/start", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={"saved": True, "said": ""}))
+    page.go("tonight")
+    page.get_by_role("button", name="More for this step").click()
+    page.get_by_role("button", name="Only this step").click()
+    page.wait_for_timeout(300)
+    assert sent == [{"what": "step", "agent": "claude"}]
 
 
 def test_its_settings_stay_while_the_page_draws_itself_again(project, real_page):  # noqa: F811
     page = real_page
     page.go("tonight")
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="More for this step").click()
+    page.get_by_role("button", name="Autopilot settings").click()
     page.get_by_label("My tasks").check()
     page.get_by_label("Save tokens").check()
     page.evaluate("refresh()")
     page.evaluate("showEverything(structuredClone(plan))")
     assert page.get_by_label("My tasks").is_checked()
-    page.get_by_role("button", name="Save and turn on").click()
+    page.get_by_role("button", name="Save and start Autopilot").click()
     page.locator("#toast", has_text="My tasks").wait_for()
     assert get(project, "pace") == "saver" and read_settings(project)["autopilot"]["scope"] == "mine"
-    assert not page.locator("#pilot-form").is_visible() and "my tasks" in page.locator("#pilot-how").inner_text()
+    assert not page.locator("#pilot-form").is_visible()
 
 
 def test_the_first_steps_name_one_thing_to_do(project, real_page):  # noqa: F811
     page = real_page
     change_plan(page, lambda plan: plan.update(brief=None, idea=None, step="read", part="read", has_team=True))
     page.go("tonight")
-    page.get_by_role("heading", name="Get started: 2 of 4 done").wait_for()
-    assert page.locator("#setup-steps button").all_inner_texts() == ["Paste the link"] and not page.locator("#pilot").is_visible()
-    page.get_by_role("button", name="Paste the link").click()
-    assert page.evaluate("document.activeElement.id") == "links"
-    page.get_by_role("button", name="Hide this").click()
-    page.reload()
-    page.locator("#now-title").wait_for()
-    assert not page.locator("#setup").is_visible()
+    page.get_by_role("heading", name="Which hackathon is it?").wait_for()
+    assert page.locator("#setup-steps .current").inner_text().endswith("2. Read the rules") and page.locator("#setup-steps .done").count() == 2
+    assert page.locator("#page-tonight button.main:visible").all_inner_texts() == ["Read the rules"]
+    page.unroute("**/api/plan")
+    page.evaluate("refresh()")
+    page.locator("#setup").wait_for(state="hidden")
 
 
-# ---------- The board ----------
+# ---------- The list of tasks ----------
 
-def test_the_board_shows_who_does_what_and_only_mine_if_i_want(project, real_page):  # noqa: F811
+def test_the_list_shows_who_does_what_and_only_mine_if_i_want(project, real_page):  # noqa: F811
     page = real_page
     save(project, "tasks", [{**TASK, "title": "Mine", "person": "me"}, {**TASK, "title": "Free"}, {**TASK, "title": "Ask a doctor", "by_hand": True}])
     add_teammates(page)
     page.go("build")
-    page.get_by_role("heading", name="Needs a person (1)").wait_for()
-    assert re.findall(r"(?:To do|In progress|Needs a person|Done) \(\d+\)", page.locator("#task-list").inner_text()) == ["To do (3)", "In progress (1)", "Needs a person (1)", "Done (0)"]
-    card = page.locator(".task", has_text="Ask a doctor")
-    assert card.get_by_label("Which agent").count() == 0, "no agent does it"
-    page.get_by_role("button", name="My tasks (1)").click()
+    page.locator(".task").first.wait_for()
+    assert re.findall(r"(To do|In progress|Needs you|Done)\s+(\d+)", page.locator("#task-list").inner_text()) == [("Needs you", "1"), ("In progress", "1"), ("To do", "3")]
+    page.locator(".task button", has_text="Ask a doctor").click()
+    assert page.locator("#task-owner").is_visible() and not page.locator("#task-agent").is_visible(), "no agent does it"
+    page.get_by_role("button", name="I'll do it").click()
+    page.get_by_role("button", name="Mark as done").wait_for()
+    page.get_by_role("button", name="Undo").click()
+    page.get_by_role("button", name="I'll do it").wait_for()
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Mine", exact=True).click()
     assert page.locator(".task").count() == 1 and page.locator(".task", has_text="Mine").is_visible()
     page.reload()
     page.locator(".task").first.wait_for()
     assert page.locator(".task").count() == 1, "it remembers the choice"
-    page.get_by_role("button", name="Let Autopilot do my task").click()
-    assert "my tasks" in answer(page, "Turn it on")
+    page.get_by_label("More on the page Tasks").click()
+    page.get_by_role("button", name="Start Autopilot on my tasks").click()
+    assert "my tasks" in answer(page, "Start it")
     wait_for(lambda: is_on(project))
     assert read_settings(project)["autopilot"]["scope"] == "mine"
 
@@ -115,22 +153,25 @@ def test_a_task_comes_next_and_all_are_shared_out(project, real_page):  # noqa: 
     save(project, "tasks", [{**TASK, "title": f"Task {number}", "first": False} for number in range(4)])
     put(project, "person/asha", {"agents": ["claude"], "version": "9"})
     page.go("build")
+    page.set_viewport_size({"width": 1280, "height": 800})
     card = page.locator(".task", has_text="Task 3")
-    menu = page.get_by_label('More for "Task 3"')
+    card.locator("button").click()
+    menu, drop = page.get_by_label("More about this task"), page.get_by_role("button", name="Drop", exact=True)
     menu.click()
     page.keyboard.press("Escape")
-    assert not card.get_by_role("button", name="Drop").is_visible() and menu.evaluate("menu => menu === document.activeElement")
+    assert not drop.is_visible() and menu.evaluate("menu => menu === document.activeElement") and page.locator("#task-panel").is_visible()
     menu.click()
     page.locator("h1:visible").click()
-    assert not card.get_by_role("button", name="Drop").is_visible(), "a click anywhere else closes it"
+    assert not drop.is_visible(), "a click anywhere else closes it"
     menu.click()
-    card.get_by_role("button", name="Do this next").click()
+    page.get_by_role("button", name="Do this next").click()
     card.get_by_text("Next", exact=True).wait_for()
-    assert "Task 3" in page.locator(".task").first.inner_text(), "the agent takes them in this order"
+    assert "Task 3" in page.locator("#task-list .box", has_text="To do").locator(".task").first.inner_text(), "the agent takes them in this order"
 
+    page.get_by_label("More on the page Tasks").click()
     page.get_by_role("button", name="Share out the tasks").click()
     answer(page, "Share them out")
-    page.locator("#split-tasks").wait_for(state="hidden")
+    page.locator("#toast", has_text="a person now").wait_for()
     people = [task.get("person") for task in read_tasks(read_board(project)).values() if task["title"].startswith("Task")]
     assert set(people) == {"asha", "me"}, "nobody is left out, and no task is"
 

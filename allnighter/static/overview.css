@@ -1,0 +1,124 @@
+/* Overview, the card with the next step, and what the team does. The colours and the shared parts stand in style.css. */
+
+/* What doesn't fit together, on top of every page */
+.together { display: grid; gap: 8px; padding-top: 12px; }
+.hand-in { width: calc(100% - 2 * var(--pad)); max-width: calc(1200px - 2 * var(--pad)) !important; margin: 12px auto 0; font-weight: 600; }
+.clashes { display: grid; gap: 6px; }
+.clashes:empty { display: none; }
+.clashes li, #overlaps li { padding: 8px 14px; border-radius: 8px; background: var(--warn-soft); font-weight: 600; overflow-wrap: anywhere; }
+.clashes li:has(button) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.clashes li > div { flex: 1 1 320px; }
+.clashes .age { color: var(--warn); }
+
+/* The time that is left */
+.home { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; }
+.home > .words { flex: 1 1 320px; min-width: 0; }
+.home h1 { font-size: 1.75rem; line-height: 2.25rem; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.home p { overflow-wrap: anywhere; }
+.hack-name { color: var(--muted); }
+.home .buttons { flex-wrap: nowrap; margin-right: -8px; }
+#mark-freeze { color: var(--muted); }
+#page-tonight > :is(.columns, .team-slot) { margin-top: 20px; }
+#page-tonight > .home.for-readers ~ * { margin-top: 0; }
+#next-row > * { margin-top: 0; }
+
+/* The next step, or what runs now */
+.now { padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--dawn); }
+.now h2 { margin: 6px 0; font-size: 1.25rem; line-height: 1.75rem; }
+.now > p { max-width: 72ch; }
+.now .plain-list { margin-top: 10px; }
+.now .hint { color: var(--muted); }
+.now-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.now-acts .hint { flex: 1 1 240px; }
+.now-acts .hint:empty { display: none; }
+.now-acts:not(:has(> :not([hidden], .hint:empty))) { display: none; }
+.now .icon-button:hover:enabled, .now .quiet:hover:enabled { background: color-mix(in srgb, var(--control) 18%, transparent); }
+.tokens-today { flex: 1 1 200px; display: grid; justify-items: end; gap: 6px; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.tokens-today .bar { width: min(100%, 200px); background: color-mix(in srgb, var(--control) 28%, transparent); }
+.doings { display: grid; gap: 8px; margin-top: 14px; }
+.doings:empty { display: none; }
+.doings li { display: flex; align-items: start; gap: 10px; color: var(--muted); overflow-wrap: anywhere; }
+.doings li > span:last-child { min-width: 0; }
+.doings li > :is(.icon, .turning) { margin-top: 2px; }
+.doings .did .icon { color: var(--good); }
+.doings .now-doing { color: var(--text); }
+.doings .turning { color: var(--link); }
+#pilot-coming { margin-top: 16px; }
+#pilot-coming .doings { margin-top: 8px; }
+
+/* The link of the hackathon */
+#read-form { gap: 10px; margin-top: 16px; }
+#read-form textarea[name="links"] { flex: 1 1 260px; min-height: 40px; max-height: 160px; padding-block: 8px; resize: none; field-sizing: content; }
+#read-form .main { margin: 0; }
+#solo-hint { margin-top: 8px; }
+
+/* Before there is a plan: one question in the middle of the page, and the first steps below it */
+.first-use #next-row { grid-template-columns: minmax(0, 620px); justify-content: center; padding-top: 28px; }
+.first-use .now { padding: 0; border: 0; background: none; }
+.first-use .now h2 { font-size: 1.75rem; line-height: 2.25rem; }
+.first-use #now-state:has(> .link) { display: none; }
+.setup ol { display: grid; gap: 14px; }
+.setup li { display: flex; align-items: start; gap: 10px; color: var(--muted); }
+.setup li > div { flex: 1; min-width: 0; }
+.setup b { font-weight: 400; }
+.setup .current b { color: var(--text); font-weight: 600; }
+.setup .state { position: relative; padding-top: 2px; }
+.setup .current .icon { color: var(--link); }
+.setup .done .icon { color: var(--good); }
+
+/* A team, or alone? A box of its own where joining is the first thing to do, and a quiet row inside a list */
+.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--link-soft); }
+.choose .words { flex: 1 1 280px; min-width: 0; }
+.choose p { color: var(--muted); }
+.choose .result { flex-basis: 100%; }
+#needs .choose { padding: 12px 16px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; }
+#needs .choose h2 { font-size: 0.875rem; line-height: 1.25rem; }
+.setup .choose { padding: 4px 0 0; border: 0; background: none; }
+.setup .choose h2 { display: none; }
+.setup .choose .words { flex-basis: 100%; }
+/* As long as "Join the team" waits for an answer, it's the one main button. */
+.page:has(#no-team:not([hidden]) .main) .now .main:not(:disabled) { border-color: var(--control); background: var(--overlay); color: var(--text); }
+
+/* What needs a person, and what happened */
+#waiting .words > a, #events .words > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text); text-decoration: none; }
+:is(#waiting, #events) .words > a:hover { text-decoration: underline; }
+#waiting .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#waiting .row > :is(button, .button) { flex: none; }
+#events .when { flex: none; color: var(--muted); font-size: 0.8125rem; }
+#first > .notice { padding-top: 0; }
+
+/* Beside it: the nine steps, and the team */
+#side { gap: 28px; }
+.pieces { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; margin: 10px 0 12px; }
+.pieces i { height: 7px; border-radius: 2px; background: var(--inset); }
+.pieces .done { background: var(--good); }
+.pieces .current { background: var(--main); }
+.lid a { display: flex; align-items: center; gap: 10px; min-height: var(--high); margin-inline: -6px; padding: 0 6px; border-radius: 6px; color: var(--text); text-decoration: none; }
+.lid a:hover { background: var(--subtle); }
+.lid .fact { min-width: 0; margin-left: auto; overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.mates { display: grid; gap: 4px; margin-top: 6px; }
+.mates .mate { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.mates summary { width: 100%; }
+.mates summary::before { order: 2; margin-left: auto; }
+.mates .words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mates .label { margin-left: 8px; }
+.mates .doing { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mates .more-words { padding: 0 0 8px 34px; }
+.mates li > button { margin: 2px 0 8px 34px; }
+#doing-open { margin: 4px 0 0 26px; color: var(--link); }
+
+#submitted-block { margin-bottom: 36px; }
+#agent-choice { margin-top: 10px; }
+#pilot-form { gap: 14px; }
+#pilot-form > label { margin-top: 4px; }
+#pilot-form > .check { margin-top: -8px; }
+#pilot-tokens { max-width: 200px; font-variant-numeric: tabular-nums; }
+
+@container main (max-width: 520px) {
+  .now { padding: 18px; }
+  .first-use #next-row { padding-top: 8px; }
+  #waiting .row { flex-wrap: wrap; }
+  #waiting .detail { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .tokens-today { flex-basis: 100%; justify-items: start; }
+}
+

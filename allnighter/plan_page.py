@@ -28,8 +28,8 @@ from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_step, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
-    is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
+    SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
+    is_stuck, is_target_reached, leave_hackathon, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
 from allnighter.hosting import describe_hosting
 from allnighter.jobs import Worker
@@ -49,7 +49,7 @@ from allnighter.sessions import describe_sessions
 from allnighter.settings import read_settings, write_settings
 from allnighter.sources import complete_link, has_sources
 from allnighter.sponsors import COUNTS, get_share
-from allnighter.talk import describe_talk, list_messages, say, stop_answer
+from allnighter.talk import describe_steps, describe_talk, find_files, list_messages, say, show_changes, stop_answer, undo_message
 from allnighter.team import describe_agreement, find_planned, list_unjoined, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
@@ -82,6 +82,13 @@ def describe_tasks(rows, board):
         for task_id, task in read_tasks(board).items() if task["status"] != "dropped"
     ]
     return sorted(tasks, key=lambda task: task["order"])
+
+
+def describe_dropped(board):
+    """What a person took off the plan of this idea, the newest first, so that they can take it back. The tasks of an earlier idea stay away."""
+    idea = (board.get("idea") or {}).get("name", "")
+    dropped = [{"id": task_id, "title": task["title"], "result": task.get("result", ""), "time": task.get("time", 0)} for task_id, task in read_tasks(board).items() if task["status"] == "dropped" and task.get("idea", idea) == idea]
+    return sorted(dropped, key=lambda task: task["time"], reverse=True)
 
 
 def find_pictures(project):
@@ -248,6 +255,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "votes": list_values(board, "vote"),
         "idea": board.get("idea"),
         "tasks": describe_tasks(rows, board),
+        "dropped": describe_dropped(board),
         "next_task": next((task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True) if not find_holder(rows, task["id"])), ""),
         "queue": list(dict.fromkeys(task["id"] for task in list_open_tasks(board, me) + list_open_tasks(board, me, beside=True))),
         "online": find_online(board),
@@ -359,6 +367,8 @@ def start_job(project, worker, data):
 
     if what in ("step", "build"):
         return worker.start("step", [["run", "--rounds", "1", *(["--build"] if what == "build" else []), "--agents", get_agent(project, data)]])
+    if what == "task":
+        return start_task(project, worker, data)
     if what == "hunt":
         agent, holder = get_agent(project, data), find_holder(read_rows(project), "hunt")
         if holder.partition("/")[0] not in ("", get_person(project)):
@@ -381,6 +391,32 @@ def start_job(project, worker, data):
     if what not in JOBS:
         raise ValueError("The page can't start that.")
     worker.start(what, [JOBS[what]])
+
+
+def start_task(project, worker, data):
+    """This very task, now, whatever step the plan is at. It gets our name and the first place, and the agent looks only at tasks with our name."""
+    agent, me, board, rows = get_agent(project, data), get_person(project), read_board(project), read_rows(project)
+    task_id = get_text(data, "id", 40)
+    task = read_tasks(board).get(task_id)
+    if task is None or task["status"] != "open" or task.get("by_hand"):
+        raise ValueError("No agent can take this task any more.")
+    if holder := find_holder(rows, task_id):
+        raise ValueError(f"{holder} is on it already.")
+    changes = {"person": me, "agent": agent if task.get("agent") else "", "order": min(other["order"] for other in read_tasks(board).values() if other["status"] == "open") - 1}
+    board[f"task/{task_id}"] = {**board[f"task/{task_id}"], **changes}
+    if choose_own_step(board, "", me) != "build":
+        raise ValueError("No agent can build now. The hackathon hasn't begun yet, or its deadline has passed.")
+    own = list_own_tasks(board, me, agent)
+    if begun := next((other for other_id, other in read_tasks(board).items() if other["status"] == "open" and find_holder(rows, other_id) == f"{me}/{agent}"), None):
+        raise ValueError(f"{AGENTS[agent]['name']} is on another task: {one_line(begun['title'])}. An agent does one thing at a time.")
+    if task_id not in [other["id"] for other in own]:
+        raise ValueError("It isn't this task's turn. The main path comes first, and near the deadline only fixes and proof.")
+    if own[0]["id"] != task_id:
+        raise ValueError(f"The main path comes first: {one_line(own[0]['title'])}")
+    if worker.job and not worker.job["ended"]:
+        raise ValueError("Something is already running. Wait for it, or stop it first.")
+    put(project, f"task/{task_id}", board[f"task/{task_id}"])
+    worker.start("step", [["run", "--rounds", "1", "--mine", "--agents", agent]])
 
 
 def get_list(project, data):
@@ -492,7 +528,8 @@ def start_talk(project, worker, talks, data):
     """Each message gets an agent of its own, so the answer doesn't wait for the step that runs."""
     if sum(not talk.job["ended"] for talk in talks.values()) >= MOST_TALKS:
         raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
-    message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20))
+    chat = get_text(data, "chat", 20) if "chat" in data else None
+    message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20), get_text(data, "mode", 10) or "do", chat)
     talks[message] = Worker(project, f"talk/{message}.log", beside="chat")
     is_busy = worker.job and not worker.job["ended"]
     talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy else [])]])
@@ -548,6 +585,11 @@ def stop_talk(project, talks, data):
     stop_answer(project, message)
 
 
+def undo_talk(project, talks, data):
+    need_no_talk(project, talks)
+    return undo_message(project, get_text(data, "id", 20))
+
+
 def add_plan(app, project, worker, our_page_only, pilot):
     """Add the plan's addresses to the page's server."""
     talks = {}  # {ID of a message: the Worker that waits for its answer}
@@ -557,6 +599,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
     actions = {
         "talk": lambda data: start_talk(project, worker, talks, data),
         "talk/stop": lambda data: stop_talk(project, talks, data),
+        "talk/undo": lambda data: undo_talk(project, talks, data),
         "start": lambda data: need_no_talk(project, talks) or start_job(project, worker, data),
         "stop": lambda data: stop_job(project, worker, pilot),
         "autopilot": lambda data: switch_autopilot(project, pilot, data),
@@ -626,6 +669,25 @@ def add_plan(app, project, worker, our_page_only, pilot):
         plan, shown = describe_plan(project, worker, talks, searches, pilot), terminals.describe()
         open_folders = [terminal["folder"] for terminal in shown]
         return {**plan, "waiting": [item for item in plan["waiting"] if item.get("folder") not in open_folders], "terminals": shown}
+
+    @app.get("/api/talk/{name}")
+    def show_steps(name: str, after: int = 0, run: float = 0):
+        """The page asks every second while an agent works, so it gets only what is new since then."""
+        try:
+            return describe_steps(project, talks, name, after, run)
+        except ValueError as error:
+            raise HTTPException(404, str(error))
+
+    @app.get("/api/talk/{name}/changes")
+    def show_talk_changes(name: str):
+        try:
+            return show_changes(project, name)
+        except ValueError as error:
+            raise HTTPException(404, str(error))
+
+    @app.get("/api/files")
+    def show_files(words: str = ""):
+        return find_files(project, words[:100])
 
     @app.get("/api/models")
     def show_models():

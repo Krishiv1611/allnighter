@@ -99,15 +99,16 @@ def only_one(project):
         yield
 
 
-def make_command(agent, prompt, step="", pace=""):
-    """Return (the command, what it reads from its input). pace: how careful the team is with tokens."""
+def make_command(agent, prompt, step="", pace="", can_change=True):
+    """Return (the command, what it reads from its input). pace: how careful the team is with tokens. can_change: False for a session that only reads and answers."""
     program = shutil.which(AGENTS[agent]["program"])
     if program is None:
         raise ValueError(f"{AGENTS[agent]['name']} is not installed.")
     command = [program, *make_options(agent, get_choice(agent, find_kind(step), step, pace))]
+    options = AGENTS[agent]["run_options" if can_change else "read_options"]
     if agent == "antigravity":  # it takes the prompt as an argument
-        return [*command, "-p", prompt, *AGENTS[agent]["run_options"]], ""
-    return [*command, *AGENTS[agent]["run_options"]], prompt
+        return [*command, "-p", prompt, *options], ""
+    return [*command, *options], prompt
 
 
 def read_result(output):
@@ -131,12 +132,14 @@ def read_result(output):
     return tokens, str(answer)
 
 
-def show_new_lines(project, output):
-    """Print what the agent did since the last look. The page shows what we print."""
+def show_new_lines(project, output, steps=None):
+    """Print what the agent did since the last look. The page shows what we print, and in the chat also each step with its details."""
     while line := output.readline():
         if not line.endswith(b"\n"):  # the agent is still writing it, so read it again next time
             output.seek(-len(line), os.SEEK_CUR)
             return
+        if steps:
+            steps.read(line)
         if said := describe_line(line):
             print("  " + one_line(said.replace(str(project) + os.sep, ""), 300), flush=True)
 
@@ -145,7 +148,8 @@ def run_agent(project, agent, skip, step="", name="", mine=False):
     """Let one agent do one step. mine: only the tasks with this person's name. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
     end, last_call = (time.strftime("%H:%M", time.localtime(time.time() + get_time_limit(project) - early)) for early in (0, LAST_CALL))
-    return run_prompt(project, agent, PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, mine=" --mine" if mine else "", name=name), step, stop_file(project).exists)
+    prompt = PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, mine=" --mine" if mine else "", name=name)
+    return run_prompt(project, agent, prompt, step, stop_file(project).exists)
 
 
 def get_time_limit(project):
@@ -155,10 +159,10 @@ def get_time_limit(project):
     return min(STEP_TIMEOUT, max(SILENT, left))
 
 
-def run_prompt(project, agent, prompt, step, should_stop):
-    """One session without a person. Returns the same as run_agent."""
+def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change=True):
+    """One session without a person. Returns the same as run_agent. steps: where it writes what the agent does, for the page."""
     is_saving = name_pace(read_board(project)) == "saver"
-    command, text = make_command(agent, prompt, step, "saver") if is_saving else make_command(agent, prompt, step)
+    command, text = make_command(agent, prompt, step, *(["saver"] if is_saving else []), **({} if can_change else {"can_change": False}))
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     # It is opened twice, because the agent's place for writing and our place for reading would be the same otherwise.
     ours, slept, is_taken, next_look = list_own(project, agent), 0, False, time.time() + LOOK_FOR_OWNER
@@ -177,7 +181,7 @@ def run_prompt(project, agent, prompt, step, should_stop):
         try:
             while process.poll() is None and last - began - slept < limit and last - sign < quiet and not should_stop():
                 time.sleep(0.2)
-                show_new_lines(project, reader)
+                show_new_lines(project, reader, steps)
                 gap, last = time.time() - last, time.time()
                 if reader.tell() > read:
                     read, sign = reader.tell(), last
@@ -199,7 +203,7 @@ def run_prompt(project, agent, prompt, step, should_stop):
             was_stopped = process.poll() is None
             if was_stopped:
                 stop(process)
-        show_new_lines(project, reader)
+        show_new_lines(project, reader, steps)
         reader.seek(0)
         output = reader.read().decode("utf-8", errors="replace")
     with open(Path(project) / ".allnighter" / "run.log", "a", encoding="utf-8") as log:

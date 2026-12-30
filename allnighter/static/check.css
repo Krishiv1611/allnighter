@@ -1,0 +1,87 @@
+/* Tests, Proof, Rank, Video, Entry, and the bar at the bottom. The colours and the shared parts stand in style.css. */
+
+/* ---------- Tests ---------- */
+
+#online > .row { padding: 10px 16px; }
+#online > .result { padding-top: 0; }
+#test-block > .hint { border-bottom: 1px solid var(--line-soft); }
+.shots { display: flex; align-items: start; gap: 16px; }
+.shots a { min-width: 0; }
+.shots img { display: block; max-width: 100%; max-height: 420px; border: 1px solid var(--line); border-radius: 8px; }
+.words > details { margin-top: 2px; }
+.words > details > summary { color: var(--muted); font-size: 0.8125rem; }
+.words > details > :not(summary) { max-width: 72ch; margin: 0 0 6px 14px; }
+.words > .detail { max-width: 90ch; }
+
+/* ---------- Proof ---------- */
+
+#proof-plan .nobody { padding: 12px 16px; }
+.proof-picture img { display: block; max-width: 100%; max-height: 50vh; margin: auto; border: 1px solid var(--line); border-radius: 8px; }
+.command-line, .command, .answers, #handoff { padding: 12px 14px; border-radius: 8px; background: var(--subtle); }
+dialog > .command-line { margin: 12px 0; }
+.kinds { display: grid; gap: 20px; margin-top: 14px; }
+.kinds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
+.kinds .bar { grid-column: 1 / -1; }
+
+/* ---------- Rank ---------- */
+
+.us td { background: var(--link-soft); }
+#rivals .more td { padding: 4px 8px; }
+.key { display: inline-block; width: 11px; height: 11px; border: 2px solid var(--text); border-radius: 50%; vertical-align: -1px; }
+.key.best { margin-left: 12px; }
+.key.ours, .gap .ours { background: var(--main); }
+.gaps { display: grid; gap: 18px; }
+.gaps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
+.gap { position: relative; grid-column: 1 / -1; height: 4px; margin: 8px; border-radius: 99px; background: var(--inset); }
+.gap i { position: absolute; top: 50%; width: 14px; height: 14px; border: 2px solid var(--text); border-radius: 50%; background: var(--canvas); transform: translate(-50%, -50%); }
+.gap .between { position: absolute; height: 100%; background: var(--control); }
+.chart svg { display: block; width: 100%; max-width: 860px; height: auto; font-family: var(--font); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--main); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--main); stroke: var(--canvas); stroke-width: 2; }
+.chart .cross { stroke: var(--control); stroke-width: 1; }
+.chart .tick { fill: var(--muted); font-size: 13px; }
+.chart .value { fill: var(--text); font-size: 16px; font-weight: 600; }
+.chart .tip { min-height: 1.5em; }
+
+/* ---------- Video ---------- */
+
+video, #overview { display: block; width: 100%; max-height: 70vh; border-radius: 8px; }
+video { background: #000; }
+#overview { object-fit: contain; object-position: left; }
+#voice-dialog > * + * { margin-top: 12px; }
+.voice select { flex: 1 1 260px; min-width: 0; }
+.voice { align-items: stretch; }
+#sample { width: 100%; }
+.readings { display: grid; gap: 18px; margin-top: 12px; }
+.readings .words { font-size: 1rem; overflow-wrap: anywhere; }
+.readings .inline { margin-top: 8px; }
+.readings audio { width: min(100%, 300px); height: 44px; }
+button.recording, button.recording:hover:enabled { border-color: var(--bad); background: var(--bad); color: var(--canvas); }
+
+/* ---------- Entry ---------- */
+
+.submitted { border-color: var(--good); background: var(--good-soft); }
+.submitted > .row { flex-wrap: wrap; padding: 14px 16px; }
+.submitted .words { flex-basis: 260px; }
+.answers { max-height: 420px; border-radius: 0 0 8px 8px; overflow: auto; }
+
+/* ---------- What runs right now ---------- */
+
+.job { padding-block: 5px; }
+.job-line b::before { content: none !important; } /* an icon stands there now */
+.job-line { flex-wrap: nowrap; }
+.job-line > :is(button, b) { flex: none; }
+.job-line > b { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-mark { display: grid; color: var(--main); }
+#job-log { flex-basis: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+.job.finished .job-last { flex-basis: 0; order: 0; display: block; white-space: nowrap; }
+.job:is(.failed, .finished) .job-line { flex-wrap: wrap; }
+
+/* ---------- On a phone, or beside a panel ---------- */
+
+@container main (max-width: 520px) {
+  .box .list > .row:has(> button:not(.icon-button)) { flex-wrap: wrap; }
+  .box .list > .row > button:not(.icon-button) { margin-left: 30px; }
+  .shots { gap: 10px; }
+}

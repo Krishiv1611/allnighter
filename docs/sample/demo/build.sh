@@ -1,0 +1,1 @@
+cd "$(dirname "$0")"; { echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Allnighter demo</title><style>'; cat style.css; echo '</style></head><body>'; cat shell.html; echo '<script>'; cat app.js; echo '</script></body></html>'; } > demo.html

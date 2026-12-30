@@ -16,7 +16,12 @@ async function fillVoices() {
 function showVoice() {
   if (!isInUse(find("voice").parentElement)) find("voice").value = plan.voice;
   find("readings-empty").hidden = plan.scenes.length > 0;
+  find("readings-hint").hidden = !plan.scenes.length;
   if (!recorder) redraw("readings", plan.scenes, () => plan.scenes.map(makeReading));
+}
+
+function openVoices() {
+  openForm("voice-dialog");
 }
 
 function makeReading(scene) {
@@ -95,4 +100,8 @@ async function listen() {
 
 find("voice").addEventListener("change", () => act("voice", { voice: find("voice").value }));
 find("listen").addEventListener("click", listen);
+find("voice-dialog").addEventListener("close", () => {
+  recorder?.stop(); // the microphone is off when nobody sees its button any more, and what was said is saved
+  find("sample").pause();
+});
 fillVoices();

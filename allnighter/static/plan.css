@@ -1,0 +1,64 @@
+/* Rules, Research and Idea. The colours and the shared parts stand in style.css. */
+
+.menu > hr:first-child { display: none; } /* a page without anything of its own in its menu right now */
+:is(#page-rules, #page-research, #page-idea) .stack > * { margin-top: 0; } /* the stack has gaps already */
+.foot { color: var(--muted); font-size: 0.8125rem; }
+.box > .foot, .box > details > .foot { padding: 10px 16px; border-top: 1px solid var(--line-soft); }
+.foot:empty { display: none; }
+
+/* ---------- Rules ---------- */
+
+.criteria { display: grid; gap: 16px; }
+.criteria li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; overflow-wrap: anywhere; }
+.criteria .bar { grid-column: 1 / -1; }
+.sponsor .bar { margin-top: 6px; }
+
+/* ---------- Research ---------- */
+
+.finding { align-items: start; }
+.finding > .words > :is(p, details) { margin-top: 2px; }
+.finding > :is(.icon, .turning) { margin-top: 2px; }
+.finding > .icon-button { margin-block: -6px; }
+.quotes { display: grid; gap: 8px; margin: 4px 0 8px; overflow-wrap: anywhere; }
+.box > .list:not(:empty) + .list:not(:empty) { border-top: 1px solid var(--line-soft); }
+.closed-lists { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; background: var(--warn-soft); }
+.closed-lists p { flex: 1 1 300px; }
+#found a { font-weight: 600; }
+.one-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+#all-rivals { margin: 4px 8px; }
+#room h3 { margin-bottom: 6px; }
+#strongest-block { grid-column: 1 / -1; }
+#judges-how { padding: 12px 16px 0; }
+#judges-notice-block { padding-top: 0; }
+#judges-notice-block h3 { margin: 0 0 6px; }
+#winners > .more { padding: 4px 8px; }
+
+/* ---------- Idea ---------- */
+
+.not-judged { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.not-judged p { flex: 1 1 300px; }
+.points { min-width: 2ch; font-variant-numeric: tabular-nums; }
+.voters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 24px; }
+.voters .detail { margin-left: 4px; }
+
+/* All cards share their rows, so that each line stands beside the same line of the others. */
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-top: 12px; }
+.idea { display: grid; grid-row: span 7; grid-template-rows: subgrid; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
+.idea-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.idea-head .name { flex: 1 1 0; min-width: min-content; }
+.idea-head .label { order: 1; }
+.score { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.score b { color: var(--text); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.idea-line { display: flex; align-items: start; gap: 8px; }
+.idea-line .icon { margin-top: 2px; }
+.idea-line .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--text); }
+.idea-act { display: grid; align-content: end; gap: 10px; }
+.idea summary { color: var(--muted); }
+.idea .facts > div { grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
+.idea h4 { margin-top: 8px; color: var(--muted); font-weight: 400; }
+
+@container main (max-width: 520px) {
+  .row:is(.finding, .sponsor) { flex-wrap: wrap; }
+  .sponsor > .words { flex-basis: 100%; }
+  .finding > .words { flex-basis: calc(100% - 40px); }
+}

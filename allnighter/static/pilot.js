@@ -1,15 +1,14 @@
-// The switch Autopilot: at the top of every page, and as a card on the page Overview. Below it, the first steps of a new project.
+// Autopilot: its switch at the top of every page, the card with the next step or with what runs now, its settings, and the first steps of a new project.
 
-const PILOT_STATES = { // the word beside the switch, its colour, and the title of the card
-  off: ["Off", "", "Autopilot is off"], working: ["Working", "working", "Autopilot is working"], ending: ["Finishing", "Outdated", "Autopilot finishes this step"],
-  waiting: ["Waiting", "invited", "Autopilot is on, and waits"], paused: ["Paused", "Outdated", "Autopilot takes a break"], limit: ["Daily limit", "Outdated", "Autopilot has used today's limit"],
+const PILOT_STATES = { // the word beside the switch, its colour, and what the card says about it
+  off: ["Off", "", "Autopilot is off"], working: ["Working", "working", "Autopilot is working"], ending: ["Finishing", "Outdated", "Autopilot stops after this step"],
+  waiting: ["Waiting", "invited", "Autopilot waits"], paused: ["Paused", "Outdated", "Autopilot takes a break"], limit: ["Daily limit", "Outdated", "Autopilot has used today's limit"],
 };
 const SCOPE_TEXTS = {
   mine: "Only tasks with your name, and a check that they work. Best if you share the work with a team.",
   plan: "Every step until the entry is ready: rules, idea, tasks, tests, video, answers.",
   win: "The same, and then it compares you with the rivals and improves until you lead.",
 };
-let changesPilot = false; // the person opened its settings
 
 function getPilotState() {
   const { on, state } = plan.autopilot;
@@ -21,11 +20,117 @@ function findOwnWork() {
   return plan.people.find((person) => person.name === plan.me)?.work.find((work) => work.step && !work.beside);
 }
 
-function describePilot(state) {
-  const { autopilot: pilot } = plan, work = findOwnWork();
-  if (state === "off") return "Turn it on, and your agents do one step after another without you. You can leave the laptop on and go: they continue after a restart, and stop only for what a person must decide.";
-  if (state === "working" || state === "ending") return work ? `${describeWork(work)}, for ${describeDuration(Date.now() / 1000 - work.since)}` : "It chooses the next step.";
-  return pilot.text || "It looks at the plan.";
+// ---------- The card while something runs ----------
+
+function describeRunning(name) {
+  const { job } = plan, isPilot = job.name === "autopilot", work = findOwnWork(), since = (time) => describeDuration(Date.now() / 1000 - time);
+  if (isPilot) return {
+    label: [name, getPilotState() === "ending" ? "warn" : "good", "turning"], lines: [], title: work ? nameWork(work) : "Choosing the next step",
+    text: work ? `${getAgentName(work.agent)}, for ${since(work.since)}. It goes on while Allnighter is open.` : "It looks at the plan. This takes a moment.",
+  };
+  const title = job.step === "read" ? JOB_NAMES.read : STEPS[job.step]?.[0] || JOB_NAMES[job.name] || "Work in progress"; // the title of "read" is a question
+  return { label: ["Working", "good", "turning"], lines: [], title, text: `For ${since(job.started)}. You can stop it at the bottom of this page.${plan.autopilot.on ? " Autopilot goes on after it." : ""}` };
+}
+
+function makeDoing(text, icon, tone = "") {
+  const row = makeElement("li", tone);
+  row.append(icon === "turning" ? makeElement("span", "turning") : makeIcon(icon), makeElement("span", "", text));
+  return row;
+}
+
+// Its last doings with ticks, what it does now, and which tasks come next.
+function showProgress() {
+  const { autopilot: pilot, tasks, queue, me } = plan, doings = isJobRunning() ? pilot.doings.slice(-4) : [];
+  const isHere = isJobRunning() && plan.job.name === "autopilot" && getPage() === "tonight", now = findOwnWork()?.title;
+  const next = !isHere || !pilot.on ? [] : queue.map((id) => tasks.find((task) => task.id === id)).filter((task) => task && !task.holder && task.title !== now && (pilot.scope !== "mine" || task.person === me)).slice(0, 3).map((task) => task.title);
+  redraw("pilot-doings", doings, () => doings.map((text, index) => (index === doings.length - 1 ? makeDoing(text, "turning", "now-doing") : makeDoing(text, "done", "did"))));
+  find("pilot-coming").hidden = !next.length;
+  redraw("pilot-next", next, () => next.map((title) => makeDoing(title, "todo")));
+  const share = Math.min(1, pilot.today / pilot.tokens);
+  find("pilot-tokens-today").hidden = !(pilot.on && getPage() === "tonight" && (isHere || getPilotState() === "limit"));
+  find("pilot-used").textContent = `${formatNumber(pilot.today)} of ${formatNumber(pilot.tokens)} new tokens today`;
+  find("pilot-bar").style.width = `${share * 100}%`;
+  find("pilot-bar").classList.toggle("full", share >= 1);
+}
+
+// ---------- The buttons of the card ----------
+
+const startAgain = () => savePilot({ on: true, scope: plan.autopilot.scope, tokens: plan.autopilot.tokens, decides: plan.autopilot.decides });
+const PILOT_ACTS = { // the one button for each state. While it works or waits, nobody has to press anything
+  off: ["Start Autopilot", () => startPilot()], paused: ["Try it now", startAgain], limit: ["Change the limit", () => openPilotSettings("pilot-tokens")], ending: ["Keep it going", startAgain],
+};
+
+// Can an agent do this step, without a person who gives a link, chooses or submits?
+function canStartStep() {
+  return Boolean(getChosenAgent()) && !isJobRunning() && !needsLink() && !["choose", "done", "over", "early"].includes(plan.step);
+}
+
+function showActs() {
+  const state = getPilotState(), isWorking = isJobRunning() && plan.job.name === "autopilot", [name] = PILOT_ACTS[state] || [];
+  const toggle = find("pilot-toggle");
+  toggle.hidden = !name || (state === "off" && !canStartStep());
+  toggle.textContent = name || "";
+  toggle.className = state === "ending" ? "" : "main large";
+  find("pilot-watch").hidden = !isWorking;
+  find("pilot-finish").hidden = state !== "working" || !isWorking;
+  find("now-hint").textContent = state === "off" && !toggle.hidden ? "Does this, then goes on with the next steps. It stops for what only you can do." : state === "waiting" && !isJobRunning() ? plan.autopilot.text : "";
+  find("now-more").hidden = needsLink() || !listActs().length;
+}
+
+// Only this step, and then it stops.
+async function doStep() {
+  const { step } = plan;
+  await startFrom(find("now-more"), find("start-result"), () => ({ what: step in WITHOUT_AGENT ? step : "step", agent: getChosenAgent() }));
+  find("now-more").disabled = false;
+}
+
+async function skipStep() {
+  const { step } = plan;
+  if (await act("skip", { step })) showToast(`Skipped for the whole team: ${STEPS[step][0]}.`, () => act("skip", { step, undo: true }));
+}
+
+async function takeOver() {
+  const { step, holder } = plan; // the page goes on while the person reads the question
+  if (await askPerson(`Has ${describeHolder(holder).replace("Your", "your")} stopped?`, "Take over this step", "Then the step is free again, and you can start it here.")) act("free", { name: step, holder });
+}
+
+async function stopNow() {
+  if (await askPerson("Stop the agent in the middle of its step?", "Stop it now", "Finished tasks stay. What it is doing right now can be lost.")) await savePilot({ on: false, finish: false });
+}
+
+// Everything else that a person can do about this step.
+function listActs() {
+  const { step, skipped, brief, autopilot: pilot, can_skip: canSkip, holder } = plan, agent = getChosenAgent() && getAgentName(getChosenAgent());
+  const canStart = canStartStep() && !holder, needsOne = !(step in WITHOUT_AGENT), isFree = !isJobRunning() && !holder;
+  const leftOut = skipped.filter((name) => name !== "video" || brief?.video_seconds !== 0); // a hackathon without a video needs none
+  const stage = getStage(plan.part);
+  const about = [
+    getPilotState() === "working" && { name: "Stop now", detail: "In the middle of the step", icon: "stop", work: stopNow },
+    canStart && { name: "Only this step", detail: needsOne ? `${agent} does it, then stops` : "Then it stops", icon: "play", work: doStep },
+    canStart && needsOne && { name: "Work on it together in a terminal", detail: `${agent} asks you first, and you can type anything`, icon: "terminal", work: () => openAgent({ agent: getChosenAgent(), together: true }) },
+    canStart && ["adopt", "explore", "idea"].includes(step) && { name: "Tell the agents what you know", detail: "And who could try the project", icon: "edit", work: () => openForm("about-dialog") },
+    !needsLink() && step === "read" && !isJobRunning() && agent && { name: "Use another link", icon: "link", work: () => { wantsLink = true; showNow(); find("links").focus(); } },
+    needsOne && canStart && plan.agents.filter((one) => one.here).length > 1 && { name: "Choose the agent", detail: `Now: ${agent}`, icon: "agents", work: () => openForm("agent-dialog") },
+    holder && !isJobRunning() && { name: "Take over this step", detail: "If its agent has stopped", icon: "refresh", work: takeOver },
+    canSkip && isFree && { name: "Skip this step", detail: "For the whole team", icon: "right", work: skipStep },
+    ...leftOut.map((name) => ({ name: `Do it after all: ${STEPS[name][0].toLowerCase()}`, icon: "undo", work: () => act("skip", { step: name, undo: true }) })),
+    stage && getPage() !== stage.page && { name: `Open ${stage.name}`, icon: "expand", href: `#/${stage.page}` },
+  ].filter(Boolean);
+  const canPilot = !pilot.on && agent && find("pilot-toggle").hidden && !needsLink();
+  return [...about, ...(about.length && agent ? [null] : []), ...(canPilot ? [{ name: "Start Autopilot", detail: "It goes on as soon as it can", icon: "spark", work: () => startPilot() }] : []),
+    ...(pilot.on && getPilotState() !== "working" ? [{ name: "Turn off Autopilot", icon: "stop", work: turnPilotOff }] : []), ...(agent ? [{ name: "Autopilot settings", icon: "settings", work: () => openPilotSettings() }] : [])];
+}
+
+// ---------- The switch and the settings ----------
+
+function showPilot() {
+  const { autopilot: pilot } = plan, [word, style] = PILOT_STATES[getPilotState()];
+  find("pilot-switch").setAttribute("aria-checked", pilot.on);
+  find("pilot-switch").disabled = !pilot.on && !getChosenAgent();
+  find("pilot-word").textContent = word;
+  find("pilot-word").className = `status ${style}`;
+  showProgress();
+  showPilotForm();
 }
 
 function describeLimits(scope) {
@@ -34,41 +139,9 @@ function describeLimits(scope) {
   return `It does: ${name.replace(/^./, (letter) => letter.toLowerCase())}. At most ${formatNumber(pilot.tokens)} new tokens a day, ${care} pace.`;
 }
 
-function showPilot() {
-  const { autopilot: pilot, tasks, queue, me, brief } = plan, state = getPilotState(), [word, style, title] = PILOT_STATES[state];
-  find("pilot-switch").setAttribute("aria-checked", pilot.on);
-  find("pilot-switch").disabled = !pilot.on && !getChosenAgent();
-  find("pilot-word").textContent = word;
-  find("pilot-word").className = `status ${style}`;
-  find("pilot").hidden = !brief && !pilot.on; // the first steps come before it
-  find("pilot").className = `pilot ${state}`;
-  find("pilot-title").textContent = title;
-  find("pilot-text").textContent = describePilot(state);
-  redraw("pilot-doings", pilot.doings.slice(-3), () => makeItems(pilot.doings.slice(-3)));
-  find("pilot-toggle").textContent = pilot.on ? "Turn off" : "Turn on Autopilot";
-  find("pilot-toggle").className = pilot.on ? "" : "main";
-  find("pilot-toggle").hidden = changesPilot && !pilot.on; // the form has the button then
-  find("pilot-toggle").disabled = find("pilot-switch").disabled;
-
-  find("pilot-more").hidden = !pilot.on;
-  const next = queue.map((id) => tasks.find((task) => task.id === id)).filter((task) => task && !task.holder && (pilot.scope !== "mine" || task.person === me));
-  redraw("pilot-next", next.slice(0, 3).map((task) => task.title), () => (next.length ? makeItems(next.slice(0, 3).map((task) => task.title)) : [makeElement("li", "nobody", "No free task. It looks at the plan for what comes next.")]));
-  find("pilot-next-title").textContent = next.length > 3 ? `Next (${next.length} in the queue)` : "Next";
-  const share = Math.min(1, pilot.today / pilot.tokens);
-  find("pilot-used").textContent = `${formatNumber(pilot.today)} of ${formatNumber(pilot.tokens)}`;
-  find("pilot-bar").style.width = `${share * 100}%`;
-  find("pilot-bar").classList.toggle("full", share >= 1);
-  find("pilot-how").textContent = describeLimits(pilot.scope);
-  find("pilot-how").hidden = changesPilot;
-  showPilotForm();
-}
-
 function showPilotForm() {
   const { autopilot: pilot, pace, tasks, me } = plan;
-  find("pilot-form").hidden = !changesPilot;
-  find("pilot-change").hidden = changesPilot;
-  find("pilot-change").setAttribute("aria-expanded", changesPilot);
-  find("pilot-save").textContent = pilot.on ? "Save" : "Save and turn on";
+  find("pilot-save").textContent = pilot.on ? "Save" : "Save and start Autopilot";
   find("pilot-save").disabled = !getChosenAgent();
   const mine = tasks.filter((task) => task.status === "open" && !task.by_hand && task.person === me).length;
   redraw("pilot-scopes", [pilot.scopes, pilot.scope, mine], () => [makeElement("legend", "", "What should it do?"), ...pilot.scopes.map(({ id, name }) => makeOptionBox("scope", id, id === "mine" && mine ? `${name} (${mine} open)` : name, SCOPE_TEXTS[id], id === pilot.scope))]);
@@ -89,6 +162,15 @@ function makeOptionBox(group, id, name, text, isChosen) {
   return label;
 }
 
+// Every page may call it. field: the id of what the person wants to change.
+function openPilotSettings(field) {
+  find("pilot-form").reset(); // what somebody chose and didn't save
+  delete find("pilot-form").dataset.saved;
+  showPilotForm();
+  openForm("pilot-dialog");
+  (find(field) || find("pilot-scopes").querySelector("input:checked")).focus();
+}
+
 async function savePilot(data) {
   const answer = await act("autopilot", data);
   if (answer?.said) showToast(answer.said);
@@ -99,7 +181,7 @@ async function savePilot(data) {
 async function startPilot(scope = plan.autopilot.scope) {
   const { tokens, decides, since } = plan.autopilot;
   const more = `${describeLimits(scope)} ${plan.pushes ? "Finished work goes to GitHub. " : ""}It never submits or posts anything. You can turn it off at any time.`;
-  if (since || await askPerson("Turn on Autopilot?", "Turn it on", more)) await savePilot({ on: true, scope, tokens, decides });
+  if (since || await askPerson("Start Autopilot?", "Start it", more)) await savePilot({ on: true, scope, tokens, decides });
 }
 
 // An agent in the middle of a step can lose up to an hour of work, so the person decides about that.
@@ -111,60 +193,34 @@ async function turnPilotOff() {
   if (await openDialog("Turn Autopilot off?", "Finished work stays. You can turn it on again at any time.", "Turn it off", row)) await savePilot({ on: false, finish: box.checked });
 }
 
-for (const id of ["pilot-switch", "pilot-toggle"]) find(id).addEventListener("click", () => (plan.autopilot.on ? turnPilotOff() : startPilot()));
-find("pilot-change").addEventListener("click", () => {
-  changesPilot = true;
-  showPilot();
-  find("pilot-scopes").querySelector("input:checked").focus();
-});
-find("pilot-cancel").addEventListener("click", () => {
-  changesPilot = false;
-  find("pilot-form").reset();
-  delete find("pilot-form").dataset.saved;
-  showPilot();
-  find("pilot-change").focus();
-});
+find("pilot-switch").addEventListener("click", () => (plan.autopilot.on ? turnPilotOff() : startPilot()));
+find("pilot-toggle").addEventListener("click", () => PILOT_ACTS[getPilotState()]?.[1]());
+find("pilot-finish").addEventListener("click", () => savePilot({ on: false, finish: true }));
+find("now-hint").before(Object.assign(makeMore("More for this step", listActs), { id: "now-more" }));
 find("pilot-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const { scope, pace, tokens, decides } = event.target.elements, button = find("pilot-save");
   const chosen = { on: true, scope: scope.value, tokens: readNumber(tokens), decides: decides.checked }; // before the page draws itself again
   button.disabled = true;
   if (pace.value !== plan.pace.chosen) await act("pace", { pace: pace.value });
-  if (await savePilot(chosen)) changesPilot = false;
+  if (await savePilot(chosen)) find("pilot-dialog").close();
   button.disabled = false;
-  showPilot();
 });
 
 // ---------- The first steps ----------
 
 function listSetup() {
-  const { agents, has_team: hasTeam, solo, brief, autopilot, repository } = plan;
-  return [
-    { name: "Connect an agent", text: "Claude Code or Antigravity, on this laptop.", isDone: agents.some((agent) => agent.here), page: "agents", action: "Open Agents", part: "agents-title" },
-    { name: "With a team, or alone?", text: repository ? "Join the team, so that all of you see the same plan." : "Your teammates need this project on GitHub.", isDone: hasTeam || Boolean(solo), page: "team", action: "Choose", part: "choose-title" },
-    { name: "Add the hackathon", text: "Paste its link. An agent saves the deadline and the criteria.", isDone: Boolean(brief), page: "tonight", action: "Paste the link", part: "links" },
-    { name: "Turn on Autopilot", text: "The agents do the plan step by step, and you only decide.", isDone: autopilot.since > 0, page: "tonight", action: "Show me", part: "pilot-toggle" },
-  ];
+  const { agents, has_team: hasTeam, solo, brief, autopilot } = plan;
+  return { agent: agents.some((agent) => agent.here), rules: Boolean(brief), team: hasTeam || Boolean(solo), pilot: autopilot.since > 0 };
 }
 
-// Only the first open step has a button, so that nobody has to choose where to begin.
+// They stand under the field for the link, until the rules are read. The question about the team has its two buttons in its row.
 function showSetup() {
-  const steps = listSetup(), next = steps.findIndex((step) => !step.isDone);
-  find("setup").hidden = next === -1 || next === 3 || localStorage.getItem("setup-closed") === plan.name; // the card below it shows the last one
-  find("setup-title").textContent = `Get started: ${steps.filter((step) => step.isDone).length} of ${steps.length} done`;
-  redraw("setup-steps", [steps, next], () => steps.map(({ name, text, isDone, page, action, part }, index) => {
-    const item = makeElement("li", isDone ? "done" : index === next ? "current" : ""), dot = makeElement("i");
-    dot.setAttribute("aria-hidden", "true");
-    dot.append(isDone ? makeIcon("done") : String(index + 1));
-    const words = makeElement("div");
-    words.append(makeElement("b", "", name), makeElement("span", isDone ? "for-readers" : "detail", isDone ? " (done)" : text));
-    if (index === next) words.append(makeButton(action, () => goTo(page, () => find(part))));
-    item.append(dot, words);
-    return item;
-  }));
+  const isDone = listSetup(), current = Object.keys(isDone).find((name) => !isDone[name]);
+  find("setup").hidden = !isFirstUse();
+  for (const row of find("setup-steps").children) {
+    const name = row.dataset.step, state = isDone[name] ? "done" : name === current ? "current" : "";
+    row.className = state;
+    redraw(`setup-${name}`, state, () => [makeIcon({ done: "finished", current: "doing" }[state] || "todo"), makeElement("span", "for-readers", { done: "Done:", current: "Now:" }[state] || "Later:")], row.querySelector(".state"));
+  }
 }
-
-find("setup-close").addEventListener("click", () => {
-  localStorage.setItem("setup-closed", plan.name);
-  showSetup();
-});

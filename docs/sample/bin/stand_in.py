@@ -7,7 +7,7 @@ It behaves like the real programs in the four things that matter here:
 - it stays silent on the terminal otherwise
 The file mode.txt beside it says what happens: work, limit, crash.
 """
-import json, os, re, subprocess, sys, time, uuid
+import difflib, json, os, re, subprocess, sys, time, uuid
 from pathlib import Path
 
 agent, args = sys.argv[1], sys.argv[2:]
@@ -96,16 +96,60 @@ if mode == "limit-at-once":
 
 if (here / "server.txt").exists():  # the agent starts a dev server that stays, and goes on writing into the same output
     subprocess.Popen([sys.executable, "-c", "import time\nfor n in range(40): print('GET / 200', n, flush=True); time.sleep(1)"], stdin=subprocess.DEVNULL)
+def use(tool, data, answer="", result=None, failed=False):
+    """One tool of Claude Code with its answer, in the form that its stream-json has."""
+    name = f"toolu_{uuid.uuid4().hex[:12]}"
+    out({"type": "assistant", "message": {"id": name, "role": "assistant", "content": [{"type": "tool_use", "id": name, "name": tool, "input": data}], "usage": {"input_tokens": 60, "cache_creation_input_tokens": 700, "output_tokens": 90}}, "session_id": session})
+    time.sleep(pause)
+    out({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": name, "content": answer, "is_error": failed}]}, "tool_use_result": result or answer, "session_id": session})
+
+def read(name):
+    text = (project / name).read_text(encoding="utf-8")
+    use("Read", {"file_path": str(project / name)}, text, {"type": "text", "file": {"filePath": str(project / name), "content": text, "numLines": len(text.splitlines()), "startLine": 1}})
+
+def change(name, old, new):
+    """Really changes the file. The answer has the lines around it, like Claude Code's."""
+    path = project / name
+    before = path.read_text(encoding="utf-8")
+    path.write_text(before.replace(old, new, 1), encoding="utf-8")
+    lines = [line for line in difflib.unified_diff(before.splitlines(), before.replace(old, new, 1).splitlines(), lineterm="") if not line.startswith(("---", "+++", "@@"))]
+    use("Edit", {"file_path": str(path), "old_string": old, "new_string": new}, "The file has been updated.", {"filePath": str(path), "oldString": old, "newString": new, "originalFile": before, "structuredPatch": [{"lines": lines}], "replaceAll": False})
+    hook("PostToolUse", tool_name="Edit", tool_input={"file_path": str(path)}, tool_response={}, tool_use_id="t")
+
+def tick(done):
+    todos = ["Find why the button does nothing", "Make it copy the link", "Run the tests"]
+    use("TodoWrite", {"todos": [{"content": text, "status": "completed" if n < done else "in_progress" if n == done else "pending", "activeForm": text} for n, text in enumerate(todos)]}, "Todos have been modified.")
+
+if waits := re.search(r"read the file (\S+) instead", prompt):  # "Plan first" and "Only answer": it may only read
+    asked = (project / waits[1]).read_text(encoding="utf-8")
+    read("app.py")
+    use("Grep", {"pattern": "Share"}, "app.py:12", {"mode": "files_with_matches", "numFiles": 1, "filenames": ["app.py"]})
+    if "want to see a plan" in asked:
+        finish("ANSWER: Here is my plan:\n\n1. Let the button **Share** copy the page's link.\n2. Say \"Link copied\" beside it.\n3. Try it at computer and phone size.\n\nIt changes `app.py`, and takes about 5 minutes.")
+    finish("ANSWER: Two things would cost you points today:\n\n- **There is no live link**, so judges can't try it.\n- Only one claim is proven. Ask the parents if you may show their words.\n\nI'm a stand-in for a real agent, so this is only an example.")
 if talk := re.search(r"that it shows, then stop: (.+? talk --show \w+)", prompt):  # a message from the page
-    words = run(talk[1]).rpartition("THEIR MESSAGE")[2].partition("\n")[2].strip()
+    shown = run(talk[1])
+    words = shown.rpartition("THEIR MESSAGE")[2].partition("\n")[2].strip()
     wish = words.split("\n")[0][:80].replace('"', "'")
+    old = '<button type="button">Share</button>'
     if words.rstrip().endswith("?"):
         finish(f"ANSWER: You asked: {wish} I'm only a stand-in for a real agent, so I can't really answer. A real one looks it up in the plan and the code first.")
+    elif agent == "claude" and "do what they want now" in shown and old in (project / "app.py").read_text(encoding="utf-8"):
+        tick(0)
+        read("app.py")
+        say("The button **Share** exists, but no code is connected to it. I'll make it copy the page's link.")
+        tick(1)
+        change("app.py", old, """<button type="button" onclick="navigator.clipboard.writeText(location.href); this.textContent = 'Link copied'">Share</button>""")
+        tick(2)
+        run("python -m pytest -q", [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"])
+        run('git commit -qam "fix: Share copies the link"')
+        tick(3)
+        hook("Stop", last_assistant_message="Share copies the link.")
+        finish("ANSWER: Done. **Share** now copies the link and says so. The tests pass.\n\nI'm a stand-in, so I change the same button whatever you write.")
     else:
         run(f'allnighter task new --title "{wish}" --done-when "A person sees it working" --kind feature')
         hook("Stop", last_assistant_message="It is in the plan.")
         finish("ANSWER: It's in the plan now, so the next free agent builds it. (I'm a stand-in: a real agent would say here what it understood, and do it at once if nobody else works.)")
-    sys.exit()
 command = re.search(r"then stop: (.+? next \w+(?: --skip \S+)?)", prompt)[1]
 step = run(command)
 task = re.search(r'"id": "([0-9a-f]+)"', step)

@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from allnighter.board import get, put, read_board
+from allnighter.board import claim, get, put, read_board
 from allnighter.hackathon import read_tasks, save
 from allnighter.settings import read_settings
 from tests.test_hackathon import TASK
@@ -30,25 +30,39 @@ def test_the_files_of_the_page_do_not_take_each_others_names():
 def test_what_a_person_uses_stays_when_the_page_draws_itself_again(real_page):  # noqa: F811
     page = real_page
     add_teammates(page)
-    page.go("build")
+    page.go("tonight")
     page.locator("#mates summary").first.click()
-    row = page.locator(".task").first
-    row.locator(".menu summary").click()
-    row.get_by_role("button", name="Drop").focus()
+    page.go("build")
     page.evaluate("""() => {
         const next = structuredClone(plan);
         next.together.teammates[0].last = "ran the tests";
         next.tasks.push({ ...next.tasks[0], id: "new", title: "Another task" });
         showEverything(next);
     }""")
-    assert "ran the tests" in page.locator("#mates").inner_text(), "it was drawn again"
-    assert page.locator("#mates details").evaluate_all("rows => rows.map((row) => row.open)") == [True, False]
-    assert row.get_by_role("button", name="Drop").evaluate("button => button === document.activeElement")
+    assert "ran the tests" in page.locator("#mates").text_content(), "it was drawn again"
+    assert page.locator("#mates details").evaluate_all("rows => rows.map((row) => row.open)") == [True]
 
-    page.evaluate("() => { getSelection().selectAllChildren(document.querySelector('#mates .words')); }")
+    page.go("tonight")
+    page.evaluate("() => { getSelection().selectAllChildren(document.querySelector('#mates summary .words')); }")
     chosen = page.evaluate("getSelection().toString()")
     page.evaluate("() => { const next = structuredClone(plan); next.together.teammates[0].last = 'pushed'; showEverything(next); }")
     assert chosen and page.evaluate("getSelection().toString()") == chosen, "nobody can copy a text that is drawn again"
+
+
+def test_an_open_task_stays_with_the_keyboard_when_it_is_drawn_again(real_page):  # noqa: F811
+    page = real_page
+    add_teammates(page)
+    page.go("build")
+    page.locator(".task button").last.click()
+    more, panel = page.get_by_label("More about this task"), page.locator("#task-panel")
+    more.focus()
+    page.evaluate("""() => {
+        const next = structuredClone(plan);
+        for (const task of next.tasks) task.holder = "asha/codex";
+        next.tasks.push({ ...next.tasks[0], id: "new", title: "Another task" });
+        showEverything(next);
+    }""")
+    assert panel.is_visible() and "asha's Codex is on it" in panel.inner_text() and more.evaluate("button => button === document.activeElement")
 
 
 def change_plan(page, change):
@@ -64,22 +78,103 @@ def change_plan(page, change):
 def test_only_the_button_with_the_name_does_it(project, real_page):  # noqa: F811
     page = real_page
     page.go("build")
-    row = page.locator(".task", has_text="Main path")
-    drop = row.get_by_role("button", name="Drop")
-    row.locator(".menu summary").click()
+    row, more, drop = page.locator(".task button", has_text="Main path"), page.get_by_label("More about this task"), page.get_by_role("button", name="Drop", exact=True)
+    task_id = next(task_id for task_id, task in read_tasks(read_board(project)).items() if task["title"] == "Main path")
+    claim(project, f"claim/{task_id}", "asha/claude", 60)
+    row.click()
+    page.get_by_text("asha's Claude Code is on it").first.wait_for()
+    more.click()
     drop.click()
     assert page.evaluate("document.activeElement.textContent") == "Cancel", "Enter alone changes nothing"
     page.keyboard.press("Escape")
     page.get_by_role("dialog").wait_for(state="hidden")
-    assert drop.evaluate("button => button === document.activeElement"), "people who use the keyboard stay at their place"
+    assert more.evaluate("button => button === document.activeElement"), "people who use the keyboard stay at their place"
+    assert page.locator("#task-panel").is_visible(), "Escape closed only the window on top"
+    more.click()
     drop.click()
     assert 'Drop the task "Main path"?' in answer(page, "Cancel")
     page.evaluate("refresh()")
-    assert drop.count() == 1
+    assert row.count() == 1
+    more.click()
     drop.click()
     answer(page, "Drop the task")
-    page.get_by_text("No free task right now.").wait_for()
-    assert [task["status"] for task in read_tasks(read_board(project)).values() if task["title"] == "Main path"] == ["dropped"]
+    row.wait_for(state="detached")
+    assert read_tasks(read_board(project))[task_id]["status"] == "dropped" and not page.locator("#task-panel").is_visible()
+
+
+def test_undo_takes_the_place_of_a_question(project, real_page):  # noqa: F811
+    page = real_page
+    page.go("build")
+    row, more = page.locator(".task button", has_text="Main path"), page.get_by_label("More about this task")
+    status = lambda: next(task["status"] for task in read_tasks(read_board(project)).values() if task["title"] == "Main path")
+    for name, became in (("Drop", "dropped"), ("Mark as done", "done")):
+        row.click()
+        more.click()
+        page.get_by_role("button", name=name, exact=True).click()
+        page.locator("#toast").get_by_role("button", name="Undo").wait_for()
+        assert status() == became and page.get_by_role("dialog").count() == 0
+        page.get_by_role("button", name="Undo").click()
+        page.wait_for_function("plan.tasks.some((task) => task.title === 'Main path' && task.status === 'open')")
+    page.get_by_label("More on the page Tasks").click()
+    assert page.get_by_role("button", name="Show dropped tasks").count() == 0
+    page.keyboard.press("Escape")
+    row.click()
+    more.click()
+    page.get_by_role("button", name="Drop", exact=True).click()
+    row.wait_for(state="detached")
+    page.get_by_label("More on the page Tasks").click()
+    page.get_by_role("button", name="Show dropped tasks").click()
+    page.get_by_role("button", name='Open "Main path" again').click()
+    row.wait_for()
+    assert status() == "open"
+
+
+def test_a_task_opens_beside_the_list_and_the_address_keeps_it(project, real_page):  # noqa: F811
+    page = real_page
+    save(project, "tasks", [{**TASK, "title": "Second", "first": False}])
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.go("build")
+    panel, name = page.locator("#task-panel"), page.locator("#task-name")
+    first, second = page.locator(".task button", has_text="Main path"), page.locator(".task button", has_text="Second")
+    first.click()
+    assert name.evaluate("title => title === document.activeElement") and first.get_attribute("aria-current") == "true"
+    assert page.locator("main button:visible").evaluate_all("buttons => Math.max(...buttons.map((button) => button.getBoundingClientRect().right))") <= panel.bounding_box()["x"]
+    second.click()
+    assert name.inner_text() == "Second"
+    link = page.url
+    page.go_back()
+    panel.wait_for(state="hidden")
+    assert page.url.endswith("#/build"), "one step back closes it, also after a second task"
+    page.goto("about:blank")
+    page.goto(link)
+    panel.wait_for()
+    assert name.inner_text() == "Second", "a link opens it"
+    page.keyboard.press("Escape")
+    assert not panel.is_visible() and second.evaluate("row => row === document.activeElement")
+    page.keyboard.press("k")
+    assert first.evaluate("row => row === document.activeElement")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    panel.wait_for()
+    assert name.inner_text() == "Second"
+    page.keyboard.press("c")
+    field = page.get_by_label("What to do")
+    field.wait_for()
+    page.keyboard.type("jck")
+    assert field.input_value() == "jck", "letters are letters in a field"
+    page.keyboard.press("Escape")
+    assert panel.is_visible()
+    page.evaluate("() => { const next = structuredClone(plan); next.tasks = next.tasks.filter((task) => task.title !== 'Second'); showEverything(next); }")
+    assert not panel.is_visible() and page.url.endswith("#/build"), "somebody else dropped it"
+
+
+def test_an_agent_starts_on_the_task_that_is_open(project, worker, real_page):  # noqa: F811
+    page = real_page
+    page.go("build")
+    page.locator(".task button", has_text="Main path").click()
+    page.get_by_role("button", name="Start with Claude Code").click()
+    page.wait_for_function("plan.tasks.some((task) => task.title === 'Main path' && task.person === 'me')")
+    assert worker.started == [["run", "--rounds", "1", "--mine", "--agents", "claude"]]
 
 
 def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811
@@ -95,7 +190,7 @@ def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811
     assert shown.count() == 20
     count = 21
     page.evaluate("refresh()")
-    page.get_by_role("heading", name="To do (21)").wait_for()
+    page.locator("#task-list .box", has_text="To do").locator(".count", has_text="21").wait_for()
     assert shown.count() == 21, "it stays open when a task is added"
     page.get_by_role("button", name="Show fewer").click()
     assert shown.count() == 6
@@ -104,8 +199,9 @@ def test_a_long_list_opens_with_a_click_and_stays_open(real_page):  # noqa: F811
 def test_big_numbers_and_far_days_are_readable(project, worker, real_page):  # noqa: F811
     page = real_page
     page.go("tonight")
-    page.get_by_role("button", name="Settings").click()
-    field, start = page.locator("#pilot-tokens"), page.get_by_role("button", name="Save and turn on")
+    page.get_by_role("button", name="More for this step").click()
+    page.get_by_role("button", name="Autopilot settings").click()
+    field, start = page.locator("#pilot-tokens"), page.get_by_role("button", name="Save and start Autopilot")
     field.wait_for()
     assert field.input_value() == "3,000,000"
     field.fill("5")
@@ -146,7 +242,7 @@ def test_a_tick_means_that_the_stage_is_done(real_page):  # noqa: F811
     assert look("proof", "evidence", "evidence", evidence=claims(True, True), tasks=[])[1] is False, "the next step belongs to it, so something is missing"
 
 
-def test_a_new_project_asks_for_a_team_first_and_hides_the_stages(project, real_page):  # noqa: F811
+def test_a_new_project_asks_for_a_team_first(project, real_page):  # noqa: F811
     """Whoever was invited landed in an empty project, and the button to join was the last one on Team."""
     page = real_page
     change_plan(page, lambda plan: plan.update(brief=None, idea=None, step="read", part="read", repository="asha/menu-guard"))
@@ -157,10 +253,6 @@ def test_a_new_project_asks_for_a_team_first_and_hides_the_stages(project, real_
         assert choice.bounding_box()["y"] < 400
     page.evaluate("showEverything({ ...structuredClone(plan), installed: ['claude'] })")
     assert page.get_by_role("button", name=re.compile("alone|solo")).count() == 1  # with one agent there is nothing to choose, so it isn't offered twice
-    names = page.locator("#pages a:visible b")
-    assert names.all_inner_texts() == ["Overview", "Team", "Agents", "Activity"]
-    page.get_by_role("button", name="Show the nine stages").click()
-    assert names.count() == 13 and page.evaluate("document.activeElement.dataset.stage") == "rules"
     page.go("rules")
     page.locator("#rules-empty").wait_for()
     assert not choice.is_visible()
@@ -190,7 +282,7 @@ def test_a_window_does_what_it_said_although_the_page_went_on(real_page):  # noq
     page.route("**/api/plan/*", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={}))
     page.route("**/api/room/share", lambda route: sent.append(route.request.post_data_json) or route.fulfill(json={"id": 1}))
     page.go("tonight")
-    page.locator("#start-step").wait_for()
+    page.locator("#pilot-toggle").wait_for()
 
     def change(before, press, after, button):
         page.evaluate("(changes) => showEverything({ ...structuredClone(plan), ...changes })", before)
@@ -200,9 +292,13 @@ def test_a_window_does_what_it_said_although_the_page_went_on(real_page):  # noq
         page.wait_for_timeout(50)
         return sent.pop()
 
-    skipped = change({"step": "video", "can_skip": True}, "find('skip-step').click()", {"step": "submit"}, "Skip this step")
-    assert skipped == {"step": "video"}
-    freed = change({"step": "video", "holder": "ravi/codex"}, "find('free-step').click()", {"step": "submit", "holder": "asha/claude"}, "Take this step over")
+    page.evaluate("showEverything({ ...structuredClone(plan), step: 'video', can_skip: true })")
+    page.evaluate("skipStep()")
+    page.locator("#toast button").click()  # it doesn't ask, because it can be taken back
+    page.wait_for_timeout(100)
+    assert sent == [{"step": "video"}, {"step": "video", "undo": True}]
+    sent.clear()
+    freed = change({"step": "video", "holder": "ravi/codex"}, "void takeOver()", {"step": "submit", "holder": "asha/claude"}, "Take over this step")
     assert freed == {"name": "video", "holder": "ravi/codex"}
     page.evaluate("() => { shownTask = 3; shownGoal = 'The login'; shareHandoff(); shownTask = 4; }")
     assert "The login" in answer(page, "Share the task")
@@ -293,7 +389,7 @@ def test_it_says_what_we_go_on_with_and_where_we_find_it_again(real_page):  # no
       const mate = plan.together.teammates[1];
       Object.assign(mate, { goal: "The hackathon's step 'fix'", text: "Claude Code stopped at its usage limit: The hackathon's step 'fix'", files: ["menu.py"], more: 3, agent: "codex" });
       showEverything({ ...structuredClone(plan), waiting: [{ page: "agents", folder: "C:/x/shop-ravi-7", text: "You went on with ravi's work." }] });
-      document.querySelector("#mates .stopped button").click();
+      document.querySelector("#mates .stopped > button").click();
     }""")
     assert "step 'fix'" not in page.locator("#mates").inner_text()
     said = answer(page, "Go on with it")
@@ -319,15 +415,18 @@ def test_the_link_that_judges_open_is_asked_for_when_the_project_goes_online(pro
     page.get_by_text("So far the project works only on a laptop: http://localhost:3000").wait_for()
     page.go("tonight")
     page.locator("#waiting li", has_text="Put the app online").get_by_role("link").click()
-    row = page.locator("#task-list .task", has_text="Put the app online")
+    row = page.locator("#task-list .task button", has_text="Put the app online")
     row.wait_for()
     assert row.evaluate("row => row === document.activeElement"), "the link leads to the task, and not only to its page"
 
+    row.click()
+    done = page.get_by_role("button", name="Mark as done")
+
     def finish(link):
-        row.get_by_role("button", name="Done").click()
-        page.get_by_label("The link").fill(link)
+        done.click()
+        page.get_by_label("The link", exact=True).fill(link)
         page.get_by_role("button", name="Finish the task").click()
-        page.get_by_label("The link").wait_for(state="hidden")
+        page.get_by_label("The link", exact=True).wait_for(state="hidden")
 
     finish("http://localhost:3000")
     page.get_by_text("Only this laptop can open this address.").wait_for()
@@ -337,7 +436,7 @@ def test_the_link_that_judges_open_is_asked_for_when_the_project_goes_online(pro
     status = lambda: [task["status"] for task in read_tasks(read_board(project)).values() if task["title"] == "Put the app online"]
     assert status() == ["open"]
     trouble = ""
-    row.get_by_role("button", name="Done").click()  # the link is known now, so nobody is asked again
+    done.click()  # the link is known now, so nobody is asked again
     page.wait_for_function("plan.tasks.find((task) => task.title === 'Put the app online').status === 'done'")
     page.go("check")
     page.locator("#online-text").get_by_role("link", name="https://menu.example.app").wait_for()
@@ -425,8 +524,9 @@ def test_the_keyboard_reaches_the_content_and_stays_there(worker, real_page):  #
     assert page.evaluate("document.activeElement.id") == "main" and page.url.endswith("#/build")
     worker.log.write_text("Round 1", encoding="utf-8")
     page.route("**/api/plan/start", lambda route: (setattr(worker, "job", {"name": "step", "step": "build", "started": time.time(), "ended": None, "result": ""}), route.fulfill(json={"saved": True, "said": ""})))
-    page.locator("#start-step").focus()
+    page.get_by_role("button", name="More for this step").focus()
     page.keyboard.press("Enter")
+    page.keyboard.press("Enter")  # the first row: only this step
     page.wait_for_function("document.activeElement.id === 'job'")
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.id") == "job-stop"
@@ -458,20 +558,14 @@ def test_whoever_wants_a_team_reads_what_comes_next(real_page):  # noqa: F811
     assert not page.locator("#start-team").is_visible()
 
 
-def test_on_a_phone_the_next_step_comes_before_the_teams_news(real_page):  # noqa: F811
+def test_on_a_phone_the_next_step_comes_first(real_page):  # noqa: F811
     page = real_page
     add_teammates(page, "asha and you changed the same lines of menu.py: line 5.")
     page.set_viewport_size({"width": 390, "height": 800})
     top = lambda name: page.locator(name).bounding_box()["y"]
     page.go("tonight")
     page.locator("#mates li").first.wait_for()
-    assert top("#now") < top("#together") and top("#start-step") < 800
-    page.go("build")
-    page.wait_for_function("document.querySelector('#together').previousElementSibling.id === 'connection'")
-    page.set_viewport_size({"width": 1280, "height": 800})
-    page.go("tonight")
-    page.locator("#now-title").wait_for()
-    assert top("#together") < top("#now")
+    assert top("#together") < top("#now") < top("#needs") < top("#news") < top("#shelf") < top("#mates") and top("#pilot-toggle") < 800
 
 
 def test_the_page_says_when_everybody_can_join_and_what_research_still_needs(project, real_page):  # noqa: F811
@@ -486,25 +580,21 @@ def test_the_page_says_when_everybody_can_join_and_what_research_still_needs(pro
     page.get_by_text('krish said: "An app that reads menus"').wait_for()
     page.go("research")  # the card stands on the page of the step
     page.locator("#now-text", has_text="up to 3 of you can do that at the same time").wait_for()
-    page.locator('.page-link[data-stage="research"]', has_text="Next: past winners").wait_for()
+    page.go("tonight")
+    page.locator('#lid a[href="#/research"]', has_text="Next: past winners").wait_for()
 
 
-def test_a_note_is_saved_when_its_agent_starts(project, real_page):  # noqa: F811
-    """An old "Saved" stood beside the new text, so its writer started the agent, which never read it."""
-    page, order = real_page, []
+def test_what_a_person_knows_reaches_the_agents(project, real_page):  # noqa: F811
+    page = real_page
     put(project, "idea", None)
-    page.route("**/api/plan/start", lambda route: order.append(get(project, "about/me")) or route.fulfill(json={}))
     page.go("idea")
-    field = page.locator("#about")
-    field.fill("We know maps")
+    page.get_by_role("button", name="More for this step").click()
+    page.get_by_role("button", name="Tell the agents what you know").click()
+    page.locator("#about").fill("We know <b>maps</b>")
     page.get_by_role("button", name="Save for the agents").click()
-    page.get_by_text("Saved. Every agent").wait_for()
-    field.fill("We prefer our own idea")
-    assert not page.get_by_text("Saved. Every agent").is_visible()
-    page.evaluate("find('start-step').disabled = false; find('start-step').click()")
-    page.wait_for_function("find('about').value === ''")
-    page.wait_for_timeout(200)
-    assert order == ["We prefer our own idea"]
+    page.locator("#toast", has_text="Saved. Every agent").wait_for()
+    page.locator("#now-list", has_text="You: We know <b>maps</b>").wait_for()
+    assert get(project, "about/me") == "We know <b>maps</b>"
 
 
 def test_an_idea_can_be_corrected(project, real_page):  # noqa: F811
@@ -534,13 +624,30 @@ def test_the_judges_are_one_click_from_the_rules_and_named_beside_the_idea(proje
     page.locator("#chosen-facts", has_text="Dr. Nair cares about whether a parent can use it alone at night").wait_for()
 
 
+def test_what_needs_a_person_has_one_button(project, real_page):  # noqa: F811
+    page = real_page
+    save(project, "tasks", [{**TASK, "title": "Ask a doctor", "by_hand": True}])
+    add_teammates(page)
+    page.go("tonight")
+    row = page.locator("#waiting li", has_text="Ask a doctor")
+    owner = lambda: next(task.get("person", "") for task in read_tasks(read_board(project)).values() if task["title"] == "Ask a doctor")
+    row.get_by_role("button", name="I'll do it").click()
+    row.get_by_role("button", name="Mark as done").wait_for()
+    assert owner() == "me"
+    page.locator("#toast button").click()
+    row.get_by_role("button", name="I'll do it").wait_for()
+    assert not owner()
+    page.evaluate("() => { const next = structuredClone(plan); next.tasks.find((task) => task.title === 'Ask a doctor').person = 'ravi'; showEverything(next); }")
+    assert "Needs ravi" in row.inner_text() and row.get_by_role("button").count() == 0
+
+
 def test_somebody_silent_is_not_counted_as_working(real_page):  # noqa: F811
     page = real_page
     add_teammates(page)
     page.go("tonight")
-    page.locator("#side-team", has_text="1 working: asha").wait_for()
+    page.locator("#mates li", has_text="Claude Code: Read a photo of a menu, for").wait_for()
     page.evaluate("() => { const next = structuredClone(plan); next.together.teammates[0].state = 'no news'; showEverything(next); }")
-    assert page.locator("#side-team").inner_text() == ""
+    assert "No news for" in page.locator("#mates .words", has_text="asha").inner_text()
 
 
 def test_every_page_says_that_nobody_handed_in_the_entry_until_somebody_did(project, real_page):

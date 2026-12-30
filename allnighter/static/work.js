@@ -1,10 +1,10 @@
-// The page "Agents": what each agent did in this project, and what is proven.
+// The page "Agents": which agents can work now, and what they did last in this project.
 
-const MEANINGS = {
-  Proven: "Passed on the current code",
-  Outdated: "Passed, but the code changed since",
-  Failed: "The newest run failed",
-  Unknown: "The result wasn't clear",
+const MEANINGS = { // {what a test is: [what that means, its colour, its icon]}
+  Proven: ["Passed on the current code", "good", "done"],
+  Outdated: ["Passed, but the code changed since", "warn", "clock"],
+  Failed: ["The newest run failed", "bad", "bad"],
+  Unknown: ["The result wasn't clear", "", "help"],
 };
 
 const ACTIONS = {
@@ -28,36 +28,20 @@ function showGoal(requests) {
   const goal = requests[0] || "No request recorded";
   find("goal").textContent = goal;
   find("goal").className = goal.length > 140 ? "long" : "";
-  const later = requests.slice(1).slice(-3).map((text) => makeElement("li", "", text));
-  find("later-requests").replaceChildren(...later);
+  find("later-requests").replaceChildren(...makeItems(requests.slice(1).slice(-3)));
 }
 
 function showProof(tests, knowsTests) {
   const proven = tests.filter((test) => test.status === "Proven").length;
-  if (tests.length === 0) {
-    find("proof-title").textContent = "Nothing is proven yet";
-  } else if (proven === tests.length) {
-    find("proof-title").textContent = "Every recorded test is proven on the current code";
-  } else {
-    find("proof-title").textContent = `${proven} of ${tests.length} recorded tests proven on the current code`;
-  }
-
-  const newestFirst = [...tests].reverse();
-  const rows = newestFirst.map((test) => {
-    const row = makeElement("li");
-    row.append(
-      makeElement("span", `status ${test.status}`, test.status),
-      makeElement("code", "", test.command),
-      makeElement("span", "meaning", MEANINGS[test.status]),
-    );
+  find("proof-title").className = !tests.length ? "hint" : proven === tests.length ? "tone-good" : "tone-warn";
+  find("proof-title").textContent = !tests.length ? (knowsTests ? "No test ran yet, so everything that an agent says is only a claim." : 'No test ran yet. If Allnighter doesn\'t recognise yours, set it with: allnighter on --test "..."')
+    : proven === tests.length ? "Every test is proven on the current code" : `${proven} of ${tests.length} tests are proven on the current code`;
+  redraw("tests", tests, () => shorten("tests", [...tests].reverse().map((test) => {
+    const row = makeElement("li", "row"), words = makeElement("div", "words"), [meaning, tone, icon] = MEANINGS[test.status];
+    words.append(makeElement("code", "", test.command), makeElement("span", "detail", meaning));
+    row.append(words, makeLabel(test.status, tone, icon));
     return row;
-  });
-  if (rows.length === 0) {
-    rows.push(makeElement("li", "none", knowsTests
-      ? "Until a test runs, everything an agent says is only a claim."
-      : 'Allnighter hasn\'t recognised a test yet. Set yours with: allnighter on --test "..."'));
-  }
-  find("tests").replaceChildren(...rows);
+  }), 4));
 }
 
 function makeOutput(event) {
@@ -73,9 +57,7 @@ function makeTimelineItem(event) {
   about.append(makeElement("b", "", event.agent), makeElement("span", "", ACTIONS[event.kind]));
 
   if (event.kind === "command") {
-    if (event.passed === true) about.append(makeElement("span", "result-good", "Worked"));
-    else if (event.passed === false) about.append(makeElement("span", "result-bad", "Failed"));
-    else about.append(makeElement("span", "", "Result unknown"));
+    about.append(event.passed === true ? makeLabel("Worked", "good", "done") : event.passed === false ? makeLabel("Failed", "bad", "bad") : makeLabel("Result unknown"));
   }
 
   const time = new Date(event.time * 1000);
@@ -92,69 +74,107 @@ function makeTimelineItem(event) {
   return item;
 }
 
-// ---------- Agents and tasks ----------
+// ---------- Which agents can work now ----------
 
+let laptop = null; // the agents and the roles, from the last answer about this project
+
+// An agent's program says only when it's asked that nobody is signed in, or that its limit is used up. So the last failure counts, until the agent works again.
+function findTrouble(agent) {
+  const { job } = plan, last = job?.result === "failed" ? job.lines.findLast((line) => line.trim()) || "" : "";
+  if (!last.includes(agent.name) || agent.last_heard > job.ended) return "";
+  if (/sign(ed)? ?in|log(ged)? ?in|\bauth|401/i.test(last)) return "Needs you to sign in. Open it, and sign in there";
+  return /limit|quota|429/i.test(last) ? "Has used up its limit for now" : "";
+}
+
+// Returns [what a person has to know, its colour].
 function describeAgent(agent) {
-  if (agent.left_out && !agent.here) return "Left out for now: it found far fewer mistakes than the others in our tests, so it gets no steps.";
-  if (agent.last_heard) {
-    const time = new Date(agent.last_heard * 1000);
-    const day = time.toDateString() === new Date().toDateString() ? "" : `${time.toLocaleDateString()} `;
-    return `Connected, last heard ${day}${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  if (!agent.here) {
+    const others = plan.people.filter((person) => person.name !== plan.me && person.agents.includes(agent.id)).map((person) => person.name);
+    if (plan.solo && plan.installed.includes(agent.id)) return ["Gets no work here, because you work alone with another agent", "muted"];
+    if (agent.left_out) return ["Gets no steps for now, because it found far fewer mistakes than the others in our tests", "muted"];
+    return [`Not installed here${others.length ? `. ${others.join(" and ")} ${others.length === 1 ? "has" : "have"} it` : ""}`, "muted"];
   }
-  if (!agent.here) return "Not on this laptop. Allnighter's first page can install it, or you do it from its own website.";
-  if (agent.id === "codex") return "Nothing received yet. Open it, trust the folder, type /hooks and approve Allnighter.";
-  return "Nothing received yet. Open it and send a message.";
+  const trouble = findTrouble(agent);
+  if (trouble) return [trouble, "warn"];
+  if (agent.last_heard) return [`Ready, last heard ${describeAgo(agent.last_heard)}`, "good"];
+  if (agent.id === "codex") return ["Needs one step from you. Open it, trust the folder, type /hooks and approve Allnighter", "warn"];
+  return ["Ready, not used here yet", "good"];
 }
 
-const ROLE_TEXTS = { builder: "Builder: writes code", reviewer: "Reviewer: checks, can't edit" };
-
-function makeRoleMenu(agent, roles) {
-  const menu = makeElement("select");
-  menu.setAttribute("aria-label", `Role of ${agent.name}`);
-  for (const role of roles) {
-    const name = role.name[0].toUpperCase() + role.name.slice(1);
-    menu.append(makeOption(role.name, ROLE_TEXTS[role.name] || (role.can_edit ? name : `${name}: can't edit`), agent.role === role.name));
-  }
-  menu.addEventListener("change", async () => {
-    try {
-      await sendToAllnighter("role", { agent: agent.id, role: menu.value });
-    } catch (error) {
-      menu.value = agent.role; // what still counts
-      tellPerson(error.message);
-    }
-    refreshHere();
-  });
-  return menu;
+// The first page of the Windows app has the button that installs it.
+function installAgent(agent) {
+  if (!startPort) return tellPerson(`Install ${agent.name} from its own website. Then start Allnighter again.`);
+  find("all-projects").hash = "tools";
+  find("all-projects").click();
 }
 
-function showAgents(agents, roles) {
-  redraw("agents", [agents, roles], () => agents.map((agent) => {
-    const row = makeElement("li");
-    row.append(
-      makeElement("b", "", agent.name),
-      makeElement("span", agent.last_heard ? "detail connected" : "detail", describeAgent(agent)),
-      ...(agent.here ? [makeButton("Open", () => openAgent({ agent: agent.id }))] : []),
-      makeRoleMenu(agent, roles),
-    );
-    return row;
+async function changeRole(agent, role) {
+  try {
+    await sendToAllnighter("role", { agent: agent.id, role });
+    showToast(`${agent.name} works as ${role} now.`);
+  } catch (error) {
+    tellPerson(error.message);
+  }
+  refreshHere();
+}
+
+const ROLE_TEXTS = { builder: "Writes code", reviewer: "Checks, and can't edit files" };
+
+function listRoles(agent) {
+  return laptop.roles.map(({ name, can_edit: canEdit }) => ({
+    name: `Work as ${name}`, detail: ROLE_TEXTS[name] || (canEdit ? "A role of your own" : "A role of your own that can't edit files"), icon: "person", chosen: agent.role === name, work: () => changeRole(agent, name),
   }));
 }
 
+function makeAgent(agent, isFirstMissing) {
+  const row = makeElement("li", "row"), words = makeElement("div", "words"), icon = makeIcon("spark"), [text, tone] = describeAgent(agent);
+  icon.classList.add(`tone-${tone}`);
+  words.append(makeElement("b", "", agent.name), makeElement("span", tone === "warn" ? "detail tone-warn" : "detail", text));
+  row.append(icon, words);
+  const addButton = (name, work, className) => {
+    const button = makeButton(name, work, className);
+    button.setAttribute("aria-label", `${name} ${agent.name}`);
+    row.append(button);
+  };
+  if (agent.here) {
+    if (agent.role !== "builder") row.append(makeLabel(agent.role[0].toUpperCase() + agent.role.slice(1)));
+    addButton("Open", () => openAgent({ agent: agent.id }));
+    row.append(makeMore(`More for ${agent.name}`, () => listRoles(laptop.agents.find(({ id }) => id === agent.id))));
+  } else if (!agent.left_out && !plan.installed.includes(agent.id)) addButton("Install", () => installAgent(agent), isFirstMissing ? "main" : "");
+  return row;
+}
+
+// With every look at the plan, because it also says who else has an agent, and what failed.
+function showAgents() {
+  if (!laptop) return;
+  const { agents } = laptop, here = agents.filter((agent) => agent.here);
+  redraw("agents", [laptop, plan.people.map((person) => [person.name, person.agents]), plan.installed, plan.solo, plan.job?.ended, Math.floor(Date.now() / 60000)], () => agents.map((agent, index) => makeAgent(agent, !here.length && !index)));
+  tellHead("agents", "Agents", here.length ? `${here.map((agent) => agent.name).join(" and ")} can work on this laptop` : "No agent can work on this laptop yet. Install one of them");
+}
+
+PAGE_MENUS.agents = () => [
+  { name: "Models and effort", icon: "settings", work: () => goTo("settings", () => {
+    find("models-box").open = true;
+    return find("models-box").firstElementChild;
+  }) },
+  { name: "Make a role of your own", icon: "plus", work: () => openForm("role-dialog") },
+];
+
+// Our laptop saves its work for the team. The page says something on top only if that doesn't work.
 function showTeam(team) {
-  find("team").hidden = team === null;
-  if (team === null) return;
-  const time = team.last_saved ? new Date(team.last_saved * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
-  const saved = time ? `last saved ${time}` : "nothing saved yet";
+  find("team").hidden = !team?.problem;
+  find("handoff-saved").textContent = !team ? "" : `Your team has it too, in ${team.repository}: ${team.last_saved ? `last saved ${formatDay(team.last_saved)}` : "nothing saved yet"}.`;
+  if (!team?.problem) return;
   const isGits = /\b(fatal|error|remote):/i.test(team.problem); // Git's own words help only whoever knows Git
   redraw("team", team, () => {
-    if (!team.problem) return [`Team ${team.repository}: ${saved}`];
     if (!isGits) return [`Team: not up to date. ${team.problem}`];
     const more = makeElement("details");
     more.append(makeElement("summary", "", "What Git said"), makeElement("p", "detail", team.problem));
     return ["Team: not up to date. This laptop couldn't reach the team's repository on GitHub. Check the internet, and that you may still open it. Allnighter tries again by itself.", more];
   });
-  find("team").className = team.problem ? "careful" : "hint";
 }
+
+// ---------- What they did last ----------
 
 function showTasks(tasks, currentId) {
   if (document.activeElement === find("tasks")) return;
@@ -259,7 +279,8 @@ async function shareHandoff() {
 }
 
 function showProject(project) {
-  showAgents(project.agents, project.roles);
+  laptop = { agents: project.agents, roles: project.roles };
+  showAgents();
   showRoom(project.room);
   showTeam(project.team);
 
@@ -273,7 +294,7 @@ function showProject(project) {
   showTasks(project.tasks, task.id);
   showGoal(task.requests);
   showProof(task.tests, project.knows_tests);
-  redraw("timeline", task.timeline, () => shorten("timeline", task.timeline.map(makeTimelineItem), 8));
+  redraw("timeline", task.timeline, () => shorten("timeline", task.timeline.map(makeTimelineItem), 5));
   find("handoff").textContent = task.handoff;
   const last = task.timeline.find((event) => event.kind !== "received"); // the newest comes first
   find("open-conversation").hidden = !last;
@@ -300,3 +321,4 @@ find("tasks").addEventListener("change", (event) => {
   event.target.blur();
   refresh();
 });
+find("empty").append(makeBlank("terminal", "Nothing recorded yet", "Open an agent and give it a task. Its work appears here, and the others hear about it."));
