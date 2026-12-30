@@ -151,15 +151,16 @@ def test_the_page_puts_things_in_line_with_one_click(project, monkeypatch, tmp_p
         page.set_default_timeout(8000)
         page.goto(f"{address}/#/build")
         row = page.locator("#task-list li.task", has_text="GitHub runs our tests")
-        row.get_by_role("button", name="Build it", exact=True).click()
+        row.get_by_role("button", name="Build", exact=True).click()
         page.get_by_role("dialog").get_by_role("button", name="Start anyway", exact=True).click()
         page.locator("#job-stop").wait_for()
         assert slow.begun[0][0][3:5] == ["--mine", "--task"]
-        page.locator("#task-list li.task", has_text="Judges can open").get_by_role("button", name="Put it in line").click()
+        page.locator("#task-list li.task", has_text="Judges can open").get_by_role("button", name="Put in line").click()
         page.get_by_role("dialog").get_by_role("button", name="Start anyway", exact=True).click()
+        page.get_by_role("button", name="1 waiting").click()
         page.locator("#turns-list", has_text="Build: Judges can open the code").wait_for()
         page.locator("#task-list li.task", has_text="Judges can open").get_by_text("Waits its turn on this laptop").wait_for()
-        page.locator("#task-list li.task", has_text="Emma sees").get_by_role("button", name="Put it in line").click()
+        page.locator("#task-list li.task", has_text="Emma sees").get_by_role("button", name="Put in line").click()
         page.locator("#turns-list li", has_text="Build: Emma sees").wait_for()
         assert page.locator("#turns-list li").count() == 2
         if folder := os.environ.get("PICTURES"):

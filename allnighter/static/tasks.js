@@ -2,7 +2,7 @@
 
 const KINDS = { feature: "Feature", design: "Design", fix: "Fix", evidence: "Evidence", submit: "Submit" };
 const TASK_STATES = { // the head of its box, its icon and its colour
-  person: ["Needs you", "person", "warn"], doing: ["In progress", "doing", "link"], todo: ["To do", "todo", ""], done: ["Done", "finished", "good"],
+  person: ["For people", "person", "warn"], doing: ["In work", "doing", "link"], todo: ["Next", "todo", ""], done: ["Done", "finished", "good"],
 };
 let tasksShown = localStorage.getItem("tasks-shown") || "all"; // or "mine"
 
@@ -147,27 +147,34 @@ function makeTaskLine(task, state) {
   return line;
 }
 
+// One calm row: title in one line, owner name if any, and Build / Put in line. Kind, agent, and faces live in the panel.
 function makeTask(task) {
   const item = makeElement("li", "task"), row = makeButton("", () => openTask(task.id), "row"), words = makeElement("span", "words");
-  const state = getTaskState(task), [, icon, tone] = TASK_STATES[state], mark = makeIcon(icon);
-  mark.classList.add(`tone-${tone || "muted"}`);
+  const state = getTaskState(task), left = findLeftWork(task);
   row.id = `row-${task.id}`;
   row.dataset.task = task.id;
   if (task.id === getOpenTask()) row.setAttribute("aria-current", "true");
-  words.append(makeElement("b", "", task.title), makeTaskLine(task, state));
-  row.append(mark, words);
-  if (state === "todo" && task.id === plan.next_task) row.append(makeLabel("Next", "link"));
-  const kind = makeLabel(KINDS[task.kind] || task.kind);
-  kind.classList.add("wide-only");
-  row.append(kind);
-  if (hasTeammates()) row.append(makeFace(task.person), makeElement("span", "for-readers", task.person ? `Owner: ${describePerson(task.person)}` : "Nobody has it yet"));
+  words.append(makeElement("b", "", task.title));
+  if (state === "doing") {
+    const line = makeElement("span", "detail live-words");
+    tellHolder(line, task);
+    words.append(line);
+  } else if (left) {
+    const line = makeElement("span", "detail notice");
+    line.append(`${left.name} began this and stopped`);
+    words.append(line);
+  } else if (isQueuedTask(task)) {
+    words.append(makeElement("span", "detail", "Waits its turn on this laptop"));
+  } else if (hasTeammates() && task.person) {
+    words.append(makeElement("span", "detail", describePerson(task.person)));
+  } else if (state === "person" && task.until) {
+    words.append(makeElement("span", "detail", `Until ${task.until}`));
+  }
+  row.append(words);
   item.append(row);
-  if (state === "todo" && !findLeftWork(task) && getChosenAgent() && !["over", "early"].includes(plan.step) && !findDeadlineProblem(task)) {
-    if (isQueuedTask(task)) words.lastChild.textContent = "Waits its turn on this laptop";
-    else {
-      const label = isJobRunning() ? "Put it in line" : isTeammateTask(task) ? "Take it and build it" : "Build it";
-      item.append(makeButton(label, (button) => startTask(task, button), "quiet task-start"));
-    }
+  if (state === "todo" && !left && getChosenAgent() && !["over", "early"].includes(plan.step) && !findDeadlineProblem(task) && !isQueuedTask(task)) {
+    const label = isJobRunning() ? "Put in line" : "Build";
+    item.append(makeButton(label, (button) => startTask(task, button), "quiet task-start"));
   }
   return item;
 }
@@ -181,7 +188,7 @@ function makeTaskBox(state, tasks) {
     box.firstChild.append(count);
     return box;
   }
-  const box = makeElement("section", "box"), details = makeElement("details"), summary = makeElement("summary", "", title);
+  const box = makeElement("section", "box"), details = makeElement("details"), summary = makeElement("summary", "", `Show the ${tasks.length} finished ${tasks.length === 1 ? "task" : "tasks"}`);
   details.id = "tasks-done"; // so that it stays open when the list changes
   summary.append(count);
   details.append(summary, list);
@@ -202,9 +209,9 @@ function showTasksOf(who) {
 
 function showTaskHead() {
   const { tasks, idea } = plan, button = find("new-task"), done = tasks.filter((task) => task.status === "done").length;
-  tellHead("build", "Tasks", tasks.length ? `${tasks.length - done} open, ${done} done` : "Who does what");
+  tellHead("build", "Tasks", tasks.length ? `${done} of ${tasks.length} done` : "Who does what");
   button.hidden = !idea;
-  button.className = getStage(plan.part)?.page === "build" ? "" : "main"; // the card with the next step has the main button then
+  button.className = "";
   find("task-filter").hidden = !hasTeammates() || !tasks.length;
   for (const name of ["all", "mine"]) find(`tasks-${name}`).setAttribute("aria-pressed", tasksShown === name);
   find("tasks-empty").hidden = Boolean(idea);

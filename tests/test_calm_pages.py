@@ -25,7 +25,7 @@ BUDGET = {
 # Pages to measure; remove xfail as each step lands.
 PAGES = [
     "tonight",
-    pytest.param("build", marks=pytest.mark.xfail(reason="Step 5: Tasks", strict=False)),
+    "build",
     pytest.param("rank", marks=pytest.mark.xfail(reason="Step 6: Score", strict=False)),
     pytest.param("check", marks=pytest.mark.xfail(reason="Step 6: Score", strict=False)),
     pytest.param("proof", marks=pytest.mark.xfail(reason="Step 6: Score", strict=False)),
