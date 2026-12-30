@@ -4,6 +4,7 @@ Python decides the next step, so no agent has to read the whole plan. The hook
 uses this file, so it needs only Python's standard library.
 """
 import json
+import os
 import re
 import secrets
 import time
@@ -41,7 +42,7 @@ NO_MONEY = (
     "MONEY: the team spends none, unless a person of the team says otherwise. Use the sponsors' credits, and free plans that need no credit card. Never start a trial that "
     "becomes a paid plan, and never plan paid people, services, domains or ads. If only money would solve something, say so, and plan the best free way instead."
 )
-ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push", "pace")  # the only things on the board that outlive a hackathon
+ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push", "opener/", "pace")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",
@@ -799,7 +800,10 @@ def list_open_tasks(board, person="", agent="", beside=False):
         {**task, "id": task_id} for task_id, task in read_tasks(board).items()
         if task["status"] == "open" and not task.get("by_hand") and not is_too_late(task)
     ]
+    chosen = os.environ.get("ALLNIGHTER_TASK")  # a person pressed the button of this task
     main_path = [task for task in tasks if task.get("first")]
+    if any(task["id"] == chosen for task in tasks):
+        main_path = []
     if beside:
         tasks = [
             task for task in tasks if not task.get("first") and task.get("files")
@@ -812,7 +816,7 @@ def list_open_tasks(board, person="", agent="", beside=False):
         other_person = task.get("person", "").lower() not in ("", person.lower())
         other_agent = task.get("agent", "") not in ("", agent)
         unassigned = not task.get("person") and not task.get("agent")
-        return other_person, other_agent, unassigned, task["order"]
+        return task["id"] != chosen, other_person, other_agent, unassigned, task["order"]
 
     return sorted(tasks, key=distance)
 

@@ -91,7 +91,7 @@ function showRivals(brief) {
 }
 
 function showNoRivals(brief) {
-  const canSearch = Boolean(brief) && !isJobRunning() && !hasNextStep("research"); // the next step looks for them anyway
+  const canSearch = Boolean(brief) && !hasNextStep("research"); // the next step looks for them anyway
   find("no-rivals").hidden = plan.projects > 0;
   redraw("no-rivals", [Boolean(brief), canSearch], () => {
     const link = makeElement("a", "button", "Open Rules");
@@ -123,7 +123,7 @@ function searchGitHub() {
 }
 
 PAGE_MENUS.research = () => {
-  const canSearch = plan.brief && !isJobRunning(), again = plan.projects ? "again" : "for rivals";
+  const canSearch = plan.brief, again = plan.projects ? "again" : "for rivals";
   return [
     { name: "Add something you know", detail: "Your team and its agents see it", icon: "plus", work: () => openForm("finding-dialog") },
     { name: "Add a list of entries", detail: "The best way to find every rival", icon: "link", work: () => openListForm() },

@@ -23,10 +23,10 @@ from allnighter.push import get_head
 from allnighter.safe_files import MAX_SIZE
 from allnighter.secrets_filter import hide_secrets
 from allnighter.settings import find_parts, read_package
+from allnighter.shared_keys import read_env
 
 HOSTS = {"pages": "GitHub Pages", "vercel": "Vercel"}
 SETTINGS = (".env", ".env.production", ".env.local", ".env.production.local")  # the last one counts most, as in Next.js and Vite
-SETTING = re.compile(r"^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$", re.MULTILINE)
 SET_BY_HOST = re.compile(r"^(?:VERCEL|NODE_ENV$|PORT$)")
 WEB_PYTHON = re.compile(r"\b(?:fastapi|flask|django)\b", re.IGNORECASE)
 FROM_THE_TOP = re.compile(r"(?:src|href)=[\"']/(?!/)")  # GitHub Pages puts a project into a folder of the address, so these links would break
@@ -73,7 +73,7 @@ def read_values(project, folder):
     for place in dict.fromkeys((Path(project), folder)):
         for name in SETTINGS:
             if (place / name).is_file():
-                values.update({key: re.sub(r"^([\"'])(.*)\1$", r"\2", value) for key, value in SETTING.findall((place / name).read_text(encoding="utf-8-sig", errors="replace"))})
+                values.update({key: re.sub(r"^([\"'])(.*)\1$", r"\2", value) for key, value in read_env(place / name).items()})
     values = {name: value for name, value in values.items() if value and not SET_BY_HOST.match(name) and not re.search(r"localhost|127\.0\.0\.1", value)}
     used = set()
     for text in read_texts(project) if values else []:

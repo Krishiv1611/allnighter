@@ -95,7 +95,7 @@ function showRivalProof() {
 }
 
 PAGE_MENUS.proof = () => [
-  plan.idea && !isJobRunning() && { name: plan.proof_plan ? "Choose the proof again" : "Choose the proof now", detail: "An agent looks at the rivals, the judges and the time left", icon: "spark", work: () => startWork("evidence") },
+  plan.idea && { name: plan.proof_plan ? "Choose the proof again" : "Choose the proof now", detail: "An agent looks at the rivals, the judges and the time left", icon: "spark", work: () => startWork("evidence") },
   { name: "Prove that it runs for hours", detail: "A long run that Allnighter measures", icon: "clock", work: () => openForm("run-dialog") },
 ].filter(Boolean);
 

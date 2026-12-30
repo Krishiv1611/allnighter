@@ -352,6 +352,7 @@ async function act(path, data) {
   }
   await refreshHere();
   if (problem) tellPerson(problem);
+  else if (path === "start" && answer?.said) showToast(answer.said);
   return answer;
 }
 
@@ -371,7 +372,10 @@ async function startFrom(button, result, makeData) {
   result.textContent = "";
   try {
     const data = await makeData();
-    if (data) await sendToAllnighter("plan/start", data); // otherwise the person changed their mind
+    if (data) {
+      const { said } = await sendToAllnighter("plan/start", data);
+      if (said) showToast(said);
+    }
   } catch (error) {
     result.textContent = error.message;
   }

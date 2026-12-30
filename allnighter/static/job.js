@@ -41,7 +41,11 @@ const JOB_MARKS = { finished: ["done", "good"], stopped: ["stop", "warn"], faile
 
 function showJob() {
   const { job } = plan;
-  find("job").hidden = !job || job.started === closedJob || isToldAbove(job);
+  showLine();
+  const hideJob = !job || job.started === closedJob || isToldAbove(job);
+  find("job").querySelector(".job-line").hidden = hideJob;
+  if (hideJob) find("job-log").hidden = true;
+  find("job").hidden = hideJob && find("turns").hidden;
   if (!job) return;
   const foundProblems = job.result === "failed" && plan[job.name]?.problems?.length && plan[job.name].time >= job.started; // a check that finds something has worked
   const isFailure = job.result === "failed" && !foundProblems, state = !job.ended ? "running" : foundProblems ? "found" : job.result;
@@ -89,3 +93,23 @@ find("job-close").addEventListener("click", () => {
 });
 // The chat and the terminal end above this bar. Otherwise they lie on its button "Stop".
 new ResizeObserver(() => document.body.style.setProperty("--job-height", `${find("job").offsetHeight}px`)).observe(find("job"));
+
+function nameQueuedJob({ what, title }) {
+  if (what === "build" || what === "task") return title ? `Build: ${title}` : "Build the next free task";
+  return { step: "The next step", loop: "Keep going without you", first: "Go for first place", replan: "Make the plan better" }[what] || JOB_NAMES[what] || what;
+}
+
+// What waits until the agents of this laptop are free. One after another, because two would change the same files.
+function showLine() {
+  const { waiting, is_paused: isPaused, left_out: leftOut } = plan.line;
+  find("turns").hidden = !waiting.length && !leftOut;
+  find("turns-left-out").textContent = leftOut ? `Left out: ${nameQueuedJob(leftOut)}. ${leftOut.why}` : "";
+  find("turns-go").hidden = !isPaused || isJobRunning();
+  redraw("turns-list", [waiting, isPaused], () => shorten("turns-list", waiting.map((item, place) => {
+    const row = makeElement("li");
+    row.append(makeElement("span", "detail", place ? "Then" : isPaused ? "Paused" : "Next"), makeElement("b", "", nameQueuedJob(item)), makeButton("Remove", () => act("line/leave", { id: item.id }), "quiet"));
+    return row;
+  }), 2));
+}
+
+find("turns-go").addEventListener("click", () => act("line/go", {}));

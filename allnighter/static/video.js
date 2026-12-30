@@ -34,7 +34,7 @@ function showVideo() {
   const needsBlank = !isHere && !(isCarded && !scenes.length && !video); // the card says the same
   placeButton("video", "start-video", needsBlank && describeNoVideo());
   if (isHere || !scenes.length) find("start-video").hidden = true; // to make it again is rare, so that stands in the menu
-  find("start-video").disabled = isJobRunning();
+  find("start-video").disabled = false;
   find("video").hidden = !isHere;
   const address = isHere ? `/api/file/video?${pictures.video}` : "";
   if (address && find("video").getAttribute("src") !== address) find("video").src = address;
@@ -46,7 +46,7 @@ function showVideo() {
 }
 
 PAGE_MENUS.video = () => {
-  const canMake = plan.scenes.length > 0 && !isJobRunning();
+  const canMake = plan.scenes.length > 0;
   return [
     { name: "Choose a voice", detail: "A computer voice, or your own", icon: "play", work: openVoices },
     canMake && { name: "Make preview pictures", detail: "One picture of each scene, in a minute", icon: "video", work: () => startWork("preview") },

@@ -21,6 +21,9 @@ class Worker:
         self.lock = threading.Lock()
         self.process = None
         self.job = None  # {"name", "started", "ended", "result"}
+        # What the person started meanwhile, see waiting_line.py
+        self.turn, self.waiting, self.is_paused, self.left_out = threading.RLock(), [], False, None
+        self.on_end = lambda: None
 
     def start(self, name, commands, if_unfinished=None):
         """Run these `allnighter` commands one after another. The next one starts only if the last one worked. if_unfinished: what to do if one didn't."""
@@ -53,8 +56,10 @@ class Worker:
             job["ended"] = time.time()
             if if_unfinished and job["result"] != "finished":
                 if_unfinished()
+            self.on_end()
 
     def stop(self):
+        self.is_paused = True  # nothing may begin by itself after somebody said stop, or while the app closes
         with self.lock:
             if self.job and not self.job["ended"]:
                 self.job["result"] = "stopped"

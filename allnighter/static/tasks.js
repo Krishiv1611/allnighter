@@ -87,6 +87,14 @@ function getTaskAgent(task) {
   return plan.agents.some((agent) => agent.here && agent.id === task.agent) ? task.agent : getChosenAgent();
 }
 
+function isQueuedTask(task) {
+  return plan.line.waiting.some((item) => item.task === task.id);
+}
+
+function buildOrQueue(task, button) {
+  return waitWith(button, "Starting...", () => act("start", { what: "build", task: task.id, agent: getTaskAgent(task) }));
+}
+
 function startTask(task, button) {
   return waitWith(button, "Starting...", () => act("start", { what: "task", id: task.id, agent: getTaskAgent(task) }));
 }
@@ -148,6 +156,10 @@ function makeTask(task) {
   row.append(kind);
   if (hasTeammates()) row.append(makeFace(task.person), makeElement("span", "for-readers", task.person ? `Owner: ${describePerson(task.person)}` : "Nobody has it yet"));
   item.append(row);
+  if (state === "todo" && !findLeftWork(task) && getChosenAgent() && !["over", "early"].includes(plan.step) && (!task.person || task.person === plan.me)) {
+    if (isQueuedTask(task)) words.lastChild.textContent = "Waits its turn on this laptop";
+    else item.append(makeButton(isJobRunning() ? "Put it in line" : "Build it", (button) => buildOrQueue(task, button), "quiet task-start"));
+  }
   return item;
 }
 
@@ -203,7 +215,7 @@ function showPlanTasks() {
     if (state === "todo") group.sort((one, other) => place(one) - place(other));
     if (state === "done") group.sort((one, other) => other.changed - one.changed);
   }
-  const facts = [plan.next_task, getOpenTask(), plan.people.map((person) => person.name), plan.solo, plan.me, plan.agents, isJobRunning() && plan.job.doing, plan.together.teammates.map((mate) => [mate.name, mate.last, mate.saved, mate.planned])];
+  const facts = [plan.line.waiting, plan.step, plan.next_task, getOpenTask(), plan.people.map((person) => person.name), plan.solo, plan.me, plan.agents, isJobRunning() && plan.job.doing, plan.together.teammates.map((mate) => [mate.name, mate.last, mate.saved, mate.planned])];
   redraw("task-list", [groups, showsMine, facts], () => groups.length ? groups.map(([state, group]) => makeTaskBox(state, group)) : plan.idea ? [makeNoTasks(showsMine)] : []);
 }
 
@@ -274,7 +286,7 @@ function drawTask(task) {
   redraw("task-state", state, () => [makeLabel(state === "person" ? "Needs a person" : title, tone, icon)]);
   redraw("task-name", task.title, () => [task.title]);
   const last = plan.together.teammates.map((mate) => [mate.name, mate.last, mate.saved]);
-  redraw("task-work", [task, left, last, plan.step, plan.queue.includes(task.id), getTaskAgent(task), isJobRunning(), isJobRunning() && plan.job.doing, hasTeammates()], () => makeTaskWork(task, state, left));
+  redraw("task-work", [plan.line.waiting, task, left, last, plan.step, plan.queue.includes(task.id), getTaskAgent(task), isJobRunning(), isJobRunning() && plan.job.doing, hasTeammates()], () => makeTaskWork(task, state, left));
   redraw("task-goal", [task.done_when, task.until], () => [makeElement("h3", "", "Done when"), makeLinkedText(task.done_when), ...(task.until ? [makeElement("p", "detail", `Until ${task.until}`)] : [])]);
   find("task-picks").hidden = state === "done" || (!hasTeammates() && Boolean(task.by_hand));
   find("task-owner").hidden = !hasTeammates();
@@ -300,11 +312,11 @@ function makeTaskWork(task, state, left) {
   if (left) return [
     makeElement("p", "notice", `${left.name} began this and stopped${left.saved ? ` ${describeAgo(left.saved)}` : ""}.`), makeMain("Go on with it", (button) => goOnWith(left, button)), hint("Whoever takes it starts from that work."),
   ];
+  if (isQueuedTask(task)) return [hint("Waits its turn on this laptop")];
   const problem = findStartProblem(task);
   if (problem) return [hint(problem)];
-  const button = makeMain(`Start with ${getAgentName(getTaskAgent(task))}`, () => startTask(task, button));
-  button.disabled = isJobRunning();
-  return [button, ...(button.disabled ? [hint("Something else runs on this laptop now.")] : [])];
+  const label = isJobRunning() ? "Put it in line" : `Start with ${getAgentName(getTaskAgent(task))}`;
+  return [makeMain(label, (button) => startTask(task, button))];
 }
 
 // Why nobody can start this free task here, or "".
@@ -400,7 +412,7 @@ PAGE_MENUS.build = () => {
   return [
     !pilot.on && agent && free.length > 0 && { name: mine ? "Start Autopilot on my tasks" : "Start Autopilot on the tasks", detail: "One after the other, without you", icon: "moon", work: () => startPilot(mine ? "mine" : "plan") },
     // While a plan for proof or a name is still missing, building can go on already.
-    agent && !isJobRunning() && free.length > 0 && ["build", "evidence", "name"].includes(step) && { name: "Build only the next task", icon: "play", work: () => act("start", { what: "build", agent }) },
+    agent && free.length > 0 && ["build", "evidence", "name"].includes(step) && { name: "Build only the next task", icon: "play", work: () => act("start", { what: "build", agent }) },
     hasTeammates() && free.some((task) => !task.person) && { name: "Share out the tasks", detail: "Each of you gets a fair part", icon: "team", work: shareOutTasks },
     dropped.length > 0 && { name: "Show dropped tasks", icon: "delete", work: showDropped },
   ].filter(Boolean);

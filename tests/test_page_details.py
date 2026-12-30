@@ -53,7 +53,7 @@ def test_an_open_task_stays_with_the_keyboard_when_it_is_drawn_again(real_page):
     page = real_page
     add_teammates(page)
     page.go("build")
-    page.locator(".task button").last.click()
+    page.locator(".task button.row").last.click()
     more, panel = page.get_by_label("More about this task"), page.locator("#task-panel")
     more.focus()
     page.evaluate("""() => {

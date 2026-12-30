@@ -58,7 +58,8 @@ function placeButton(page, id, blank) {
 async function startWork(what) {
   let problem = "";
   try {
-    await sendToAllnighter("plan/start", { what });
+    const { said } = await sendToAllnighter("plan/start", { what });
+    if (said) showToast(said);
   } catch (error) {
     problem = error.message;
   }

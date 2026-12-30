@@ -188,7 +188,7 @@ function showChosen() {
   tellHead("idea", title || idea.name, idea.one_line);
   redraw("chosen-lines", idea, () => makeFacts([["For", capitalise(idea.user)], ["What it does", capitalise(idea.main_path)], ["Judges remember", capitalise(idea.moment)], ["Biggest risk", capitalise(idea.risk)]]));
   find("not-judged").hidden = Boolean(plan.council[idea.name] || idea.council?.length) || plan.brief?.phase !== "build";
-  find("start-council").disabled = isJobRunning();
+  find("start-council").disabled = false;
   const council = describeCouncil(idea.name);
   const judges = (plan.winners?.judges?.people || []).map((person) => `${person.who} cares about ${person.cares.replace(/\.$/, "")}`).join("; ");
   redraw("chosen-facts", [idea, council, judges, title, plan.me], () => makeFacts([
@@ -217,7 +217,7 @@ function makeOtherIdea(other) {
 
 PAGE_MENUS.idea = () => {
   const { idea, ideas, brief, handover } = plan;
-  const canAsk = ideas.some(({ name }) => plan.council[name]) && brief?.phase === "build" && !isJobRunning() && getChosenAgent();
+  const canAsk = ideas.some(({ name }) => plan.council[name]) && brief?.phase === "build" && getChosenAgent();
   return [
     idea && { name: "Change the name", icon: "edit", work: () => openForm("name-dialog") },
     idea && listOtherIdeas().length > 0 && { name: "Build another idea instead", detail: "The plan starts again, the code stays", icon: "refresh", work: () => openForm("others-dialog") },

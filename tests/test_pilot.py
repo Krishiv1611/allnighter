@@ -245,3 +245,29 @@ def test_tasks_are_shared_out_evenly(project):  # noqa: F811
     people = [task.get("person", "") for task in tasks if not task.get("by_hand")]
     assert sorted(people) == ["asha", "asha", "ravi", "ravi"]
     assert share_out_tasks(project, ["asha", "ravi"]) == 0
+
+
+def test_autopilot_makes_room_for_what_a_person_lines_up(flight, project):  # noqa: F811
+    app = open_app(project, flight.worker)
+    flight.look()
+    assert "Autopilot finishes its step first" in press(app, "start", what="check")["said"]
+    assert "comes first" in autopilot.run(project, ["claude"], "me", 500, 24, 10 ** 6, auto=True)
+    flight.worker.end()
+    flight.look()
+    assert flight.worker.started is None and "lined up" in flight.text
+    flight.worker.on_end()
+    assert flight.worker.started == [["check"]] and see(app)["line"]["waiting"] == []
+    flight.worker.end()
+    flight.look()
+    assert flight.worker.started[0][:2] == ["run", "--auto"], "it goes on at once, without a pause"
+    assert read_pilot(project)["gives_way"] is False
+
+
+def test_stop_also_stops_what_waits_behind_autopilot(flight, project):  # noqa: F811
+    app = open_app(project, flight.worker)
+    flight.look()
+    press(app, "start", what="check")
+    press(app, "stop")
+    flight.worker.is_paused = True  # what the real stop() does
+    flight.worker.end("stopped"), flight.worker.on_end()
+    assert flight.worker.started is None and see(app)["line"]["is_paused"] and not read_pilot(project)["on"]

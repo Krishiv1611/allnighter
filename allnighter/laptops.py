@@ -34,17 +34,17 @@ def share_key_names(project, person):
 
 def find_missing_keys(board):
     """{person: {name of a key: who has it}}"""
-    known = list_values(board, "keys")
+    known, arriving = list_values(board, "keys"), {setting.rpartition("/")[2] for setting in list_values(board, "secret")}
     return {
         person: missing for person, names in known.items()
-        if (missing := {name: other for other, theirs in known.items() for name in theirs if name not in names})
+        if (missing := {name: other for other, theirs in known.items() for name in theirs if name not in names and name not in arriving})
     }
 
 
 def describe_missing_keys(board):
     return [
         f"{person}'s laptop has no {', '.join(missing)}, but {' and '.join(sorted({*missing.values()}))} has. So tests and the demo can fail there although nothing is broken. "
-        "Get an own key, or pass it on in a private message if its rules allow that. Never put it into the code or a note"
+        "If its rules allow it, a person who has it shares it with one click: page Team, Keys and settings. Otherwise everybody needs their own. Never put it into the code or a note"
         for person, missing in find_missing_keys(board).items()
     ]
 

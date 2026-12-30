@@ -35,7 +35,7 @@ OLD = "0.7"  # versions before it don't know who does what
 # ---------- The switch ----------
 
 def read_pilot(project):
-    return {"on": False, "scope": "plan", "tokens": TOKENS, "decides": True, "since": 0, **read_settings(project)["autopilot"]}
+    return {"on": False, "scope": "plan", "tokens": TOKENS, "decides": True, "since": 0, "gives_way": False, **read_settings(project)["autopilot"]}
 
 
 def change_pilot(project, **changes):
@@ -56,6 +56,14 @@ def turn_on(project, scope="plan", tokens=TOKENS, decides=True):
 def turn_off(project):
     change_pilot(project, on=False)
     return "Autopilot is off."
+
+
+def give_way(project, worker):
+    """A person lined something up. Autopilot can go on for hours, so it ends after its step, and starts again when the line is empty. True if it does."""
+    is_ours = bool(worker.job and not worker.job["ended"] and worker.job["name"] == "autopilot")
+    if is_ours:
+        change_pilot(project, gives_way=True)
+    return is_ours
 
 
 # ---------- What there is to do ----------
@@ -144,6 +152,8 @@ class Pilot:
             return self.say("off", "")
         if job and not job["ended"]:
             return self.say("working", "") if job["name"] == "autopilot" else self.say("waiting", "It goes on when what you started is done.")
+        if self.worker.waiting and not self.worker.is_paused:
+            return self.say("waiting", "What you lined up comes first.")
         if is_talking:
             return self.say("waiting", "Your agent first finishes what you asked for in the chat.")
         if not list_agents(self.project):
@@ -153,7 +163,10 @@ class Pilot:
         step, waits_for = find_due(self.project, rows, board, pilot, person)
         stamp = make_stamp(self.project, rows, step)
         if job and job is not self.judged:
-            self.judge(job, stamp)
+            if job["result"] == "stopped" or job["name"] == "autopilot" and not pilot["gives_way"]:
+                self.judge(job, stamp)
+            else:  # it only made room for what a person started, and that has ended now
+                self.judged, self.wake, self.soon = job, 0, 0
         if not step:
             return self.say("waiting", waits_for)
         left = pilot["tokens"] - count_today(self.project)
@@ -168,6 +181,7 @@ class Pilot:
         self.begun = stamp
         first = ["--first"] if pilot["scope"] == "win" and is_goal_free(rows, board, pilot, person) else []
         mine = ["--mine"] if pilot["scope"] == "mine" else []
+        change_pilot(self.project, gives_way=False)
         self.worker.start("autopilot", [["run", "--auto", "--hours", "24", "--max-tokens", str(left), *first, *mine]])
         return self.say("working", "")
 

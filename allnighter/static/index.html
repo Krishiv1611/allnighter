@@ -531,6 +531,26 @@
           <header><h2 id="notes-title">Decisions</h2><button id="note-open" class="quiet push" type="button" aria-label="Add a decision">Add</button></header>
           <ul id="notes" class="list"></ul>
         </section>
+        <section class="box" id="keys" aria-labelledby="keys-title">
+          <header><h2 id="keys-title">Keys and settings</h2></header>
+          <div class="pad">
+            <p id="keys-hint" class="hint"></p>
+            <p id="keys-problem" class="notice" role="alert" hidden></p>
+            <ul id="keys-list" class="list keys"></ul>
+            <p id="keys-result" class="result" role="status"></p>
+            <div id="keys-all" class="buttons"></div>
+            <form id="keys-form">
+              <label for="keys-text">Paste one line, or a whole .env file</label>
+              <textarea id="keys-text" name="text" rows="3" placeholder="DATABASE_URL=postgres://..." autocomplete="off" autocapitalize="off" spellcheck="false" required></textarea>
+              <label id="keys-share-row" class="check"><input name="share" type="checkbox" checked> Write it on my teammates' laptops too</label>
+              <button>Save settings</button>
+            </form>
+            <details>
+              <summary>Who can read these values?</summary>
+              <p class="hint">Only the laptops of the people who are in the team now. Each value is locked for them before it leaves this laptop, so on GitHub nobody can read it. This page, the notes and Allnighter's messages to agents show only names. The values stand in .env, which Git ignores, and programs and agents on these laptops can read that file.</p>
+            </details>
+          </div>
+        </section>
       </div>
     </div>
     <!-- Dialogs of Team, Agents and Settings. They stand outside of the pages, because a hidden page hides them too -->
@@ -844,6 +864,11 @@
         <button id="job-open" type="button">Open its conversation</button>
         <button id="job-close" type="button">Close</button>
       </div>
+      <div id="turns" class="turns" hidden>
+        <p id="turns-left-out" class="notice" role="status"></p>
+        <ol id="turns-list" class="list"></ol>
+        <button id="turns-go" type="button">Go on with these</button>
+      </div>
       <pre id="job-log" tabindex="0" aria-label="Everything it printed" hidden></pre>
     </section>
   </main>
@@ -920,6 +945,7 @@
   <script src="/static/idea.js"></script>
   <script src="/static/findings.js"></script>
   <script src="/static/first.js"></script>
+  <script src="/static/keys.js"></script>
   <script src="/static/together.js"></script>
   <script src="/static/pilot.js"></script>
   <script src="/static/activity.js"></script>

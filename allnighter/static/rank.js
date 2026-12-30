@@ -141,7 +141,7 @@ function showRank() {
   const { ranking, history } = plan, isCarded = hasCard("rank");
   placeButton("rank", "start-rank", !ranking && !(isCarded && plan.step === "rank") && describeNoRank());
   find("start-rank").textContent = ranking ? "Compare again" : "Compare with the rivals";
-  find("start-rank").disabled = isJobRunning();
+  find("start-rank").disabled = false;
   if (isCarded && (ranking || plan.step === "rank")) find("start-rank").hidden = true; // the card has the button, or the menu
   find("rank-block").hidden = !ranking;
   if (!ranking) return tellHead("rank", "Rank", RANK_LEAD);
@@ -159,7 +159,7 @@ function showRank() {
 }
 
 PAGE_MENUS.rank = () => [
-  plan.ranking && hasCard("rank") && !isJobRunning() && { name: "Compare again", detail: "The agents score every project once more", icon: "refresh", work: () => startWork("rank") },
+  plan.ranking && hasCard("rank") && { name: "Compare again", detail: "The agents score every project once more", icon: "refresh", work: () => startWork("rank") },
 ].filter(Boolean);
 
 connectStart("start-rank", "rank-result", () => ({ what: "rank" }));

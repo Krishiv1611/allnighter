@@ -450,6 +450,8 @@ def do_round(project, night):
     """Do one step. Returns why the night is over, or "" to go on."""
     if night.auto and not read_settings(project)["autopilot"].get("on"):
         return "Autopilot was turned off, so it ends after this step."
+    if night.auto and read_settings(project)["autopilot"].get("gives_way"):
+        return "What you lined up comes first. Autopilot goes on after it."
     board, skip = read_board(project), set(night.skip)
     if night.mine:
         step, owner = choose_own_step(board, get_code_version(project), night.person), ""

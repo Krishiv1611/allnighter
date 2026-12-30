@@ -663,7 +663,9 @@ def test_a_copied_gallery_arrives_without_its_code(project, worker):
     assert path.read_text(encoding="utf-8") == '<a href="https://devpost.com/software/owl"><b>Owl &amp; Co</b><b>Helps</b><b>nurses</b></a>'
 
 
-def test_a_person_can_click_from_the_idea_to_a_finished_task(project):
+def test_a_person_can_click_from_the_idea_to_a_finished_task(project, monkeypatch):
+    # The role menu belongs to installed agents. Keep the test independent of the laptop.
+    monkeypatch.setattr(web, "list_agents", lambda _: ["claude", "codex"])
     pytest.importorskip("playwright")
     from allnighter.browser import open_browser
 

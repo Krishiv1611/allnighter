@@ -90,7 +90,7 @@ def test_only_the_names_of_keys_are_shared(both_in_team):  # noqa: F811
     sync(krish, asha)
     prepare(asha, TASK)
     [said] = [item for item in list_waiting(read_board(asha), "v") if "asha's laptop has no DB_URL, GEMINI_API_KEY, but krish has" in item]
-    assert "private message" in said
+    assert "Keys and settings" in said
     (asha / ".env").write_text("GEMINI_API_KEY=a\nDB_URL=b\n")
     laptops.share_key_names(asha, "asha")
     assert not laptops.describe_missing_keys(read_board(asha))

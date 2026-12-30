@@ -24,7 +24,7 @@ function showCheck() {
     icon: "check", title: "Not tested yet", text: "Allnighter builds the project, runs its tests, clicks through the demo and looks for leaked keys. It needs no AI, so do it as often as you like.",
   });
   find("start-check").hidden = isCarded && step === "check"; // the card has this button
-  find("start-check").disabled = isJobRunning();
+  find("start-check").disabled = false;
   showLiveLink();
   const isListed = isCarded && step === "fix"; // the card has these problems already
   const forPeople = find("online").hidden ? check?.person || [] : []; // it's about the link, and that has its own row
@@ -62,7 +62,7 @@ function showLiveLink() {
   redraw("online-text", [online, demo, follows], () => (online ? [makeLink(online, online), `${follows && "."}${follows}`] : [`Not online yet. So far it runs only on a laptop: ${demo}`]));
   find("host").hidden = !isOurs || hosting?.host === "pages" || Boolean(online && !hosting);
   find("host").textContent = hosting?.commit ? "Put the newest version online" : "Put it online";
-  find("host").disabled = isJobRunning();
+  find("host").disabled = false;
 }
 
 // ---------- The deep test: agents that try to break it ----------
@@ -81,7 +81,7 @@ async function startDeepTest() {
 }
 
 PAGE_MENUS.check = () => [
-  plan.brief && !isJobRunning() && { name: "Deep test with 3 agents", detail: "They try to break the project", icon: "spark", work: startDeepTest },
+  plan.brief && { name: "Deep test with 3 agents", detail: "They try to break the project", icon: "spark", work: startDeepTest },
   { name: "Save a link of your own", detail: "If you put the project online yourself", icon: "link", work: () => openForm("online-dialog") },
 ].filter(Boolean);
 

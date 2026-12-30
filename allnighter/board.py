@@ -39,7 +39,7 @@ INSERT INTO board VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE
 SET value = excluded.value, person = excluded.person, time = MAX(excluded.time, board.time + 0.001)
 """
 # Each value of a teammate counts once. Otherwise one from a clock that runs ahead would win again with every fetch.
-KEEP_WHEN_JOINING = ("about/", "finding/", "lessons/", "talk/", "usage/", "used/", "active/", "person/")  # what we know and did. No plan, and no note, because every agent follows notes
+KEEP_WHEN_JOINING = ("about/", "finding/", "lessons/", "talk/", "usage/", "used/", "active/", "person/", "opener/")  # what we know and did. No plan, and no note, because every agent follows notes
 CREATE_RECEIVED = "CREATE TABLE IF NOT EXISTS received (place TEXT, key TEXT, time REAL, PRIMARY KEY (place, key))"
 
 

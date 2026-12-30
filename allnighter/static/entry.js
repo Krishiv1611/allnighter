@@ -50,7 +50,7 @@ function showSubmission() {
   const { submission, submitted, final, jury, step } = plan, rows = listEntry();
   const isReady = rows.every(({ state }) => ["verified", "written", "made", "claimed"].includes(state));
   find("ready-count").textContent = `${rows.filter(({ state }) => ENTRY_STATES[state][1] === "good").length} of ${rows.length}`;
-  const canTest = !isJobRunning() && !(hasCard("submit") && step === "final"); // the card has this button
+  const canTest = !(hasCard("submit") && step === "final"); // the card has this button
   redraw("met", [rows, canTest], () => rows.map((row) => makeEntryRow(row, canTest)));
 
   placeButton("submit", "open-submitted");
@@ -86,7 +86,7 @@ function showHandingIn() {
 }
 
 PAGE_MENUS.submit = () => [
-  !isJobRunning() && { name: "Test as a new visitor", detail: "Opens every link and installs a fresh copy", icon: "refresh", work: () => startWork("final") },
+  { name: "Test as a new visitor", detail: "Opens every link and installs a fresh copy", icon: "refresh", work: () => startWork("final") },
   plan.brief && !plan.submitted && find("open-submitted").hidden && { name: "I have submitted it", detail: "Tell your team and the agents", icon: "submit", work: () => openForm("submitted-dialog") },
 ].filter(Boolean);
 

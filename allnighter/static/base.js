@@ -345,7 +345,7 @@ function connectForm(id, path, makeData, doneText) {
       button.disabled = true;
       const answer = await sendToAllnighter(path, data);
       result.className = "result";
-      result.textContent = doneText || answer.said;
+      result.textContent = (path === "plan/start" && answer.said) || doneText || answer.said || "";
       const dialog = form.closest("dialog");
       if (dialog) {
         dialog.close();

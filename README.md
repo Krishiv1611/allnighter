@@ -59,13 +59,13 @@ Use the tabs at the top to switch pages. **Plan** groups Rules, Research and Ide
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in and until when, also in earlier rounds, who may enter, and which sponsors' tools bring points. Before the start, nobody writes code unless you say that the rules allow it. If the organisers change their page, you hear it. |
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
-| **Tasks** | Open a task beside the list to see its requirements, assign it or start an agent on that task. Use **Mine** to focus on your work. |
+| **Tasks** | Open a task beside the list to see its requirements, assign it or start an agent on that task. Use **Mine** to focus on your work. **Build it** starts a task. While an agent works, **Put it in line** queues the task at the bottom of the page. **Stop** pauses the queue until you press **Go on with these**. Closing the app clears it. |
 | **Tests** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. **Put it online** publishes the project on GitHub Pages or Vercel, and the agents put its link into the README and the answers. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
 | **Rank** | Your place, how your score changed, and where points are missing. After each comparison Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
 | **Video** | Review the video and its scenes. Open **⋯ → Choose a voice** to listen to a voice or record scenes yourself. |
 | **Entry** | The answers for the form, every rule you have to meet, what a stranger would run into, and what our own jury says. If the rules want slides or a PDF, an agent makes them. Say here when the entry is handed in, because every page reminds you until then. If there is a live final, an agent prepares it. A rule gets a tick only if Python could open its link. |
-| **People** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps the decisions that every agent hears. |
+| **People** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps team decisions and lets you manage shared keys and settings. |
 | **Agents** | Open an agent, see its work or use **⋯** beside its name to change its role. |
 | **Activity** | Every session of your agents on this laptop: what it did, whether it changed anything, and how many tokens it used. You see which step costs the most. |
 | **Settings** | Choose the look, configure Autopilot, set models and effort, and manage the repository and team preferences. |
@@ -487,7 +487,9 @@ The agent asks its user once before it takes the work, because that runs a comma
 
 The hackathon plan travels the same way: the brief, idea, tasks, scores, evidence and notes. So all teammates' agents work on one plan and use everyone's usage limits. If you and a teammate change the same lines, your agents hear about it.
 
-**What never leaves your laptop:** files that Git ignores, `.env` and key files, usual secret files such as `credentials.json` and `.npmrc`, files over 5 MB, and files or unpushed commits that contain a key Allnighter recognises. It can't recognise every secret, so keep secrets in `.env`.
+**Keys and settings** are the exception that you choose yourself. Under **Team → People → Keys and settings**, paste one line or a whole `.env` file. Allnighter writes it into the right `.env` file on your laptop, and on your teammates' laptops while their Allnighter is open. Each value is locked for the laptops of today's members before it leaves yours, so on GitHub nobody can read it, and the page and Allnighter's messages to agents show only names. A value that a teammate typed themselves is never replaced without a question. If the hackathon's rules forbid sharing a sponsor's key, that key stays on your laptop unless you say that the organisers allowed it. Who leaves the team keeps what they received, so make new keys then.
+
+**What never leaves your laptop by itself:** files that Git ignores, `.env` and key files, usual secret files such as `credentials.json` and `.npmrc`, files over 5 MB, and files or unpushed commits that contain a key Allnighter recognises. It can't recognise every secret, so keep secrets in `.env`.
 
 `allnighter team off` stops it and deletes your saves. Teammates may already have copies.
 

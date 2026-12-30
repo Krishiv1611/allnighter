@@ -90,3 +90,16 @@ label.row { font-weight: 400; cursor: pointer; }
   .toggle::after { background: ButtonText; }
   .toggle:checked::after, .days i { background: Highlight; }
 }
+
+.keys > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; }
+.keys .buttons { margin: 0; justify-content: flex-end; }
+.keys .detail { max-width: 80ch; }
+.keys > li { padding-block: 12px; }
+.keys b { overflow-wrap: anywhere; margin-right: 8px; }
+#keys-form { display: grid; gap: 10px; margin-block: 16px; }
+#keys-form button { justify-self: start; }
+#keys-result { overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .keys > li { grid-template-columns: minmax(0, 1fr); }
+  .keys .buttons { justify-content: start; }
+}

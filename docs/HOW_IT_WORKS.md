@@ -299,10 +299,10 @@ The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a bu
 
 - `pages.js` defines the top tabs, their subpages and the page headers. Each page registers extra actions in `PAGE_MENUS`. The profile menu links to Settings and saves the choice of light or dark mode.
 - `base.js` supplies shared menus, dialogs, forms, notifications and helpers for redrawing a list without losing focus.
-- `plan.js`, `first.js` and `pilot.js` handle Overview, setup and Autopilot. `job.js` shows running work in the bottom bar.
+- `plan.js`, `first.js` and `pilot.js` handle Overview, setup and Autopilot. `job.js` shows running and queued work in the bottom bar. `waiting_line.py` checks each task again before starting it. Stopping a job pauses the queue. Closing the app clears it.
 - `rules.js`, `research.js` and `idea.js` fill the Plan tab. `tasks.js` opens a task beside the list and keeps its ID in the URL.
 - `tests.js`, `proof.js` and `rank.js` fill Check. `video.js`, `voice.js` and `entry.js` handle Submit. They share helpers in `results.js`.
-- `team.js`, `work.js` and `activity.js` handle People, Agents and Activity. `models.js` controls Settings.
+- `team.js`, `work.js` and `activity.js` handle People, Agents and Activity. `keys.js` shows the names and sharing status of settings on People. `models.js` controls Settings.
 - `talk.js` and `chat.js` share one conversation between the Chat page and the Ask panel. `live_steps.py` reads streamed agent events. `talk_changes.py` compares Git snapshots and checks whether Undo would overwrite other work.
 - `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
 - `icons.svg`: one line icon for each page. `style.css` has the few colours at its top.
@@ -442,6 +442,7 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - A reviewer's terminal can still change files, unless `allnighter continue codex --role reviewer` opened it in Codex's read-only mode.
 - Team mode can lose about the last minute of work if a laptop closes or goes offline.
 - Team mode needs GitHub. Git LFS files and submodules haven't been tested.
+- Shared keys are locked with Git's own openssl. Whoever shared a key locks it for a new teammate's laptop too, so it arrives there only once both apps were open. A key can't be taken back from a laptop that has it.
 - A secret that Allnighter doesn't recognise, such as `DB_PASS=...` inside a code file, is sent to the team's private repository.
 - Codex's and Antigravity's plans aren't saved yet, only Claude Code's.
 - If two agents work in one folder, their code is saved together.

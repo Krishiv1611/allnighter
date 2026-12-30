@@ -25,3 +25,7 @@
 
 /* What somebody took off the plan */
 .dropped { max-height: 50vh; overflow-y: auto; }
+
+.task { display: flex; align-items: center; }
+.task > button.row { flex: 1; min-width: 0; }
+.task-start { flex: none; margin-right: 8px; }

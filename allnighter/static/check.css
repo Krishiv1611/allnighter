@@ -85,3 +85,11 @@ button.recording, button.recording:hover:enabled { border-color: var(--bad); bac
   .box .list > .row > button:not(.icon-button) { margin-left: 30px; }
   .shots { gap: 10px; }
 }
+
+.turns li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 0; }
+.turns li b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turns li b::before { content: none; }
+.turns button { margin: 0; }
+.turns { flex-basis: 100%; min-width: 0; max-height: 30vh; overflow: auto; }
+.turns .notice { overflow-wrap: anywhere; }
+.turns .notice:empty { display: none; }
