@@ -607,6 +607,24 @@
           <ul id="notes" class="list"></ul>
         </section>
       </div>
+      <section id="keys" aria-labelledby="keys-title">
+        <h2 id="keys-title">Keys and settings</h2>
+        <p id="keys-hint" class="hint"></p>
+        <p id="keys-problem" class="notice" role="alert" hidden></p>
+        <ul id="keys-list" class="list keys"></ul>
+        <p id="keys-result" class="result" role="status"></p>
+        <div id="keys-all" class="buttons"></div>
+        <form id="keys-form">
+          <label for="keys-text">Paste one line, or a whole .env file</label>
+          <textarea id="keys-text" name="text" rows="3" placeholder="DATABASE_URL=postgres://..." autocomplete="off" autocapitalize="off" spellcheck="false" required></textarea>
+          <label id="keys-share-row" class="check"><input name="share" type="checkbox" checked> Write it on my teammates' laptops too</label>
+          <button>Save</button>
+        </form>
+        <details>
+          <summary>Who can read these values?</summary>
+          <p class="hint">Only the laptops of the people who are in the team now. Each value is locked for them before it leaves this laptop, so on GitHub nobody can read it. This page, the notes and Allnighter's messages to agents show only names. The values stand in .env, which Git ignores, and programs and agents on these laptops can read that file.</p>
+        </details>
+      </section>
       <div class="columns three">
         <section aria-labelledby="repository-title">
           <h2 id="repository-title">On GitHub</h2>
@@ -844,6 +862,7 @@
   <script src="/static/idea.js"></script>
   <script src="/static/findings.js"></script>
   <script src="/static/first.js"></script>
+  <script src="/static/keys.js"></script>
   <script src="/static/together.js"></script>
   <script src="/static/results.js"></script>
   <script src="/static/voice.js"></script>

@@ -170,7 +170,8 @@ def remove_member(project, name):
         if task["status"] == "open" and task.get("person", "").lower() == name.lower():
             put(project, f"task/{task_id}", {**board[f"task/{task_id}"], "person": ""})
     where = f" They can still open {team['repository'].removesuffix('-allnighter')} on GitHub. Change that in its settings, if you want to." if team else ""
-    return f"{name} isn't in the team any more, and their open tasks are free.{where}"
+    keys = " They keep the keys that you shared, so make new ones if they must not use them." if list_values(board, "secret") else ""
+    return f"{name} isn't in the team any more, and their open tasks are free.{where}{keys}"
 
 
 # ---------- Before there was a team ----------

@@ -40,7 +40,7 @@ NO_MONEY = (
     "MONEY: the team spends none, unless a person of the team says otherwise. Use the sponsors' credits, and free plans that need no credit card. Never start a trial that "
     "becomes a paid plan, and never plan paid people, services, domains or ads. If only money would solve something, say so, and plan the best free way instead."
 )
-ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push")  # the only things on the board that outlive a hackathon
+ABOUT_PEOPLE = ("person/", "active/", "about/", "member/", "role/", "lessons/", "solo", "no_push", "opener/")  # the only things on the board that outlive a hackathon
 ITS_FILES = (  # in .allnighter, what belongs to one hackathon
     "sources", "cards", "video", "check", "answers", "credits.jsonl", "posts.json", "pasted-list.html", "pasted.txt", "entries.txt",
     "brief.json", "ours.json", "winners.json", "ideas.json", "tasks.json", "demo.json", "submission.json", "submission.md", "pitch.md",

@@ -431,6 +431,7 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 - A reviewer's terminal can still change files, unless `allnighter continue codex --role reviewer` opened it in Codex's read-only mode.
 - Team mode can lose about the last minute of work if a laptop closes or goes offline.
 - Team mode needs GitHub. Git LFS files and submodules haven't been tested.
+- Shared keys are locked with Git's own openssl. Whoever shared a key locks it for a new teammate's laptop too, so it arrives there only once both apps were open. A key can't be taken back from a laptop that has it.
 - A secret that Allnighter doesn't recognise, such as `DB_PASS=...` inside a code file, is sent to the team's private repository.
 - Codex's and Antigravity's plans aren't saved yet, only Claude Code's.
 - If two agents work in one folder, their code is saved together.

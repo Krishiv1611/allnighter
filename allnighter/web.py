@@ -32,6 +32,7 @@ from allnighter.laptops import share_key_names
 from allnighter.naming import follow_repositories, settle
 from allnighter.plan_page import add_plan, try_to
 from allnighter.rules_watch import look_if_old
+from allnighter.shared_keys import receive_keys
 from allnighter.team_sync import fetch_everything, has_unsaved_changes, read_state, read_team, start_saving
 
 STATIC_FOLDER = Path(__file__).parent / "static"
@@ -200,6 +201,8 @@ def keep_in_sync(project, server):
                     share(project)
                 fetch_everything(project)
                 if read_team(project):
+                    if receive_keys(project, get_person(project)):
+                        share(project)
                     share_key_names(project, get_person(project))
                 if read_team(project) and has_unsaved_changes(project):  # the hook hears only what agents do. This also sees what a person types
                     start_saving(project)

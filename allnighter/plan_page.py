@@ -44,6 +44,7 @@ from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
 from allnighter.roles import add_role, read_roles, remove_role
 from allnighter.settings import read_settings, write_settings
+from allnighter.shared_keys import describe_settings, save_settings, share_settings, stop_sharing, use_theirs
 from allnighter.sources import complete_link, has_sources
 from allnighter.sponsors import COUNTS, get_share
 from allnighter.talk import describe_talk, list_messages, say, stop_answer
@@ -212,6 +213,7 @@ def describe_plan(project, worker, talks={}, searches={}):  # noqa: B006 (only r
         "named": {person: name for person, name in list_values(board, "named").items() if name},
         "title": board.get("title", ""),
         "solo": board.get("solo", ""),
+        "settings": describe_settings(project, rows, board, me),
         "lessons": list_lessons(board),
         "eyes": board.get("eyes", {}),
         "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project), "left_out": details.get("left_out", False)} for agent, details in AGENTS.items()],
@@ -480,6 +482,15 @@ def plan_again(project, worker, data):
     return "An agent is making the plan better now."
 
 
+def share_ours(project, data):
+    settings = data.get("ids")
+    if read_team(project) is None:
+        raise ValueError("There is no team yet that could get them.")
+    if not isinstance(settings, list) or not settings or not all(isinstance(setting, str) for setting in settings):
+        raise ValueError("Choose what to share first.")
+    return share_settings(project, get_person(project), settings, bool(data.get("allowed")))
+
+
 def need_no_talk(project, talks):
     """An agent that does what a person asked for changes the project. A step would wait for it, and a check would see half of its work."""
     for message in list_messages(project):
@@ -547,6 +558,10 @@ def add_plan(app, project, worker, our_page_only):
         "quiet": lambda data: show_my_work(project, bool(data.get("on"))),
         "doing": lambda data: say_doing(project, get_person(project), get_text(data, "text", 120)),
         "learn": lambda data: add_lesson(project, get_person(project), get_text(data, "text", 300)),
+        "settings": lambda data: save_settings(project, get_person(project), get_text(data, "text", 50_000), bool(data.get("share")) and read_team(project) is not None),
+        "settings/share": lambda data: share_ours(project, data),
+        "settings/stop": lambda data: stop_sharing(project, get_text(data, "id", 200)),
+        "settings/theirs": lambda data: use_theirs(project, get_text(data, "id", 200)),
         "role": lambda data: add_role(project, get_text(data, "name"), get_text(data, "text"), bool(data.get("can_edit"))),
         "role/remove": lambda data: remove_role(project, get_text(data, "name")),
     }

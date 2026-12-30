@@ -328,6 +328,9 @@ main { display: flex; flex-direction: column; min-width: 0; }
 .people > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; }
 .people .work { display: block; font-weight: 600; }
 .people button { margin: 0; }
+.keys > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; }
+.keys .buttons { margin: 0; justify-content: flex-end; }
+.keys .detail { max-width: 80ch; }
 #shares-row { margin-top: 14px; }
 .face { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 700; }
 .face:is(.away, .invited) { background: var(--side); color: var(--quiet); }
@@ -538,6 +541,8 @@ body:has(.panel:not([hidden])) .job details { display: none; } /* its long text 
 @container main (max-width: 720px) {
   .columns, .columns.even, .choose, .mates-row { grid-template-columns: minmax(0, 1fr); }
   .lid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .keys > li { grid-template-columns: minmax(0, 1fr); }
+  .keys .buttons { justify-content: start; }
   .task, .tests > li { grid-template-columns: minmax(0, 1fr); }
   .task-buttons { justify-content: start; max-width: none; margin-left: -8px; }
   .mates li, .mates .stopped { flex-basis: 100%; }
