@@ -46,6 +46,8 @@ async function copyText(source, result) {
     result.className = "result";
     result.textContent = "Copied.";
   } catch {
+    const details = source.closest("details");
+    if (details) details.open = true;
     getSelection().selectAllChildren(source);
     result.className = "result bad";
     result.textContent = "This window may not copy. The text is selected now, so press Ctrl+C.";

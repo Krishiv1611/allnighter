@@ -96,5 +96,4 @@ find("submitted-undo").addEventListener("click", () => act("submitted", { undo: 
 find("copy-submission").addEventListener("click", async () => {
   const result = find("copy-result");
   await copyText(find("submission"), result);
-  if (result.classList.contains("bad")) find("submission").closest("details").open = true; // the text is selected, so the person has to see it
 });

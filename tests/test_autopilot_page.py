@@ -79,7 +79,10 @@ def test_the_card_has_one_main_button_that_fits(project, worker, real_page):  # 
     assert look({}, limit) == ["Change the limit"] and "Today's limit" in page.locator("#now-text").inner_text()
     assert look({}, {"on": True, "state": "paused", "text": "It tries again at 14:30."}) == ["Try it now"]
     failed = {"name": "step", "step": "", "started": 1, "ended": 2, "result": "failed", "lines": ["You've hit your session limit."], "doing": "", "can_ask": False}
-    assert look({"job": failed}) == ["Start Autopilot"] and "session limit. Try again when" in page.locator("#now-text").inner_text()
+    for available, advice in ((["claude"], "Try again when"), (["claude", "antigravity"], "Choose another agent")):
+        agents = page.evaluate("ids => before.agents.map(agent => ({...agent, here: ids.includes(agent.id)}))", available)
+        assert look({"job": failed, "agents": agents}) == ["Start Autopilot"]
+        assert f"session limit. {advice}" in page.locator("#now-text").inner_text()
 
 
 def test_only_this_step_stands_in_the_menu(project, worker, real_page):  # noqa: F811
@@ -181,13 +184,14 @@ def test_a_task_comes_next_and_all_are_shared_out(project, real_page):  # noqa: 
 def test_the_page_shows_where_the_tokens_went(project, real_page):  # noqa: F811
     page = real_page
     page.go("activity")
-    page.get_by_text("No agent has worked here yet").wait_for()
+    page.locator("#tokens-today .number").first.wait_for()
+    assert not page.locator("#days li").count()
     note_session(project, "build", "claude", 30_000, 4, "Main path", "It <b>works</b>")
     note_session(project, "test-user", "claude", 10_000, 0.4, "", "Nothing found", result="nothing")
     page.evaluate("refresh()")
-    page.locator("#session-rows tr").nth(1).wait_for()
-    assert "40k" in page.locator("#tiles").inner_text() and "25%" in page.locator("#tiles").inner_text()
-    rows = page.locator("#session-rows").inner_text()
+    page.locator("#feed li", has_text="No change").wait_for()
+    assert "40k" in page.locator("#days").inner_text() and "25%" in page.locator("#days").inner_text()
+    rows = page.locator("#feed").inner_text()
     assert "It <b>works</b>" in rows and "No change" in rows and "under 1 min" in rows and "test-user" not in rows
     page.locator("#days li").last.focus()
     assert "40,000 new tokens" in page.locator("#days").inner_text()
@@ -198,8 +202,14 @@ def test_no_page_scrolls_sideways_on_a_phone(project, real_page):  # noqa: F811
     page = real_page
     note_session(project, "build", "claude", 30_000, 4, "Main path", "It works")
     page.set_viewport_size({"width": 390, "height": 844})
+    long_idea = "A" * 1000 + " at the end"
+    change_plan(page, lambda plan: plan["idea"].update(one_line=long_idea))
     for name in ("tonight", "build", "team", "agents", "activity"):
         page.go(name)
         page.wait_for_function("!document.body.classList.contains('loading')")
         page.wait_for_timeout(150)
         assert page.evaluate("document.documentElement.scrollWidth") <= 390, name
+        if name == "tonight":
+            assert page.locator("#now-title").bounding_box()["y"] < 844
+            page.get_by_role("link", name="Read the idea").click()
+            page.locator("#page-idea .lead", has_text=long_idea).wait_for()

@@ -203,6 +203,8 @@ def test_a_person_chooses_a_voice_and_reads_a_scene_aloud(project):
             page, errors = browser.new_page(), []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}/#/video")
+            page.get_by_label("More on the page Video").click()
+            page.get_by_role("button", name="Choose a voice").click()
             page.locator("#voice").select_option(AVA)
             wait_for(lambda: get(project, "voice") == AVA)
             page.get_by_text("Use your own voice instead").click()
@@ -214,6 +216,8 @@ def test_a_person_chooses_a_voice_and_reads_a_scene_aloud(project):
             assert page.get_by_label("Your recording").count() == 1
             assert page.get_by_role("button", name="Record", exact=True).is_enabled()  # the other scene
             page.reload()
+            page.get_by_label("More on the page Video").click()
+            page.get_by_role("button", name="Choose a voice").click()
             page.locator("#voice optgroup").first.wait_for(state="attached")
             wait_for(lambda: page.locator("#voice").input_value() == AVA)
             assert errors == []

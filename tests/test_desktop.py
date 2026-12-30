@@ -254,13 +254,16 @@ def test_a_click_opens_a_project_and_leads_back(start, tmp_path):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{start.app.state.port}")
             page.get_by_text("Test Hack").wait_for()
-            assert page.locator("h2").all_inner_texts()[:2] == ["Your projects", "A friend invited you?"]
+            assert page.locator("h1").inner_text() == "Your projects"
+            page.get_by_role("button", name="New project").click()
+            assert page.get_by_role("button", name="Join my team").is_visible()
+            page.get_by_role("button", name="New hackathon").click()
             page.set_viewport_size({"width": 1280, "height": 400})
             page.route("**/api/start/new", lambda route: route.fulfill(status=400, json={"detail": "This name is taken."}))
             page.get_by_label("What is it called?").fill("Kiro")
             page.get_by_role("button", name="Start this hackathon").click()
             page.get_by_text("This name is taken.").wait_for()
-            assert 0 <= page.locator("#open-result").bounding_box()["y"] < 400, "nobody saw it, because it stood outside of the window"
+            assert 0 <= page.get_by_text("This name is taken.").bounding_box()["y"] < 400, "nobody saw it, because it stood outside of the window"
             names = {
                 "https://kiro-hack.devpost.com/rules": "Kiro Hack", "https://lablab.ai/event/night-of-agents": "Night Of Agents", "www.kiro.dev/hackathon": "Kiro",
                 "https://events.mlh.io/events/123-menu-hacks": "123 Menu Hacks", "Kiro 2.0": "Kiro 2.0",
@@ -275,12 +278,12 @@ def test_a_click_opens_a_project_and_leads_back(start, tmp_path):
             page.keyboard.press("Enter")
             page.wait_for_url(f"{address}&link=https%3A%2F%2Fkiro-hack.devpost.com%2Frules")
             assert sent == ["Kiro Hack"], "Enter right after the link works too"
-            page.get_by_role("button", name="Open", exact=True).click()
+            page.get_by_role("button", name=f"Open: {tmp_path.name}", exact=True).click()
             page.locator("#hack-name", has_text="Test Hack").wait_for()
             page.goto(f"{page.url.split('#')[0].split('&')[0]}&link=https%3A%2F%2Fkiro.dev%2Frules")
             page.locator("#hack-name", has_text="Test Hack").wait_for()
             assert page.locator("#links").input_value() == "https://kiro.dev/rules"
-            page.get_by_role("link", name="All projects").click()
+            page.get_by_role("link", name="Projects", exact=True).click()
             page.get_by_role("button", name="Go back to it").wait_for()
             assert errors == []
     finally:

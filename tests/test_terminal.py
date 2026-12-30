@@ -168,7 +168,7 @@ def test_the_terminal_in_a_real_browser(project, agent, real_page):  # noqa: F81
     """Type, reload the page, and go on."""
     page = real_page
     page.go("agents")
-    page.locator("#agents").get_by_role("button", name="Open", exact=True).first.click()
+    page.locator("#agents").get_by_role("button", name="Open Claude Code", exact=True).first.click()
     screen = page.locator("#terminal-screen .xterm-rows")
     page.locator(".xterm-rows", has_text="ready").wait_for()
     page.keyboard.type("hello there")

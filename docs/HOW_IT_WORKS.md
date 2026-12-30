@@ -297,10 +297,13 @@ build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> ju
 
 The page is plain HTML, CSS and JavaScript in `allnighter/static/`, without a build step:
 
-- `pages.js`: the list of all pages, their texts, and when a stage is done. Start here to change a page.
-- `base.js`: small helpers for all parts, such as the page's own windows (`askPerson`, `tellPerson`), long lists (`shorten`) and readable numbers.
-- `pilot.js` is the switch Autopilot and the first steps of a new project, and `activity.js` the page Activity.
-- `plan.js` (rules, research, tasks and team), `idea.js` (the ideas), `results.js` (from the check to the submission) and `work.js` (the agents) fill the pages.
+- `pages.js` defines the top tabs, their subpages and the page headers. Each page registers extra actions in `PAGE_MENUS`. The profile menu links to Settings and saves the choice of light or dark mode.
+- `base.js` supplies shared menus, dialogs, forms, notifications and helpers for redrawing a list without losing focus.
+- `plan.js`, `first.js` and `pilot.js` handle Overview, setup and Autopilot. `job.js` shows running work in the bottom bar.
+- `rules.js`, `research.js` and `idea.js` fill the Plan tab. `tasks.js` opens a task beside the list and keeps its ID in the URL.
+- `tests.js`, `proof.js` and `rank.js` fill Check. `video.js`, `voice.js` and `entry.js` handle Submit. They share helpers in `results.js`.
+- `team.js`, `work.js` and `activity.js` handle People, Agents and Activity. `models.js` controls Settings.
+- `talk.js` and `chat.js` share one conversation between the Chat page and the Ask panel. `live_steps.py` reads streamed agent events. `talk_changes.py` compares Git snapshots and checks whether Undo would overwrite other work.
 - `app.js` shows one page at a time, and asks `plan_page.py` for the newest data every 4 seconds.
 - `icons.svg`: one line icon for each page. `style.css` has the few colours at its top.
 - `start.html` and `start.js` are the first page of the Windows app.

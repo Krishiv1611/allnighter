@@ -48,6 +48,7 @@ function makeCriterion({ name, means, weight }, sum) {
 }
 
 function showRules() {
+  find("judges-link").hidden = !plan.winners?.judges;
   const { brief } = plan;
   find("rules-block").hidden = !brief;
   find("rules-empty").hidden = Boolean(brief);
@@ -113,6 +114,11 @@ function makeSponsor(item) {
 }
 
 // ---------- What people need less often ----------
+
+find("judges-link").querySelector("a").addEventListener("click", (event) => {
+  event.preventDefault();
+  showWhoJudges();
+});
 
 function showWhoJudges() {
   goTo("research", () => {

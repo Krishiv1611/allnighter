@@ -39,7 +39,7 @@ def find_steps_file(project, name):
 def clean_text(text, is_end=False):
     """Without keys, and not too long. is_end: the end says the most, as in the output of a test."""
     text = text[-10 * MOST_TEXT:] if is_end else text[:10 * MOST_TEXT]
-    text = hide_secrets(NOISE.sub("", text)).strip("\n")  # before it is cut, because half a key doesn't look like one
+    text = hide_secrets(NOISE.sub("", text), raw_output=is_end).strip("\n")  # before it is cut, because half a key doesn't look like one
     if len(text) <= MOST_TEXT:
         return text
     return "...\n" + text[-MOST_TEXT:] if is_end else text[:MOST_TEXT] + "\n..."

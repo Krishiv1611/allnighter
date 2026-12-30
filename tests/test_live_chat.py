@@ -6,6 +6,7 @@ import pytest
 
 from allnighter import autopilot, live_steps, talk
 from allnighter.board import get
+from allnighter.git_tools import git
 from allnighter.live_steps import MOST_LINES, MOST_TEXT, StepsFile, read_steps
 from tests.helpers import run_git
 from tests.test_plan_page import FakeWorker, open_app, press, project, real_page, worker  # noqa: F401 (fixtures)
@@ -110,6 +111,12 @@ def test_steps_hold_no_keys_and_are_not_too_long(repository):
     assert KEY not in text and "hello" not in text
 
 
+def test_command_output_can_run_straight_into_a_key():
+    token = "ghp_" + "A9" * 16
+    assert live_steps.clean_text("progress" + token, is_end=True) == "progress[hidden]"
+    assert live_steps.clean_text("task-management-dashboard") == "task-management-dashboard"
+
+
 def test_the_page_gets_only_what_is_new(repository, agent_does):
     app = open_app(repository)
     message = talk.say(repository, "hi")
@@ -159,7 +166,8 @@ def test_undo_takes_back_exactly_what_the_message_changed(repository, agent_does
 def test_undo_is_a_commit_if_the_change_was_one(repository, agent_does):
     message = do(repository, agent_does, lambda steps: (edit(steps, repository, "two", "TWO"), run_git(repository, "commit", "-qam", "agent")))
     assert "saved as a commit" in talk.undo_message(repository, message)
-    assert run_git(repository, "log", "-1", "--format=%s").strip() == "Undo: Change it" and run_git(repository, "status", "--porcelain").strip() == ""
+    assert git(repository, "log", "-1", "--format=%s") == "Undo: Change it"
+    assert git(repository, "status", "--porcelain") == ""
 
 
 def test_nothing_is_undone_if_newer_work_could_be_lost(repository, agent_does):

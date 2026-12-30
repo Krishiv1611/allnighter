@@ -222,13 +222,13 @@ def test_big_numbers_and_far_days_are_readable(project, worker, real_page):  # n
 def test_a_tick_means_that_the_stage_is_done(real_page):  # noqa: F811
     """Submit had one without a video and with a broken check, and Proof with 1 of 2 claims verified."""
     page = real_page
-    page.go("submit")
-    page.locator("#submission").wait_for()
+    page.go("tonight")
+    page.locator("#lid a").first.wait_for(state="attached")
 
     def look(name, step="done", part="done", **changes):
         return page.evaluate("""([name, changes]) => {
             showEverything({ ...structuredClone(plan), ...changes });
-            return [describeStage(name)[0], document.querySelector(`#pages [data-stage=${name}]`).classList.contains("earned")];
+            return [describeStage(name)[0], document.querySelector(`#lid a[href="#/${name}"]`).textContent.includes("(done)")];
         }""", [name, {"step": step, "part": part, **changes}])
 
     video, passed, good = {"seconds": 171, "person": "me"}, {"problems": [], "passed": ["the tests"], "skipped": [], "tested": True, "is_old": False}, {"problems": [], "is_old": False}
@@ -311,7 +311,8 @@ def test_a_form_shows_why_it_did_not_work(real_page):  # noqa: F811
     page = real_page
     page.route("**/api/plan/note", lambda route: route.fulfill(status=400, json={"detail": "Write what you decided."}))
     page.go("team")
-    field = page.get_by_label("Every agent of the team hears this")
+    page.get_by_role("button", name="Add a decision").click()
+    field = page.get_by_label("What did you decide?")
     field.fill("Use blue")
     size = {"width": 1280, "height": int(field.bounding_box()["y"] + field.bounding_box()["height"]) + 4}
     page.set_viewport_size(size)  # the field is the last thing in the window
@@ -368,6 +369,7 @@ def test_a_refused_link_shows_the_way_out(project, worker, real_page):  # noqa: 
     assert page.locator("#read-own").is_visible(), "and whoever has an idea already reads where to say it"
     put(project, "handover", {"text": "", "files": 4})
     page.go("idea")
+    page.get_by_role("button", name="Describe your idea").click()
     page.get_by_label("Your idea, in your own words").wait_for(), "code alone doesn't say what we want"
 
 
@@ -412,7 +414,7 @@ def test_the_link_that_judges_open_is_asked_for_when_the_project_goes_online(pro
     put(project, "demo", {"url": "http://localhost:3000", "steps": [{"click": "Go"}]})
     page = real_page
     page.go("check")
-    page.get_by_text("So far the project works only on a laptop: http://localhost:3000").wait_for()
+    page.get_by_text("Not online yet. So far it runs only on a laptop: http://localhost:3000").wait_for()
     page.go("tonight")
     page.locator("#waiting li", has_text="Put the app online").get_by_role("link").click()
     row = page.locator("#task-list .task button", has_text="Put the app online")
@@ -456,9 +458,11 @@ def test_nobody_confirms_what_they_cannot_see(project, real_page):  # noqa: F811
     rows = page.locator("#evidence > li")
     rows.nth(3).wait_for()
     row = {number: rows.filter(has_text=f"Claim {number}") for number in range(4)}
+    row[0].get_by_role("button", name="Confirm").click()
     page.wait_for_function("document.querySelector('.proof-picture img')?.naturalWidth === 1")
-    assert row[0].get_by_role("button", name="I looked at it, and it shows this").count() == 1
-    assert row[1].get_by_role("link", name="Open it").count() == 1
+    assert page.get_by_role("button", name="Yes, it shows this").is_visible()
+    answer(page, "Cancel")
+    assert row[1].get_by_role("link", name="docs/words.html").count() == 1
     for number in (2, 3):
         assert row[number].get_by_role("button").count() == 0 and "isn't on this laptop yet" in row[number].inner_text()
     ask = lambda name: page.request.get(page.url.split("#")[0] + f"api/proof/{name}")
@@ -481,26 +485,32 @@ def test_buttons_that_can_only_fail_are_off(project, real_page):  # noqa: F811
     page = real_page
     put(project, "rivals", [{"name": "a/b", "stars": 1, "pushed": "x", "sure": "listed"}])
     page.go("video")
-    page.locator("#video-text", has_text="First an agent writes the story").wait_for()
-    assert page.locator("#start-video").is_disabled() and page.locator("#start-preview").is_disabled()
+    page.locator("#video-blank", has_text="finish the tasks first").wait_for()
+    assert page.locator("#start-video").is_hidden()
+    page.get_by_label("More on the page Video").click()
+    assert not page.get_by_role("button", name="Make preview pictures").count()
+    page.keyboard.press("Escape")
     page.go("rank")
-    page.locator("#rank-text", has_text="your project has none yet").wait_for()
-    assert page.locator("#start-rank").is_disabled()
+    page.locator("#rank-blank", has_text="your project has none yet").wait_for()
+    assert page.locator("#start-rank").is_hidden()
     (project / "README.md").write_text("# Menu Guard")
     folder = project / ".allnighter" / "video"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "story.json").write_text('{"scenes": [{"say": "Hello"}]}')
     page.evaluate("refresh()")
-    page.locator("#rank-text", has_text="Start it here").wait_for()
+    page.locator("#start-rank").wait_for()
     assert page.locator("#start-rank").is_enabled()
     page.go("video")
-    page.wait_for_function("!document.querySelector('#start-video').disabled")
+    page.locator("#start-video").wait_for()
+    assert page.locator("#start-video").is_enabled()
+    page.get_by_label("More on the page Video").click()
+    page.get_by_role("button", name="Make preview pictures").wait_for()
 
 
 def test_the_next_task_has_a_name_and_says_what_a_teammate_left(project, real_page):  # noqa: F811
     page = real_page
     page.go("build")
-    page.locator("#now-title", has_text="Build next: Main path").wait_for()
+    page.locator(".task", has_text="Main path").get_by_text("Next", exact=True).wait_for()
 
     def leave(plan):
         plan["together"]["teammates"] = [{
@@ -509,7 +519,9 @@ def test_the_next_task_has_a_name_and_says_what_a_teammate_left(project, real_pa
 
     change_plan(page, leave)
     page.evaluate("refresh()")
-    row = page.locator(".task", has_text="meera began this and stopped 50 min ago. Whoever takes it starts from that work.")
+    page.locator(".task", has_text="meera began this and stopped").get_by_role("button").click()
+    row = page.locator("#task-panel", has_text="meera began this and stopped 50 min ago.")
+    assert "Whoever takes it starts from that work." in row.inner_text()
     row.get_by_role("button", name="Go on with it").click()
     assert "Go on with meera's work: Main path?" in answer(page, "Cancel")
 
@@ -621,6 +633,7 @@ def test_the_judges_are_one_click_from_the_rules_and_named_beside_the_idea(proje
     page.get_by_role("link", name="Who judges, and what they care about").click()
     page.wait_for_function("document.activeElement.id === 'judges'")
     page.go("idea")
+    page.locator("#chosen-more summary").click()
     page.locator("#chosen-facts", has_text="Dr. Nair cares about whether a parent can use it alone at night").wait_for()
 
 
@@ -660,11 +673,11 @@ def test_every_page_says_that_nobody_handed_in_the_entry_until_somebody_did(proj
     page.go("research")
     page.reload()
     page.locator("#hand-in").wait_for()
-    assert re.match(r"Only \d+ min left, and nobody has said that the entry is handed in", page.locator("#hand-in").inner_text())
-    page.get_by_role("link", name="Say that it's done").click()
-    page.get_by_role("button", name="Yes, it's handed in").click()
+    assert re.match(r"Only \d+ min left, and nobody has said that the entry is submitted", page.locator("#hand-in").inner_text())
+    page.get_by_role("link", name="I have submitted it").click()
+    page.get_by_role("button", name="Yes, it's submitted").click()
     page.locator("#submitted-undo").wait_for()
-    assert page.locator("#hand-in").is_hidden() and page.locator("#submitted-text").inner_text().startswith("Yes. You said so")
+    assert page.locator("#hand-in").is_hidden() and page.locator("#submitted-text").inner_text().startswith("You said so")
     page.locator("#submitted-undo").click()
     page.locator("#hand-in").wait_for()
 
@@ -692,8 +705,14 @@ def test_before_the_start_a_person_can_say_that_code_is_allowed(project, real_pa
     assert get(project, "early_allowed") is True and "Slides <b>for round 1</b>" in page.locator("body").inner_html().replace("&lt;", "<").replace("&gt;", ">")
 
 
-def test_the_app_is_dark_whatever_windows_is_set_to(project, real_page):
-    real_page.go("tonight")
-    for scheme in ("light", "dark"):
-        real_page.emulate_media(color_scheme=scheme)
-        assert real_page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--page') + getComputedStyle(document.documentElement).colorScheme") == "#16141ddark", scheme
+def test_light_is_default_and_the_chosen_look_survives_reload(real_page):
+    page = real_page
+    page.emulate_media(color_scheme="dark")
+    page.go("settings")
+    scheme = "getComputedStyle(document.documentElement).colorScheme"
+    assert page.evaluate(scheme) == "light"
+    for theme, system in (("dark", "light"), ("light", "dark")):
+        page.emulate_media(color_scheme=system)
+        page.locator("#themes").get_by_role("button", name=theme.title()).click()
+        page.reload()
+        assert page.evaluate(scheme) == theme

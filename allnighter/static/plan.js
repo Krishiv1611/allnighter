@@ -107,7 +107,12 @@ function showTime() {
   find("time-left").textContent = brief ? describeLeft(brief.deadline_time) : "Start with your hackathon";
   find("side-left").textContent = brief ? describeLeft(brief.deadline_time) : "";
   find("hack-name").textContent = brief ? `${brief.name}, submit by ${formatDay(brief.deadline_time)}` : "";
-  find("hack-idea").textContent = idea ? `${idea.name}: ${idea.one_line}` : brief ? "No idea chosen yet." : "";
+  const summary = idea ? `${idea.name}: ${idea.one_line}` : brief ? "No idea chosen yet." : "";
+  redraw("hack-idea", summary, () => {
+    if (summary.length <= 180) return [summary];
+    const link = Object.assign(makeElement("a", "", "Read the idea"), { href: "#/idea" });
+    return [`${Array.from(summary).slice(0, 160).join("").trimEnd()}… `, link];
+  });
   if (!brief) return;
   for (const [name, value] of [["--now", getPlace(Date.now() / 1000)], ["--freeze", getPlace(brief.freeze_time)]]) find("night").style.setProperty(name, value);
   const untilTheEnd = brief.freeze_time >= brief.deadline_time;
