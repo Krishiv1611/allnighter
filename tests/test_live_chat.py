@@ -255,6 +255,25 @@ def test_the_list_of_files_has_none_that_git_ignores_or_that_hold_keys(repositor
 
 # ---------- In a browser ----------
 
+def test_a_message_right_after_a_command_is_sent(project, real_page, monkeypatch):  # noqa: F811
+    """Enter did nothing until the page had its new data, and the message stayed in the field."""
+    monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)
+    page, waiting = real_page, []
+    page.go("chat")
+    page.get_by_text("What should we build next?").wait_for()
+    page.route("**/api/plan/start", lambda route: route.fulfill(json={"saved": True, "said": ""}))
+    page.route("**/api/plan", waiting.append)  # the new data never comes
+    field = page.get_by_label("What do you want?")
+    field.fill("/test")
+    page.get_by_role("option", name="/test Run all tests").wait_for()
+    field.press("Enter")
+    page.wait_for_function("find('talk-text').value === ''")
+    field.fill("And look at the menu")
+    with page.expect_response("**/api/plan/talk", timeout=5000):
+        field.press("Enter")
+    assert [message["text"] for message in talk.list_messages(project)] == ["And look at the menu"]
+
+
 def test_the_chat_in_a_real_browser(project, real_page, monkeypatch):  # noqa: F811
     """One set of parts for the page and the panel, live steps, commands, and words that never run as HTML."""
     monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)

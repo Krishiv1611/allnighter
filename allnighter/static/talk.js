@@ -222,7 +222,7 @@ connectForm("talk-form", "plan/talk", async (fields) => {
   }
   if (!(name in COMMANDS)) return makeTalkData(text, talkMode);
   find("talk-form").reset();
-  await runCommand(name, more);
+  runCommand(name, more); // not waited for, because Enter does nothing until this function has ended
   return null;
 });
 find("talk-form").addEventListener("reset", () => setTimeout(() => { // the field is empty only after this event
