@@ -160,7 +160,6 @@ function showPlace(shown) {
     if (tab?.pages === pages) link.setAttribute("aria-current", "true");
     else link.removeAttribute("aria-current");
   }
-  find("pages").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); // on a phone the row is longer than the screen
   const pages = tab?.pages.length > 1 ? tab.pages : [];
   find("subpages").hidden = !pages.length;
   find("subpages").setAttribute("aria-label", tab ? `Pages of ${tab.name}` : "");

@@ -115,7 +115,7 @@ function makeProjectLink(name) {
 
 async function startSearch(data) {
   await act("start", data);
-  if (isJobRunning()) find("job").focus(); // "Stop" is one Tab away
+  if (isJobRunning()) find("job").focus({ preventScroll: true }); // "Stop" is one Tab away
 }
 
 function searchGitHub() {

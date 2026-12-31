@@ -118,7 +118,7 @@ function hideTerminal() {
   sessionStorage.removeItem("terminal");
   find("terminal").hidden = true;
   showTerminals();
-  if (!find("terminal-show").hidden) find("terminal-show").focus();
+  if (!find("terminal-show").hidden) find("terminal-show").focus({ preventScroll: true });
 }
 
 async function endTerminal() {

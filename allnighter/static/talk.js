@@ -343,7 +343,7 @@ function openTalk(isOpen) {
   find("talk").hidden = !isOpen;
   find("talk-open").setAttribute("aria-expanded", isOpen);
   if (plan) showTalk();
-  if (!isOpen) return find("talk-open").focus();
+  if (!isOpen) return find("talk-open").focus({ preventScroll: true });
   growField();
   find("talk-text").focus();
 }

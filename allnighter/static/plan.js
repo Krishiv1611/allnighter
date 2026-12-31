@@ -420,7 +420,7 @@ async function startFrom(button, result, makeData) {
   }
   await refresh();
   const active = document.activeElement;
-  if (isJobRunning() && (active === document.body || active === button)) find("job").focus(); // the button is off now, and "Stop" is one Tab away
+  if (isJobRunning() && (active === document.body || active === button)) find("job").focus({ preventScroll: true }); // the button is off now, and "Stop" is one Tab away
 }
 
 function connectStart(buttonId, resultId, makeData) {

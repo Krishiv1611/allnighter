@@ -191,7 +191,7 @@ function closeMenu() {
   if (!menu) return;
   const hadFocus = menu.contains(document.activeElement);
   menu.hidePopover();
-  if (hadFocus) menu.opener.focus();
+  if (hadFocus) menu.opener.focus({ preventScroll: true });
 }
 
 document.addEventListener("keydown", (event) => {

@@ -543,8 +543,10 @@ def test_the_keyboard_reaches_the_content_and_stays_there(worker, real_page):  #
     page.route("**/api/plan/start", lambda route: (setattr(worker, "job", {"name": "step", "step": "build", "started": time.time(), "ended": None, "result": ""}), route.fulfill(json={"saved": True, "said": ""})))
     page.get_by_role("button", name="More for this step").focus()
     page.keyboard.press("Enter")
+    before = page.evaluate("scrollY")
     page.keyboard.press("Enter")  # the first row: only this step
     page.wait_for_function("document.activeElement.id === 'job'")
+    assert page.evaluate("scrollY") == before, "the bar is always in view, so the page needn't move"
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.id") == "job-watch"
     page.keyboard.press("Tab")

@@ -76,7 +76,7 @@ function showLog(isShown) {
   log.hidden = !isShown;
   if (!isShown) return;
   log.scrollTop = log.scrollHeight;
-  log.focus();
+  log.focus({ preventScroll: true });
 }
 
 const jobMore = makeMore("More about what runs", () => [

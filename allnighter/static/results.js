@@ -65,7 +65,7 @@ async function startWork(what) {
   }
   await refresh();
   if (problem) tellPerson(problem);
-  else if (isJobRunning()) find("job").focus();
+  else if (isJobRunning()) find("job").focus({ preventScroll: true });
 }
 
 // ---------- What an agent found that looked at the project ----------

@@ -237,3 +237,47 @@ def test_long_task_title_shows_one_line_and_keeps_all_text(calm_page):
     assert row_title.evaluate("el => getComputedStyle(el).webkitLineClamp") == "1"
     row_title.click()
     assert calm_page.locator("#task-name").inner_text() == long_title.strip()
+
+
+def test_no_page_moves_while_somebody_reads_it(calm_page):
+    """Every refresh moved the page up by the height of the top bar, because the tab was scrolled into view."""
+    calm_page.set_viewport_size({"width": 1280, "height": 320})  # so low that each page is longer than the window
+    moved = {}
+    for name in PAGES:
+        calm_page.go(name)
+        calm_page.wait_for_function("(name) => document.body.dataset.page === name && !document.body.classList.contains('loading')", arg=name)
+        before, after = calm_page.evaluate("""async () => {
+            await refresh();
+            scrollTo(0, 200);
+            const before = scrollY;
+            await refresh();
+            await refresh();
+            return [before, scrollY];
+        }""")
+        assert before > 0, f"{name} is too short to say anything"
+        if after != before:
+            moved[name] = after - before
+    assert moved == {}
+
+
+def test_the_page_stays_when_something_in_a_fixed_bar_is_selected(calm_page):
+    calm_page.set_viewport_size({"width": 1280, "height": 500})
+    calm_page.go("build")
+    calm_page.wait_for_function("document.body.dataset.page === 'build' && !document.body.classList.contains('loading')")
+    calm_page.evaluate("scrollTo(0, 300)")
+    assert calm_page.evaluate("scrollY") == 300
+
+    def click(name):
+        box = calm_page.locator(name).bounding_box()  # locator.click() scrolls by itself first
+        calm_page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    click("#talk-open")
+    calm_page.locator("#talk-close").wait_for()
+    click("#talk-close")
+    assert calm_page.evaluate("[document.activeElement.id, scrollY]") == ["talk-open", 300]
+
+    click("#me")
+    calm_page.locator("#open-menu").wait_for()
+    calm_page.keyboard.press("Escape")
+    calm_page.wait_for_function("document.activeElement.id === 'me'")
+    assert calm_page.evaluate("scrollY") == 300
