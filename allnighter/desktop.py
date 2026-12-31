@@ -257,16 +257,15 @@ def copy_project(link):
 def create_start_app():
     from fastapi import Body, Depends, FastAPI, HTTPException
     from fastapi.responses import FileResponse
-    from fastapi.staticfiles import StaticFiles
     from starlette.middleware.trustedhost import TrustedHostMiddleware
 
     from allnighter.people import read_usual_team
     from allnighter.setup_project import read_projects, remember_project
-    from allnighter.web import STATIC_FOLDER, check_our_page
+    from allnighter.web import ASK_FIRST, STATIC_FOLDER, FreshFiles, check_our_page
 
     app = FastAPI(title="Allnighter")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
-    app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
+    app.mount("/static", FreshFiles(directory=STATIC_FOLDER), name="static")
     actions = {
         "new": lambda data: start_hackathon(str(data["name"]), str(data.get("repository", "")), data.get("on_github") is True, str(data.get("friends", "")), app.state.port),
         "pick": lambda data: {"folder": pick_folder("Choose your project's folder")},
@@ -279,7 +278,7 @@ def create_start_app():
 
     @app.get("/")
     def show_page():
-        return FileResponse(STATIC_FOLDER / "start.html")
+        return FileResponse(STATIC_FOLDER / "start.html", headers=ASK_FIRST)
 
     @app.get("/api/start")
     def show_start():
@@ -319,6 +318,7 @@ def open_window(address):
     """A browser window without tabs. Its own profile keeps it apart from the person's browser, so this program ends when it closes."""
     return subprocess.Popen([
         find_browser(), f"--app={address}", f"--user-data-dir={HOME / 'window'}", "--window-size=1360,900",
+        f"--disk-cache-dir={HOME / 'window' / 'pages'}",  # not where 0.10.1 and older saved their pages, because Edge would go on showing those
         "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-sync",
     ])
 

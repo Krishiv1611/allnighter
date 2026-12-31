@@ -193,6 +193,15 @@ def test_the_app_opens_again_while_the_last_window_still_closes(tmp_path, monkey
     assert "in a minute" in opened[2], "nobody waits for ever without a word"
 
 
+def test_the_window_does_not_use_pages_that_an_older_version_saved(tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(desktop, "HOME", tmp_path)
+    monkeypatch.setattr(desktop, "find_browser", lambda: "msedge.exe")
+    monkeypatch.setattr(desktop.subprocess, "Popen", started.append)
+    desktop.open_window("http://127.0.0.1:8764")
+    assert f"--disk-cache-dir={tmp_path / 'window' / 'pages'}" in started[0] and "--app=http://127.0.0.1:8764" in started[0]
+
+
 def test_other_websites_cannot_press_the_buttons(start):
     assert start.post("/api/start/install", json={"tool": "git"}, headers={"X-Allnighter": ""}).status_code == 403
     assert start.get("/api/start", headers={"Host": "evil.example"}).status_code == 400

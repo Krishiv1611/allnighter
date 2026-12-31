@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from allnighter.code_version import get_code_version
+from allnighter.desktop import create_start_app
 from allnighter.room_state import write_room
 from allnighter.setup_project import turn_on
 from allnighter.team_sync import allnighter_file, write_json
@@ -28,6 +29,16 @@ def test_the_page_opens(browser):
     page = browser.get("/")
     assert page.status_code == 200
     assert "Allnighter" in page.text
+
+
+def test_the_browser_asks_for_new_files_after_an_update(browser):
+    """0.10.1 was installed, and the window still ran the pages of 0.10.0 out of its own memory."""
+    for app in (browser, TestClient(create_start_app(), base_url="http://127.0.0.1")):
+        for address in ("/", "/static/base.js", "/static/style.css"):
+            page = app.get(address)
+            assert page.status_code == 200 and page.headers["cache-control"] == "no-cache", address
+        unchanged = app.get("/static/style.css", headers={"If-None-Match": page.headers["etag"]})
+        assert unchanged.status_code == 304 and unchanged.headers["cache-control"] == "no-cache", "asking costs next to nothing"
 
 
 def test_the_page_works_before_anything_is_recorded(browser):

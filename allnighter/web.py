@@ -40,6 +40,7 @@ from allnighter.shared_keys import receive_keys
 from allnighter.team_sync import fetch_everything, has_unsaved_changes, read_state, read_team, start_saving
 
 STATIC_FOLDER = Path(__file__).parent / "static"
+ASK_FIRST = {"Cache-Control": "no-cache"}  # the browser asks each time if a file has changed. Without this it kept the old pages after an update
 THIS_COMPUTER = "127.0.0.1"
 MAX_TIMELINE = 200
 MAX_TASKS = 20
@@ -133,6 +134,13 @@ def describe_project(project, task_id=None):
 
 # ---------- The server ----------
 
+class FreshFiles(StaticFiles):
+    def file_response(self, *given, **more):
+        response = super().file_response(*given, **more)
+        response.headers.update(ASK_FIRST)
+        return response
+
+
 def check_our_page(x_allnighter: str = Header(default="")):
     """Browsers don't let other websites add this header, so they can't press our buttons."""
     if x_allnighter != "1":
@@ -144,12 +152,12 @@ def create_app(project, worker=None, pilot=None):
     worker = worker or Worker(project)
     # Refuse requests that reach us through another website's address.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[THIS_COMPUTER, "localhost"])
-    app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
+    app.mount("/static", FreshFiles(directory=STATIC_FOLDER), name="static")
     our_page_only = [Depends(check_our_page)]
 
     @app.get("/")
     def show_page():
-        return FileResponse(STATIC_FOLDER / "index.html")
+        return FileResponse(STATIC_FOLDER / "index.html", headers=ASK_FIRST)
 
     @app.get("/api/project")
     def show_project(task: int | None = None):
