@@ -725,7 +725,7 @@ def test_one_step_that_failed_says_so(project, loop, monkeypatch, capsys):
 def test_one_step_that_worked_ends_with_the_agents_own_words(project, loop, monkeypatch, capsys):
     monkeypatch.chdir(project)
     add_note(project, "x")
-    assert list_waiting(read_board(project), "v1")  # a person has something to do, but that is no result of this step
+    assert any(task.get("by_hand") for task in read_tasks(read_board(project)).values())  # a person has something to do, but that is no result of this step
     loop["agent"] = lambda name: put(project, "demo", 1) or {"tokens": 3, "answer": "The menu check works.", "failed": False, "out_of_usage": False}
     assert main(["run", "--rounds", "1", "--agents", "claude"]) == 0
     assert "The menu check works." in capsys.readouterr().out.strip().splitlines()[-1]

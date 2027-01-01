@@ -42,7 +42,7 @@ def find_online(board):
 
 def answers(address):
     try:
-        httpx.get(address, timeout=10)
+        httpx.get(address, timeout=10, trust_env=not is_local(address))  # a proxy can't reach this laptop
     except NO_ANSWER:
         return False
     return True

@@ -176,9 +176,9 @@ def test_the_page_sends_messages_and_shows_answers(project, monkeypatch):
     started[1][0].job["ended"] = time.time()
     shown = app.get("/api/plan").json()["talk"]
     assert [(message["state"], message["answer"]) for message in shown] == [("answered", "It's in the plan."), ("failed", "You stopped it.")]
-    for _ in range(3):
+    for number in range(3):
         started[0][0].job["ended"] = started[0][0].job["ended"] or time.time()
-        press(app, "talk", text="more")
+        press(app, "talk", text=f"more {number}")
     assert "Wait for one of them" in press(app, "talk", 400, text="too much")["detail"]
 
 

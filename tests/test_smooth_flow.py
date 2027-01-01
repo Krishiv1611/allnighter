@@ -298,3 +298,30 @@ def test_an_agent_hears_first_about_files_that_hold_two_versions(project, monkey
     autopilot.run_agent(project, "claude", set(), "fix", "Fix it")
     assert "First of all" not in asked[0]
     assert "still hold both: shared.py" in asked[1] and asked[1].endswith("Fix it")
+
+
+def test_an_error_is_no_proof_and_the_same_proof_appears_once(project):
+    """A page for judges once said "Confirmed: AttributeError: 'Menu' object has no attribute 'dishes'"."""
+    import sys
+
+    from allnighter.board import list_values
+    from allnighter.evidence import measure
+
+    program = project / "measure.py"
+    program.write_text("print('5 of 5 menus were read right')\nprint(\"AttributeError: 'Menu' object has no attribute 'dishes'\")\n")
+    with pytest.raises(ValueError, match="ended with an error"):
+        measure(project, "5 of 5 menus were read right", [sys.executable, "measure.py"])
+    program.write_text("print('5 of 5 menus were read right, and 0 errors')\n")
+    for _ in range(2):
+        measure(project, "5 of 5 menus were read right", [sys.executable, "measure.py"])
+    (proof,) = list_values(read_board(project), "evidence").values()
+    assert proof["verified"] and "5 of 5" in proof["how"]
+
+
+def test_a_proxy_is_never_asked_for_this_laptop(monkeypatch):
+    from allnighter import own_app
+
+    asked = []
+    monkeypatch.setattr(own_app.httpx, "get", lambda address, **options: asked.append(options["trust_env"]))
+    assert own_app.answers("http://127.0.0.1:8000") and own_app.answers("https://example.org")
+    assert asked == [False, True]

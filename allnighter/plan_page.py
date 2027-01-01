@@ -525,7 +525,8 @@ def start_talk(project, worker, talks, data):
     """Each message gets an agent of its own, so the answer doesn't wait for the step that runs."""
     if sum(not talk.job["ended"] for talk in talks.values()) >= MOST_TALKS:
         raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
-    if any(talk["state"] == "working" and talk["text"] == get_text(data, "text", 30_000) for talk in describe_talk(project, talks)):  # three agents once prepared the same task at the same time
+    working = {message_id for message_id, talk in talks.items() if not talk.job["ended"]}
+    if any(asked["id"] in working and asked["text"] == get_text(data, "text", 30_000) for asked in list_messages(project)):  # three agents once prepared the same task at the same time
         raise ValueError("An agent works on exactly this already. Its answer comes on the page Ask.")
     chat = get_text(data, "chat", 20) if "chat" in data else None
     message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20), get_text(data, "mode", 10) or "do", chat)

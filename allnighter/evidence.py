@@ -54,6 +54,9 @@ RESULT = re.compile(
     r"|runs\b|merged\b|pull requests\b|files\b|documents\b)", re.IGNORECASE)
 
 
+IS_ERROR = re.compile(r"(?:Traceback \(most|[\w.]*(?:Error|Exception)(?::|$))")
+
+
 def find_unproven_numbers(project, *texts):
     """Results in our own words that no recorded proof contains. Only a hint, because "a 3 minute video" is no result."""
     known = "\n".join(f"{item['claim']} {item['how']}" for item in list_values(read_board(project), "evidence").values() if item["verified"] or item.get("attached"))
@@ -231,8 +234,11 @@ def measure_now(project, claim, command, belongs):
             f"The claim says {', '.join(sorted(invented))}, but the program didn't print that. "
             "Use its real result, or let it print every number of the claim."
         )
-    evidence_id = secrets.token_hex(3)
     last = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")
+    if IS_ERROR.match(last):
+        raise ValueError(f"The program ended with an error, although its exit code is 0, so nothing was saved: {hide_secrets(last[:300])}. Repair it, and let its last line say the result.")
+    same = (name for name, item in list_values(read_board(project), "evidence").items() if item.get("measured") and item["claim"] == claim)
+    evidence_id = next(same, "") or secrets.token_hex(3)  # the same claim measured again replaces its old result
     how = f"measured on {time.strftime('%d %B')}: {last[:200]}"
     report = write_report(project, evidence_id, claim, " ".join(command), how, output)
     put(project, f"evidence/{evidence_id}", {"claim": claim, "proof": report, "verified": True, "measured": True, "how": how, "time": time.time(), **belongs})
