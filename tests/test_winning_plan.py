@@ -5,10 +5,12 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
 from allnighter.board import get, put, read_board
+from allnighter.cli import main
 from allnighter.hackathon import (
     NOISE, add_note, add_tasks, ask_about_idea, close_doubt_if_resolved, confirm_for_me, edit_task,
     find_waiting, gap_points, has_flat_rankings, list_gap_points, list_open_tasks,
@@ -77,6 +79,19 @@ def test_b3_plan_step_forbids_sending_and_signing_up():
     text = (Path(__file__).parent.parent / "allnighter" / "steps" / "plan.md").read_text(encoding="utf-8")
     assert "Never send, post, sign up, or submit anything" in text
     assert '"ready"' in text and '"minutes"' in text
+
+
+def test_agents_find_the_people_and_a_person_only_sends(project, monkeypatch):
+    """The plan said "send 5 messages to people you know", and left the finding and the writing to the person."""
+    steps = Path(__file__).parent.parent / "allnighter" / "steps"
+    assert all("allnighter how people" in (steps / f"{name}.md").read_text(encoding="utf-8") for name in ("plan", "evidence", "talk"))
+    assert "Never send anything yourself" in (steps / "people.md").read_text(encoding="utf-8")
+    prepare(project)
+    task_id = add_tasks(project, [{**TASK, "title": "Send 5 messages", "by_hand": True}])[0]
+    monkeypatch.chdir(project)
+    assert main(["task", task_id, "--ready", "Open .allnighter/messages.md. 15 messages are ready."]) == 0
+    task = read_board(project)[f"task/{task_id}"]
+    assert task["ready"].endswith("15 messages are ready.") and task["by_hand"] and task["title"] == "Send 5 messages"
 
 
 # ---------- B4: reminders with fake clock ----------

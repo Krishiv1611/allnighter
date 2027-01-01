@@ -23,6 +23,7 @@ How to change things:
 - Something that you or they found out: allnighter research --add "<what, and where it stands>". Teammates and their agents see it at once.
 - A decision that everybody must follow: allnighter note "..."
 - Leave a step out: allnighter skip <step>. Do it after all: allnighter skip <step> --undo
+- Messages to real people: find the people and write the messages yourself, as in: allnighter how people
 - How a step is done well: allnighter how <read, idea, plan, build, test, evidence, improve, video or submit>
 
 A wish that stays only in your answer is lost. So before you answer, it is done, or it is in the plan.

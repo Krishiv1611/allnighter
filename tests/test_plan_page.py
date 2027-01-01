@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from allnighter import checks, hack_commands, plan_page, web
 from allnighter.board import claim, get, put, read_board, read_rows, say_active
-from allnighter.hackathon import add_note, read_begin, save, take_next
+from allnighter.hackathon import add_tasks, add_note, read_begin, save, take_next
 from allnighter.jobs import Worker
 from allnighter.rival_lists import CLOSED, read_file
 from allnighter.settings import read_settings
@@ -681,6 +681,37 @@ def test_a_copied_gallery_arrives_without_its_code(project, worker):
     path = project / ".allnighter" / "pasted-list.html"
     assert worker.started == [["scan", "--from", str(path)]]
     assert path.read_text(encoding="utf-8") == '<a href="https://devpost.com/software/owl"><b>Owl &amp; Co</b><b>Helps</b><b>nurses</b></a>'
+
+
+def test_a_person_finds_the_prepared_messages_in_every_kind_of_task(project, monkeypatch):
+    monkeypatch.setattr(web, "list_agents", lambda _: ["claude"])
+    pytest.importorskip("playwright")
+    from allnighter.browser import open_browser
+
+    save(project, "brief", BRIEF)
+    put(project, "idea", IDEAS[0])
+    by_hand = {**TASK, "by_hand": True, "person": "me"}
+    add_tasks(project, [{**by_hand, "title": "Send messages", "ready": "15 messages are ready"}, {**by_hand, "title": "Ask 5 cooks", "kind": "evidence", "proof_kind": "users", "ready": "5 pairs are ready"}, {**by_hand, "title": "Nothing yet"}])
+    port = web.find_free_port(8970)
+    server = uvicorn.Server(uvicorn.Config(create_app(project), port=port, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    wait_for(lambda: server.started)
+    try:
+        with open_browser() as browser:
+            page, errors = browser.new_page(), []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{port}/#/build")
+            for title, ready, main_button, prepare in (
+                ("Send messages", "15 messages are ready", "Copy the text", "Let an agent prepare more"), ("Ask 5 cooks", "5 pairs are ready", "Record the proof", "Let an agent prepare more"),
+                ("Nothing yet", "", "Mark as done", "Let an agent prepare it"),
+            ):
+                page.locator(".task button", has_text=title).first.click()
+                page.locator("#task-act", has_text=main_button).wait_for()
+                assert page.locator("#task-act").count() == 1 and page.get_by_role("button", name=prepare).is_visible()
+                assert not ready or page.locator("pre", has_text=ready).is_visible() and page.get_by_role("button", name="Copy the text").is_visible()
+            assert not errors
+    finally:
+        server.should_exit = True
 
 
 def test_a_person_can_click_from_the_idea_to_a_finished_task(project, monkeypatch):

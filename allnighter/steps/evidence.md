@@ -5,6 +5,6 @@ STEP: Choose the proof that would convince these judges.
 3. Write .allnighter/proof.json as described below, and run: allnighter evidence plan .allnighter/proof.json
    Python chooses by the criteria, the time left and how hard each proof is to doubt. The chosen ones are then tasks, so don't choose again yourself.
 4. Tell the user in at most 5 lines what was chosen and why. Name first what needs a person, with the minutes it takes, because asking people takes longest.
-5. Prepare what a person needs: the message to send, the questions to ask, or a page to fill in. Save it in the folder evidence.
+5. Prepare what a person needs: the questions to ask, or a page to fill in. Save it in the folder evidence. If people must be asked, find them and write each one a message yourself: allnighter how people
 
 If the user doesn't want one of them, they can drop it in the app. If they have no time for proof at all: allnighter skip evidence

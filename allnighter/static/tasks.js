@@ -313,6 +313,22 @@ function drawTask(task) {
   redraw("task-more-facts", [task, plan.me], () => listTaskFacts(task));
 }
 
+// What an agent prepared for a person: a link to open, or a text to copy.
+function listReady(task) {
+  if (!task.ready) return [];
+  if (/^https?:\/\//.test(task.ready.trim())) return [Object.assign(makeElement("a", "button main large", "Open the page"), { href: task.ready.trim(), target: "_blank", rel: "noopener noreferrer" })];
+  const box = makeElement("pre", "command-line", task.ready);
+  const status = makeElement("span", "result");
+  const copy = makeButton("Copy the text", () => copyText(box, status), task.proof_kind ? "quiet" : "main large"); // a proof has its own main button
+  if (!task.proof_kind) copy.id = "task-act";
+  return [box, copy, status];
+}
+
+function listPrepare(task) {
+  if (!getChosenAgent()) return [];
+  return [makeButton(task.ready ? "Let an agent prepare more" : "Let an agent prepare it", () => sendMessage(`Prepare everything for the task "${task.title}" (message, form answers, link, or steps) without sending, posting, signing up, or submitting anything. If people must be asked, find the people and write each one a message: allnighter how people. Then save what I need: allnighter task ${task.id} --ready "..."`, "do"), "quiet")];
+}
+
 // At most one main button: what this person can do about the task now. Otherwise a sentence that says who does it, or why nobody can.
 function makeTaskWork(task, state, left) {
   const makeMain = (text, work) => Object.assign(makeButton(text, work, "main large"), { id: "task-act" }), hint = (text) => makeElement("p", "hint", text);
@@ -324,7 +340,7 @@ function makeTaskWork(task, state, left) {
     box.append(wheel, words);
     return [box];
   }
-  if (task.proof_kind && task.by_hand) return [makeMain("Record the proof", () => { location.hash = "#/proof"; }), hint("The task is done when its proof stands on the page Proof.")];
+  if (task.proof_kind && task.by_hand) return [...listReady(task), makeMain("Record the proof", () => { location.hash = "#/proof"; }), ...listPrepare(task), hint("The task is done when its proof stands on the page Proof.")];
   if (state === "person") {
     const buttons = [];
     if (task.everyone) {
@@ -336,20 +352,12 @@ function makeTaskWork(task, state, left) {
       return buttons;
     }
     if (task.ready) {
-      if (/^https?:\/\//.test(task.ready.trim())) {
-        const openLink = Object.assign(makeElement("a", "button main large", "Open the page"), { href: task.ready.trim(), target: "_blank", rel: "noopener noreferrer" });
-        buttons.push(openLink);
-      } else {
-        const readyBox = makeElement("pre", "command-line", task.ready);
-        const status = makeElement("span", "result");
-        buttons.push(readyBox, makeMain("Copy the text", () => copyText(readyBox, status)), status);
-      }
-      buttons.push(makeButton("Mark as done", () => finishByHand(task), "quiet"));
+      buttons.push(...listReady(task), makeButton("Mark as done", () => finishByHand(task), "quiet"), ...listPrepare(task));
       return buttons;
     }
     const primary = task.person || !hasTeammates() ? makeMain("Mark as done", () => finishByHand(task)) : makeMain("I'll do it", () => giveTaskTo(task, plan.me));
     buttons.push(primary);
-    if (getChosenAgent()) buttons.push(makeButton("Let an agent prepare it", () => sendMessage(`Prepare everything for the task "${task.title}" (message, form answers, link, or steps) without sending, posting, signing up, or submitting anything. Save it into the task's ready field.`, "do"), "quiet"));
+    buttons.push(...listPrepare(task));
     return buttons;
   }
   if (left) return [
