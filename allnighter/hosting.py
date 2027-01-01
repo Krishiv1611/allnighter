@@ -260,7 +260,8 @@ def allow_online(project, person, is_allowed=True):
 def start_online(project, person):
     """The yes on the page. A person is there now, so they can sign in now, and not in the middle of the night."""
     said = allow_online(project, person)
-    put(project, "hosting", {**(get(project, "hosting") or {}), "failed": "", "problem": ""})  # so the same version may try again
+    if before := get(project, "hosting"):
+        put(project, "hosting", {**before, "failed": "", "problem": ""})  # so the same version may try again
     try:
         host = choose_host(project)[0]
     except ValueError:

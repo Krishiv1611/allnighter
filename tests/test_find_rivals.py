@@ -348,6 +348,15 @@ def test_a_gallery_is_read_with_all_its_pages(monkeypatch):
     assert entries[0]["description"] == "Better & faster" and {entry["name"] for entry in entries} == {f"App {number}" for number in range(12)}
 
 
+@pytest.mark.parametrize("with_track, expected", [(12, {"health"}), (3, {""})])
+def test_a_word_that_few_pages_use_is_no_track(monkeypatch, with_track, expected):
+    """Otherwise a rival that only writes about health would count as someone of another track, and nobody would look at it."""
+    site, page = "https://hacks.example", '<meta property="og:title" content="App {0}"><a href="https://github.com/team{0}/app">Code</a>'
+    show_site(monkeypatch, {f"{site}/showcase": make_gallery(0, 12), f"{site}/showcase?page=2": make_gallery(0, 12), **{f"{site}/showcase/app-{number}": page.format(number) + ("<p>Health</p>" if number < with_track else "") for number in range(12)}})
+    with ThreadPoolExecutor(2) as workers:
+        assert {entry["track"] for entry in rival_lists.read_gallery(workers, f"{site}/showcase", ["health", "apps & more"])} == expected
+
+
 def test_the_track_comes_from_the_page_of_a_project_and_from_an_agents_list(project, github, monkeypatch):
     page = "<nav>Tools | {menu}</nav><p>Track: {track}</p>"
     assert rival_lists.find_track(page.format(menu="", track="Build a Robot"), ["build a robot", "apps & more"]) == "build a robot"

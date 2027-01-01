@@ -47,12 +47,14 @@ def list_lessons(board):
 
 def describe_end_of_hackathon(board):
     """Facts from which a person or an agent can learn something."""
+    from allnighter.judge import find_place  # it loads much, and only this needs it
+
     tasks, evidence = read_tasks(board).values(), list_values(board, "evidence").values()
     ranking = board.get("ranking") or {}
     set_aside = [task["title"] for task in tasks if task["status"] == "open" and task.get("by_hand") and "Two tries" in task.get("notes", "")]
     lines = [
         f"- {sum(task['status'] == 'done' for task in tasks)} of {len(tasks)} tasks were finished, and {sum(item['verified'] for item in evidence)} of {len(evidence)} proofs were verified.",
-        f"- Our own estimate was place {ranking['rank']} of {ranking['of']}." if ranking else "",
+        f"- Our own estimate was place {' of '.join(map(str, find_place(ranking)))}." if ranking else "",
         f"- Agents couldn't finish: {'; '.join(set_aside)}" if set_aside else "",
         *(f"- Never repaired: {one_line(problem)}" for problem in (board.get("check") or {}).get("problems", [])[:3]),
     ]

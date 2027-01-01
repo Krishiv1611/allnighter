@@ -210,6 +210,8 @@ def read_gallery(workers, address, tracks=()):
         entry = make_entry(family[link], link)
         title = re.split(r"\s[|·–—]\s", get_meta(page or "", "og:title"))[0].strip("’'\" ")
         entries.append({**entry, "name": title or entry["name"], "repo": own[0] if own else "", "description": (get_meta(page or "", "og:description") or entry["description"])[:200], "track": find_track(page, tracks)})
+    if sum(bool(entry["track"]) for entry in entries) < len(entries) / 2:  # the gallery shows no tracks, and a few pages only use the same word, such as "health"
+        return [{**entry, "track": ""} for entry in entries]
     return entries
 
 
