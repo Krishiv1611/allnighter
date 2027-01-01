@@ -44,12 +44,37 @@ function makeDoing(text, icon, tone = "") {
   return row;
 }
 
+const SHOWN_TODO = 7;
+
+// What the agent wants to do in this step, with ticks: around the point where it is now.
+function listTodo(doing) {
+  const { todo } = plan, now = todo.findIndex(({ state }) => state !== "completed"), first = Math.max(0, Math.min((now < 0 ? todo.length : now) - 2, todo.length - SHOWN_TODO));
+  const looks = { completed: ["done", "did"], in_progress: ["turning", "now-doing"], pending: ["todo", ""] };
+  return todo.slice(first, first + SHOWN_TODO).map(({ text, state }) => [state === "in_progress" && doing ? `${text}: ${doing}` : text, ...looks[state]]);
+}
+
+const TEST_WORDS = { passed: ["done", "did", "Passed"], failed: ["warn", "tone-warn", "Failed. Your agents repair it next"], lost: ["warn", "", "Was cut off. The next agent hears it"] };
+
+// Long tests that run while the agents build.
+function showTests() {
+  const tests = getPage() === "tonight" ? plan.tests : [], lasts = (test) => describeDuration(Date.now() / 1000 - test.since);
+  find("background").hidden = !tests.length;
+  redraw("background-list", tests.map((test) => [test, test.state === "running" && lasts(test)]), () => tests.map((test) => {
+    const [icon, tone, words] = TEST_WORDS[test.state] || ["turning", "", `For ${lasts(test)}`], row = makeDoing(test.what, icon, tone);
+    row.lastChild.append(makeElement("span", "detail", words));
+    if (test.state === "running") row.append(Object.assign(makeButton("Stop", () => act("later/stop", { id: test.id }), "quiet push"), { ariaLabel: `Stop the test: ${test.what}` }));
+    return row;
+  }));
+}
+
 // Its last doings with ticks, what it does now, and which tasks come next.
 function showProgress() {
   const { autopilot: pilot, tasks, queue, me } = plan, doings = isJobRunning() ? pilot.doings.slice(-4) : [];
   const isHere = isJobRunning() && plan.job.name === "autopilot" && getPage() === "tonight", now = findOwnWork()?.title;
   const next = !isHere || !pilot.on ? [] : queue.map((id) => tasks.find((task) => task.id === id)).filter((task) => task && !task.holder && task.title !== now && (pilot.scope !== "mine" || task.person === me)).slice(0, 3).map((task) => task.title);
-  redraw("pilot-doings", doings, () => doings.map((text, index) => (index === doings.length - 1 ? makeDoing(text, "turning", "now-doing") : makeDoing(text, "done", "did"))));
+  const todo = isHere ? listTodo(doings.at(-1)) : []; // its own list says more than its last commands
+  redraw("pilot-doings", [doings, todo], () => todo.length ? todo.map((row) => makeDoing(...row)) : doings.map((text, index) => (index === doings.length - 1 ? makeDoing(text, "turning", "now-doing") : makeDoing(text, "done", "did"))));
+  showTests();
   find("pilot-coming").hidden = !next.length;
   redraw("pilot-next", next, () => next.map((title) => makeDoing(title, "todo")));
   const share = Math.min(1, pilot.today / pilot.tokens);
@@ -71,8 +96,21 @@ function canStartStep() {
   return Boolean(getChosenAgent()) && !isJobRunning() && !needsLink() && !["choose", "done", "over", "early"].includes(plan.step);
 }
 
+// The card with the next step stands on Now, and on the page of this step.
+function isCardShown() {
+  return ["tonight", getStage(plan.part)?.page].includes(getPage());
+}
+
+// On the page Tasks, Autopilot does the tasks with your name, if there are any.
+function getPilotAct() {
+  const state = getPilotState();
+  if (state !== "off" || getPage() !== "build") return PILOT_ACTS[state] || [];
+  const isMine = listFreeTasks().some((task) => task.person === plan.me);
+  return [`Start Autopilot on ${isMine ? "my" : "the"} tasks`, () => startPilot(isMine ? "mine" : "plan")];
+}
+
 function showActs() {
-  const state = getPilotState(), isWorking = isJobRunning() && plan.job.name === "autopilot", [name] = PILOT_ACTS[state] || [];
+  const state = getPilotState(), isWorking = isJobRunning() && plan.job.name === "autopilot", [name] = getPilotAct();
   const toggle = find("pilot-toggle");
   toggle.hidden = !name || (state === "off" && !canStartStep());
   toggle.textContent = name || "";
@@ -196,7 +234,7 @@ async function turnPilotOff() {
   if (await openDialog("Turn Autopilot off?", "Finished work stays. You can turn it on again at any time.", "Turn it off", row)) await savePilot({ on: false, finish: box.checked });
 }
 
-find("pilot-toggle").addEventListener("click", () => PILOT_ACTS[getPilotState()]?.[1]());
+find("pilot-toggle").addEventListener("click", () => getPilotAct()[1]());
 find("pilot-finish").addEventListener("click", () => savePilot({ on: false, finish: true }));
 find("now-hint").before(Object.assign(makeMore("More for this step", listActs), { id: "now-more" }));
 find("pilot-form").addEventListener("submit", async (event) => {

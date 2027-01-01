@@ -5,6 +5,7 @@ time may change the project. While another one works, this agent answers, change
 
 A person can also ask for a plan first, or only for an answer. Then the session has no tools that change anything.
 """
+import base64
 import re
 import secrets
 import time
@@ -17,12 +18,13 @@ from allnighter.autopilot import STEP_TIMEOUT, only_one, run_prompt, stop_file
 from allnighter.board import add_usage, get, list_values, put, read_board, read_rows, say_done
 from allnighter.code_version import get_code_version, list_project_files
 from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_text
-from allnighter.hackathon import choose_step, describe_freeze, describe_time, one_line, read_tasks
+from allnighter.hackathon import add_note, choose_step, describe_freeze, describe_time, one_line, read_tasks
 from allnighter.live_steps import MARK, StepsFile, read_steps
 from allnighter.notes import told_folder
 from allnighter.now import FREE, is_asking, say_now
 from allnighter.people import describe_team_now, find_work, name_agent
 from allnighter.push import push_work
+from allnighter.resume import CHAT_LASTS, Conversation
 from allnighter.safe_files import has_secret_name
 from allnighter.sessions import note_session
 from allnighter.talk_changes import describe_changes, list_changes, note_changes, take_snapshot, undo_changes
@@ -32,6 +34,11 @@ from allnighter.team_notes import allnighter_command
 PAGE_NAMES = {"tonight": "Now", "build": "Tasks"}  # where the address of a page isn't its name
 EARLIER = 8  # messages that the next agent sees
 SHOWN_TASKS = 60
+CUT_OFF = "Allnighter closed while an agent worked on this, so there is no answer. Nothing else will come."
+DECISION = re.compile(r"#\s*([^#\s][\s\S]*)")
+MOST_PICTURES = 4
+LARGEST_PICTURE = 8_000_000  # bytes
+PICTURE_KINDS = {"png": re.compile(rb"\x89PNG\r\n"), "jpg": re.compile(rb"\xff\xd8\xff"), "webp": re.compile(rb"RIFF.{4}WEBP", re.DOTALL)}
 LASTS = STEP_TIMEOUT + 5 * 60  # seconds. After that, no answer will come any more
 SHOWN_MESSAGES = 60  # that the page gets
 SHOWN_FILES = 300  # names that an agent sees which can't look for them itself
@@ -64,8 +71,33 @@ def make_key(project, message):
     return f"talk/{get_person(project)}/{message}"
 
 
-def say(project, text, page="", agent="", mode="do", chat=None):
-    """Keep what the person wrote. Returns its ID. chat: the ID of a conversation. Without one, it belongs to the newest."""
+def read_pictures(sent):
+    """[(kind, bytes)] of what the page sends: pictures as texts in Base64."""
+    if not isinstance(sent, list) or len(sent) > MOST_PICTURES:
+        raise ValueError(f"Add at most {MOST_PICTURES} pictures to one message.")
+    found = []
+    for picture in sent:
+        try:
+            data = base64.b64decode(str(picture).rpartition(",")[2], validate=True)
+        except ValueError:
+            data = b""
+        kind = next((kind for kind, begins in PICTURE_KINDS.items() if begins.match(data)), "")
+        if not kind or len(data) > LARGEST_PICTURE:
+            raise ValueError("Only PNG, JPEG and WebP pictures of at most 8 MB can be added.")
+        found.append((kind, data))
+    return found
+
+
+def find_picture(project, message_id, number):
+    """The path of a picture that the person added, or None. It stays on this laptop."""
+    message = get(project, make_key(project, message_id)) if re.fullmatch(r"[0-9a-f]{8}", message_id) else None
+    names = (message or {}).get("pictures", [])
+    path = Path(project, ".allnighter", "talk", Path(names[number]).name) if 0 <= number < len(names) else None
+    return path if path and path.is_file() else None
+
+
+def say(project, text, page="", agent="", mode="do", chat=None, pictures=()):
+    """Keep what the person wrote. Returns its ID. chat: the ID of a conversation. Without one, it belongs to the newest. pictures: from read_pictures()."""
     agents = list_agents(project)
     if not text.strip():
         raise ValueError("Write something first.")
@@ -76,18 +108,28 @@ def say(project, text, page="", agent="", mode="do", chat=None):
     if chat is None:
         chat = next((message.get("chat", "") for message in reversed(list_messages(project))), "")
     message = secrets.token_hex(4)
+    names = [f"{message}-{number}.{kind}" for number, (kind, _) in enumerate(pictures)]
+    for name, (_, data) in zip(names, pictures):
+        path = Path(project, ".allnighter", "talk", name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     more = {} if mode == "do" else {"alone": False}  # it changes nothing, so no step has to wait for it
-    put(project, make_key(project, message), {"text": text.strip(), "page": page, "agent": agent or agents[0], "time": time.time(), "mode": mode, "chat": chat, **more})
+    put(project, make_key(project, message), {"text": text.strip(), "page": page, "agent": agent or agents[0], "time": time.time(), "mode": mode, "chat": chat, **more, **({"pictures": names} if names else {})})
     return message
 
 
 def answer_at_once(project, message_id):
-    """"What is happening?" needs no agent: Allnighter knows it, and the answer costs nothing. True if that was the question."""
+    """Two messages need no agent, and cost nothing: "What is happening?", because Allnighter knows it, and "# ...", which every agent follows from now on. True if it was one of them."""
     key = make_key(project, message_id)
     message = get(project, key)
-    if not is_asking(message["text"]):
+    if decision := DECISION.match(message["text"]):
+        add_note(project, decision[1], "person")
+        said = "Saved. Every agent of your team follows this from now on. You find it on the page People, under Decisions."
+    elif is_asking(message["text"]):
+        said = say_now(project) + FREE
+    else:
         return False
-    put(project, key, {**message, "agent": "allnighter", "answer": say_now(project) + FREE, "failed": False, "tokens": 0, "ended": time.time()})
+    put(project, key, {**message, "agent": "allnighter", "answer": said, "failed": False, "tokens": 0, "ended": time.time()})
     return True
 
 
@@ -166,7 +208,8 @@ def name_message(message):
 
 def ask_in_turn(project, message_id, message, prompt, should_stop, can_change=True):
     """The chosen agent first, and another one if it fails. Returns (the agent, its result)."""
-    steps = StepsFile(project, message_id)
+    conversation = Conversation(project, f"chat/{message.get('chat', '')}/{can_change}", CHAT_LASTS)
+    steps = StepsFile(project, message_id, conversation)
     for agent in sorted(list_agents(project), key=lambda agent: agent != message["agent"]):
         began = time.time()
         result = run_prompt(project, agent, prompt, "talk", should_stop, steps, can_change)
@@ -175,6 +218,8 @@ def ask_in_turn(project, message_id, message, prompt, should_stop, can_change=Tr
         say_done(project, get_person(project), f"{agent}+chat")  # one that crashed can't say it itself
         if not result["failed"]:
             break
+        if agent == "claude" and not result.get("cut"):
+            conversation.forget()
         steps.say(f"{name_agent(agent)} {'reached its limit' if result['out_of_usage'] else 'stopped with an error'}.")
     steps.close()
     return agent, result
@@ -188,12 +233,22 @@ def save_answer(project, key, message, agent, result, **more):
     return said
 
 
-def stop_answer(project, message_id):
-    """The person stopped the agent. The board remembers it, because the page may be closed and opened again."""
+def close_cut_off(project):
+    """The app starts, so no agent can be at work on an older message. The page said for 95 minutes that one was.
+
+    shortcut: a second app for the same project would say it too early, and the answer corrects that. Keep the agent's process ID if somebody works like that
+    """
+    for message in list_messages(project):
+        if "answer" not in message:
+            stop_answer(project, message["id"], CUT_OFF)
+
+
+def stop_answer(project, message_id, why=""):
+    """The person stopped the agent. The board remembers it, because the page may be closed and opened again. why: what stopped it, if no person did."""
     key = make_key(project, message_id)
     message = get(project, key)
     if message and "answer" not in message:
-        message = {**message, "answer": "You stopped it.", "failed": True, "stopped": True, "ended": time.time()}
+        message = {**message, "answer": why or "You stopped it.", "failed": True, **({"cut": True} if why else {"stopped": True}), "ended": time.time()}
         put(project, key, message)  # first, because the rest takes a moment
         if changed := note_changes(project, message_id, message.get("before")):
             put(project, key, {**message, "changed": changed})
@@ -258,6 +313,7 @@ def make_talk_text(project, message_id):
         ])),
         "THE FILES OF THE PROJECT\n" + "\n".join(find_files(project, "", SHOWN_FILES)) if mode != "do" else "",
         "WHAT YOU SAID TO EACH OTHER BEFORE\n" + "\n".join(earlier) if earlier else "",
+        "THEY ADDED PICTURES. Look at each one first, with your tool that reads files:\n" + "\n".join(f".allnighter/talk/{name}" for name in message["pictures"]) if message.get("pictures") else "",
         f"THEIR MESSAGE{', written on the page ' + PAGE_NAMES.get(message['page'], message['page'].capitalize()) if message.get('page') else ''}\n{message['text']}",
     ]))
 

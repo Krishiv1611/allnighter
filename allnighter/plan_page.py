@@ -37,6 +37,8 @@ from allnighter.hosting import allow_online, describe_hosting
 from allnighter.jobs import Worker
 from allnighter.judge import rate_without_video
 from allnighter.lessons import add_lesson, list_lessons
+from allnighter.later import describe_tests, stop_test
+from allnighter.live_steps import LIVE, read_steps, read_todo
 from allnighter.locks import set_free
 from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
@@ -54,7 +56,7 @@ from allnighter.settings import read_settings, write_settings
 from allnighter.shared_keys import describe_settings, save_settings, share_settings, stop_sharing, use_theirs
 from allnighter.sources import complete_link, has_sources
 from allnighter.sponsors import COUNTS, get_share
-from allnighter.talk import answer_at_once, describe_steps, describe_talk, find_files, list_messages, say, show_changes, stop_answer, undo_message
+from allnighter.talk import CUT_OFF, answer_at_once, close_cut_off, describe_steps, describe_talk, find_files, find_picture, list_messages, read_pictures, say, show_changes, stop_answer, undo_message
 from allnighter.team import describe_agreement, find_planned, list_unjoined, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
@@ -219,6 +221,8 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "installed": leave_out(list_installed_agents()),
         "job": describe_job(worker),
         "line": describe_line(project, worker, board),
+        "tests": describe_tests(project),
+        "todo": read_todo(project, LIVE) if worker.job and not worker.job["ended"] else [],
         "autopilot": (pilot or autopilot.Pilot(project, worker)).describe(),
         "pace": describe_paces(board),
         "talk": describe_talk(project, talks),
@@ -529,7 +533,7 @@ def start_talk(project, worker, talks, data):
     if any(asked["id"] in working and asked["text"] == get_text(data, "text", 30_000) for asked in list_messages(project)):  # three agents once prepared the same task at the same time
         raise ValueError("An agent works on exactly this already. Its answer comes on the page Ask.")
     chat = get_text(data, "chat", 20) if "chat" in data else None
-    message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20), get_text(data, "mode", 10) or "do", chat)
+    message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20), get_text(data, "mode", 10) or "do", chat, read_pictures(data.get("pictures") or []))
     if answer_at_once(project, message):
         return
     talks[message] = Worker(project, f"talk/{message}.log", beside="chat")
@@ -602,6 +606,7 @@ def undo_talk(project, talks, data):
 
 def add_plan(app, project, worker, our_page_only, pilot):
     """Add the plan's addresses to the page's server."""
+    close_cut_off(project)
     talks = {}  # {ID of a message: the Worker that waits for its answer}
     searches = {}  # {ID: (what somebody wants to know, the Worker that looks for it)}
     terminals = Terminals()
@@ -621,6 +626,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
     actions = {
         "talk": lambda data: start_talk(project, worker, talks, data),
         "talk/stop": lambda data: stop_talk(project, talks, data),
+        "later/stop": lambda data: stop_test(project, get_text(data, "id", 20)),
         "talk/undo": lambda data: undo_talk(project, talks, data),
         "start": lambda data: start_or_wait(project, worker, data, start),
         "line/leave": lambda data: leave_line(worker, data.get("id"), project),
@@ -690,7 +696,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         """The app closes, and then nobody could see or stop these agents any more."""
         for message, talk in talks.items():
             try_to(talk.stop)
-            try_to(stop_answer, project, message)
+            try_to(stop_answer, project, message, CUT_OFF)
         for _, search in searches.values():
             try_to(search.stop)
         try_to(terminals.end_all)
@@ -704,9 +710,17 @@ def add_plan(app, project, worker, our_page_only, pilot):
         open_folders = [terminal["folder"] for terminal in shown]
         return {**plan, "waiting": [item for item in plan["waiting"] if item.get("folder") not in open_folders], "terminals": shown}
 
+    @app.get("/api/talk/{name}/picture/{number}")
+    def show_talk_picture(name: str, number: int):
+        if path := find_picture(project, name, number):
+            return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
+        raise HTTPException(404, "This picture isn't on this laptop.")
+
     @app.get("/api/talk/{name}")
     def show_steps(name: str, after: int = 0, run: float = 0):
         """The page asks every second while an agent works, so it gets only what is new since then."""
+        if name == LIVE:
+            return read_steps(project, LIVE, after, run)
         try:
             return describe_steps(project, talks, name, after, run)
         except ValueError as error:

@@ -16,7 +16,7 @@ from allnighter.hackathon import make_board_note
 from allnighter.proof import is_test_command
 from allnighter.roles import describe_role
 from allnighter.room_state import list_friend_handoffs, make_room_note
-from allnighter.settings import get_saved_role, get_test_commands
+from allnighter.settings import get_saved_role, get_test_commands, write_file
 from allnighter.storage import read_events
 from allnighter.team_notes import make_team_changes_note, make_team_note
 from allnighter.tasks import OUR_PROMPT, OUR_PROMPTS, RUN_PROMPT, TALK_COMMAND, TOGETHER_PROMPT, find_tasks, get_requests, was_cut_off
@@ -24,6 +24,7 @@ from allnighter.tasks import OUR_PROMPT, OUR_PROMPTS, RUN_PROMPT, TALK_COMMAND, 
 ONE_WEEK = 7 * 24 * 60 * 60
 TEN_MINUTES = 10 * 60
 MAX_TASKS = 3
+RESULT = "-test.txt"  # how the file of a test's result ends, beside those of a person's messages
 
 
 def one_line(text, limit):
@@ -161,20 +162,29 @@ def hear(project, session_id):
     return take_told(project)
 
 
+def tell_result(project, text):
+    """A test in the background has ended, see later.py. No person said it, so it gets another name."""
+    path = told_folder(project) / f"{time.time_ns()}{RESULT}"
+    path.parent.mkdir(exist_ok=True)
+    write_file(path, text)
+
+
 def take_told(project):
     """Every message that nobody has heard yet, once. Without hooks, such as in Codex before a person approves them, an agent gets them with its next command."""
-    lines = []
+    lines, results = [], []
     for path in sorted(told_folder(project).glob("*.txt")):
         try:
             text = path.read_text(encoding="utf-8")
             path.unlink()  # before we use it, because only one agent can do that
         except OSError:
             continue  # another agent was faster
-        lines.append(f"- {text}")
-    return "\n".join([
+        (results if path.name.endswith(RESULT) else lines).append(f"- {text}")
+    ended = "\n".join(["Allnighter: this ended in the background.", *results]) if results else ""
+    said = "\n".join([
         "Allnighter: the person you work for says this to you right now. If it's about your step, follow it, also if it changes what you planned. "
         'Otherwise save it, so that it isn\'t lost, and go on with your step: allnighter task new --title "..." --done-when "..." --kind feature', *lines,
     ]) if lines else ""
+    return "\n\n".join(filter(None, [said, ended]))
 
 
 def make_note(project, agent, session_id, prompt, events):

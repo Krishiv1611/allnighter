@@ -132,9 +132,19 @@ function describeKind(message) {
 
 function drawSaid(parts, message) {
   redraw(`said-${message.id}`, [message.text, describeKind(message)], () => {
-    const kind = describeKind(message);
-    return [...(kind ? [makeElement("small", "", kind)] : []), message.text];
+    const kind = describeKind(message), pictures = (message.pictures || []).map((_, number) => `/api/talk/${message.id}/picture/${number}`);
+    return [...(kind ? [makeElement("small", "", kind)] : []), message.text, ...(pictures.length ? [makePictures(pictures.map((address, number) => {
+      const link = Object.assign(makeElement("a"), { href: address, target: "_blank", rel: "noopener" });
+      link.append(Object.assign(makeElement("img"), { src: address, alt: `Picture ${number + 1}` }));
+      return link;
+    }))] : [])];
   }, parts.said);
+}
+
+function makePictures(parts) {
+  const box = makeElement("div", "pictures");
+  box.append(...parts);
+  return box;
 }
 
 // steps: only those that are new or changed. What a person opened stays open.
@@ -190,7 +200,8 @@ function drawEnd(parts, message) {
       buttons.append(makeButton("Do it", () => sendMessage("Do it, as in this plan.", "do"), "main"), makeButton("Change the plan", () => writeAgain("plan", "What should be different?"), "quiet"));
       rows.push(buttons);
     }
-    if (isLast && message.state === "failed") rows.push(makeButton("Send it again", () => sendMessage(message.text, message.mode)));
+    const wasRepeated = plan.talk.some(({ text, time }) => time > message.time && text === message.text);
+    if ((isLast || message.cut) && message.state === "failed" && !wasRepeated) rows.push(makeButton("Send it again", () => sendAgain(message)));
     return rows;
   }, parts.end);
 }
@@ -256,6 +267,19 @@ function makeChatStart() {
   return box;
 }
 
+const live = { run: 0, next: 0, known: new Map(), steps: makeElement("div", "message-steps") }; // what the agent does in the step that runs
+
+async function lookAtLive() {
+  const news = await askTalk(`now?after=${live.next}&run=${live.run}`);
+  if (!news) return;
+  if (news.run !== live.run) { // another step has begun
+    live.known.clear();
+    live.steps.replaceChildren();
+  }
+  Object.assign(live, { run: news.run, next: news.next });
+  drawSteps(live, news.steps, false);
+}
+
 // Autopilot, or a step that somebody started: its title, and the last things that it did.
 function makeWatch() {
   const { job, autopilot, step } = plan, isPilot = job.name === "autopilot", box = makeElement("div", "watch"), label = makeLabel(isPilot ? "Autopilot is working" : "Working", "good"), now = makeElement("div", "doing-now");
@@ -263,8 +287,9 @@ function makeWatch() {
   const doings = autopilot.doings.length ? autopilot.doings : ["Starts"];
   const task = step === "build" && plan.tasks.find(({ holder }) => holder.startsWith(`${plan.me}/`));
   const title = task ? task.title : isPilot || job.name === "step" ? STEPS[job.step || step]?.[0] : JOB_NAMES[job.name];
-  const list = makeTicks(title || JOB_NAMES[job.name], doings.map((text, index) => ({ text, state: index < doings.length - 1 ? "completed" : "in_progress" })));
-  list.children[1].remove(); // nobody knows how many there will be
+  const list = live.known.size ? makeElement("div", "live") : makeTicks(title || JOB_NAMES[job.name], doings.map((text, index) => ({ text, state: index < doings.length - 1 ? "completed" : "in_progress" })));
+  if (live.known.size) list.append(makeElement("b", "", title || JOB_NAMES[job.name]), live.steps); // everything that it does, as in an answer
+  else list.children[1].remove(); // nobody knows how many there will be
   now.append(makeElement("span", "", "You can write below at any time. Your message goes to another agent, which passes it on."), makeButton("Stop", () => find("job-stop").click(), "quiet"));
   box.append(label, list, now);
   return box;

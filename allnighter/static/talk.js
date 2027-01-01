@@ -17,6 +17,7 @@ let hints = []; // what the list above the field offers now: {name, detail, work
 let chosenHint = 0;
 let newestSearch = 0;
 let isLooking = false;
+let pictures = []; // of the next message, as addresses that hold the picture itself
 
 // ---------- Which conversation ----------
 
@@ -74,7 +75,7 @@ function drawLog() {
   if (isBusy || !messages.length) {
     const last = list.querySelector("#chat-last") || Object.assign(makeElement("div", "message"), { id: "chat-last" });
     last.style.flex = messages.length || isBusy ? "none" : "1";
-    redraw("chat-last", isBusy ? [plan.job.name, plan.job.step, plan.step, plan.autopilot.doings, plan.tasks] : [plan.agents, listChatIdeas()], () => [isBusy ? makeWatch() : makeChatStart()], last);
+    redraw("chat-last", isBusy ? [plan.job.name, plan.job.step, plan.step, live.known.size ? live.run : plan.autopilot.doings, plan.tasks] : [plan.agents, listChatIdeas()], () => [isBusy ? makeWatch() : makeChatStart()], last);
     parts.push(last);
   } else delete drawn["chat-last"];
   if (parts.length !== list.children.length || parts.some((part, index) => part !== list.children[index])) list.replaceChildren(...parts);
@@ -113,7 +114,7 @@ function drawChatHead() {
 
 // With words in the field the button sends them. Without, it stops the agent that works.
 function drawSend() {
-  const hasText = Boolean(find("talk-text").value.trim()), isStop = !hasText && Boolean(plan && findWorkingMessage()), name = isStop ? "Stop" : "Send";
+  const hasText = Boolean(find("talk-text").value.trim() || pictures.length), isStop = !hasText && Boolean(plan && findWorkingMessage()), name = isStop ? "Stop" : "Send";
   redraw("talk-send", name, () => [makeIcon(name.toLowerCase())]);
   find("talk-send").setAttribute("aria-label", name);
   find("talk-send").disabled = !hasText && !isStop;
@@ -155,6 +156,7 @@ async function keepLooking() {
   if (plan && !isLooking && !document.hidden && isChatShown()) {
     isLooking = true;
     try {
+      if (isJobRunning()) await lookAtLive();
       for (const { id } of listShownMessages()) await lookAtMessage(plan.talk.find((message) => message.id === id) || { id });
       drawLog();
     } catch (error) {
@@ -189,10 +191,71 @@ function makeTalkData(text, mode) {
   return { text, mode, agent: getTalkAgent(), page: getPage() === "chat" ? "" : getPage(), chat: getChat() };
 }
 
-async function sendMessage(text, mode = talkMode) {
-  await act("talk", makeTalkData(text, mode));
+async function sendMessage(text, mode = talkMode, more = {}) {
+  await act("talk", { ...makeTalkData(text, mode), ...more });
   find("talk-text").focus();
 }
+
+// The same message with its pictures. If it was cut off a moment ago, Claude Code goes on with what it knew.
+async function sendAgain(message) {
+  const sent = await Promise.all((message.pictures || []).map(async (_, number) => shrinkPicture(await (await fetch(`/api/talk/${message.id}/picture/${number}`)).blob()).catch(() => null)));
+  sendMessage(message.text, message.mode, { chat: message.chat, pictures: sent.filter(Boolean) });
+}
+
+// ---------- Pictures: pasted anywhere, dropped on the chat, or chosen ----------
+
+const MOST_PICTURES = 4, LONGEST_SIDE = 2000; // pixels. An agent sees no more than that
+
+async function shrinkPicture(file) {
+  const picture = await createImageBitmap(file), scale = Math.min(1, LONGEST_SIDE / Math.max(picture.width, picture.height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+  canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+  const exact = canvas.toDataURL("image/png");
+  return exact.length < 4_000_000 ? exact : canvas.toDataURL("image/jpeg", 0.88); // a photo
+}
+
+async function addPictures(files) {
+  const added = await Promise.all([...files].filter((file) => file.type.startsWith("image/")).map((file) => shrinkPicture(file).catch(() => null)));
+  if (added.includes(null)) showToast("One of these pictures can't be read.");
+  if (pictures.length + added.length > MOST_PICTURES) showToast(`One message takes at most ${MOST_PICTURES} pictures.`);
+  pictures = [...pictures, ...added.filter(Boolean)].slice(0, MOST_PICTURES);
+  drawPictures();
+  if (isChatShown()) find("talk-text").focus();
+  else openTalk(true);
+}
+
+function drawPictures() {
+  const box = find("talk-pictures");
+  box.hidden = !pictures.length;
+  box.replaceChildren(...pictures.map((address, number) => {
+    const button = makeButton("", () => {
+      pictures.splice(number, 1);
+      drawPictures();
+      find("talk-text").focus();
+    });
+    button.setAttribute("aria-label", `Remove picture ${number + 1}`);
+    button.append(Object.assign(makeElement("img"), { src: address, alt: "" }), makeIcon("close"));
+    return button;
+  }));
+  drawSend();
+}
+
+document.addEventListener("paste", (event) => {
+  const files = [...event.clipboardData?.files || []].filter((file) => file.type.startsWith("image/"));
+  if (!files.length || !plan || event.target.closest?.(".terminal-panel")) return;
+  event.preventDefault();
+  addPictures(files);
+});
+find("chat").addEventListener("dragover", (event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); });
+find("chat").addEventListener("drop", (event) => {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault(); // otherwise the browser opens the picture instead of this page
+  addPictures(event.dataTransfer.files);
+});
+find("talk-files").addEventListener("change", ({ target }) => {
+  addPictures(target.files);
+  target.value = "";
+});
 
 // The same field as in the chat, on the page where a person looks first. The answer stands in the chat.
 find("now-ask").addEventListener("submit", async (event) => {
@@ -223,22 +286,23 @@ async function runCommand(name, more = "") {
 }
 
 connectForm("talk-form", "plan/talk", async (fields) => {
-  const text = fields.text.value.trim(), [, name, more] = text.match(/^(\/\w+)\s*([\s\S]*)$/) || [];
+  const text = fields.text.value.trim() || (pictures.length ? "Look at this picture." : ""), [, name, more] = text.match(/^(\/\w+)\s*([\s\S]*)$/) || [];
   closeHints();
   if (!text) {
     const working = findWorkingMessage();
     if (working) await act("talk/stop", { id: working.id });
     return null;
   }
-  if (!(name in COMMANDS)) return makeTalkData(text, talkMode);
+  if (!(name in COMMANDS)) return { ...makeTalkData(text, talkMode), pictures };
   find("talk-form").reset();
   runCommand(name, more); // not waited for, because Enter does nothing until this function has ended
   return null;
 });
 find("talk-form").addEventListener("reset", () => setTimeout(() => { // the field is empty only after this event
   find("talk-text").placeholder = PLACEHOLDER;
+  pictures = [];
+  drawPictures();
   growField();
-  drawSend();
   staysAtEnd = true;
 }));
 
@@ -335,7 +399,7 @@ find("talk-text").addEventListener("keydown", (event) => {
     bringBack(field);
   } else if (key === "Enter" && !event.shiftKey) {
     event.preventDefault();
-    if (field.value.trim()) find("talk-form").requestSubmit(find("talk-send"));
+    if (field.value.trim() || pictures.length) find("talk-form").requestSubmit(find("talk-send"));
   }
 });
 
@@ -378,8 +442,10 @@ find("talk-agent").addEventListener("click", () => openMenu(find("talk-agent"), 
   drawChatHead();
 } }))));
 find("chat-more").addEventListener("click", () => openMenu(find("chat-more"), [
+  { name: "Add a picture", detail: "Or paste it on any page", icon: "plus", work: () => find("talk-files").click() },
   { name: "Mention a file", detail: "Or type @", icon: "file", work: () => typeHint("@") },
   { name: "Use a command", detail: "Or type / at the start", icon: "terminal", work: () => { find("talk-text").value = ""; typeHint("/"); } },
+  { name: "Make a rule for every agent", detail: "Or type # at the start", icon: "team", work: () => { find("talk-text").value = ""; typeHint("# "); } },
 ]));
 for (const [id, icon] of [["talk-expand", "expand"], ["talk-close", "close"], ["chat-more", "plus"]]) find(id).append(makeIcon(icon));
 find("talk-text").placeholder = PLACEHOLDER;

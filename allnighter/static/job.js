@@ -16,7 +16,7 @@ function adviseAfter(reason, hasConversation) {
 
 // These pages say already what Autopilot does. A failure is always shown.
 function isToldAbove(job) {
-  return !job.ended && job.name === "autopilot" && getPilotState() === "working" && ["tonight", "chat"].includes(getPage());
+  return !job.ended && job.name === "autopilot" && getPilotState() === "working" && (getPage() === "chat" || isCardShown());
 }
 
 function nameJob(job) {

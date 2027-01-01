@@ -317,6 +317,7 @@
     <div id="page-build" class="page" hidden>
       <div id="tasks-empty" hidden></div>
       <section id="tasks-block" aria-label="Tasks" hidden>
+        <div id="tasks-pilot" class="tasks-pilot" hidden><p id="tasks-pilot-text"></p><button id="tasks-pilot-act" type="button"></button></div>
         <div id="task-filter" class="segments" role="group" aria-label="Which tasks">
           <button id="tasks-all" type="button">Everyone</button>
           <button id="tasks-mine" type="button">Mine</button>
@@ -817,6 +818,10 @@
         <h3>After that</h3>
         <ol id="pilot-next" class="doings"></ol>
       </div>
+      <div id="background" class="background" hidden>
+        <h3>In the background</h3>
+        <ul id="background-list" class="doings"></ul>
+      </div>
       <div id="start" class="now-acts">
         <button id="pilot-toggle" type="button"></button>
         <a id="open-step" class="button main large" hidden></a>
@@ -937,8 +942,10 @@
         <div id="chat-hints" class="menu chat-hints" role="listbox" aria-label="Suggestions" hidden></div>
         <label for="talk-text" class="for-readers">What do you want?</label>
         <textarea id="talk-text" name="text" rows="1" autocomplete="off" aria-controls="chat-hints" aria-autocomplete="list" placeholder="Ask, or tell it what to build.  / for commands, @ for files"></textarea>
+        <div id="talk-pictures" class="pictures" hidden></div>
+        <input id="talk-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <div class="compose-row">
-          <button id="chat-more" class="icon-button" type="button" aria-label="Mention a file or use a command" aria-haspopup="true"></button>
+          <button id="chat-more" class="icon-button" type="button" aria-label="Add a picture, a file or a command" aria-haspopup="true"></button>
           <button id="talk-mode" class="quiet" type="button" aria-haspopup="true"></button>
           <button id="talk-agent" class="quiet" type="button" aria-haspopup="true"></button>
           <button id="talk-send" class="main send"></button>

@@ -62,3 +62,5 @@
   .sponsor > .words { flex-basis: 100%; }
   .finding > .words { flex-basis: calc(100% - 40px); }
 }
+.tasks-pilot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 32px; }
+.tasks-pilot p { flex: 1 1 260px; margin: 0; color: var(--muted); }

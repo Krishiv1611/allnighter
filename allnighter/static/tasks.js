@@ -218,11 +218,26 @@ function showTaskHead() {
   redraw("tasks-empty", Boolean(idea), () => idea ? [] : [makeBlank("idea", "Choose an idea first", "Then an agent splits it into tasks, and all of you can work at once.", Object.assign(makeElement("a", getStage(plan.part)?.page === "build" ? "button" : "button main", "Open Idea"), { href: "#/idea" }))]);
 }
 
+const listFreeTasks = () => plan.tasks.filter((task) => getTaskState(task) === "todo");
+
+// Autopilot where the tasks are, when the card with the next step stands on another page: starts it, or says what it does.
+function showTasksPilot() {
+  const state = getPilotState(), free = listFreeTasks(), mine = free.filter((task) => task.person === plan.me), work = findOwnWork();
+  const count = (mine.length || free.length), isWorking = state === "working" && isJobRunning() && plan.job.name === "autopilot";
+  const [name, press] = isWorking ? ["Watch it work", () => goTo("chat")] : getPilotAct();
+  find("tasks-pilot").hidden = isCardShown() || !getChosenAgent() || state === "off" && !count;
+  find("tasks-pilot-text").textContent = state === "off" ? `${count} ${count === 1 ? "task" : "tasks"} for your agents, one after the other, without you.`
+    : isWorking ? (work ? `Autopilot is at work: ${nameWork(work)}` : "Autopilot chooses the next step.") : plan.autopilot.text || `${PILOT_STATES[state][2]}.`;
+  const button = find("tasks-pilot-act");
+  Object.assign(button, { hidden: !name, textContent: name || "", className: isWorking ? "" : "main", onclick: press });
+}
+
 function showPlanTasks() {
   const { tasks, queue } = plan, showsMine = tasksShown === "mine" && hasTeammates();
   find("push").checked = plan.pushes;
   find("reminds").checked = plan.reminds;
   showTaskHead();
+  showTasksPilot();
   showTaskPanel();
   find("tasks-block").hidden = !plan.idea && !tasks.length; // what the rules ask of people is known before the idea
   const place = (task) => (queue.includes(task.id) ? queue.indexOf(task.id) : queue.length); // in the order in which our agent takes them
@@ -466,10 +481,8 @@ function showDropped() {
 }
 
 PAGE_MENUS.build = () => {
-  const { tasks, step, autopilot: pilot, dropped } = plan, agent = getChosenAgent();
-  const free = tasks.filter((task) => getTaskState(task) === "todo"), mine = free.some((task) => task.person === plan.me);
+  const { tasks, step, dropped } = plan, agent = getChosenAgent(), free = tasks.filter((task) => getTaskState(task) === "todo");
   return [
-    !pilot.on && agent && free.length > 0 && { name: mine ? "Start Autopilot on my tasks" : "Start Autopilot on the tasks", detail: "One after the other, without you", icon: "moon", work: () => startPilot(mine ? "mine" : "plan") },
     // While a plan for proof or a name is still missing, building can go on already.
     agent && free.length > 0 && ["build", "evidence", "name"].includes(step) && { name: "Build only the next task", icon: "play", work: () => act("start", { what: "build", agent }) },
     hasTeammates() && free.length > 1 && { name: "Share out the tasks", detail: "Each of you gets a fair part", icon: "team", work: shareOutTasks },

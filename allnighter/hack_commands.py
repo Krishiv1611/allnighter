@@ -19,6 +19,7 @@ from allnighter.hackathon import (
 from allnighter.entry import answer_rule, list_settled, list_unanswered
 from allnighter.first_place import HOURS, start_goal, stop_goal
 from allnighter.human_judges import describe_judges
+from allnighter.later import say_tests
 from allnighter.laptops import describe_missing_keys
 from allnighter.lessons import add_lesson, describe_end_of_hackathon, list_lessons, share_lessons
 from allnighter.notes import take_told
@@ -571,6 +572,7 @@ def make_step_text(project, agent, take=False, skip=(), mine=False):
     elif step in FACTS:
         parts.append("NOW\n" + FACTS[step](project, board))
     parts.append(describe_earlier_try(project, step, task))
+    parts.append(say_tests(project))
     parts.append(describe_team_now(read_rows(project), board, person))
     if step in CAN_SPEND:
         parts.append(describe_credits(project, board))
@@ -962,6 +964,19 @@ def run_talk(project, options):
     share(project)
 
 
+def run_later(project, options):
+    from allnighter import later
+
+    if options.watch:
+        later.watch(project, options.watch, get_person(project))
+        share(project)
+    elif options.stop:
+        later.stop_test(project, options.stop)
+        print("It ends within a few seconds.")
+    else:
+        print(later.start(project, options.what, options.command, options.task))
+
+
 def run_tell(project, options):
     from allnighter.talk import tell
 
@@ -1266,6 +1281,11 @@ def add_commands(commands, get_project):
     talking.add_argument("--answer", metavar="ID", help="let an agent answer this message (the page uses this)")
     talking.add_argument("--busy", action="store_true", help="something else runs, so the agent changes only the plan")
     add("tell", run_tell, "say something to the agent that works right now").add_argument("text")
+    waiting = add("later", run_later, "run a long test in the background, and go on building. Write it after two dashes: -- python test.py")
+    waiting.add_argument("what", nargs="?", default="", help="what it shows when it passes")
+    waiting.add_argument("--task", default="", help="the task that it belongs to")
+    waiting.add_argument("--stop", metavar="ID", help="end it")
+    waiting.add_argument("--watch", metavar="ID", help="wait for its end (Allnighter itself uses this)")
     changing = add("task", run_task, "add a task, or change one")
     changing.add_argument("task", metavar="ID", help='its ID, or "new"')
     changing.add_argument("--title")

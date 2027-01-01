@@ -108,6 +108,8 @@ These files run a hackathon:
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
 | `pilot.py` | The switch Autopilot: decides every few seconds whether `allnighter run` starts again, or what it waits for |
 | `now.py` | What happens right now, in words and without an agent: for `allnighter now` and for the same question in the chat |
+| `later.py` | `allnighter later`: long tests in the background, and what follows from their result |
+| `resume.py` | Lets Claude Code go on with the same conversation after it was cut off |
 | `trouble.py` | Why an agent couldn't work (limit, disk, model, network, sign-in), and which of it needs a person |
 | `questions.py` | `allnighter ask`: an agent asks the person something and goes on meanwhile |
 | `pace.py` | How careful the team is with tokens: how often agents test, compare and improve again |
@@ -442,7 +444,9 @@ A second council looked at the finished tool: accuracy, reliability, flexibility
 ## Known limits
 
 - The hook takes about 0.2 to 0.5 seconds per action on the Windows laptop used for development. Most of that is Python starting up.
-- If code changes while a test is running, Allnighter doesn't notice.
+- If code changes while a test is running, Allnighter doesn't notice. Only tests in the background run once more if they fail after such a change.
+- A test in the background ends with the laptop. Allnighter then says that it was cut off, and the next agent hears it.
+- Only Claude Code goes on with its old conversation, and only up to a certain length. Antigravity and Codex begin afresh.
 - Files that Git ignores aren't part of the fingerprint, so changing a setting there doesn't make a test Outdated.
 - Allnighter reads every project file when a test runs and when it writes a task file. With 3,000 files, a message with news took about 0.9 seconds.
 - Codex's session file isn't an official interface. If its format changes, Codex results become Unknown, never falsely Proven.

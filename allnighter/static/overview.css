@@ -60,6 +60,10 @@
 .doings .turning { color: var(--link); }
 #pilot-coming { margin-top: 16px; }
 #pilot-coming .doings { margin-top: 8px; }
+.background { margin-top: 22px; }
+.background .doings { margin-top: 8px; }
+.background .detail { display: block; }
+.background button { flex: none; margin-top: -4px; }
 
 /* The link of the hackathon */
 #read-form { gap: 10px; margin-top: 16px; }
@@ -156,7 +160,7 @@
 #finished .words > a:hover { text-decoration: underline; }
 #finished .detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .urgent > p { margin-inline: auto; }
-@media (max-width: 760px) { .job-line > .job-last { display: none; } .job-line > b { flex: 1 1 0; min-width: 0; max-width: none; } }
+@media (max-width: 760px) { .job-line > .job-last { display: none; } .job .job-line > b { flex: 1 1 0; min-width: 0; max-width: none; } }
 #first > :is(a.push, ul) { margin: 8px 0 0; }
 #first > a.push { display: inline-block; }
 #first > details > summary { font-size: 1rem; font-weight: 400; }

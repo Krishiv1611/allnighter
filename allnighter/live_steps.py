@@ -18,6 +18,7 @@ from allnighter.activity import describe_command, find_ours, one_line, shorten_p
 from allnighter.safe_files import has_secret_name
 from allnighter.secrets_filter import hide_secrets
 
+LIVE = "now"  # the name of the file for the step that runs, beside those of the messages
 MARK = "ANSWER:"  # some agents print everything they said, so this shows where the answer to the person begins
 MOST_STEPS = 200
 MOST_LINES = 200  # of each diff
@@ -115,8 +116,9 @@ def find_prints(tool, answer):
 # ---------- The file that the agent's program writes ----------
 
 class StepsFile:
-    def __init__(self, project, name):
-        self.project, self.path = Path(project), find_steps_file(project, name)
+    def __init__(self, project, name, conversation=None):
+        """conversation: what resume.py needs to go on with it later."""
+        self.project, self.path, self.conversation = Path(project), find_steps_file(project, name), conversation
         self.steps = {}  # {ID: step}
         self.doing = {}  # {the agent's own ID of a tool: ID of our step}
         self.used = {}  # {ID of a message: new tokens}
@@ -148,6 +150,8 @@ class StepsFile:
         """One line that the agent printed. This only helps people to see something, so a form that we don't know never disturbs the work."""
         with suppress(ValueError, KeyError, TypeError, AttributeError, IndexError, OSError):
             data = json.loads(line)
+            if self.conversation and data.get("session_id"):
+                self.conversation.note(data["session_id"])
             if data["type"] == "assistant":
                 self.read_claude(data["message"])
             elif data["type"] == "user":
@@ -176,6 +180,8 @@ class StepsFile:
     def read_claude(self, message):
         if message.get("usage"):
             self.count(message.get("id"), message["usage"])
+            if self.conversation:
+                self.conversation.note(size=sum(message["usage"].get(kind) or 0 for kind in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")))
         for part in message["content"]:
             if part["type"] == "text":
                 self.say(part["text"])
@@ -306,6 +312,12 @@ def read_steps(project, name, after=0, run=0):
     changed = {line["id"]: {key: value for key, value in line.items() if key not in ("prints", "tool")} for line in news if "id" in line}
     tokens = next((line["tokens"] for line in reversed(lines) if "tokens" in line), 0)
     return {"run": now, "next": len(lines), "steps": [changed[step_id] for step_id in sorted(changed)][-MOST_STEPS:], "tokens": tokens}
+
+
+def read_todo(project, name):
+    """The agent's own list of what it does, or []."""
+    steps = [line for line in load_lines(project, name) if line.get("kind") == "todo"]
+    return steps[-1]["items"] if steps else []
 
 
 def read_prints(project, name):

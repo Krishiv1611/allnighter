@@ -151,7 +151,6 @@ def test_the_list_shows_who_does_what_and_only_mine_if_i_want(project, real_page
     page.reload()
     page.locator(".task").first.wait_for()
     assert page.locator(".task").count() == 1, "it remembers the choice"
-    page.get_by_label("More on the page Tasks").click()
     page.get_by_role("button", name="Start Autopilot on my tasks").click()
     assert "my tasks" in answer(page, "Start it")
     wait_for(lambda: is_on(project))

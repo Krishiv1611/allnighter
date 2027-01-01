@@ -83,13 +83,15 @@ Turn it on, leave the laptop on, and go. Your agents do one step after another b
 | **The whole plan, then keep improving** | The same, and then it [goes for first place](#go-for-first-place) |
 
 - **It goes on by itself** after a crash, a usage limit, a restart of the laptop (as soon as you open Allnighter again) or a new task. After a step that brought nothing, it waits, and longer each time, so it never burns tokens in a circle.
+- **It goes on where it stopped.** If Claude Code is cut off in the middle of a step, by its limit or a restart, the same conversation goes on within a day. It doesn't read everything again. Other agents begin the step afresh, with the work that is already there.
+- **Long tests don't hold it up.** They run in the background while the agent builds on, at most two at once and three hours each. The page Now lists them, and you can stop each one. If a test fails after its task is done, a repair comes first in the plan.
 - **It waits only for a person's decision**, and says which one. If nobody chooses an idea for half an hour, it takes the agents' favourite, unless you switch that off. In a team it follows your votes, and never decides without them.
 - **It has a limit for each day**: 3 million new tokens on this laptop, if you don't change it. At midnight it goes on.
 - **It waits out trouble and says so**: a used-up limit until it resets, a lost connection for some minutes, a full disk until there is room again. None of that counts as a failed try.
 - **It asks without stopping.** If an agent needs your decision, the question stands on top of the page Now and in a notification. Until you answer, the agent goes on with something else.
 - **When you turn it off**, you choose whether the agent may finish its step. It never submits or posts anything.
 
-The page **Now** says what runs, what you will have when it's done, what comes next and what got finished. Write into the field below it to ask or to change something. "What is happening?" gets its answer at once and costs no tokens.
+The page **Tasks** has the button for your own tasks. The page **Now** says what runs, what you will have when it's done, what comes next and what got finished. While Claude Code works on a task, you also see its own list of steps, and which ones are ticked off. Write into the field below it to ask or to change something. "What is happening?" gets its answer at once and costs no tokens.
 
 It works while the laptop is awake and Allnighter is open. Turn off sleep in Windows' settings for the night. In a terminal: `allnighter autopilot on`, `off` or `status`, with `--mine`, `--improve` and `--tokens 2000000`.
 
@@ -121,6 +123,11 @@ Try asking “Why did we lose points for design?” or “Make the opening of th
 - **If nothing else runs**, the agent does it now, tests it and commits it. Only big wishes become tasks.
 - **If a step runs**, the project belongs to that agent. So yours answers and changes the plan, and passes on what concerns the running step. The working agent hears it with its next action. In our tests that took from a few seconds to about a minute. If it doesn't hear it in between, it gets your message before it may finish.
 - The agent tells you if a wish costs points, breaks a rule or doesn't fit into the time. Then you decide.
+
+- **Show it a picture.** Paste a screenshot, drop it into the field, or choose **Add a picture** under **+**: up to four for each message.
+- **Make a rule.** Begin with `#`, as in `# Never use the word "synergy"`. Every agent of the team follows it from then on. That costs no tokens.
+- **Watch Autopilot.** While it works, the chat shows its steps as they happen.
+- **If Allnighter closes before the answer is there**, the chat says so, and **Send it again** starts it once more.
 
 You can send up to three messages at once. In a terminal: `allnighter talk "Add an export as CSV"`.
 
@@ -522,6 +529,7 @@ You don't need these every day.
 | `allnighter talk "..."` | Says something to an agent, also while another one works |
 | `allnighter now` | Says what runs, what comes next and what needs you, without an agent |
 | `allnighter ask "..." --options "A\|B"` | How an agent asks you something while it goes on |
+| `allnighter later "Ten lost connections" -- pytest tests/long` | How an agent runs a long test in the background. `--stop ID` stops it |
 | `allnighter use claude antigravity` | Chooses which agents work in this project on your laptop |
 | `allnighter share-out` | Deals the open tasks out equally |
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |

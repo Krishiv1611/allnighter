@@ -35,6 +35,8 @@ from allnighter.together import make_edit_note
 
 HEARS = {"claude": ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"), "codex": ("UserPromptSubmit", "PostToolUse"), "antigravity": ("PreInvocation",)}  # events whose answer reaches the agent
 TAKES_A_STEP = re.compile(r"allnighter\S*\s+next\b")  # also "C:\\...\\allnighter.exe" next claude
+WAITS = re.compile(r"\b(?:sleep|Start-Sleep(?:\s+-Seconds)?)\s+(?:[2-9]\d|\d{3,})\b|\bseq\s+(?:\d+\s+)?\d{2,}\b.*\bsleep\b", re.DOTALL)  # at least 20 seconds, or a loop
+MAY_WAIT = 2  # times in one session. After that it hears how to do it better
 ALLNIGHTER_FILE = re.compile(r"\.allnighter[\\/]+(tasks|room)[\\/]+(\d+)\.md")
 
 
@@ -70,6 +72,17 @@ def record_opened_task(project, agent, data):
         text = path.read_text(encoding="utf-8")
         goal = split_sections(text).get("GOAL", "")
         save_event(project, make_event(agent, session_id, "received", goal, text))
+
+
+def hint_waiting(project, event):
+    """One agent sat in 41 loops that only waited for its tests. Said once, because whoever hears it all the time stops to listen."""
+    if event["kind"] != "command" or not os.environ.get("ALLNIGHTER_AGENT") or not WAITS.search(event["text"]):
+        return ""
+    waited = sum(earlier["kind"] == "command" and bool(WAITS.search(earlier["text"])) for earlier in get_session(read_events(project), event["session_id"]))
+    return (
+        "Allnighter: you wait for a program again and again, and that costs the team its evening. Let it run without you, and go on with the next part of your work: "
+        'allnighter later "<what it shows>" --task <your task> -- <command>. You hear how it ends. If nothing else is missing, finish your task now.'
+    ) if waited == MAY_WAIT + 1 else ""
 
 
 def find_outside(project, agent, data):
@@ -168,7 +181,7 @@ def record(project, agent, event_name, data):
         say_active(project, person, lane)
     if team:
         start_saving(project, now=event["kind"] == "stopped")
-    return ""
+    return hint_waiting(project, event)
 
 
 def handle(agent, event_name, message):

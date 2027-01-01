@@ -14,6 +14,7 @@ from allnighter.code_version import get_code_version
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents
 from allnighter.hackathon import find_waiting, list_open_tasks, read_tasks
 from allnighter.people import find_work, list_names, name_agent, read_doing
+from allnighter.later import describe_tests
 from allnighter.pilot import SCOPES, read_pilot, read_saying
 from allnighter.sessions import count_today, read_sessions
 from allnighter.storage import read_last_actions
@@ -76,6 +77,8 @@ def describe_now(project):
     if tasks:
         following = "; ".join(one_line(task["title"], 80) for task in opened[:3])
         lines.append(("Tasks", f"{done} done, {len(opened)} open for agents." + (f" Next: {following}." if following else "")))
+    if tests := [f"{test['what']} ({test['state']})" for test in describe_tests(project)]:
+        lines.append(("Tests in the background", "; ".join(tests) + "."))
     minutes = [session["minutes"] for session in read_sessions(project) if session["step"] == "build" and session["result"] == "done"][-AVERAGE:]
     if minutes:
         lines.append(("Speed", f"A build session took {sum(minutes) / len(minutes):.0f} minutes on average, and a big task needs several."))

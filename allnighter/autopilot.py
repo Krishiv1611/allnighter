@@ -37,11 +37,13 @@ from allnighter.hack_commands import find_missing_work, list_agents
 from allnighter.hackathon import SKIPPABLE, TRIES, add_note, find_unchecked, choose_free_step, choose_idea, choose_own_step, get_freeze_time, get_last_call, get_phase, has_plan, is_exhausted, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.hosting import update_online
 from allnighter.judge import describe_ranking, rank, sort_judges
+from allnighter.live_steps import LIVE, StepsFile, find_steps_file
 from allnighter.locks import RENEW_AFTER, WORK_LASTS, is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
 from allnighter.pace import name_pace
 from allnighter.push import is_in_the_middle, list_clashing, push_work
 from allnighter.research import find_angles
+from allnighter.resume import GO_ON, STEP_LASTS, Conversation, delete_old
 from allnighter.roles import can_edit
 from allnighter.rules_watch import look_if_old
 from allnighter.sessions import find_midnight, note_session
@@ -195,12 +197,27 @@ def show_new_lines(project, output, steps=None):
             print("  " + one_line(said.replace(str(project) + os.sep, ""), 300), flush=True)
 
 
+def watch_step(project, agent, step, name):
+    """Where the page reads what the agent does in this step, live. None for an agent that doesn't say it."""
+    with suppress(OSError):  # the page reads it right now
+        find_steps_file(project, LIVE).unlink(missing_ok=True)  # of the step before
+    delete_old(project)
+    return StepsFile(project, LIVE, Conversation(project, f"{step}/{name}", STEP_LASTS)) if agent == "claude" else None
+
+
 def run_agent(project, agent, skip, step="", name="", mine=False):
     """Let one agent do one step. mine: only the tasks with this person's name. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
     end, last_call = (time.strftime("%H:%M", time.localtime(time.time() + get_time_limit(project) - early)) for early in (0, LAST_CALL))
-    prompt = PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, mine=" --mine" if mine else "", name=name, clash=CLASH.format(files=", ".join(clashing)) if (clashing := list_clashing(project)) else "")
-    return run_prompt(project, agent, prompt, step, stop_file(project).exists)
+    steps = watch_step(project, agent, step, name)
+    goes_on = GO_ON if steps and steps.conversation.goes_on else ""
+    prompt = PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, mine=" --mine" if mine else "", name=name, clash=goes_on + (CLASH.format(files=", ".join(clashing)) if (clashing := list_clashing(project)) else ""))
+    result = run_prompt(project, agent, prompt, step, stop_file(project).exists, steps)
+    if steps:
+        steps.close()
+        if not (result or {}).get("cut"):
+            steps.conversation.forget()
+    return result
 
 
 def get_time_limit(project):
@@ -212,9 +229,13 @@ def get_time_limit(project):
 
 def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change=True):
     """One session without a person. Returns the same as run_agent. steps: where it writes what the agent does, for the page."""
-    is_saving = name_pace(read_board(project)) == "saver"
+    is_saving, conversation = name_pace(read_board(project)) == "saver", steps and steps.conversation
     command, text = make_command(agent, prompt, step, *(["saver"] if is_saving else []), **({} if can_change else {"can_change": False}))
-    result = run_session(project, agent, command, text, should_stop, steps)
+    options = conversation.get_options() if conversation and agent == "claude" else []
+    result = run_session(project, agent, [*command, *options], text, should_stop, steps)
+    if options and result["failed"] and not result["trouble"] and not result["tokens"] and not should_stop():  # it doesn't know this conversation any more
+        conversation.forget()
+        result = run_session(project, agent, command, text.replace(GO_ON, ""), should_stop, steps)
     if result["trouble"] == "model" and (plain := drop_effort(agent, command)) != command and not should_stop():
         print(f"{AGENTS[agent]['name']} refused the effort that is chosen for it, so it works with its usual one now.", flush=True)
         result = run_session(project, agent, plain, text, should_stop, steps)
@@ -290,7 +311,7 @@ def run_session(project, agent, command, text, should_stop, steps):
     trouble = find_trouble(output) if failed and not was_stopped else ""
     return {
         "taken": is_taken, "tokens": tokens, "answer": answer or say_trouble(trouble, AGENTS[agent]["name"]) or find_reason(output), "failed": failed, "slept": slept,
-        "trouble": trouble, "out_of_usage": trouble == "limit",
+        "trouble": trouble, "out_of_usage": trouble == "limit", "cut": bool(trouble or was_stopped and not is_taken and (should_stop() or not is_stuck)),  # it could go on later, see resume.py
     }
 
 
