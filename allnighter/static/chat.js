@@ -123,7 +123,14 @@ function makeStep(step, isOver) {
 
 // ---------- One message with everything below it ----------
 
+// The lead agent hears this from Allnighter or from another agent, and not from the person.
+function isFromAgents(message) {
+  return message.mode === "check" || message.mode === "ask";
+}
+
 function describeKind(message) {
+  if (message.mode === "check") return "Allnighter asks your lead agent";
+  if (message.mode === "ask") return `${getAgentName(message.by) || "An agent"} asks your lead agent`;
   if (message.mode === "plan") return "Plan first";
   if (message.mode === "answer") return "Only answer";
   if (message.alone === false) return message.state === "working" ? "Another agent works on the project, so this one answers, changes the plan or passes your words on" : "Passed on, because another agent worked on the project";
@@ -201,7 +208,7 @@ function drawEnd(parts, message) {
       rows.push(buttons);
     }
     const wasRepeated = plan.talk.some(({ text, time }) => time > message.time && text === message.text);
-    if ((isLast || message.cut) && message.state === "failed" && !wasRepeated) rows.push(makeButton("Send it again", () => sendAgain(message)));
+    if ((isLast || message.cut) && message.state === "failed" && !wasRepeated && !isFromAgents(message)) rows.push(makeButton("Send it again", () => sendAgain(message)));
     return rows;
   }, parts.end);
 }
@@ -212,7 +219,7 @@ function drawDoing(parts, message) {
   parts.doing.hidden = !isWorking;
   if (!isWorking) return;
   if (!parts.doing.firstChild) {
-    parts.doing.append(makeElement("span", "turning"), makeElement("span"), makeButton("Stop", () => act("talk/stop", { id: message.id }), "quiet"));
+    parts.doing.append(makeElement("span", "turning"), makeElement("span"), ...(isFromAgents(message) ? [] : [makeButton("Stop", () => act("talk/stop", { id: message.id }), "quiet")]));
   }
   const step = [...parts.known.values()].at(-1)?.step, facts = [describeDuration(Date.now() / 1000 - message.time)];
   if (parts.tokens) facts.push(`${parts.tokens < 1000 ? parts.tokens : `${(parts.tokens / 1000).toFixed(1)}k`} tokens`);
@@ -263,7 +270,7 @@ function makeChatStart() {
     button.append(makeElement("b", "", title), makeElement("span", "detail", detail.length > 90 ? `${detail.slice(0, 90)}...` : detail));
     return button;
   }));
-  box.append(makeElement("h2", "", "What should we build next?"), makeElement("p", "", hasAgent ? "The agent knows your plan, your tasks and your code." : "Install an agent on this laptop first. The page Agents says what to do."), ...(hasAgent ? [ideas] : []));
+  box.append(makeElement("h2", "", "What should we build next?"), makeElement("p", "", hasAgent ? "This agent leads your project. It remembers what you want, directs the others and checks their work." : "Install an agent on this laptop first. The page Agents says what to do."), ...(hasAgent ? [ideas] : []));
   return box;
 }
 

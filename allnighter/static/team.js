@@ -50,6 +50,21 @@ function leaveSolo() {
   return act("solo", { on: false });
 }
 
+const MEMORY_KINDS = { wants: "What you want", tried: "Didn't work", doubt: "Not settled yet" };
+
+// The lead agent writes it, and every agent reads it before its work. What is wrong here leads all of them the wrong way, so a person can remove it.
+function showMemory() {
+  const { memory } = plan.lead;
+  find("memory-box").hidden = !memory.length;
+  find("memory-count").textContent = memory.length;
+  redraw("memory", memory, () => shorten("memory", [...memory].reverse().map(({ id, kind, text }) => {
+    const item = makeElement("li", "", text), remove = makeButton("Remove", () => act("memory/forget", { id }), "quiet");
+    remove.setAttribute("aria-label", `Remove: ${text}`);
+    item.append(makeElement("span", "detail", MEMORY_KINDS[kind] || kind), remove);
+    return item;
+  }), 5));
+}
+
 function showNotes() {
   const peopleNotes = plan.notes.filter((note) => note.by !== "agent");
   const agentNotes = plan.notes.filter((note) => note.by === "agent");
@@ -58,6 +73,7 @@ function showNotes() {
     item.append(makeElement("span", "detail", `${note.person === "me" ? "You" : describePerson(note.person)}, ${describeAgo(note.time)}`));
     return item;
   };
+  showMemory();
   redraw("notes", [plan.notes, plan.me, Math.floor(Date.now() / 60000)], () => {
     if (!plan.notes.length) return [makeElement("li", "nobody", "Nothing yet. What you decide here, every agent hears with its next message.")];
     const items = peopleNotes.length ? shorten("notes", peopleNotes.map(render), 5) : [];

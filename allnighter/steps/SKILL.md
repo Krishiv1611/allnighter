@@ -17,6 +17,8 @@ Rules that save everyone's tokens:
 - Read files from `.allnighter/sources` instead of opening the same web pages again.
 - Don't repeat work that the board already has. `allnighter status` shows it.
 - Save a decision that others must follow: `allnighter note "The API lives at /api"`.
+- One agent leads this project and knows what was said, decided and tried. Ask it what you miss: `allnighter lead "<question>"`. To look yourself: `allnighter remember` shows what everybody must know, and `allnighter recall <words>` searches everything that was said and done.
+- The user corrects you, or wants something that counts longer than today: `allnighter remember wants "..."`. Something failed that nobody should try again: `allnighter remember tried "..."`.
 - You found something out that teammates should know: `allnighter research --add "..."`. To let an agent look into something on the web: `allnighter research "<question>"`. To plan with what was found out: `allnighter run --plan`.
 - The user wants something new or another plan: do it now if it's small. Otherwise save it, so that it isn't lost: `allnighter task new --title "..." --done-when "..." --kind feature`. `allnighter task <id>` changes a task, with `--next` or `--drop` too.
 - Sponsors' credits are limited. Start the project, its tests and experiments with `allnighter credits run -- <command>`, and see `allnighter credits`.

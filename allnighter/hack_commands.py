@@ -514,6 +514,9 @@ def describe_end(project, board):
 
 def make_step_text(project, agent, take=False, skip=(), mine=False):
     """Everything an agent needs for its next step, and nothing more. mine: only the tasks with this person's name."""
+    from allnighter.lead import describe_sent_back  # they need this file
+    from allnighter.memory import describe_memory
+
     person = get_person(project)
     if text := take_stuck_push(project, person):
         return text
@@ -548,6 +551,7 @@ def make_step_text(project, agent, take=False, skip=(), mine=False):
     parts = []
     if "brief" in board:
         parts += [f"{board['brief']['name']}: {describe_time(board['brief'])}. {describe_freeze(board['brief'])}".strip(), NO_MONEY]
+    parts += [describe_memory(board), describe_sent_back(board, step)]
     if step in ("build", "check", "test", "video", "submit"):
         parts.append(describe_missing_work(project, board, person))
     parts.append((STEPS / f"{step}.md").read_text(encoding="utf-8").strip())
@@ -563,6 +567,8 @@ def make_step_text(project, agent, take=False, skip=(), mine=False):
         if task["kind"] == "evidence":
             parts.append((STEPS / "proof.md").read_text(encoding="utf-8").strip())
         parts.append(f"NOW\nYour task: {to_text(pick(task, 'id', 'title', 'done_when', 'kind', 'files', 'notes'))}\n{describe_build(project, board)}")
+        if task.get("brief"):
+            parts.append(f"THE LEAD AGENT TELLS YOU ABOUT THIS TASK: {task['brief']}")
         parts.append(describe_settling(board, task))
         if more := take_more(project, person, agent, task, mine):
             parts.append(
@@ -807,12 +813,17 @@ def run_leaders(project, options):
 
 
 def run_rank(project, options):
+    from allnighter.hosting import is_agent
     from allnighter.judge import describe_ranking, rank, sort_judges
+    from allnighter.lead import check_result
 
     judges = options.judge or sort_judges(project, list_agents(project))
     if not judges:
         raise ValueError("Install Claude Code, Codex or Antigravity first. They are the judges.")
-    print(describe_ranking(rank(project, judges, options.rivals), rows=options.rows))
+    found = describe_ranking(rank(project, judges, options.rivals), rows=options.rows)
+    print(found)
+    if not is_agent():
+        check_result(project, "rank", found)
     share(project)
 
 
@@ -867,7 +878,7 @@ def run_done(project, options):
     if problem and get(project, "asked_to_repair") != options.task:  # only once, because what fails can be older than this task
         put(project, "asked_to_repair", options.task)
         raise ValueError(f"The task isn't done yet, because this fails: {describe_problem(problem)} Teammates get your commit, so repair it first. Then run the same command again. If it failed before your work already, just run it again.")
-    finish_task(project, options.task, options.result, get_person(project))
+    finish_task(project, options.task, options.result, get_person(project), options.unsure)
     if problem:
         put(project, "repairing", time.time())  # the next step is a check, and not the next feature
     print(f"Task {options.task} is done." + (" But the tests still fail, so the next step repairs that." if problem else ""))
@@ -897,7 +908,7 @@ def run_share_out(project, options):
 
 
 def run_task(project, options):
-    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person, criterion=options.criterion, ready=options.ready, settles=[kind.strip() for kind in options.settles.split(",") if kind.strip()], by_hand=options.by_hand))
+    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person, criterion=options.criterion, ready=options.ready, settles=[kind.strip() for kind in options.settles.split(",") if kind.strip()], by_hand=options.by_hand, brief=options.brief and one_line(options.brief, 800), after=[name.strip() for name in options.after.split(",") if name.strip()]))
     share(project)
 
 
@@ -966,7 +977,7 @@ def run_talk(project, options):
     from allnighter.talk import answer, make_talk_text, say
 
     if options.show:
-        print(make_talk_text(project, options.show))
+        print(make_talk_text(project, options.show, options.short))
         return
     print(answer(project, options.answer or say(project, options.text, "", options.agent), options.busy))
     share(project)
@@ -1014,6 +1025,39 @@ def run_note(project, options):
     if options.idea and ask_about_idea(project, options.text):
         print("The team finds it on its list too, as a question about the idea.")
     print("Saved. Every agent will hear this with its next message.")
+    share(project)
+
+
+def run_remember(project, options):
+    from allnighter.memory import describe_memory, forget, remember
+
+    if options.forget:
+        forget(project, options.forget)
+        print("Forgotten.")
+    elif options.kind:
+        print(remember(project, options.kind, options.text, options.replaces))
+    else:
+        print(describe_memory(read_board(project), with_ids=True) or "Nothing was written down yet.")
+    share(project)
+
+
+def run_recall(project, options):
+    from allnighter.memory import recall
+
+    print(recall(project, " ".join(options.words)))
+
+
+def run_lead(project, options):
+    from allnighter.lead import ask_lead
+
+    print(ask_lead(project, options.question, os.environ.get("ALLNIGHTER_AGENT", "")))
+    share(project)
+
+
+def run_redo(project, options):
+    from allnighter.lead import send_back
+
+    print(send_back(project, options.step, options.why))
     share(project)
 
 
@@ -1284,6 +1328,7 @@ def add_commands(commands, get_project):
     scanning.add_argument("--drop", nargs="+", metavar="OWNER/NAME", help="these are no rivals. You have read them, and no later scan brings them back")
     talking = add("talk", run_talk, "say something to an agent, at any step: a question, a wish or a change")
     talking.add_argument("text", nargs="?", default="")
+    talking.add_argument("--short", action="store_true", help="only what is new, for an agent that knows the rest")
     talking.add_argument("--agent", choices=AGENTS, default="")
     talking.add_argument("--show", metavar="ID", help="what the agent reads (the agent itself uses this)")
     talking.add_argument("--answer", metavar="ID", help="let an agent answer this message (the page uses this)")
@@ -1305,6 +1350,8 @@ def add_commands(commands, get_project):
     changing.add_argument("--criterion", help="which of the judges' criteria it brings points for")
     changing.add_argument("--settles", default="", help="which of the council's points it settles, such as pays,loses. Also for a task that is done")
     changing.add_argument("--by-hand", action="store_true", help="only a person can do it, so no agent takes it again. Say in --notes what they do")
+    changing.add_argument("--brief", help="what the lead agent knows and whoever does it must know too")
+    changing.add_argument("--after", default="", help="the IDs of tasks that must be finished first, with commas between them. none: it waits for nothing")
     changing.add_argument("--next", action="store_true", help="before the other tasks")
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
     add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")
@@ -1326,6 +1373,16 @@ def add_commands(commands, get_project):
     asking.add_argument("--meanwhile", default="", help="what you go on with until somebody answers")
     asking.add_argument("--options", default="", help='up to 4 answers to choose from, such as "Schools|Hospitals"')
     asking.add_argument("--task", default="", help="the task that it is about")
+    remembering = add("remember", run_remember, "what every agent must know. Without words, show it all")
+    remembering.add_argument("kind", nargs="?", choices=("direction", "wants", "tried", "doubt"))
+    remembering.add_argument("text", nargs="?", default="")
+    remembering.add_argument("--replaces", default="", metavar="ID", help="the point that this one makes outdated")
+    remembering.add_argument("--forget", default="", metavar="ID")
+    add("recall", run_recall, "search everything that was said, decided, found and done").add_argument("words", nargs="*")
+    add("lead", run_lead, "ask the lead agent, which knows what was said, decided and tried").add_argument("question")
+    redoing = add("redo", run_redo, "the lead agent sends a step back, and says why")
+    redoing.add_argument("step", choices=("hunt", "rank", "test"))
+    redoing.add_argument("why")
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
     note.add_argument("--idea", action="store_true", help="it says that the idea itself is wrong, so a person must decide")
@@ -1335,6 +1392,7 @@ def add_commands(commands, get_project):
     done = add("done", run_done, "finish a task")
     done.add_argument("task")
     done.add_argument("result", help="what works now, and how you checked it")
+    done.add_argument("--unsure", default="", help="what you couldn't check, or doubt. The lead agent looks at it")
     checking = add("check", run_check, "build, test, try the demo and look for secrets")
     browsing = add("browse", run_browse, "use the project in a real browser, and see what it says")
     browsing.add_argument("file", help="the steps as JSON, or - to read them from the input")

@@ -374,6 +374,16 @@ function makeAnswer({ id, options }) {
 }
 
 // The one thing that comes first, large and with its button. Everything else stays in the list below.
+// The newest update of the lead agent, and what it told all others to put first.
+function showLead() {
+  const { direction, checked } = plan.lead;
+  find("lead-block").hidden = !direction && !checked;
+  find("lead-time").textContent = checked ? describeAgo(checked.time) : "";
+  redraw("lead-said", [checked?.answer, checked?.failed], () => (checked && !checked.failed ? [makeWords(checked.answer)] : []));
+  const from = direction?.by && !["me", plan.me].includes(direction.by) ? ` (from ${describePerson(direction.by)}'s lead agent)` : "";
+  find("lead-direction").textContent = direction ? `What matters most now: ${direction.text}${from}` : "";
+}
+
 function showUrgent() {
   const urgent = plan.waiting.filter((item) => item.urgent && isMineOrFree(item)), [item] = urgent;
   find("urgent").hidden = !item;
@@ -419,6 +429,7 @@ function showWaiting() {
   const { tasks, people, solo, me } = plan, first = plan.waiting.find((item) => item.urgent && isMineOrFree(item));
   const waiting = plan.waiting.filter((item) => item !== first); // that one stands above, in large
   showUrgent();
+  showLead();
   showFinished();
   const mine = waiting.filter((item) => (item.person || findWaitingTask(item)?.person || "") === me);
   const free = waiting.filter((item) => !(item.person || findWaitingTask(item)?.person || ""));

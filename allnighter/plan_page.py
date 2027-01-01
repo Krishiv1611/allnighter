@@ -37,6 +37,8 @@ from allnighter.hosting import describe_hosting, start_online
 from allnighter.jobs import Worker
 from allnighter.first_look import update_field
 from allnighter.judge import find_place, rate_without_video
+from allnighter.lead import describe_lead
+from allnighter.memory import forget
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.later import describe_tests, stop_test
 from allnighter.live_steps import LIVE, read_steps, read_todo
@@ -228,6 +230,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "autopilot": (pilot or autopilot.Pilot(project, worker)).describe(),
         "pace": describe_paces(board),
         "talk": describe_talk(project, talks),
+        "lead": describe_lead(board, me),
         "step": step,
         "part": ("video" if needs_fresh_eyes(board) == "video" else "check") if step == "eyes" else PART_OF.get(step, step),
         "holder": owner or find_holder(rows, step),
@@ -658,6 +661,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "choose": lambda data: choose_idea(project, get_text(data, "name", 200), get_person(project), bool(data.get("change"))),
         "task": lambda data: add_task(project, data),
         "task/change": lambda data: change_task(project, data),
+        "memory/forget": lambda data: forget(project, get_text(data, "id", 20)),
         "task/confirm": lambda data: confirm_for_me(project, get_text(data, "id", 40), get_person(project), [p["name"] for p in describe_people(read_rows(project), read_board(project), get_person(project)) if p["status"] != "invited"]),
         "note": lambda data: add_note(project, get_text(data, "text"), "person"),  # also when an agent opened this app
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),

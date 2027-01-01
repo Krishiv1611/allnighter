@@ -37,13 +37,14 @@ from allnighter.hack_commands import find_missing_work, list_agents
 from allnighter.hackathon import SKIPPABLE, TRIES, add_note, find_unchecked, choose_free_step, choose_idea, choose_own_step, get_freeze_time, get_last_call, get_phase, has_plan, is_exhausted, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.hosting import update_online
 from allnighter.judge import describe_ranking, rank, sort_judges
+from allnighter.lead import check_result, describe_unseen
 from allnighter.live_steps import LIVE, StepsFile, find_steps_file
 from allnighter.locks import RENEW_AFTER, WORK_LASTS, is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
 from allnighter.pace import name_pace
 from allnighter.push import is_in_the_middle, list_clashing, push_work
 from allnighter.research import find_angles
-from allnighter.resume import GO_ON, STEP_LASTS, Conversation, delete_old
+from allnighter.resume import GO_ON, SHORT, STEP_LASTS, Conversation, delete_old
 from allnighter.roles import can_edit
 from allnighter.rules_watch import look_if_old
 from allnighter.sessions import find_midnight, note_session
@@ -241,7 +242,7 @@ def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change
     result = run_session(project, agent, [*command, *options], text, should_stop, steps)
     if options and result["failed"] and not result["trouble"] and not result["tokens"] and not should_stop():  # it doesn't know this conversation any more
         conversation.forget()
-        result = run_session(project, agent, command, text.replace(GO_ON, ""), should_stop, steps)
+        result = run_session(project, agent, command, text.replace(GO_ON, "").replace(SHORT, "", 1), should_stop, steps)
     if result["trouble"] == "model" and (plain := drop_effort(agent, command)) != command and not should_stop():
         print(f"{AGENTS[agent]['name']} refused the effort that is chosen for it, so it works with its usual one now.", flush=True)
         result = run_session(project, agent, plain, text, should_stop, steps)
@@ -264,7 +265,8 @@ def run_session(project, agent, command, text, should_stop, steps):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, open(Path(folder, "output"), "wb") as file, open(Path(folder, "output"), "rb") as reader:
         process = subprocess.Popen(
             command, cwd=project, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
-            env={**os.environ, "ALLNIGHTER_AGENT": agent, **AGENTS[agent].get("run_settings", {})},
+            # Claude Code can refuse to start inside of Claude Code, and the lead agent is asked from there.
+            env={**{name: value for name, value in os.environ.items() if name != "CLAUDECODE"}, "ALLNIGHTER_AGENT": agent, **AGENTS[agent].get("run_settings", {})},
         )
         try:
             process.stdin.write(text.encode("utf-8"))
@@ -292,6 +294,7 @@ def run_session(project, agent, command, text, should_stop, steps):
                     is_taken = any(is_lost(project, name) for name in ours)
                     if is_taken:
                         break
+                    ours = list_own(project, agent) or ours  # it can give a task back that has to wait, and take another one
                     rows = read_rows(project)
                     claims = [rows[f"claim/{name}"] for name in ours if f"claim/{name}" in rows]
                     sign = max([sign, *(row["time"] for row in claims)])  # its hook renews them at work
@@ -393,7 +396,7 @@ def pick_tester(project, agents, resting):
     return min(sort_judges(project, ready), key=did.count, default=None)
 
 
-NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/", "hosting", "question/")
+NO_PROGRESS = ("claim/", "usage/", "note/", "memory/", "direction", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/", "hosting", "question/")
 
 
 def look(project):
@@ -786,6 +789,11 @@ def watch(project, night, board):
     return ""
 
 
+def describe_result(project, step):
+    board = read_board(project)
+    return describe_ranking(board["ranking"], criteria=board["brief"]["criteria"], has_video=bool(board.get("video"))) if step == "rank" and "ranking" in board else describe_council(board["council"]) if step == "council" and board.get("council") else ""
+
+
 def ask_for_step(project, night, step):
     try:
         problem = ask_agents(project, step, night.builders, night.resting)
@@ -797,6 +805,8 @@ def ask_for_step(project, night, step):
         raise ValueError(problem)
     if OUT_OF_USAGE.search(problem):
         return  # that says nothing about the step, so it's no try
+    if not problem:
+        check_step(project, night, step, describe_result(project, step))
     night.tries[step] = night.tries.get(step, 0) + 1 if problem else 0
     if night.tries[step] == 2:
         print(f"I go on without the step '{step}'.")
@@ -810,6 +820,13 @@ def judge_session(result, has_changed):
     if result.get("failed"):
         return "stopped" if result["answer"] == "It was stopped." else "failed"
     return "done" if has_changed else "nothing"
+
+
+def check_step(project, night, step, result):
+    """The lead looks at it before others build on it."""
+    if result and night.rounds != 1:  # a person who starts one step looks at it themselves
+        check_result(project, step, result, stop_file(project).exists)
+        share_board(project)
 
 
 def let_agent_work(project, night, step, agent, started, name, own_task=""):
@@ -848,6 +865,7 @@ def let_agent_work(project, night, step, agent, started, name, own_task=""):
         raise ValueError(f"{AGENTS[agent]['name']} ended, but saved nothing, so this step is still open. It said: {one_line(result['answer'], 300)}")
     if step == "improve":
         put(project, "improved", time.time())
+    check_step(project, night, step, result["answer"] if step != "build" else describe_unseen(project, night.person, started)) if not result.get("failed") and look_at_result() != before else None
     tasks = read_tasks(read_board(project))
     for task_id in [task_id for task_id in held if own_task in ("", task_id)]:
         if step == "build" and task_id in tasks and tasks[task_id]["status"] == "open":
