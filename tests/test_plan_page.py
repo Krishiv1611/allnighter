@@ -1093,7 +1093,7 @@ def test_first_place_is_a_button_for_everybody(project, worker):
     assert "at most 48 hours" in press(app, "start", 400, what="first", hours="60", tokens="1")["detail"]
     put(project, "goal", {"by": "asha", "time": 5})
     goal = see(app)["goal"]
-    assert (goal["by"], goal["state"]) == ("asha", "climbing") and "AI's estimate" in goal["text"]
+    assert (goal["by"], goal["state"]) == ("asha", "climbing") and "as soon as the main path works" in goal["text"]
     press(app, "first/join", on=True, hours="2", tokens="500000")
     assert see(app)["join"] == {"hours": 2.0, "tokens": 500000, "joined": 0}
     press(app, "first/join", on=False)

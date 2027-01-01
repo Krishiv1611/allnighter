@@ -449,10 +449,18 @@ def test_the_same_credits_are_asked_for_once(project):
     assert sorted(task["title"] for task in read_tasks(shared.read_board(project)).values()) == ["Get the credits for Gemini API: $100", "Open the form for our entry now, and copy its fields", "Register"]
 
 
+def let_half_the_time_pass(project):
+    """The product comes first, so the form waits for the second half."""
+    now = time.time()
+    assert not any("Open the form" in item["text"] for item in find_waiting(shared.read_board(project), "v1"))
+    shared.put(project, "brief", {**shared.get(project, "brief"), "started": now - 30 * 86400, "deadline_time": now + 10 * 86400})
+
+
 def test_the_most_urgent_thing_for_a_person_comes_first(project):
     """It was the 9th of 11, and each link led to a page where nobody could mark it as done."""
     save(project, "brief", {**BRIEF, "must": ["The entry is final once submitted"], "people": [{"title": "Sign the consent form", "until": "Fri"}, {"title": "Print the poster"}]})
     add_tasks(project, [{**TASK, "title": "Ask a friend", "by_hand": True}, {**TASK, "title": "Get the API key", "by_hand": True, "first": True, "until": "Wed 12:00"}])
+    let_half_the_time_pass(project)
     waiting = find_waiting(shared.read_board(project), "v1")
     assert [item["text"].split(".")[0] for item in waiting] == ["Get the API key", "Sign the consent form", "Ask a friend", "Open the form for our entry now, and copy its fields", "Print the poster"]
     assert {item["page"] for item in waiting} == {"build"}
@@ -558,6 +566,7 @@ def test_people_hear_from_the_start_what_only_they_can_do(project):
     brief = {**BRIEF, "people": [{"title": "Everyone registers", "until": "Sat 30 Jan, 18:00"}]}
     save(project, "brief", brief)
     save(project, "brief", brief)  # a corrected brief adds nothing twice
+    let_half_the_time_pass(project)
     waiting = list_waiting(shared.read_board(project), "v1")
     assert len(waiting) == 2 and waiting[0].startswith("Everyone registers") and "Until: Sat 30 Jan" in waiting[0] and "never press Submit yet" in waiting[1]
     prepare(project)

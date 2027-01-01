@@ -321,11 +321,14 @@ def add_tasks(project, tasks):
 IS_FINAL = re.compile(r"once submitted|after submi|(?:is|are) final|(?:can't|cannot|can not|may not|no longer) be (?:changed|edited)", re.IGNORECASE)
 
 
+OPEN_FORM = "Open the form for our entry now, and copy its fields"
+
+
 def add_people_tasks(project, brief):
     """What the rules ask of people and no agent can do. They see it from the first hour, because it can't be rescued at the end."""
     known = {task["title"]: (task_id, task) for task_id, task in read_tasks(read_board(project)).items()}
     warning = next((f". The rules say: {rule}" for rule in brief["must"] if IS_FINAL.search(rule)), "")
-    draft = {"title": "Open the form for our entry now, and copy its fields", "done_when": f"Every field with its limit stands in .allnighter/form.md. Save a draft only if the page clearly offers one, and never press Submit yet{warning}"}
+    draft = {"title": OPEN_FORM, "done_when": f"Every field with its limit stands in .allnighter/form.md. Save a draft only if the page clearly offers one, and never press Submit yet{warning}"}
     credits = [
         {"title": f"Get the credits for {item['tool']}: {item['credits']}", "done_when": "The credits are in the account, and its key is in the project's .env. Some sponsors need days to approve them" + (f". Get them here: {item['claim']}" if item.get("claim") else "")}
         for item in brief.get("sponsors", []) if item.get("credits")
@@ -1314,6 +1317,7 @@ def find_waiting(board, version):
 
     tasks_by_id = sorted(read_tasks(board).items(), key=urgency)
     tasks = [task for _, task in tasks_by_id]
+    is_first_half = time.time() - get_start(board["brief"]) < get_total_time(board["brief"]) / 2  # the product comes first, and the form's answers later
     check, final = board.get("check") or {}, board.get("final") or {}
     phase = get_phase(board["brief"])
     waiting = [
@@ -1327,7 +1331,7 @@ def find_waiting(board, version):
             due=find_due(task),
             first=bool(task.get("first")),
         )
-        for task_id, task in tasks_by_id if task["status"] == "open" and task.get("by_hand")
+        for task_id, task in tasks_by_id if task["status"] == "open" and task.get("by_hand") and not (is_first_half and task["title"] == OPEN_FORM)
     ]
     main_path_done = any(not task.get("by_hand") and task["status"] == "done" for task in tasks) and not any(task.get("first") and not task.get("by_hand") and task["status"] == "open" for task in tasks)
     hosting, is_offline = board.get("hosting") or {}, main_path_done and has_frontend(board) and not board.get("online") and phase != "over"

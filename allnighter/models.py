@@ -18,8 +18,8 @@ from allnighter.git_tools import run_program
 from allnighter.settings import write_file
 
 KINDS = {
-    "think": ("Deciding and testing", "The idea, the council, the plan, testing, the ranking, the choice of proof and our own jury. What they miss, nobody finds later."),
-    "work": ("All other steps", "Reading, research, building, repairs, the video and the submission. They write the most."),
+    "think": ("Deciding and testing", "Rivals, research, the idea, the council, the plan, testing, the ranking, the choice of proof and our own jury. What they miss, nobody finds later."),
+    "work": ("All other steps", "Reading the rules, building, repairs, the video and the submission. They write the most."),
     "quick": ("Small questions", "Only summaries and tries. Nothing that decides your result."),
 }
 STAGES = {  # every step of which a person can choose the model
@@ -32,7 +32,7 @@ STAGES = {  # every step of which a person can choose the model
     "Compare and hand in": {"rank": "Compare with the rivals", "improve": "Choose what to improve", "video": "Make the video", "paper": "Make slides", "submit": "Write the submission", "jury": "Play the jury", "stage": "Prepare the final"},
 }
 STEPS = {step: name for steps in STAGES.values() for step, name in steps.items()}
-THINK_HARD = ("scout", "explore", "idea", "council", "answer", "plan", "test", "eyes", "evidence", "rank", "improve", "jury", "stage")  # steps that get more effort: what they miss, nobody finds later
+THINK_HARD = ("hunt", "research", "scout", "explore", "idea", "council", "answer", "plan", "test", "eyes", "evidence", "rank", "improve", "jury", "stage")  # steps that get more effort: what they miss, nobody finds later
 LIST_TIMEOUT = 30  # seconds
 known = {}  # {agent: its models}, because asking the programs takes seconds
 

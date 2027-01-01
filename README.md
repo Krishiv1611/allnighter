@@ -421,7 +421,7 @@ Allnighter has no model of its own. It uses the agents on your laptop, with your
 
 | What | Claude Code | Codex | Antigravity |
 | --- | --- | --- | --- |
-| Deciding and testing: ideas, the council, the plan, proof, the testers, the rank, improving, fresh eyes and our own jury | Your account's default model, high effort | Your model, high effort | Your model, high effort |
+| Deciding and testing: finding rivals, research, ideas, the council, the plan, proof, the testers, the rank, improving, fresh eyes and our own jury | Your account's default model, high effort | Your model, high effort | Your model, high effort |
 | All other steps, such as building, repairing, the video, and answers to you | Your account's default model and effort | The model and effort in your Codex settings | The model and effort in your Antigravity settings |
 | Small questions that decide nothing: summaries, and trying a model that you choose | Sonnet, default effort | Your model, low effort | Your model, low effort |
 
