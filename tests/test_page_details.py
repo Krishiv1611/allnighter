@@ -422,11 +422,7 @@ def test_the_link_that_judges_open_is_asked_for_when_the_project_goes_online(pro
     page.get_by_text("Not online yet. So far it runs only on a laptop: http://localhost:3000").wait_for()
     page.go("tonight")
     page.locator("#waiting li", has_text="Put the app online").get_by_role("link").click()
-    row = page.locator("#task-list .task button", has_text="Put the app online")
-    row.wait_for()
-    assert row.evaluate("row => row === document.activeElement"), "the link leads to the task, and not only to its page"
-
-    row.click()
+    page.wait_for_function("document.activeElement.id === 'task-name' && document.activeElement.innerText === 'Put the app online'")  # the task itself is open, and not only its page
     done = page.get_by_role("button", name="Mark as done")
 
     def finish(link):
@@ -662,6 +658,16 @@ def test_what_needs_a_person_has_one_button(project, real_page):  # noqa: F811
     page.evaluate("() => { const next = structuredClone(plan); next.tasks.find((task) => task.title === 'Ask a doctor').person = 'ravi'; showEverything(next); }")
     page.get_by_text("Your teammates (1)").click()
     assert "Needs ravi" in row.inner_text() and row.get_by_role("button").count() == 0
+
+
+def test_a_prepared_task_opens_before_anybody_marks_it_as_done(project, real_page):  # noqa: F811
+    page = real_page
+    save(project, "tasks", [{**TASK, "title": "Write to 5 doctors", "by_hand": True, "person": "me", "ready": "Dear doctor, would you try this for 5 minutes?"}])
+    page.go("tonight")
+    row = page.locator("#waiting li.row", has_text="Write to 5 doctors")
+    row.get_by_role("button", name="Open", exact=True).click()
+    page.get_by_text("Dear doctor, would you try this").wait_for()
+    page.get_by_role("button", name="Mark as done").first.wait_for()
 
 
 def test_somebody_silent_is_not_counted_as_working(real_page):  # noqa: F811

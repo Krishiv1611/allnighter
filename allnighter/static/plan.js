@@ -315,7 +315,9 @@ function makeWaitingAct(item) {
   if (item.link) return Object.assign(makeElement("a", "button", "Show what takes the space"), { href: item.link });
   const task = item.page === "build" && findWaitingTask(item), isTeam = !plan.solo && plan.people.length > 1;
   if (task?.person && task.person !== plan.me) return makeLabel(`Needs ${task.person}`);
-  if (task) return !task.person && isTeam ? makeButton("I'll do it", () => takeTask(task)) : makeButton("Mark as done", () => finishByHand(task));
+  if (task && !task.person && isTeam) return makeButton("I'll do it", () => takeTask(task));
+  if (task?.ready) return makeButton("Open", () => openTask(task.id)); // first what an agent prepared for it
+  if (task) return makeButton("Mark as done", () => finishByHand(task));
   const link = makeElement("a", "button", `Open ${findPage(item.page).name}`);
   link.href = `#/${item.page}`;
   return link;
@@ -335,10 +337,11 @@ function makeWaitingMeta(item) {
 
 function makeWaiting(item) {
   const row = makeElement("li", "row"), words = makeElement("div", "words"), link = makeElement("a"), [title, more] = describeWaiting(item);
-  link.href = `#/${item.page}`;
+  const task = item.page === "build" && findWaitingTask(item);
+  link.href = task ? `#/build/${task.id}` : `#/${item.page}`; // the task itself, and not only its row in the list
   link.title = more || title;
   link.append(title);
-  link.addEventListener("click", (event) => {
+  if (!task) link.addEventListener("click", (event) => {
     event.preventDefault();
     goTo(item.page, () => findWaiting(item));
   });
