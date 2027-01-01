@@ -264,6 +264,7 @@ def test_the_page_stays_when_something_in_a_fixed_bar_is_selected(calm_page):
     calm_page.set_viewport_size({"width": 1280, "height": 500})
     calm_page.go("build")
     calm_page.wait_for_function("document.body.dataset.page === 'build' && !document.body.classList.contains('loading')")
+    calm_page.wait_for_function("document.documentElement.scrollHeight - innerHeight >= 300")  # the list is still growing
     calm_page.evaluate("scrollTo(0, 300)")
     assert calm_page.evaluate("scrollY") == 300
 

@@ -90,7 +90,7 @@
           <header id="first-head"><h2 id="first-title"></h2><button id="first-button" type="button" class="push">Join with my agents</button></header>
           <p id="first-text"></p>
           <ul id="first-gaps" class="list"></ul>
-          <a href="#/rank" class="push">See every rival</a>
+          <a id="first-link" href="#/research" class="push">See every rival</a>
           <p id="first-old" class="notice" hidden></p>
           <details id="first-details"><summary>All details</summary><div class="pad"><dl id="first-facts" class="facts"></dl></div></details>
         </section>
@@ -162,25 +162,25 @@
     <!-- ==================== Research ==================== -->
     <div id="page-research" class="page" hidden>
       <div class="stack">
+        <section class="box" aria-labelledby="found-title">
+          <header><h2 id="found-title">Rivals</h2><span id="found-count" class="count push"></span></header>
+          <div id="closed-lists" class="closed-lists" hidden></div>
+          <div id="no-rivals"></div>
+          <div id="strongest-block"><p class="hint">The strongest so far, and what would beat them</p><ul id="strongest" class="list"></ul></div>
+          <ul id="found" class="list"></ul>
+          <button id="all-rivals" type="button" class="quiet" hidden></button>
+          <p id="coverage" class="foot"></p>
+        </section>
         <section class="box" aria-labelledby="findings-title">
           <header><h2 id="findings-title">What this means for us</h2><span class="push"></span><button id="replan" type="button" hidden></button></header>
           <ul id="findings" class="list"></ul>
           <ul id="lessons" class="list"></ul>
         </section>
-        <section class="box" aria-labelledby="found-title">
-          <header><h2 id="found-title">Rivals</h2><span id="found-count" class="count push"></span></header>
-          <div id="closed-lists" class="closed-lists" hidden></div>
-          <div id="no-rivals"></div>
-          <ul id="found" class="list"></ul>
-          <button id="all-rivals" type="button" class="quiet" hidden></button>
-          <p id="coverage" class="foot"></p>
-        </section>
-        <section id="room" class="box" aria-labelledby="room-title" hidden>
-          <header><h2 id="room-title">Where there is room</h2></header>
+        <section id="openings" class="box" aria-labelledby="openings-title" hidden>
+          <header><h2 id="openings-title">Where there is room</h2></header>
           <div class="pad columns even">
             <div><h3 class="tone-good">Still open</h3><ul id="open" class="plain-list"></ul></div>
             <div><h3 class="tone-warn">Too many teams build this</h3><ul id="crowded" class="plain-list"></ul></div>
-            <div id="strongest-block"><h3>The strongest so far</h3><ul id="strongest" class="plain-list"></ul></div>
           </div>
         </section>
         <section id="judges" class="box" aria-label="Who judges" hidden>

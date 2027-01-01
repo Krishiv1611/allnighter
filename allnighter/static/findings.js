@@ -9,7 +9,8 @@ function makeFinding(finding) {
   const row = makeElement("li", "row finding"), words = makeElement("div", "words"), mark = makeIcon(icon);
   mark.classList.add(`tone-${tone || "muted"}`);
   const who = `${finding.person === plan.me ? "You" : finding.person}${finding.agent ? `, with ${getAgentName(finding.agent)}` : ""}, ${describeAgo(finding.time)}`;
-  words.append(makeElement("b", "", finding.topic), ...(finding.summary === finding.topic ? [] : [makeElement("p", "", finding.summary)]),
+  // The answer is what people need. The question only says where it comes from.
+  words.append(makeElement("p", "", finding.summary), ...(finding.summary === finding.topic ? [] : [Object.assign(makeElement("span", "detail one-line", finding.topic), { title: finding.topic })]),
     makeElement("span", "detail", `${who}.${finding.verdict ? ` ${text}, because: ${finding.verdict.why}` : ""}`));
   if (finding.facts.length || finding.so.length) words.append(makeSources(finding));
   row.append(mark, words, makeLabel(text, tone));

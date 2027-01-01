@@ -34,19 +34,13 @@ function makeLesson(text) {
 }
 
 function showWhatIsOpen(winners) {
-  const { kinds = [], gaps = [], strongest = [], of } = plan.field || {};
+  const { kinds = [], gaps = [], of } = plan.field || {};
   const open = [...gaps.map((item) => item.gap), ...(winners?.open || [])].map(capitalise);
   const crowded = [...kinds.map((item) => `${item.count} of ${of}: ${item.what}`), ...(winners?.crowded || [])].map(capitalise);
   const fill = (id, items) => redraw(id, items, () => (items.length ? shorten(id, makeItems(items), 4) : [makeElement("li", "nobody", "Nothing saved yet.")]));
-  find("room").hidden = !open.length && !crowded.length && !strongest.length;
+  find("openings").hidden = !open.length && !crowded.length;
   fill("open", open);
   fill("crowded", crowded);
-  find("strongest-block").hidden = !strongest.length;
-  redraw("strongest", strongest, () => strongest.map((item) => {
-    const row = makeElement("li");
-    row.append(item.name.includes("/") ? makeProjectLink(item.name) : makeElement("b", "", item.name), `: ${item.strong.replace(/\.$/, "")}. A better one would: ${item.lacks}`);
-    return row;
-  }));
 }
 
 function showJudges(judges) {
@@ -84,6 +78,10 @@ function showRivals(brief) {
   });
   find("closed-lists").hidden = !closed.length;
   showNoRivals(brief);
+  const strongest = plan.field?.strongest || [];
+  find("strongest-block").hidden = !strongest.length;
+  redraw("strongest", strongest, () => strongest.map(makeStrongest));
+  find("found").hidden = Boolean(strongest.length) && !showsAllRivals; // five of hundreds say nothing beside the strongest
   const shown = !showsAllRivals ? rivals.slice(0, FIRST_RIVALS) : allRivals.length >= projects ? allRivals : rivals;
   find("all-rivals").hidden = projects <= FIRST_RIVALS;
   find("all-rivals").textContent = showsAllRivals ? "Show fewer" : `Show all ${formatNumber(projects)}`;
@@ -99,6 +97,15 @@ function showNoRivals(brief) {
     return [makeBlank("search", "No rivals yet", brief ? "The search looks for lists of entries, and for everybody on GitHub who names this hackathon." : "The search needs the name of the hackathon, so the rules come first.",
       brief ? canSearch && makeButton("Search GitHub (free)", searchGitHub) : link)];
   });
+}
+
+function makeStrongest({ name, strong, lacks }) {
+  const row = makeElement("li", "row"), words = makeElement("div", "words");
+  const title = makeElement("b", "", name.includes("/") ? "" : name);
+  if (name.includes("/")) title.append(makeProjectLink(name));
+  words.append(title, makeElement("p", "", `${strong.replace(/\.$/, "")}.`), makeElement("span", "detail", `To beat it: ${lacks}`));
+  row.append(words);
+  return row;
 }
 
 function makeRival(rival) {

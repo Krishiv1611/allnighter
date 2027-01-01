@@ -156,3 +156,10 @@ def test_no_two_scripts_of_the_page_use_the_same_name():
     scripts = re.findall(r'src="/static/(\w+\.js)"', (static / "index.html").read_text(encoding="utf-8"))
     names = Counter(name for script in scripts for name in re.findall(r"^(?:async )?(?:function|const|let) (\w+)", (static / script).read_text(encoding="utf-8"), re.MULTILINE))
     assert len(names) > 300 and [name for name, count in names.items() if count > 1] == []
+
+
+def test_every_id_of_the_page_exists_once():
+    """Research and People both had a part called "room", so the people of a shared room never appeared."""
+    page = (Path(__file__).parent.parent / "allnighter" / "static" / "index.html").read_text(encoding="utf-8")
+    ids = Counter(re.findall(r'\sid="([^"]+)"', page))
+    assert len(ids) > 200 and [name for name, count in ids.items() if count > 1] == []

@@ -26,6 +26,7 @@ function showFirst() {
   find("first").hidden = !goal && !rivals;
   redraw("first-gaps", news, () => news.map((text) => makeElement("li", "", text)));
   find("first-gaps").hidden = !news.length;
+  find("first-link").href = ranking ? "#/rank" : "#/research";
   for (const element of [find("first-details"), firstMore]) element.hidden = !goal;
   if (!goal) {
     find("first-title").textContent = "You and your rivals";

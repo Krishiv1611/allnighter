@@ -169,7 +169,7 @@ function describeNoRank() {
   const { rivals, brief, has_readme: hasReadme } = plan, blank = { icon: "rank", title: "Not compared yet" };
   if (!brief) return { ...blank, text: "The agents score every project with the judges' own criteria. First they have to read the hackathon's rules.", link: ["Open Rules", "rules"] };
   if (!rivals) return { ...blank, text: "The agents score you and your rivals with the judges' own criteria. First look for rivals.", link: ["Open Research", "research"] };
-  if (!hasReadme) return { ...blank, text: "Judges read the README first, and your project has none yet. The agents write it with the first tasks.", link: ["Open Tasks", "build"] };
+  if (!hasReadme) return { ...blank, text: "Judges read the README first, and your project has none yet. The agents write it with the first task, and the first comparison follows by itself.", link: ["Open Tasks", "build"] };
   return { ...blank, text: `The agents score your project and ${rivals === 1 ? "1 rival" : `${formatNumber(rivals)} rivals`} with the judges' own criteria, without knowing which one is yours.` };
 }
 
