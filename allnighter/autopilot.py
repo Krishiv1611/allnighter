@@ -197,10 +197,14 @@ def show_new_lines(project, output, steps=None):
             print("  " + one_line(said.replace(str(project) + os.sep, ""), 300), flush=True)
 
 
+def forget_steps(project):
+    with suppress(OSError):  # the page reads it right now
+        find_steps_file(project, LIVE).unlink(missing_ok=True)
+
+
 def watch_step(project, agent, step, name):
     """Where the page reads what the agent does in this step, live. None for an agent that doesn't say it."""
-    with suppress(OSError):  # the page reads it right now
-        find_steps_file(project, LIVE).unlink(missing_ok=True)  # of the step before
+    forget_steps(project)  # of a step that was cut off
     delete_old(project)
     return StepsFile(project, LIVE, Conversation(project, f"{step}/{name}", STEP_LASTS)) if agent == "claude" else None
 
@@ -215,6 +219,7 @@ def run_agent(project, agent, skip, step="", name="", mine=False):
     result = run_prompt(project, agent, prompt, step, stop_file(project).exists, steps)
     if steps:
         steps.close()
+        forget_steps(project)  # otherwise its list would stand there while something else runs
         if not (result or {}).get("cut"):
             steps.conversation.forget()
     return result

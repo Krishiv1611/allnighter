@@ -287,7 +287,7 @@ function makeWatch() {
   const doings = autopilot.doings.length ? autopilot.doings : ["Starts"];
   const task = step === "build" && plan.tasks.find(({ holder }) => holder.startsWith(`${plan.me}/`));
   const title = task ? task.title : isPilot || job.name === "step" ? STEPS[job.step || step]?.[0] : JOB_NAMES[job.name];
-  const list = live.known.size ? makeElement("div", "live") : makeTicks(title || JOB_NAMES[job.name], doings.map((text, index) => ({ text, state: index < doings.length - 1 ? "completed" : "in_progress" })));
+  const list = live.known.size ? makeElement("div", "live-steps") : makeTicks(title || JOB_NAMES[job.name], doings.map((text, index) => ({ text, state: index < doings.length - 1 ? "completed" : "in_progress" })));
   if (live.known.size) list.append(makeElement("b", "", title || JOB_NAMES[job.name]), live.steps); // everything that it does, as in an answer
   else list.children[1].remove(); // nobody knows how many there will be
   now.append(makeElement("span", "", "You can write below at any time. Your message goes to another agent, which passes it on."), makeButton("Stop", () => find("job-stop").click(), "quiet"));

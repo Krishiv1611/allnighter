@@ -278,12 +278,14 @@ def test_autopilot_starts_on_the_page_with_the_tasks(project, worker, real_page)
     steps = StepsFile(project, LIVE)
     steps.say("I begin with the export")
     page.get_by_role("button", name="Watch it work").click()
-    page.locator(".live", has_text="I begin with the export").wait_for()
+    page.locator(".live-steps", has_text="I begin with the export").wait_for()
     steps = StepsFile(project, LIVE)
     steps.say("Another step")
-    page.locator(".live", has_text="Another step").wait_for()
-    assert "I begin" not in page.locator(".live").inner_text()
+    page.locator(".live-steps", has_text="Another step").wait_for()
+    assert "I begin" not in page.locator(".live-steps").inner_text()
     page.get_by_text("You can write below at any time").wait_for()
+    boxes = [page.locator(place).bounding_box() for place in (".live-steps .message-steps", "#chat-last .doing-now")]
+    assert boxes[0]["y"] + boxes[0]["height"] <= boxes[1]["y"], "the steps don't lie over what stands below them"
     assert page.evaluate("find('talk-list').scrollHeight - find('talk-list').scrollTop - find('talk-list').clientHeight") < 5
 
 
@@ -294,10 +296,14 @@ def test_autopilot_stands_once_on_each_page_also_on_a_phone(project, real_page):
     page.set_viewport_size({"width": 390, "height": 800})
     page.go("build")
     page.get_by_text("Autopilot is working").wait_for()
+    page.locator("#pilot-doings", has_text="Part 5: Runs the tests").wait_for()
     assert not page.locator("#tasks-pilot").is_visible() and not page.locator("#job").is_visible(), "its card says it already"
     page.go("rank")
     page.locator("#job").wait_for()
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    page.go("chat")
+    send, tabs = (page.locator(place).bounding_box() for place in ("#talk-send", ".tabs"))
+    assert send["y"] + send["height"] <= tabs["y"], "the bar with the pages covers the button"
 
 
 def test_a_picture_is_pasted_on_any_page_and_sent(project, real_page, monkeypatch):  # noqa: F811

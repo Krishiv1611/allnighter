@@ -72,7 +72,7 @@ function showProgress() {
   const { autopilot: pilot, tasks, queue, me } = plan, doings = isJobRunning() ? pilot.doings.slice(-4) : [];
   const isHere = isJobRunning() && plan.job.name === "autopilot" && getPage() === "tonight", now = findOwnWork()?.title;
   const next = !isHere || !pilot.on ? [] : queue.map((id) => tasks.find((task) => task.id === id)).filter((task) => task && !task.holder && task.title !== now && (pilot.scope !== "mine" || task.person === me)).slice(0, 3).map((task) => task.title);
-  const todo = isHere ? listTodo(doings.at(-1)) : []; // its own list says more than its last commands
+  const todo = isJobRunning() ? listTodo(doings.at(-1)) : []; // its own list says more than its last commands
   redraw("pilot-doings", [doings, todo], () => todo.length ? todo.map((row) => makeDoing(...row)) : doings.map((text, index) => (index === doings.length - 1 ? makeDoing(text, "turning", "now-doing") : makeDoing(text, "done", "did"))));
   showTests();
   find("pilot-coming").hidden = !next.length;
