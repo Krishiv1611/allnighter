@@ -171,7 +171,7 @@ def test_done_pushes_and_what_stops_it_becomes_the_next_step(krish, repositories
     prepare(krish, TASK, {**TASK, "title": "second"})
     commit(krish, "app.py", "x = 1\n")
     first = next(name for name, task in read_tasks(read_board(krish)).items() if task["title"] == TASK["title"])
-    run_done(krish, SimpleNamespace(task=first, result="it works"))
+    run_done(krish, SimpleNamespace(task=first, result="it works", unsure=""))
     assert "Pushed 1 commit" in capsys.readouterr().out
 
     commit(krish, "app.py", f"key = '{KEY}'\n")

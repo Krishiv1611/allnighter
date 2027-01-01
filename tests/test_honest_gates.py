@@ -163,7 +163,7 @@ def test_done_with_a_red_test_is_refused_once_and_then_leads_to_a_check(saved, c
     commit(saved, "test_menu.py", "def test_menu(): assert False\n")
     write_settings(saved, {"test_commands": [f'"{sys.executable}" -m pytest -q test_menu.py']})
     [task] = add_tasks(saved, [TASK])
-    done = SimpleNamespace(task=task, result="All tests pass")
+    done = SimpleNamespace(task=task, result="All tests pass", unsure="")
     with pytest.raises(ValueError, match="this fails"):
         run_done(saved, done)
     assert read_tasks(read_board(saved))[task]["status"] == "open"
