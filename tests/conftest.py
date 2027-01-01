@@ -21,8 +21,15 @@ def home_of_this_test(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_question_to_a_real_agent(monkeypatch):
-    """The night asks an agent that fails if it's still there. In a test that would start a real one."""
+    """The night asks an agent that fails if it's still there, and the lead agent looks at results. In a test that would start a real one."""
     monkeypatch.setattr(autopilot, "can_answer", lambda _: False)
+    real, make_command = autopilot.run_session, autopilot.make_command
+
+    def run_session(*args, **more):
+        if autopilot.make_command is make_command:
+            raise RuntimeError("No test starts a real agent.")
+        return real(*args, **more)
+    monkeypatch.setattr(autopilot, "run_session", run_session)
 
 
 @pytest.fixture(autouse=True)

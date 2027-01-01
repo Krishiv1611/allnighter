@@ -6,7 +6,6 @@ time may change the project. While another one works, this agent answers, change
 A person can also ask for a plan first, or only for an answer. Then the session has no tools that change anything.
 """
 import base64
-import os
 import re
 import secrets
 import time
@@ -22,7 +21,7 @@ from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_te
 from allnighter.hackathon import add_note, choose_step, describe_freeze, describe_time, one_line, read_tasks
 from allnighter.lead import CHECKS
 from allnighter.live_steps import MARK, StepsFile, read_steps
-from allnighter.memory import LEADS, describe_memory, describe_overflow
+from allnighter.memory import describe_memory, describe_overflow
 from allnighter.notes import told_folder
 from allnighter.now import FREE, is_asking, say_now
 from allnighter.people import describe_team_now, find_work, name_agent
@@ -227,10 +226,8 @@ def ask_in_turn(project, message_id, message, prompt, should_stop, can_change=Tr
     steps = StepsFile(project, message_id, conversation)
     for agent in sorted(list_agents(project), key=lambda agent: agent != message["agent"]):
         began = time.time()
-        os.environ[LEADS] = "1"  # the agent's commands see it
         knows = agent == "claude" and conversation.goes_on and can_change  # what stands at the beginning of its conversation
         result = run_prompt(project, agent, prompt.replace(f"--show {message_id}\n", f"--show {message_id}{SHORT}\n", 1) if knows else prompt, "talk", should_stop, steps, can_change)
-        os.environ.pop(LEADS, None)
         add_usage(project, get_person(project), agent, result["tokens"])
         note_session(project, "talk", agent, result["tokens"], (time.time() - began) / 60, one_line(message["text"], 200), result["answer"], "limit" if result["out_of_usage"] else "failed" if result["failed"] else "done")
         say_done(project, get_person(project), f"{agent}+chat")  # one that crashed can't say it itself

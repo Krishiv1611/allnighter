@@ -40,6 +40,7 @@ from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.lead import check_result, describe_unseen
 from allnighter.live_steps import LIVE, StepsFile, find_steps_file
 from allnighter.locks import RENEW_AFTER, WORK_LASTS, is_lost, list_own
+from allnighter.memory import LEADS
 from allnighter.models import find_kind, get_choice, make_options
 from allnighter.pace import name_pace
 from allnighter.push import is_in_the_middle, list_clashing, push_work
@@ -236,16 +237,17 @@ def get_time_limit(project):
 
 def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change=True):
     """One session without a person. Returns the same as run_agent. steps: where it writes what the agent does, for the page."""
+    leads = step == "talk"  # the agent of the chat leads the project
     is_saving, conversation = name_pace(read_board(project)) == "saver", steps and steps.conversation
     command, text = make_command(agent, prompt, step, *(["saver"] if is_saving else []), **({} if can_change else {"can_change": False}))
     options = conversation.get_options() if conversation and agent == "claude" else []
-    result = run_session(project, agent, [*command, *options], text, should_stop, steps)
+    result = run_session(project, agent, [*command, *options], text, should_stop, steps, leads)
     if options and result["failed"] and not result["trouble"] and not result["tokens"] and not should_stop():  # it doesn't know this conversation any more
         conversation.forget()
-        result = run_session(project, agent, command, text.replace(GO_ON, "").replace(SHORT, "", 1), should_stop, steps)
+        result = run_session(project, agent, command, text.replace(GO_ON, "").replace(SHORT, "", 1), should_stop, steps, leads)
     if result["trouble"] == "model" and (plain := drop_effort(agent, command)) != command and not should_stop():
         print(f"{AGENTS[agent]['name']} refused the effort that is chosen for it, so it works with its usual one now.", flush=True)
-        result = run_session(project, agent, plain, text, should_stop, steps)
+        result = run_session(project, agent, plain, text, should_stop, steps, leads)
     if result["trouble"] or not result["failed"]:  # one that was stopped says nothing about the agent
         note_trouble(project, agent, result["trouble"])
     return result
@@ -258,15 +260,15 @@ def drop_effort(agent, command):
     return command if start is None else command[:start] + command[start + 2:]
 
 
-def run_session(project, agent, command, text, should_stop, steps):
+def run_session(project, agent, command, text, should_stop, steps, leads=False):
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     # It is opened twice, because the agent's place for writing and our place for reading would be the same otherwise.
     ours, slept, is_taken, next_look = list_own(project, agent), 0, False, time.time() + LOOK_FOR_OWNER
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, open(Path(folder, "output"), "wb") as file, open(Path(folder, "output"), "rb") as reader:
         process = subprocess.Popen(
             command, cwd=project, stdin=subprocess.PIPE, stdout=file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
-            # Claude Code can refuse to start inside of Claude Code, and the lead agent is asked from there.
-            env={**{name: value for name, value in os.environ.items() if name != "CLAUDECODE"}, "ALLNIGHTER_AGENT": agent, **AGENTS[agent].get("run_settings", {})},
+            # Claude Code can refuse to start inside of Claude Code, and the lead agent is asked from there. What the lead starts doesn't lead.
+            env={**{name: value for name, value in os.environ.items() if name not in ("CLAUDECODE", LEADS)}, "ALLNIGHTER_AGENT": agent, **({LEADS: "1"} if leads else {}), **AGENTS[agent].get("run_settings", {})},
         )
         try:
             process.stdin.write(text.encode("utf-8"))

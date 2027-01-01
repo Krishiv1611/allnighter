@@ -1,5 +1,6 @@
 """One agent leads: it goes on in one conversation, remembers, gives direction, doubts results, and answers the others. Stand-ins answer for all agents."""
 import json
+import sys
 import time
 
 import pytest
@@ -305,3 +306,20 @@ def test_the_page_tells_what_the_lead_said_and_a_person_can_correct_it(real_page
     page.get_by_role("button", name="Remove: The map service blocks us").click()
     page.locator("#memory-box").wait_for(state="hidden")
     assert not memory.list_memory(read_board(project))
+
+
+@pytest.mark.parametrize("step, leads", [("talk", "1"), ("build", "")])
+def test_only_the_agent_of_the_chat_leads(tmp_path, monkeypatch, project, step, leads):
+    """Also if Allnighter itself was started by the lead agent. Otherwise a builder could write down what the people want."""
+    monkeypatch.setenv(memory.LEADS, "1")
+    monkeypatch.setenv("CLAUDECODE", "1")
+    code = f"import os, pathlib; pathlib.Path({str(tmp_path / 'seen')!r}).write_text(','.join(os.environ.get(name, '') for name in ('{memory.LEADS}', 'CLAUDECODE', 'ALLNIGHTER_AGENT')))"
+    monkeypatch.setattr(autopilot, "make_command", lambda *_, **__: ([sys.executable, "-c", code], ""))
+    autopilot.run_prompt(project, "claude", "", step, lambda: False)
+    assert (tmp_path / "seen").read_text() == f"{leads},,claude"
+
+
+def test_no_test_can_start_a_real_agent(project):
+    """The lead looks at results in many steps, so a forgotten stand-in would cost real usage."""
+    with pytest.raises(RuntimeError, match="No test starts a real agent"):
+        autopilot.run_prompt(project, "claude", "5 tasks", "talk", lambda: False)
