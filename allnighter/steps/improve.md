@@ -13,6 +13,7 @@ A higher score is only a sign. What wins is a product that one user understands 
    - What the council says against the idea (see below). A point that no task settles comes before any new feature: give the task that finds it out "settles": ["<the point>"].
    - The biggest gap in the table, times its weight.
    - The people who judge (see below): do they reach the idea's "moment" within 30 seconds, and could they retell it in one sentence?
+   - Outsiders: did somebody outside of a leader's team use it, pay, join or accept its work? If they have that and we don't, it comes before any new feature. A person sends the messages, so the task is "by_hand", with everything ready to send and "until" within the next 2 days.
    - Features: what do two or more leaders have that our user really needs?
    - Sponsors: where the use of a tool counts, does the main path need it, and does it do something that only this tool can do? Do the leaders use it better?
    - README: is every claim true in the code, and is the first screen enough to understand it?

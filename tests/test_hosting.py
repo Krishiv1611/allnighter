@@ -136,6 +136,37 @@ def test_only_a_version_that_passed_follows_by_itself(project, vercel):
     assert not any("still an older version" in text for _, text in list_waiting_texts(project))
 
 
+def test_a_version_that_passed_on_a_teammates_laptop_goes_online_too(project, vercel):
+    """Ours goes on meanwhile, so the newest version here is rarely the one that passed."""
+    hosting.put_online(project, "asha")
+    old = hosting.get_head(project)
+    write(project, "passed.js", "works")
+    commit(project)
+    put(project, "good", hosting.get_head(project))
+    write(project, "half.js", "not tested")
+    commit(project)
+    vercel.calls.clear()
+    assert LIVE in hosting.update_online(project, "asha")
+    files = next(files for arguments, _, files in vercel.calls if arguments[0] == "deploy")
+    assert "passed.js" in files and "half.js" not in files
+    assert get(project, "hosting")["commit"] == get(project, "good")
+    for other in (old, "0" * 40):  # older than what judges see, and not in our folder yet
+        put(project, "good", other)
+        assert hosting.update_online(project, "asha") == ""
+
+
+def test_the_yes_asks_for_the_sign_in_while_the_person_is_there(project, vercel, monkeypatch):
+    windows = []
+    monkeypatch.setattr(hosting, "open_sign_in", lambda _: windows.append(1))
+    put(project, "good", hosting.get_head(project))
+    vercel.problems["whoami"] = "not signed in"
+    assert "your browser isn't enough" in hosting.start_online(project, "asha") and windows
+    vercel.problems["whoami"] = "not signed in"
+    assert "Nobody is signed in" in hosting.update_online(project, "asha") and hosting.update_online(project, "asha") == ""
+    assert "your browser" not in hosting.start_online(project, "asha") and len(windows) == 1
+    assert LIVE in hosting.update_online(project, "asha"), "after the sign-in, the same version gets another try"
+
+
 def test_nothing_goes_online_with_a_key_in_the_code_or_after_the_deadline(project, vercel, monkeypatch):
     monkeypatch.setattr(checks, "find_leaks", lambda _: ["app.js: a key"])
     with pytest.raises(ValueError, match="app.js: a key"):

@@ -30,7 +30,7 @@ function showFirst() {
   for (const element of [find("first-details"), firstMore]) element.hidden = !goal;
   if (!goal) {
     find("first-title").textContent = "You and your rivals";
-    find("first-text").textContent = ranking ? `Place ${(ranking.without_video || ranking).rank} of ${ranking.of}. It's an AI's estimate, not the jury's.` : `${rivals === 1 ? "1 rival" : `${formatNumber(rivals)} rivals`} found. Your agents compare you with them as soon as the main path works.`;
+    find("first-text").textContent = ranking ? `${ranking.field ? "About place" : "Place"} ${ranking.place.rank} of ${ranking.place.of}. It's an AI's estimate, not the jury's.` : `${rivals === 1 ? "1 rival" : `${formatNumber(rivals)} rivals`} found. Your agents compare you with them as soon as the main path works.`;
     find("first-old").hidden = find("first-button").hidden = true;
     return;
   }

@@ -138,7 +138,7 @@ function showProjects(ranking, isBare) {
   const bare = ranking.without_video, us = plan.title || plan.idea?.name || "Our project";
   const table = isBare ? [...ranking.table].sort((one, other) => bare.totals[other.name] - bare.totals[one.name]) : ranking.table;
   find("bare-head").hidden = !bare;
-  find("projects-title").textContent = `All ${table.length} projects`;
+  find("projects-title").textContent = ranking.field ? `The ${table.length} projects with a score` : `All ${table.length} projects`;
   redraw("rivals", [table, bare, us], () => shorten("rivals", table.map((entry, index) => {
     const isUs = entry.name === "us", row = makeElement("tr", isUs ? "us" : ""), name = makeElement("td");
     name.append(isUs ? makeElement("b", "", `${us} (you)`) : makeProjectLink(entry.name));
@@ -156,11 +156,12 @@ function describeRank(ranking, isBare) {
   const [worst, best] = [ranking.lowest, ranking.highest].map((points) => 1 + ranking.table.filter((row) => row.name !== "us" && row.total > points).length);
   return [
     `We have ${shown.total} of 100 points.`,
-    bare && (isBare ? `If the missing video counts too: place ${ranking.rank} with ${ranking.total} points.` : `Without the video: place ${bare.rank} with ${bare.total} points.`),
-    !isBare && worst > best && `The single scores put us between place ${best} and ${worst}.`,
+    bare && (isBare ? `If the missing video counts too: place ${ranking.field?.place ?? ranking.rank} with ${ranking.total} points.` : `Without the video: place ${ranking.field?.bare ?? bare.rank} with ${bare.total} points.`),
+    !isBare && !ranking.field && worst > best && `The single scores put us between place ${best} and ${worst}.`,
     "The agents read READMEs and lists of files, and don't know which project is ours.",
-    ranking.found >= ranking.of && `They compared ${ranking.of - 1} of the ${ranking.found} rivals that we found. Each comparison adds up to 30 more, the most promising first. Rivals without a README or code are left out.`,
-    ranking.reached ? (!isBare && worst > ranking.rank ? "This place is our target, but not every score agrees." : "We reached our target.") : ranking.stuck && "The last rounds didn't help, so real proof matters more now.",
+    ranking.field && `An agent had a first look at everybody, and ${formatNumber(ranking.field.of - 1)} go for the same prize as you. ${ranking.of - 1} of them have a score, the strongest first. The others count where the first look puts them, so the place is rough. Each comparison scores up to 30 more.`,
+    !ranking.field && ranking.found >= ranking.of && `They compared ${ranking.of - 1} of the ${ranking.found} rivals that we found. Each comparison adds up to 30 more, the most promising first. Rivals without a README or code are left out.`,
+    ranking.reached ? (!isBare && !ranking.field && worst > ranking.rank ? "This place is our target, but not every score agrees." : "We reached our target.") : ranking.stuck && "The last rounds didn't help, so real proof matters more now.",
   ].filter(Boolean).join(" ");
 }
 
@@ -183,7 +184,7 @@ function showRank() {
   if (!ranking) return tellHead("rank", "Not compared yet", RANK_LEAD);
   const isBare = Boolean(ranking.without_video && !plan.video); // the video is made at the very end, so until then its points say nothing about our work
   const shown = isBare ? ranking.without_video : ranking;
-  const place = `${ordinal(shown.rank)} of ${ranking.of}`;
+  const place = `${ranking.field ? "About " : ""}${ordinal(ranking.place.rank)} of ${ranking.place.of}`;
   tellHead("rank", place, [RANK_LEAD, isBare && "The video doesn't count yet.", ranking.is_old && "The code changed since then."].filter(Boolean).join(" "));
   showRaise(ranking);
   showProjects(ranking, isBare);

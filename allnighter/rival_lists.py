@@ -7,7 +7,7 @@ Three kinds are understood:
 
 Teams also write posts about their project on dev.to, with the hackathon's name as the tag.
 
-An entry is {"name", "repo": "owner/name" or "", "page", "description"}.
+An entry is {"name", "repo": "owner/name" or "", "page", "description"}, and "track" if the list tells it.
 """
 import html
 import json
@@ -172,8 +172,14 @@ def get_meta(page, name):
     return html.unescape(found[1]).strip() if found else ""
 
 
-def read_gallery(workers, address):
-    """Turn the gallery's pages, then open each project's own page, because the link to its code is there."""
+def find_track(page, tracks):
+    """The only track that a project's page names, or "". A page that names all of them, such as in a menu, tells nothing."""
+    named = [track for track in tracks if re.search(rf"(?<!\w){re.escape(html.escape(track, quote=False))}(?!\w)|(?<!\w){re.escape(track)}(?!\w)", page or "", re.IGNORECASE)]
+    return named[0] if len(named) == 1 else ""
+
+
+def read_gallery(workers, address, tracks=()):
+    """Turn the gallery's pages, then open each project's own page, because the link to its code is there. tracks: names to look for on those."""
     first = get_page(address)
     links = read_links(first, address)
     repos = [(link, texts) for link, texts in links if find_repos(link)]
@@ -203,7 +209,7 @@ def read_gallery(workers, address):
         own = [repo for repo in repos if often[repo] <= max(1, len(pages) / 10)]  # not the site's own project at the bottom of each page
         entry = make_entry(family[link], link)
         title = re.split(r"\s[|·–—]\s", get_meta(page or "", "og:title"))[0].strip("’'\" ")
-        entries.append({**entry, "name": title or entry["name"], "repo": own[0] if own else "", "description": (get_meta(page or "", "og:description") or entry["description"])[:200]})
+        entries.append({**entry, "name": title or entry["name"], "repo": own[0] if own else "", "description": (get_meta(page or "", "og:description") or entry["description"])[:200], "track": find_track(page, tracks)})
     return entries
 
 
@@ -244,7 +250,7 @@ def read_posts(project, tags, since):
 # ---------- A file ----------
 
 def read_file(text):
-    """A gallery's page that a person saved or copied, or lines such as: name | link | what it does."""
+    """A gallery's page that a person saved or copied, or lines such as: name | link | what it does | track: its track."""
     if re.search(r"<a\s", text, re.I):
         links = read_links(text, "")
         family = find_family(links, fewest=1)  # a person says that this is a list, even if it's short
@@ -254,18 +260,19 @@ def read_file(text):
     for line in text.splitlines():
         link = re.search(r"https?://[^\s|)>\]]+", line)
         if link:
+            line, _, track = line.partition("| track:")
             name, what = [part.strip(" |-*:([<\t") for part in (line[:link.start()], line[link.end():].lstrip(")>]"))]
-            entries.append(make_entry([name or link[0], *([what] if what else [])], link[0]))
+            entries.append({**make_entry([name or link[0], *([what] if what else [])], link[0]), "track": track.strip(" |")})
     return entries
 
 
-def read_list(project, workers, place, since):
+def read_list(project, workers, place, since, tracks=()):
     """Read any list: a link, a file, or a GitHub repository such as owner/name."""
     repo = find_github_lists([place]) or ([place] if re.fullmatch(r"[\w-]+/[\w.-]+", place) and not Path(place).exists() else [])
     if repo:
         return read_github_list(project, workers, repo[0], since)
     if re.match(r"https?://", place):
-        return read_gallery(workers, place)
+        return read_gallery(workers, place, tracks)
     if not Path(place).is_file():
         raise ValueError(f"{place} isn't a link, a file or a GitHub project such as owner/name.")
     return read_file(Path(place).read_text(encoding="utf-8", errors="replace"))

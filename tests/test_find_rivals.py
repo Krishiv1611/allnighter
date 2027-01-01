@@ -348,6 +348,21 @@ def test_a_gallery_is_read_with_all_its_pages(monkeypatch):
     assert entries[0]["description"] == "Better & faster" and {entry["name"] for entry in entries} == {f"App {number}" for number in range(12)}
 
 
+def test_the_track_comes_from_the_page_of_a_project_and_from_an_agents_list(project, github, monkeypatch):
+    page = "<nav>Tools | {menu}</nav><p>Track: {track}</p>"
+    assert rival_lists.find_track(page.format(menu="", track="Build a Robot"), ["build a robot", "apps & more"]) == "build a robot"
+    assert rival_lists.find_track(page.format(menu="", track="Apps &amp; More"), ["build a robot", "apps & more"]) == "apps & more"
+    assert rival_lists.find_track(page.format(menu="Apps &amp; More", track="Build a Robot"), ["build a robot", "apps & more"]) == "", "a menu names all of them"
+    (project / "entries.txt").write_text("App | https://github.com/a/app | does it | track: Build a Robot\nBee | https://github.com/b/bee | hums", encoding="utf-8")
+    github["known"] = {"a/app": make_item("a/app"), "b/bee": make_item("b/bee")}
+    find_rivals.scan(project, places=[str(project / "entries.txt")])
+    tracks = lambda: {rival["name"]: rival.get("track") for rival in get(project, "rivals")}  # noqa: E731
+    assert tracks() == {"a/app": "Build a Robot", "b/bee": None}
+    (project / "entries.txt").write_text("App | https://github.com/a/app | does it", encoding="utf-8")
+    find_rivals.scan(project, places=[str(project / "entries.txt")])
+    assert tracks()["a/app"] == "Build a Robot", "a later list without tracks forgets nothing"
+
+
 def test_a_closed_gallery_asks_for_a_person(project, github, monkeypatch):
     put(project, "brief", {**BRIEF, "sources": ["https://rag-hack.devpost.com/"]})
     show_site(monkeypatch, {"https://rag-hack.devpost.com/project-gallery": None})

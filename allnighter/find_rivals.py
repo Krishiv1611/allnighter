@@ -24,6 +24,7 @@ from urllib.parse import quote, urlparse
 
 from allnighter.board import get, list_values, put, read_board
 from allnighter.competitors import SIGNALS, get_own_name
+from allnighter.first_look import name_track
 from allnighter.github import ask, ask_graph
 from allnighter.hackathon import HOUR, get_phase, is_old, read_begin
 from allnighter.locks import hold, only_one_member
@@ -426,12 +427,12 @@ def choose_code(posts, items, first):
     return entries
 
 
-def read_lists(project, workers, places, since):
+def read_lists(project, workers, places, since, tracks=()):
     """Return (entries, {place: how many}, {place: what went wrong}). One closed gallery must not stop the others."""
     entries, counts, problems = {}, {}, {}
     for place in places:
         try:
-            found = read_list(project, workers, place, since)
+            found = read_list(project, workers, place, since, tracks)
         except ValueError as error:
             problems[place] = str(error)
             continue
@@ -470,7 +471,7 @@ def scan(project, places=()):
         rival["name"]: {"sure": "similar", "shows": 0, "page": "", **rival} for rival in get(project, "rivals", [])  # version 0.2.0 didn't save these
         if is_checked(rival) or rival["name"] in scored
     }
-    own_name = get_own_name(project)
+    own_name, tracks = get_own_name(project), {rival["name"]: rival["track"] for rival in get(project, "rivals", []) if rival.get("track")}
     terms, clues = list_terms(brief) if brief else [], []
 
     def add(rival):
@@ -482,7 +483,7 @@ def scan(project, places=()):
         tags = sorted({squeeze(name) for name in get_names(brief) if len(squeeze(name)) > 5}) if brief else []
         posting = workers.submit(read_posts, project, tags, write_time(first))  # slow, so meanwhile we do the rest
         known_lists = list(dict.fromkeys([*places, *before.get("lists", {}), *(find_lists(project, brief, names, organiser) if brief else [])]))
-        entries, lists, problems = read_lists(project, workers, known_lists, write_time(first))
+        entries, lists, problems = read_lists(project, workers, known_lists, write_time(first), [name for track in (brief or {}).get("tracks") or [] if (name := name_track(track))])
         rises = {**find_clues(project, workers, terms, begin, last), **count_clues(project, workers, [read_clue(text) for text in before.get("clues", [])], begin, last)}
         for clue, (many, few) in rises.items():
             print(f"  {many:4} new projects name {' and '.join(clue)}. In the same time before, {few} did", flush=True)
@@ -518,6 +519,8 @@ def scan(project, places=()):
     checked = 0
     for entry in entries:
         item = items.get(entry["repo"].lower()) or looked_up.get(entry["repo"].lower())
+        if entry.get("track"):
+            tracks[item["nameWithOwner"] if item else entry["name"]] = entry["track"]
         if item and not item["isEmpty"]:
             checked += 1
             add(make_rival(item, entry.get("sure", "listed"), entry["name"]))
@@ -526,7 +529,7 @@ def scan(project, places=()):
     seen = [sure_by_search.get(entry["repo"].lower()) for entry in entries]
     team = {person.lower() for person, value in list_values(read_board(project), "member").items() if value["in"]}
     every = sorted((rival for name, rival in rivals.items() if name.split("/")[0].lower() not in team), key=get_relevance, reverse=True)[:KEPT]
-    put(project, "rivals", every)
+    put(project, "rivals", [{**rival, "track": tracks[rival["name"]]} if rival["name"] in tracks else rival for rival in every])
     put(project, "scanned", {"time": now, "clues": before.get("clues", []), "lists": {**before.get("lists", {}), **lists}, "problems": problems, "checked": checked, "seen": len(seen) - seen.count(None), "seen_named": seen.count("named"), "found_named": list(sure_by_search.values()).count("named"), "commits": cross_check})
     return every
 

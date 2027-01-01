@@ -23,6 +23,7 @@ If GitHub asks you to sign in, your sandbox hides the user's sign-in. Ask the us
      where they would say it: YouTube, Devpost, GitLab, Hugging Face, Vercel and Netlify pages, LinkedIn, X, Reddit, dev.to, Medium
      Go on until 6 searches in a row bring no new entry, or after 40. Your session can be cut off, so add what you found after every 10 searches. Open what looks like an entry, and check that it belongs to this hackathon and this year.
    Write single entries that you found into .allnighter/entries.txt, one in each line: name | link, best to its code | what it does. Then run: allnighter scan --from .allnighter/entries.txt
+   If a list says in which track or category an entry is, add it at the end: name | link | what it does | track: <its name there>. Only who goes for the same prize as we do is a rival, so this decides our place.
    Only write entries that you saw yourself in a search result or on a page. If a site blocks you, don't try to get around it. Ask the user to paste its gallery into the app, on the page Research.
 7. Decide about the doubtful ones. The last scan lists those that Python isn't sure about. Read each: gh repo view <owner/name>
    - It takes part: write it into entries.txt, as in step 6.
@@ -30,8 +31,10 @@ If GitHub asks you to sign in, your sandbox hides the user's sign-in. Ask the us
    Leave it as it is if you can't tell. A rival too many costs less than one that we missed.
 8. Look for similar projects that don't take part, with 3 to 5 short searches for the most likely ideas: allnighter scan "voice triage agent" "pull request reviewer"
    Any project that has these words somewhere comes along, also a music app. So nothing is saved. Read those that sound close, and keep only what does something similar: allnighter scan --keep <owner/name> <owner/name>
-9. Write .allnighter/hunt.json:
+9. Is there a public place where entries must show up, such as a test chain, a package registry, an app store or a leaderboard? Entries without a README or without the hackathon's name stand there too, so compare it with our list. And it shows what no README can claim, such as how many different people take part. Read it for all entries at once with one script, with few requests and pauses, and never behind a sign-in. Save one sentence for each that a judge could check, without times of the day, in .allnighter/facts.json: {"owner/name": "11 different owners run it there", "us": "the same about us"}. Then run: allnighter save facts .allnighter/facts.json
+   If there is no such place, go on.
+10. Write .allnighter/hunt.json:
 
 {"learned": ["at most 6 things that entries here share, and which clue found the most"], "hidden": "in at most 40 words: which teams we probably still miss, and where a person could look"}
 
-10. Run: allnighter save hunt .allnighter/hunt.json
+11. Run: allnighter save hunt .allnighter/hunt.json

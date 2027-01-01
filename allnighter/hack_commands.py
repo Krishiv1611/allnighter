@@ -798,6 +798,14 @@ def run_eyes(project, options):
     share(project)
 
 
+def run_leaders(project, options):
+    from allnighter.first_look import describe_strongest, look_at_all
+    from allnighter.judge import sort_judges
+
+    print(describe_strongest(project, look_at_all(project, sort_judges(project, list_agents(project)))))
+    share(project)
+
+
 def run_rank(project, options):
     from allnighter.judge import describe_ranking, rank, sort_judges
 
@@ -1337,6 +1345,7 @@ def add_commands(commands, get_project):
     naming.add_argument("--team", metavar="NAMES", help='your usual team from now on, such as "asha, ravi". Empty means nobody')
     checking.add_argument("--final", action="store_true", help="look as a judge would: the public repository, every link and a fresh copy")
 
+    add("leaders", run_leaders, "a first look at everybody who goes for the same prize, and the strongest of them")
     ranking = add("rank", run_rank, "score our project against the rivals")
     ranking.add_argument("--judge", action="append", choices=AGENTS, help="which agent judges; repeat it for several. All of yours by default")
     ranking.add_argument("--rivals", type=int, default=0, help="how many rivals to score that have no score yet, 30 the first time; each new one costs about 1,500 tokens for each judge, once")

@@ -110,16 +110,20 @@ def is_signed_in(project):
         return False
 
 
+def open_sign_in(project):
+    from allnighter.agent_window import open_window
+
+    program = shutil.which("vercel")
+    open_window([program, "login"] if program else [shutil.which("npx"), "--yes", "vercel@latest", "login"], project)
+
+
 def sign_in(project, can_ask):
     if is_signed_in(project):
         return
     if not can_ask:
         raise ValueError("Nobody is signed in to Vercel on this laptop any more. Press \"Put it online\" on the page Tests.")
-    from allnighter.agent_window import open_window
-
     print("Sign in to Vercel in the window that opens now. A free account is enough, and it needs no credit card.", flush=True)
-    program = shutil.which("vercel")
-    open_window([program, "login"] if program else [shutil.which("npx"), "--yes", "vercel@latest", "login"], project)
+    open_sign_in(project)
     late = time.time() + SIGN_IN_TIME
     while time.time() < late:
         time.sleep(LOOK_EVERY)
@@ -139,7 +143,7 @@ def make_project(project, name):
                 raise
 
 
-def host_on_vercel(project, person, folder, keys):
+def host_on_vercel(project, person, folder, keys, commit="HEAD"):
     """Returns the address. Only what is committed goes there, so no .env and nothing half done."""
     from allnighter.final_check import open_link
 
@@ -153,9 +157,11 @@ def host_on_vercel(project, person, folder, keys):
     values = {name: value for name, value in read_values(project, folder).items() if name in keys}
     with TemporaryDirectory(ignore_cleanup_errors=True) as place:
         archive = Path(place) / "code.zip"
-        git(project, "archive", "--format=zip", "-o", str(archive), "HEAD")
+        git(project, "archive", "--format=zip", "-o", str(archive), commit)
         shutil.unpack_archive(archive, Path(place) / "code")
         code = Path(place) / "code" / folder.relative_to(project)
+        if not code.is_dir():
+            raise ValueError(f"The version that passed our tests has no folder {code.name} yet, so the next one goes online.")
         run_vercel(code, "link", "--yes", "--non-interactive", "--project", name)
         for key, value in values.items():  # not in the command, because other programs can read that
             run_vercel(code, "env", "add", key, "--environment", "production", "--force", "--yes", "--non-interactive", text=value)
@@ -209,12 +215,12 @@ def add_fix(project, problem):
     }])
 
 
-def put_online(project, person, keys=(), can_ask=False):
-    """keys: the names that a person allowed to copy to the host. Returns what to tell them."""
+def put_online(project, person, keys=(), can_ask=False, commit=""):
+    """keys: the names that a person allowed to copy to the host. commit: an older version than our newest. Returns what to tell them."""
     from allnighter.checks import find_leaks
     from allnighter.final_check import save_online, try_online
 
-    board, head = read_board(project), get_head(project)
+    board, head = read_board(project), commit or get_head(project)
     before = board.get("hosting") or {}
     if not head:
         raise ValueError("Nothing is committed yet, so there is nothing to put online.")
@@ -231,7 +237,7 @@ def put_online(project, person, keys=(), can_ask=False):
     print(f"Putting the project on {HOSTS[host]}.", flush=True)
     if host == "vercel":
         sign_in(project, can_ask)
-    address = host_on_vercel(project, person, folder, keys) if host == "vercel" else host_on_pages(project)
+    address = host_on_vercel(project, person, folder, keys, head) if host == "vercel" else host_on_pages(project)
     missing = sorted({*read_values(project, folder)} - {*keys}) if host == "vercel" else []
     put(project, "hosting", {**(get(project, "hosting") or {}), "host": host, "by": person, "commit": head, "time": time.time(), "keys": keys, "missing": missing, "failed": "", "problem": ""})
     if not board.get("online") or before.get("address") == board["online"]:  # a person can have chosen a nicer address
@@ -251,16 +257,37 @@ def allow_online(project, person, is_allowed=True):
     return "Your agents put it online as soon as everything passes the tests." if is_allowed else "From now on, only a person puts it online."
 
 
+def start_online(project, person):
+    """The yes on the page. A person is there now, so they can sign in now, and not in the middle of the night."""
+    said = allow_online(project, person)
+    put(project, "hosting", {**(get(project, "hosting") or {}), "failed": "", "problem": ""})  # so the same version may try again
+    try:
+        host = choose_host(project)[0]
+    except ValueError:
+        return said  # there is no web page yet
+    if host == "vercel" and not is_signed_in(project):
+        open_sign_in(project)
+        return "One thing is missing: sign in to Vercel in the window that opens now. Being signed in in your browser isn't enough, because Vercel's own tool needs it too. Then your agents do the rest."
+    return said
+
+
+def is_part(project, commit, of):
+    return run_git(project, "merge-base", "--is-ancestor", commit, of) is not None
+
+
 def update_online(project, person):
-    """After each check. Only what passed it replaces what judges see. Returns what to tell, or ""."""
-    board, head = read_board(project), get_head(project)
+    """Only what passed the tests replaces what judges see, on whoever's laptop it passed. Returns what to tell, or ""."""
+    board = read_board(project)
+    head = board.get("good")
     hosting, allowed = board.get("hosting") or {}, board.get("may_publish") or {}
     is_first = allowed.get("by") == person and not board.get("online") and not hosting.get("commit")
     is_ours = is_first or hosting.get("host") == "vercel" and hosting.get("by") in (person, "me") and hosting.get("commit")
-    if not is_ours or "brief" not in board or head in (hosting.get("commit"), hosting.get("failed")) or board.get("good") != head or get_phase(board["brief"]) == "over":
+    if not is_ours or "brief" not in board or not head or head in (hosting.get("commit"), hosting.get("failed")) or get_phase(board["brief"]) == "over":
         return ""
+    if not is_part(project, head, "HEAD") or hosting.get("commit") and is_part(project, head, hosting["commit"]):
+        return ""  # a teammate's version that isn't here yet, or an older one than judges see
     try:
-        return put_online(project, person)
+        return put_online(project, person, commit=head)
     except ValueError as error:
         put(project, "hosting", {**(get(project, "hosting") or {}), "failed": head, "problem": one_line(str(error), 400)})
         return f"The newest version isn't online. {error}"

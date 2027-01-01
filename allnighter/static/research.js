@@ -103,7 +103,7 @@ function makeStrongest({ name, strong, lacks }) {
   const row = makeElement("li", "row"), words = makeElement("div", "words");
   const title = makeElement("b", "", name.includes("/") ? "" : name);
   if (name.includes("/")) title.append(makeProjectLink(name));
-  words.append(title, makeElement("p", "", `${strong.replace(/\.$/, "")}.`), makeElement("span", "detail", `To beat it: ${lacks}`));
+  words.append(title, makeElement("p", "", `${strong.replace(/\.$/, "")}.`), ...(lacks ? [makeElement("span", "detail", `To beat it: ${lacks}`)] : []));
   row.append(words);
   return row;
 }

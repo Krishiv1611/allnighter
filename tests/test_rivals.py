@@ -145,6 +145,7 @@ def ranked(project, monkeypatch):
     put(project, "rivals", [{"name": name} for name in names])
     cards = [{**competitors.make_card(name, f"{name} readme", ["a", "b", "c", "LICENSE"]), "pushed": "1"} for name in names]
     monkeypatch.setattr(judge, "fetch_cards", lambda *_: cards)
+    monkeypatch.setattr(judge, "look_at_all", lambda *_: {})  # test_first_look.py
     questions = []
 
     def ask_agent(agent, question, **_):

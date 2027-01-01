@@ -62,9 +62,9 @@ Some pages have parts of their own: **Plan** has Rules, Research and Idea, **Sco
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
 | **Tasks** | Open a task beside the list to see its requirements, assign it or start an agent on that task. Use **Mine** to focus on your work. **Build** starts a task, also one that is a teammate's if you say so. While an agent works, **Put in line** queues the task at the bottom of the page. **Stop** pauses the queue until you press **Go on with these**. If you close the app, the queue waits for you, paused. |
-| **Tests** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. Say once that your agents may publish it, and each version that passes all tests goes online by itself, on GitHub Pages or Vercel. |
+| **Tests** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. Say once that your agents may publish it, and each version that passes all tests goes online by itself, on GitHub Pages or Vercel. If Vercel's own tool isn't signed in on your laptop yet, a window asks you at once. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
-| **Rank** | Where points are missing, the biggest gap first, with the tasks that work on it. If there is none, an agent can plan one. Below it stand your place among all projects and how your score changed. All of it is an estimate by AI agents. The first comparison comes as soon as the main path works, the next ones after every eight finished tasks. After each one Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
+| **Rank** | Where points are missing, the biggest gap first, with the tasks that work on it. If there is none, an agent can plan one. Above it stands your probable place among everybody who goes for the same prize, and below it how your score changed. All of it is an estimate by AI agents. The first comparison comes as soon as the main path works, the next ones after every eight finished tasks. After each one Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
 | **Video** | Review the video and its scenes. Open **⋯ → Choose a voice** to listen to a voice or record scenes yourself. |
 | **Entry** | Every rule you have to meet, sorted by who can settle it: you, the agents, or the video at the very end. An agent can answer what the project shows, and you confirm it. You can also leave a point out and say why. Below it stand the answers for the form, what a stranger would run into, and what our own jury says. If the rules want slides or a PDF, an agent makes them. Say here when the entry is handed in, because every page reminds you until then. If there is a live final, an agent prepares it. A rule counts as ready only if a person confirmed it, or if Python could open its link. |
 | **People** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps team decisions and lets you manage shared keys and settings. |
@@ -355,7 +355,8 @@ If a push to `main` also puts your app online, each finished task goes online to
 ```bash
 allnighter run --hunt  # an agent leads the search for the other teams
 allnighter scan        # the part of it that needs no AI, to repeat it at any time
-allnighter rank        # scores us against the 30 strongest ones, and later against new ones
+allnighter leaders     # a first look at everybody: who goes for the same prize, and who is strong?
+allnighter rank        # scores us against the 30 strongest of them, and later against new ones
 ```
 
 The scan looks in four places, and shows for each rival how sure it is:
@@ -374,6 +375,10 @@ Many teams publish late. So while you build with `allnighter run`, the scan repe
 Devpost doesn't let programs read its galleries. Open the gallery in your browser, copy everything, and paste it under **Plan → Research → ⋯ → Add a list of entries**. For other lists: `allnighter scan --from <link or file>`.
 
 Your team's own projects are never counted as rivals. A project that is much older than the hackathon can be missed.
+
+Many hackathons have tracks, and only who goes for the same prize is a rival. So an agent first has a short look at everybody, about 40 projects in one question, and says who competes with you and who is strong. That happens once for the whole team, before the plan, so your agents can learn from the strongest before they build. Then the judges read the strongest ones closely. Whoever has no score yet still counts for your place, where the first look puts them. That makes the place rough, and it gets better with each comparison.
+
+READMEs promise a lot. So the agent that hunts for rivals also checks public places such as a test chain, a package registry or an app store, and saves one sentence for each project with `allnighter save facts`. Judges see it beside the README.
 
 The judge doesn't know which project is ours, and it is an agent that wrote as little of our code as possible. The rank is an AI's estimate from READMEs and file lists. It shows what to fix, but it doesn't predict the result. Only rivals with public code are scored.
 

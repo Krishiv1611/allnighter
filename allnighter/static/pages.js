@@ -115,7 +115,7 @@ function describeFacts(page) {
     build: () => tasks.length && [`${done} of ${tasks.length} done`, done === tasks.length],
     check: () => check && (check.is_old ? ["The code changed since", false] : check.problems.length ? [count(check.problems.length, "problem", "problems"), false] : [describePassed(check), check.tested]),
     proof: () => (evidence.length ? [`${proven} of ${evidence.length} verified`, proven === evidence.length && !tasks.some((task) => task.kind === "evidence" && task.status === "open")] : plan.proof_plan && [`${plan.proof_plan.chosen.length} chosen`, false]),
-    rank: () => ranking && [`Place ${(!video && ranking.without_video || ranking).rank} of ${ranking.of}${!video && ranking.without_video ? ", no video yet" : ""}`, true],
+    rank: () => ranking && [`${ranking.field ? "About place" : "Place"} ${ranking.place.rank} of ${ranking.place.of}${!video && ranking.without_video ? ", no video yet" : ""}`, true],
     video: () => video && [`${Math.round(video.seconds)} seconds`, true],
     submit: describeAnswers,
     team: () => [plan.solo ? "Playing solo" : plan.people.length === 1 ? "Only you" : `${plan.people.filter((person) => ["working", "online"].includes(person.status)).length} of ${plan.people.length} here now`, false],

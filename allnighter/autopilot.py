@@ -74,6 +74,7 @@ SLEPT = 60  # seconds between two looks at a running agent. More means that the 
 OUT_OF_USAGE = SIGNS["limit"]
 ONLY_WAITS = 20 * 60  # seconds without a sign of life, once Antigravity says that it only waits for a command in the background. One that hangs never ends
 WAITS = b"root agent idle; waiting for"
+LEFT_OVER = 60  # seconds without a sign of life, once Claude Code gave its last answer and holds no step any more. Only a command that it forgot still runs then
 NEEDS_A_PERSON = {
     "read": "Give me the hackathon's page first: allnighter read <link>",
     "choose": "Choosing the idea is your decision. Compare them with: allnighter open. Then choose one there, or with: allnighter choose \"<name>\"",
@@ -294,6 +295,8 @@ def run_session(project, agent, command, text, should_stop, steps):
                     rows = read_rows(project)
                     claims = [rows[f"claim/{name}"] for name in ours if f"claim/{name}" in rows]
                     sign = max([sign, *(row["time"] for row in claims)])  # its hook renews them at work
+                    is_over = agent == "claude" and not list_own(project, agent) and has_answered(reader)
+                    quiet = LEFT_OVER if is_over else find_patience(agent, reader)
                     if read and last - sign < LOOK_FOR_OWNER:  # otherwise a teammate could take the step of an agent whose hook is off
                         for holder in {row["value"] for row in claims if row["value"]}:
                             renew(project, holder, RENEW_AFTER, WORK_LASTS)
@@ -308,7 +311,11 @@ def run_session(project, agent, command, text, should_stop, steps):
         log.write(f"--- {time.strftime('%d %b %H:%M')} {agent}\n{output}\n")
     tokens, answer = read_result(output)
     keep_limits(project, agent, read_limits(output))
-    failed = process.returncode != 0 or not answer
+    if was_stopped and quiet == LEFT_OVER and not should_stop() and not is_taken:
+        was_stopped = False  # its work was done
+        failed = not answer
+    else:
+        failed = process.returncode != 0 or not answer
     if was_stopped:
         tokens = tokens or int(TIMEOUT_TOKENS * max(1, (last - began - slept) / SILENT))
         is_stuck = last - began - slept < limit
@@ -318,6 +325,18 @@ def run_session(project, agent, command, text, should_stop, steps):
         "taken": is_taken, "tokens": tokens, "answer": answer or say_trouble(trouble, AGENTS[agent]["name"]) or find_reason(output), "failed": failed, "slept": slept,
         "trouble": trouble, "out_of_usage": trouble == "limit", "cut": bool(trouble or was_stopped and not is_taken and (should_stop() or not is_stuck)),  # it could go on later, see resume.py
     }
+
+
+def has_answered(reader):
+    """True if the newest line is Claude Code's last answer. It goes on by itself if a command in the background ends, and then newer lines follow."""
+    place = reader.tell()
+    reader.seek(0)
+    lines = reader.read(place).splitlines()
+    reader.seek(place)
+    try:
+        return bool(lines) and json.loads(lines[-1]).get("type") == "result"
+    except (ValueError, AttributeError):
+        return False
 
 
 def find_patience(agent, reader=None):
@@ -662,6 +681,8 @@ def do_round(project, night):
         return ""
     if step in ("build", "fix", "improve", "check", "final", "test", "rank"):  # what teammates finished belongs to it, and the longer we wait, the more clashes
         join_team_work(project, night.person)
+        if step not in ("check", "final") and (said := update_online(project, night.person)):  # a version that passed on a teammate's laptop
+            print(said, flush=True)
     if step in ("check", "final"):
         night.number += 1
         print(f"\nRound {night.number}: {step}", flush=True)

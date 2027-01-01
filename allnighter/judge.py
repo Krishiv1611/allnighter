@@ -19,6 +19,7 @@ from allnighter.code_version import get_code_version, run_git
 from allnighter.competitors import CARDS, choose_cards, count_signals, fetch_cards, make_own_card, read_json
 from allnighter.evidence_plan import save_rival_proof
 from allnighter.find_rivals import count_rivals, scan_if_old
+from allnighter.first_look import estimate_place, look_at_all
 from allnighter.hackathon import ask_about_idea, close_doubt_if_resolved, is_stuck
 from allnighter.locks import only_one_member
 from allnighter.pace import get_pace
@@ -54,7 +55,8 @@ def make_question(cards, criteria):
         words = [re.escape(word) for word in (card.get("hide") or card["name"]).split("/") if len(word) > 3]
         readme = re.sub(rf"(?<!\w)(?:{'|'.join(words)})(?!\w)", "[name]", card["readme"], flags=re.IGNORECASE) if words else card["readme"]
         shown = ", ".join(name for name, there in card["signals"].items() if there) or "nothing"
-        projects.append(f"Project {letter}. {card['files']} files. Found in it: {shown}.\n{mark}\n{readme}\n{mark}")
+        checked = f" Checked outside of its README: {card['fact']}" if card.get("fact") else ""
+        projects.append(f"Project {letter}. {card['files']} files. Found in it: {shown}.{checked}\n{mark}\n{readme}\n{mark}")
     question = QUESTION.format(
         mark=mark, projects="\n\n".join(projects),
         criteria="\n".join(f"- {item['name']}: {item.get('means', '')}" for item in criteria),
@@ -113,16 +115,17 @@ def rate_without_video(ranking, criteria):
 def describe_place(board):
     """One line for the plan and the night: without the video first, as long as there is none."""
     ranking, bare = board["ranking"], rate_without_video(board["ranking"], board["brief"]["criteria"])
-    whole = f"{ranking['rank']} of {ranking['of']}, {ranking['total']}/100"
+    about = "about " if ranking.get("field") else ""
+    whole = f"{about}{' of '.join(map(str, find_place(ranking)))}, {ranking['total']}/100"
     if not bare:
         return whole
-    short = f"{bare['rank']} of {ranking['of']}, {bare['total']}/100"
+    short = f"{about}{' of '.join(map(str, find_place(ranking, bare)))}, {bare['total']}/100"
     return f"{whole} ({short} without the video)" if board.get("video") else f"{short} without the video, which comes at the end ({whole} if the missing video counts)"
 
 
 def fingerprint(card, criteria):
     """Changes with what the judge reads, so that only then the rival is scored again. A new push alone changes nothing."""
-    shown = {name: card[name] for name in ("readme", "files", "signals")}
+    shown = {name: card[name] for name in ("readme", "files", "signals", "fact") if name in card}
     return hashlib.sha256(json.dumps([shown, criteria], sort_keys=True).encode()).hexdigest()[:12]
 
 
@@ -141,10 +144,14 @@ def rank(project, judges, count=0):
         raise ValueError("Write a README first. Judges, and many AI judges, start there.")
     scan_if_old(project)
     board["rivals"] = get(project, "rivals")
-    # Judges see whoever does nearly the same as we do right next to us.
-    always = [str(rival.get("name")) for rival in [*(board.get("idea") or {}).get("rivals", []), *(board.get("field") or {}).get("strongest", [])]]
-    chosen = choose_cards(fetch_cards(project, board["rivals"]), board["rivals"], list_values(board, "score"), count, always)
-    cards = {card["name"]: card for card in chosen}
+    found = fetch_cards(project, board["rivals"])
+    looks, facts = look_at_all(project, judges, found), board.get("facts") or {}
+    # Judges see whoever does nearly the same as we do right next to us. The strongest from before the idea only count if nobody could look at them since.
+    always = [str(rival.get("name")) for rival in [*(board.get("idea") or {}).get("rivals", []), *([] if looks else (board.get("field") or {}).get("strongest", []))]]
+    cards = {card["name"]: card for card in choose_cards(found, board["rivals"], list_values(board, "score"), count, always, looks)}
+    for name, card in [*cards.items(), ("us", ours)]:
+        if name in facts:
+            card["fact"] = facts[name]
     if not cards:
         raise ValueError("None of the rivals has a README that can be read. Look for more of them first: on the page Research, or with: allnighter scan")
 
@@ -194,7 +201,7 @@ def rank(project, judges, count=0):
         add(try_question((able[0], [cards[name] for name in strongest[:RIVALS_EACH_TIME]])))
     if failures:
         print(f"  {len(failures)} questions got no answer, so some rivals may be missing this time. {failures[0]}")
-    return save_ranking(project, board, criteria, ours, our_results, known, cards)
+    return save_ranking(project, board, criteria, ours, our_results, known, cards, looks)
 
 
 def get_average(results, criteria):
@@ -211,7 +218,14 @@ def get_place(our_results, known, criteria):
     return 1 + sum(get_total(result["scores"], criteria) > ours for result in known.values())
 
 
-def save_ranking(project, board, criteria, ours, our_results, known, cards):
+def find_place(ranking, bare=None):
+    """(our place, of how many). Among everybody who goes for the same prize, if there was a first look at them, and otherwise among those with a score."""
+    if field := ranking.get("field"):
+        return field["bare" if bare else "place"], field["of"]
+    return (bare or ranking)["rank"], ranking["of"]
+
+
+def save_ranking(project, board, criteria, ours, our_results, known, cards, looks=None):
     scores = get_average(our_results, criteria)
     totals = [get_total(result["scores"], criteria) for result in our_results]
     total = get_total(scores, criteria)
@@ -241,13 +255,17 @@ def save_ranking(project, board, criteria, ours, our_results, known, cards):
         "missing": [name for name, there in ours["signals"].items() if not there and shown[name] >= 2 and (name != "demo video" or board.get("video"))],
         "leaders": [{"name": row["name"], "best": row["best"]} for row in leaders],
     }
+    if looks:
+        bare, scored = rate_without_video(ranking, criteria), {row["name"]: row["total"] for row in table if row["name"] != "us"}
+        place, of = estimate_place(total, scored, looks)
+        ranking["field"] = {"place": place, "of": of, "bare": estimate_place(bare["total"], {name: bare["totals"][name] for name in scored}, looks)[0] if bare else place}
     put(project, "ranking", ranking)
     put(project, f"ranked/{secrets.token_hex(3)}", {
-        "time": ranking["time"], "rank": ranking["rank"], "total": total, "commit": (run_git(project, "rev-parse", "HEAD") or "").strip(),
+        "time": ranking["time"], "rank": find_place(ranking)[0], "total": total, "commit": (run_git(project, "rev-parse", "HEAD") or "").strip(),
     })
     board = read_board(project)
-    if ranking["rank"] > 3 and is_stuck(board):  # more features didn't help, so maybe the idea is the limit
-        ask_about_idea(project, f"We are in place {ranking['rank']} of {ranking['of']}, and the last rankings brought nothing better. The judges say: {'; '.join(filter(None, ranking['judges_said']))}")
+    if find_place(ranking)[0] > 3 and is_stuck(board):  # more features didn't help, so maybe the idea is the limit
+        ask_about_idea(project, f"We are in place {' of '.join(map(str, find_place(ranking)))}, and the last rankings brought nothing better. The judges say: {'; '.join(filter(None, ranking['judges_said']))}")
     elif board.get("idea") and not is_stuck(board):  # so nobody has to think about another idea now
         close_doubt_if_resolved(project, board["idea"]["name"])
     return ranking
@@ -258,7 +276,9 @@ def describe_ranking(ranking, rows=10, criteria=(), has_video=True):
     bare = rate_without_video(ranking, criteria)
     names = list(ranking["table"][0]["scores"])
     found = f" ({ranking['of'] - 1} of {ranking['found']} rivals that we found were scored)" if ranking.get("found", 0) >= ranking["of"] else ""
-    lines = [f"Rank {ranking['rank']} of {ranking['of']}{found}, {ranking['total']}/100 (single scores from {ranking['lowest']} to {ranking['highest']}). An AI's estimate, not the jury's.", *([f"Without the video ({', '.join(bare['left_out'])}): rank {bare['rank']}, {bare['total']}/100." + ('' if has_video else ' That counts now. The video is made at the very end, so plan nothing for it yet.')] if bare else []), ""]
+    place, of = find_place(ranking, None if has_video else bare)
+    everybody = f"Among all {of} that go for the same prize we are probably about number {place}: who has no score yet stands where a first look puts them. That place counts.\n" if ranking.get("field") else ""
+    lines = [f"{everybody}Rank {ranking['rank']} of {ranking['of']}{found}, {ranking['total']}/100 (single scores from {ranking['lowest']} to {ranking['highest']}). An AI's estimate, not the jury's.", *([f"Without the video ({', '.join(bare['left_out'])}): rank {bare['rank']}, {bare['total']}/100." + ('' if has_video else ' That counts now. The video is made at the very end, so plan nothing for it yet.')] if bare else []), ""]
     lines.append(f"{'#':>3}  {'project':38} {'total':>5}  " + "  ".join(name[:12] for name in names))
     for place, row in enumerate(ranking["table"], 1):
         if place <= rows or row["name"] == "us":

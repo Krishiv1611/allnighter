@@ -126,25 +126,25 @@ def test_one_yes_is_enough_to_go_online(project, monkeypatch):
     from allnighter.hosting import allow_online, update_online
 
     put_online = []
-    monkeypatch.setattr(hosting, "get_head", lambda project: "abc")
-    monkeypatch.setattr(hosting, "put_online", lambda project, person: put_online.append(person) or "It is online")
+    monkeypatch.setattr(hosting, "is_part", lambda project, commit, of: commit == "abc")
+    monkeypatch.setattr(hosting, "put_online", lambda project, person, commit: put_online.append(person) or "It is online")
     prepare(project)
     put(project, "good", "abc")
     assert update_online(project, "asha") == "" and not put_online, "nobody has said yes"
     allow_online(project, "asha")
     assert update_online(project, "ravi") == "", "only from the laptop of the person who said yes, because it is their account"
     assert update_online(project, "asha") == "It is online" and put_online == ["asha"]
-    put(project, "good", "old")
-    assert update_online(project, "asha") == "", "only what passed the tests"
+    put(project, "good", "theirs")
+    assert update_online(project, "asha") == "", "a teammate's version that isn't here yet"
 
 
 def test_a_host_that_needs_a_person_says_so_once(project, monkeypatch):
     from allnighter import hosting
 
-    def refuse(project, person):
+    def refuse(project, person, commit):
         raise ValueError("Nobody is signed in to Vercel on this laptop any more.")
 
-    monkeypatch.setattr(hosting, "get_head", lambda project: "abc")
+    monkeypatch.setattr(hosting, "is_part", lambda project, commit, of: of == "HEAD")
     monkeypatch.setattr(hosting, "put_online", refuse)
     prepare(project)
     put(project, "good", "abc")

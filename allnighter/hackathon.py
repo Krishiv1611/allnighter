@@ -445,6 +445,10 @@ def save(project, kind, value, is_same=False):
         from allnighter.adopt import save_ours  # it needs this file
 
         return save_ours(project, value)
+    if kind == "facts":
+        from allnighter.first_look import save_facts  # it needs this file
+
+        return save_facts(project, value)
     if kind == "leaders":
         from allnighter.leaders import save_seen  # it needs this file
 
@@ -499,7 +503,7 @@ def save(project, kind, value, is_same=False):
     return f"Saved the {kind}."
 
 
-SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "names", "demo", "test", "submission", "jury", "stage", "leaders")
+SAVE_KINDS = ("brief", "ours", "hunt", "winners", "ideas", "idea", "tasks", "names", "demo", "test", "submission", "jury", "stage", "leaders", "facts")
 
 
 def check_names(project, names):
@@ -900,13 +904,13 @@ def describe_time(brief, now=None):
 
 def is_target_reached(board):
     """We want first place, and one lucky score is no lead."""
-    from allnighter.judge import rate_without_video  # it needs this file
+    from allnighter.judge import find_place, rate_without_video  # they need this file
 
     ranking = board.get("ranking")
     if not ranking or not ranking.get("sure", False):
         return False
     bare = None if board.get("video") or "brief" not in board else rate_without_video(ranking, board["brief"]["criteria"])
-    return (bare or ranking)["rank"] == 1
+    return find_place(ranking, bare)[0] == 1
 
 
 def has_flat_rankings(board):

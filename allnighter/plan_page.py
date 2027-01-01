@@ -33,9 +33,10 @@ from allnighter.hackathon import (
     HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, confirm_for_me, edit_task, find_holder, find_unchecked, find_waiting, follow_team, get_freeze_time, list_doubts, get_last_call, get_phase, get_start,
     has_flat_rankings, is_early, is_stuck, is_target_reached, leave_hackathon, list_gap_points, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
-from allnighter.hosting import allow_online, describe_hosting
+from allnighter.hosting import describe_hosting, start_online
 from allnighter.jobs import Worker
-from allnighter.judge import rate_without_video
+from allnighter.first_look import update_field
+from allnighter.judge import find_place, rate_without_video
 from allnighter.lessons import add_lesson, list_lessons
 from allnighter.later import describe_tests, stop_test
 from allnighter.live_steps import LIVE, read_steps, read_todo
@@ -179,6 +180,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
     with suppress(ValueError):  # a program still uses a file of the last hackathon, so the next look tries again
         follow_team(project, board)
     version, brief, ranking = get_code_version(project), board.get("brief"), board.get("ranking")
+    bare = rate_without_video(ranking, brief["criteria"]) if ranking and brief else None
     me = get_person(project)
     people = describe_people(rows, board, me)
     step, owner = choose_free_step(board, rows, version, me)  # what is left for us while teammates are busy
@@ -244,7 +246,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "about": list_values(board, "about"),
         "handover": board.get("handover"),
         "ours": board.get("ours"),
-        "field": board.get("field"),
+        "field": update_field(board),
         "found": [{"person": search["person"], "count": len(search["ideas"])} for search in list_values(board, "found").values()],
         "longlist": [{name: idea[name] for name in ("name", "one_line", "user", "total", "from")} for idea in board.get("longlist") or []],
         "ideas": board.get("ideas", []),
@@ -276,7 +278,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "rival_list": describe_rivals(board)[:MAX_RIVALS],
         "coverage": describe_coverage(board["rivals"], board.get("scanned", {})) if board.get("rivals") else "",
         "closed_lists": [place for place, problem in board.get("scanned", {}).get("problems", {}).items() if problem == CLOSED],
-        "ranking": ranking and {**ranking, "gap_points": list_gap_points(ranking), "without_video": rate_without_video(ranking, brief["criteria"]) if brief else None, "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board), "flat": has_flat_rankings(board)},
+        "ranking": ranking and {**ranking, "gap_points": list_gap_points(ranking), "without_video": bare, "place": dict(zip(("rank", "of"), find_place(ranking, None if board.get("video") else bare))), "is_old": ranking["code_version"] != version, "reached": is_target_reached(board), "stuck": is_stuck(board), "flat": has_flat_rankings(board)},
         "history": board.get("history", []),
         "evidence": [{**item, "id": item_id, "running": evidence.is_running(item), "shown": describe_file(project, item["proof"])} for item_id, item in list_values(board, "evidence").items()],
         "proof_plan": board.get("proof_plan"),
@@ -660,7 +662,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "note": lambda data: add_note(project, get_text(data, "text"), "person"),  # also when an agent opened this app
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
-        "online/allow": lambda data: allow_online(project, get_person(project)),
+        "online/allow": lambda data: start_online(project, get_person(project)),
         "online": lambda data: save_online(project, get_text(data, "link", 500)),
         "early": lambda data: put(project, "early_allowed", True if data.get("on") else None),
         "rule": lambda data: settle_rules(project, data.get("ids"), get_person(project), get_text(data, "why", 300), bool(data.get("undo"))),

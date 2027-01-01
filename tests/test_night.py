@@ -191,6 +191,20 @@ def test_an_agent_that_works_goes_on_and_one_that_does_nothing_is_stopped(projec
     assert result["failed"] and "did nothing" in result["answer"] and time.time() - began < 15
 
 
+def test_a_forgotten_command_does_not_hold_up_the_next_step(project, monkeypatch):
+    """Once it cost 15 minutes, and the finished step counted as failed."""
+    for name, seconds in (("LOOK_FOR_OWNER", 0.3), ("LEFT_OVER", 1), ("STUCK", 6)):
+        monkeypatch.setattr(autopilot, name, seconds)
+    ends = "print(json.dumps({'type': 'result', 'result': 'built'}), flush=True); time.sleep(30)"
+    began = time.time()
+    result, _ = run_stand_in(project, monkeypatch, ends)
+    assert result["answer"] == "built" and not result["failed"] and not result["cut"] and time.time() - began < 5
+    put(project, "claim/abc", "me/claude")  # its step isn't finished, so it may only wait for its tests
+    began = time.time()
+    result, _ = run_stand_in(project, monkeypatch, ends)
+    assert result["failed"] and time.time() - began > 5
+
+
 def test_an_agent_that_never_ends_is_stopped_although_it_prints(project, monkeypatch):
     monkeypatch.setattr(autopilot, "STEP_TIMEOUT", 3)
     result, _ = run_stand_in(project, monkeypatch, WORKS.format(100))
