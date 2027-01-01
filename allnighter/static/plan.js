@@ -472,7 +472,7 @@ function makeLink(address, text) {
 // The newest data at once, and the keyboard stays at its place.
 async function refreshHere() {
   const active = document.activeElement, words = active === document.body ? "" : getWords(active);
-  active.blur(); // a menu that has the focus is never drawn again
+  if (!active.matches("textarea")) active.blur(); // a menu that has the focus is never drawn again, but whoever types a message goes on typing
   await refresh();
   if (document.activeElement === document.body) focusPart(document, words);
 }

@@ -274,6 +274,27 @@ def test_a_message_right_after_a_command_is_sent(project, real_page, monkeypatch
     assert [message["text"] for message in talk.list_messages(project)] == ["And look at the menu"]
 
 
+def test_nothing_is_lost_that_is_typed_while_a_command_starts(project, real_page, monkeypatch):  # noqa: F811
+    """The answer to the command took the cursor out of the field, so the next letters and Enter went nowhere."""
+    monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)
+    page, starts = real_page, []
+    page.go("chat")
+    page.get_by_text("What should we build next?").wait_for()
+    page.route("**/api/plan/start", starts.append)
+    page.route("**/api/plan", lambda route: None)  # the new data never comes
+    page.get_by_label("What do you want?").fill("/test")
+    page.get_by_role("option", name="/test Run all tests").wait_for()
+    page.keyboard.press("Enter")
+    page.wait_for_function("find('talk-text').value === ''")
+    page.keyboard.type("And look ")
+    with page.expect_request("**/api/plan"):  # the command has started, and the page asks for its new data
+        starts[0].fulfill(json={"saved": True, "said": ""})
+    page.keyboard.type("at the menu")
+    with page.expect_response("**/api/plan/talk", timeout=5000):
+        page.keyboard.press("Enter")
+    assert [message["text"] for message in talk.list_messages(project)] == ["And look at the menu"]
+
+
 def test_the_chat_in_a_real_browser(project, real_page, monkeypatch):  # noqa: F811
     """One set of parts for the page and the panel, live steps, commands, and words that never run as HTML."""
     monkeypatch.setattr("allnighter.plan_page.Worker", FakeWorker)
