@@ -323,3 +323,12 @@ def test_no_test_can_start_a_real_agent(project):
     """The lead looks at results in many steps, so a forgotten stand-in would cost real usage."""
     with pytest.raises(RuntimeError, match="No test starts a real agent"):
         autopilot.run_prompt(project, "claude", "5 tasks", "talk", lambda: False)
+
+
+def test_the_page_says_what_a_task_waits_for(project, real_page):  # noqa: F811
+    run, _ = plan(project, {"title": "The long run", "after": ["Write the log"]}, {"title": "Write the log"})
+    edit_task(project, run, brief="Krill asked for 50 rounds")
+    real_page.go("build")
+    real_page.locator(f"#row-{run}", has_text="Comes after: Write the log").click()
+    for words in ("it begins anyway", "Krill asked for 50 rounds"):
+        real_page.locator("#task-panel", has_text=words).wait_for()

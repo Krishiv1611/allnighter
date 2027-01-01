@@ -23,6 +23,11 @@ function findLeftWork(task) {
   return !task.holder && task.status === "open" && plan.together.teammates.find((mate) => mate.planned === task.id);
 }
 
+// The titles of what agents finish first. The same rule as list_blockers in hackathon.py.
+function listBlockers(task) {
+  return task.status === "done" ? [] : plan.tasks.filter(({ id, status, by_hand: byHand }) => (task.after || []).includes(id) && status === "open" && !byHand).map(({ title }) => title);
+}
+
 // ---------- What a person can do with a task ----------
 
 // One change that needs no question before it, because "Undo" takes it back. before: the values that it had.
@@ -165,6 +170,8 @@ function makeTask(task) {
     words.append(line);
   } else if (isQueuedTask(task)) {
     words.append(makeElement("span", "detail", "Waits its turn on this laptop"));
+  } else if (listBlockers(task).length) {
+    words.append(makeElement("span", "detail", `Comes after: ${listBlockers(task).join(", ")}`));
   } else if (hasTeammates() && task.person) {
     words.append(makeElement("span", "detail", describePerson(task.person)));
   } else if (state === "person" && task.until) {
@@ -319,7 +326,7 @@ function drawTask(task) {
   redraw("task-name", task.title, () => [task.title]);
   const last = plan.together.teammates.map((mate) => [mate.name, mate.last, mate.saved]);
   redraw("task-work", [plan.line.waiting, task, left, last, plan.step, plan.queue.includes(task.id), getTaskAgent(task), isJobRunning(), isJobRunning() && plan.job.doing, hasTeammates()], () => makeTaskWork(task, state, left));
-  redraw("task-goal", [task.done_when, task.until], () => [makeElement("h3", "", "Done when"), makeLinkedText(task.done_when), ...(task.until ? [makeElement("p", "detail", `Until ${task.until}`)] : [])]);
+  redraw("task-goal", [task.done_when, task.until, listBlockers(task)], () => [makeElement("h3", "", "Done when"), makeLinkedText(task.done_when), ...(task.until ? [makeElement("p", "detail", `Until ${task.until}`)] : []), ...(listBlockers(task).length ? [makeElement("p", "detail", `Comes after: ${listBlockers(task).join(", ")}. If you start it yourself, it begins anyway.`)] : [])]);
   find("task-picks").hidden = state === "done" || (!hasTeammates() && Boolean(task.by_hand));
   find("task-owner").hidden = !hasTeammates();
   find("task-agent").hidden = Boolean(task.by_hand);
@@ -422,6 +429,7 @@ function listTaskFacts(task) {
     isDone && task.result && part("Result", makeLinkedText(task.result)),
     isDone && part("Finished", makeElement("p", "", `${who ? `${describePerson(who)}, ` : ""}${formatDate(task.changed)}`)),
     isDone && task.commit && part("Commit", makeElement("code", "", task.commit.slice(0, 7))),
+    task.brief && part("From the lead agent", makeLinkedText(task.brief)),
     files.length && part("Files", list),
     task.notes && part("Notes", makeLinkedText(task.notes)),
   ].filter(Boolean);
