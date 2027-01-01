@@ -310,7 +310,10 @@ async function takeTask(task) {
 // One thing to press, whatever it is.
 function makeWaitingAct(item) {
   if (item.folder) return makeButton("Open it again", (button) => goBackTo(item.folder, button)); // work that we took over. Its conversation belongs to that folder, so the page Agents doesn't show it
-  if (item.yes) return makeButton("Yes, always", () => act(item.yes, {}));
+  if (item.yes) return makeButton("Yes, always", async () => {
+    const answer = await act(item.yes, {});
+    if (answer?.said) tellPerson(answer.said); // it may ask for a sign-in, and that must not go away by itself
+  });
   if (item.agent) return makeButton(`Open ${getAgentName(item.agent)}`, () => openAgent({ agent: item.agent }));
   if (item.link) return Object.assign(makeElement("a", "button", "Show what takes the space"), { href: item.link });
   const task = item.page === "build" && findWaitingTask(item), isTeam = !plan.solo && plan.people.length > 1;

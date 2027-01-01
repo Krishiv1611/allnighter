@@ -10,6 +10,7 @@ from allnighter.cli import main
 from allnighter.competitors import choose_cards, make_card
 from allnighter.hackathon import is_target_reached, save
 from tests.test_hackathon import BRIEF, IDEA, project  # noqa: F401 (fixture)
+from tests.test_plan_page import FakeWorker, real_page  # noqa: F401 (fixture)
 from tests.test_rivals import answer_for
 
 TRACKS = ["Build a Robot: $500 (1st $300)", "Apps: $200"]
@@ -144,3 +145,36 @@ def test_the_page_shows_the_strongest_of_our_track(project, field):  # noqa: F81
     first_look.look_at_all(project, ["claude"])
     found = first_look.update_field({**board, "looked": get(project, "looked")})
     assert [rival["name"] for rival in found["strongest"]][:2] == ["team89/app89", "team88/app88"]
+
+
+# ---------- On the page ----------
+
+@pytest.fixture
+def worker(project):  # noqa: F811
+    return FakeWorker(project)
+
+
+def test_the_page_tells_the_probable_place_and_asks_for_a_missing_sign_in(real_page, project, monkeypatch):  # noqa: F811
+    from allnighter import hosting
+    from allnighter.hackathon import finish_task, read_tasks
+
+    table = [{"name": name, "total": total, "scores": {"Impact": total / 10, "Quality": total / 10}, "best": "fast", "gap": ""} for name, total in (("a/app", 70), ("us", 60))]
+    put(project, "ranking", {"time": 1, "code_version": "", "rank": 2, "of": 2, "found": 90, "total": 60, "lowest": 60, "highest": 60, "table": table, "gaps": [], "sure": False, "judges_said": [], "missing": [], "leaders": [], "field": {"place": 21, "of": 61, "bare": 21}})
+    put(project, "field", {"of": 90, "kinds": [], "gaps": [], "tools": {}, "strongest": [{"name": "old/one", "strong": "x", "lacks": "y"}]})
+    put(project, "looked", {"prizes": [], "looks": {"b/bee": {"competes": True, "points": 90, "why": "3 shops use it", "time": 1, "mark": ""}}})
+    for task_id in read_tasks(read_board(project)):
+        finish_task(project, task_id, "it works")
+    opened = []
+    monkeypatch.setattr(hosting, "choose_host", lambda _: ("vercel", project))
+    monkeypatch.setattr(hosting, "is_signed_in", lambda _: False)
+    monkeypatch.setattr(hosting, "open_sign_in", lambda _: opened.append(1))
+    page = real_page
+    page.go("rank")
+    page.get_by_text("About 21st of 61").first.wait_for()
+    page.go("research")
+    page.get_by_text("3 shops use it").wait_for()
+    assert "old/one" not in page.locator("#strongest").inner_text() and "To beat it" not in page.locator("#strongest").inner_text()
+    page.go("tonight")
+    page.get_by_role("button", name="Yes, always").first.click()
+    page.get_by_text("sign in to Vercel in the window that opens now").wait_for()
+    assert opened and get(project, "may_publish")
