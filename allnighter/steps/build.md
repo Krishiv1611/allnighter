@@ -8,4 +8,4 @@ STEP: Do this one task.
 - Commit it with a clear message, because teammates get finished work from your commit. Never use git push yourself: the next command does it, after a search for keys.
 
 When it is done, run: allnighter done <task id> "what works now, and how you checked it"
-If you can't finish, save what is missing in a note and leave the task open. If only a person can do it, say so in the note.
+If you can't finish, save what is missing in a note and leave the task open. If only a person can do it, such as signing in, paying or uploading, don't leave it to the next agent, who can't either: allnighter task <id> --by-hand --notes "<what they do, step by step, and what is ready>"

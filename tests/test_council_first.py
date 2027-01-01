@@ -5,6 +5,7 @@ import pytest
 
 from allnighter import council, explore, research
 from allnighter.board import get, put, read_board
+from allnighter.cli import main
 from allnighter.hack_commands import make_step_text
 from allnighter.hackathon import DOUBTS, add_tasks, choose_idea, choose_step, edit_task, find_waiting, finish_task, list_doubts, list_open_tasks, list_skipped, read_tasks, save, skip_step
 from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, WINNERS, project  # noqa: F401
@@ -101,6 +102,16 @@ def test_a_finished_task_can_have_settled_a_point(judged):
     assert {doubt["kind"]: len(doubt["tasks"]) for doubt in list_doubts(read_board(judged))} == {"loses": 1, "doubt": 0, "test_first": 0}
     with pytest.raises(ValueError, match="is done already"):
         edit_task(judged, task_id, title="Something else")
+
+
+def test_an_agent_hands_over_what_only_a_person_can_do(judged, monkeypatch):
+    """Three sessions in a row found out that only a person can sign in."""
+    monkeypatch.chdir(judged)
+    put(judged, "idea", IDEA)
+    task_id = add_tasks(judged, [{**TASK, "title": "Put it online"}])[0]
+    assert main(["task", task_id, "--by-hand", "--notes", "Sign in to Vercel, then press the button"]) == 0
+    assert list_open_tasks(read_board(judged), "asha") == []
+    assert any("Put it online" in item["text"] for item in find_waiting(read_board(judged), "v1"))
 
 
 def test_the_agent_that_settles_a_point_looks_for_the_truth(judged):

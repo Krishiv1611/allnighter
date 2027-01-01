@@ -99,14 +99,15 @@ def stop(process):
             for pid in list_started(process.pid):
                 with suppress(OSError):
                     os.kill(pid, 9)
-            process.kill()
     else:
         os.killpg(process.pid, 9)
-    process.wait()
+    is_running, give_up = getattr(process, "isalive", None) or (lambda: process.poll() is None), time.time() + KILL_TIMEOUT  # a terminal has isalive
+    while is_running() and time.time() < give_up:  # whoever asked goes on, even if the system doesn't let us end it
+        time.sleep(0.02)
 
 
 def list_started(pid):
-    """What this program started, and what that started. Windows is asked directly, and not through another program that can hang."""
+    """This program, what it started, and what that started. Windows is asked directly, and not through another program that can hang."""
     import ctypes
     from ctypes import wintypes
 
@@ -137,7 +138,7 @@ def list_started(pid):
     found = [pid]
     for parent in found:  # Windows uses numbers again, so a program that is older than its "parent" belongs to somebody else
         found += [child for child, its_parent in parents.items() if its_parent == parent and child not in found and get_birth(child) >= get_birth(parent) > 0]
-    return found[1:]
+    return found
 
 
 def run_program(command, text, folder, timeout):
