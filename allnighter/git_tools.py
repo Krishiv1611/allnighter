@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from functools import cache
 
 # Nobody may be watching, so Git must fail instead of waiting for a password.
@@ -17,6 +17,7 @@ QUIET = {
 }
 # For a program that goes on when whoever started it ends.
 DETACHED = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+KILL_TIMEOUT = 15  # seconds
 EMPTY_FOLDER = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # Git's fixed ID for a folder without files
 
 
@@ -92,10 +93,51 @@ def wait_for_lock(path, seconds, problem):
 def stop(process):
     """Stop a program and everything it started. Git uses helper programs that would keep us waiting."""
     if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, timeout=KILL_TIMEOUT)
+        except subprocess.TimeoutExpired:  # it hung for 45 minutes in the sandbox of an agent
+            for pid in list_started(process.pid):
+                with suppress(OSError):
+                    os.kill(pid, 9)
+            process.kill()
     else:
         os.killpg(process.pid, 9)
     process.wait()
+
+
+def list_started(pid):
+    """What this program started, and what that started. Windows is asked directly, and not through another program that can hang."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [
+            ("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t), ("module", wintypes.DWORD),
+            ("threads", wintypes.DWORD), ("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD), ("name", wintypes.WCHAR * 260),
+        ]
+
+    windows = ctypes.WinDLL("kernel32")
+    windows.CreateToolhelp32Snapshot.restype = windows.OpenProcess.restype = wintypes.HANDLE
+
+    def get_birth(number):
+        """0 if Windows doesn't say it."""
+        times = [wintypes.FILETIME() for _ in range(4)]
+        handle = wintypes.HANDLE(windows.OpenProcess(0x1000, False, number))  # may only look
+        known = windows.GetProcessTimes(handle, *map(ctypes.byref, times))
+        windows.CloseHandle(handle)
+        return (times[0].dwHighDateTime << 32) + times[0].dwLowDateTime if known else 0
+
+    parents, entry = {}, Entry(size=ctypes.sizeof(Entry))
+    snapshot = wintypes.HANDLE(windows.CreateToolhelp32Snapshot(2, 0))
+    more = windows.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        parents[entry.pid] = entry.parent
+        more = windows.Process32NextW(snapshot, ctypes.byref(entry))
+    windows.CloseHandle(snapshot)
+    found = [pid]
+    for parent in found:  # Windows uses numbers again, so a program that is older than its "parent" belongs to somebody else
+        found += [child for child, its_parent in parents.items() if its_parent == parent and child not in found and get_birth(child) >= get_birth(parent) > 0]
+    return found[1:]
 
 
 def run_program(command, text, folder, timeout):

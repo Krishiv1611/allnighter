@@ -1,5 +1,6 @@
 """Evidence, checks, the story of the video and the automatic loop."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -220,6 +221,34 @@ def test_a_product_that_needs_a_camera_can_be_checked(project):
     save(project, "demo", {"url": f"http://localhost:{port}", "starts_alone": True, "steps": [{"see": "Camera on"}]})
     result = checks.run_checks(project)
     assert "the demo, on a computer and on a phone" in result["passed"], result
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows needs taskkill")
+def test_a_program_ends_with_its_children_when_taskkill_hangs(tmp_path, monkeypatch):
+    """In an agent's sandbox taskkill never ended, and Autopilot stood still for 45 minutes."""
+    from allnighter import git_tools
+
+    waits = "import time; time.sleep(60)"
+    code = f"import subprocess, sys; child = subprocess.Popen([sys.executable, '-c', '{waits}']); print(child.pid, flush=True); child.wait()"
+    other = subprocess.Popen([sys.executable, "-c", waits])
+    process = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    child = int(process.stdout.readline())
+    assert child in git_tools.list_started(process.pid) and other.pid not in git_tools.list_started(process.pid)
+
+    def hang(command, timeout, **_):
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(git_tools.subprocess, "run", hang)
+    git_tools.stop(process)
+    monkeypatch.undo()
+    for _ in range(50):
+        if child not in [int(line.split(",")[1].strip('"')) for line in subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout.splitlines() if line.count(",") > 1]:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("the child goes on")
+    assert other.poll() is None, "nobody else's program ends"
+    other.kill()
 
 
 def test_a_test_that_never_ends_is_stopped(project, monkeypatch):
