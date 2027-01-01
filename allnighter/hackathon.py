@@ -23,7 +23,7 @@ from allnighter.settings import read_settings, write_settings
 from allnighter.sponsors import check_first_task, check_idea_use, check_sponsors, describe_sponsor, list_focus
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import read_team
-from allnighter.testing import find_looks, has_time, is_asked, needs_jury, save_findings
+from allnighter.testing import find_looks, has_time, is_asked, is_complete, needs_jury, save_findings
 
 HOUR = 60 * 60
 TASK_KINDS = ("feature", "design", "fix", "evidence")
@@ -31,6 +31,7 @@ PLATEAU = 3  # rankings without a better score, before agents add nothing new an
 NOISE = 5  # points. The same project got scores that differ this much, so a smaller step says nothing
 MAX_DECISIONS = 10
 TRIES = {"build": 3, "finish": 2}  # failed checks before we go on without fixing a problem
+FEATURES_FIRST = 0.6  # of the time for building. Until then, big tests wait for the features
 EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path is found long before the end
 NOT_BLOCKING = ("evidence", "name", "video", "reread", "paper")  # one agent is enough for these, and the others go on with what comes next
 BESIDE = {"adopt": ("hunt", "research"), "hunt": ("research",), "submit": ("build", "check", "fix"), "fix": ("video",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
@@ -996,6 +997,14 @@ def runs_already(board):
     return ours.get("runs", False) and ours["name"] == board.get("idea", {}).get("name")
 
 
+def waits_for_features(board, task):
+    """Big tests measure what is built, so they come after it. Once most of the time is over they don't wait any longer, because nothing convinces judges like proof.
+    A test that settles a doubt of the council stays early: it can save us from building the wrong thing."""
+    brief = board["brief"]
+    is_late = time.time() - get_start(brief) > FEATURES_FIRST * (get_freeze_time(brief) - get_start(brief))
+    return task["kind"] == "evidence" and not task.get("first") and not task.get("settles") and not is_late
+
+
 def list_open_tasks(board, person="", agent="", beside=False):
     """Open tasks for agents, ours first. Afterwards anybody's, so that no account's usage is wasted.
 
@@ -1032,7 +1041,7 @@ def list_open_tasks(board, person="", agent="", beside=False):
         other_agent = task.get("agent", "") not in ("", agent)
         unassigned = not task.get("person") and not task.get("agent")
         gap_rank = -task_gap_points(task, ranking) if not task.get("first") else 0.0
-        return task["id"] != chosen, other_person, not task.get("settles"), other_agent, unassigned, gap_rank, task["order"]
+        return task["id"] != chosen, other_person, waits_for_features(board, task), not task.get("settles"), other_agent, unassigned, gap_rank, task["order"]
 
     return sorted(tasks, key=distance)
 
@@ -1173,8 +1182,11 @@ def list_due_steps(board, version):
         if not tasks[0].get("first"):  # the main path works
             if is_early_check_due(board, version):
                 yield "check"
-            if check and check["code_version"] == version and list_fixable(check, phase):
-                yield "fix"
+            is_built = all(waits_for_features(board, task) for task in tasks)
+            if check and check["code_version"] == version and any(is_built or is_broken(problem) for problem in list_fixable(check, phase)):
+                yield "fix"  # while features are open, only what stops the product: tests should help the building and not hold it up
+            if is_built and has_time(board, "test") and not (board.get("test") and is_complete(board["test"])):
+                yield "check" if check is None or check["code_version"] != version else "test"  # everything is built, so find its bugs before we measure it
         yield "build"
     if check is None or check["code_version"] != version:
         yield "check"

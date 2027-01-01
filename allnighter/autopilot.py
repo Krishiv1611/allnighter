@@ -45,7 +45,7 @@ from allnighter.research import find_angles
 from allnighter.roles import can_edit
 from allnighter.rules_watch import look_if_old
 from allnighter.sessions import find_midnight, note_session
-from allnighter.settings import get_saved_role, read_settings
+from allnighter.settings import get_saved_role, read_file, read_settings, write_file
 from allnighter.sources import has_sources
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
@@ -61,6 +61,7 @@ REST = 30 * 60  # seconds before we try an agent again that reached its limit
 SHORT_REST = 5 * 60  # the same after an error, and longer each time it fails again
 FOR_THE_END = 0.8  # of the tokens. The rest is for the video and the form, which come last
 ONE_NIGHT = 12 * 60 * 60  # seconds that a run waits for the last call at most
+ALMOST = 0.97  # of a plan's limit. Then nothing new begins with this agent
 LONG_TRY = 10  # minutes. An agent that worked this long and failed did try the task
 TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't say what it used. Read its transcript if limits matter more
 LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
@@ -130,6 +131,44 @@ def read_result(output):
         item = data.get("item") or {}
         answer = data.get("result") or data.get("response") or item.get("text") or answer
     return tokens, str(answer)
+
+
+def read_limits(output):
+    """{window: {"used": 0.83, "resets": a time}} from what Claude Code says about the person's plan, or {}. The newest counts."""
+    found = {}
+    for line in output.splitlines():
+        if '"rate_limit_event"' in line:
+            try:
+                info = json.loads(line)["rate_limit_info"]
+                windows = info.get("unifiedWindows") or {info["rateLimitType"]: {"utilization": 1 if info["status"] == "rejected" else 0, "resetsAt": info["resetsAt"]}}
+                found = {name: {"used": float(window["utilization"]), "resets": float(window["resetsAt"])} for name, window in windows.items()}
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue  # another version can say it in another way, and then we only try again later
+    return found
+
+
+def keep_limits(project, agent, limits):
+    """Only on this laptop, because how much somebody has used is their own business."""
+    if limits:
+        write_file(limits_file(project), json.dumps({**load_limits(project), agent: limits}))
+
+
+def limits_file(project):
+    return Path(project) / ".allnighter" / "limits.json"
+
+
+def load_limits(project):
+    """{agent: {window: {"used", "resets"}}}, without the windows that have ended."""
+    try:
+        saved = json.loads(read_file(limits_file(project)) or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return {agent: left for agent, windows in saved.items() if (left := {name: window for name, window in windows.items() if window["resets"] > time.time()})}
+
+
+def find_reset(project, agent, used=ALMOST):
+    """When this agent can work again, if its plan is used up, or 0. A session that is cut off in the middle costs tokens and brings nothing."""
+    return max((window["resets"] + 60 for window in load_limits(project).get(agent, {}).values() if window["used"] >= used), default=0)
 
 
 def show_new_lines(project, output, steps=None):
@@ -209,6 +248,7 @@ def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change
     with open(Path(project) / ".allnighter" / "run.log", "a", encoding="utf-8") as log:
         log.write(f"--- {time.strftime('%d %b %H:%M')} {agent}\n{output}\n")
     tokens, answer = read_result(output)
+    keep_limits(project, agent, read_limits(output))
     failed = process.returncode != 0 or not answer
     if was_stopped:
         tokens = tokens or int(TIMEOUT_TOKENS * max(1, (last - began - slept) / SILENT))
@@ -540,6 +580,10 @@ def do_round(project, night):
         return ""
     if step == "evidence" and is_settled(project):
         return ""
+    for agent in night.builders:
+        if (reset := find_reset(project, agent)) > max(time.time(), night.resting.get(agent, 0)):
+            night.resting[agent] = reset
+            print(f"{AGENTS[agent]['name']} has nearly used up its plan's limit, so it goes on at {time.strftime('%H:%M', time.localtime(reset))}.", flush=True)
     workers = [agent for agent in night.builders if step != "hunt" or not AGENTS[agent].get("without_github")]
     if step in TESTERS:
         agent = pick_tester(project, workers, night.resting)
@@ -675,7 +719,7 @@ def let_agent_work(project, night, step, agent, started, name, own_task=""):
     # The internet is gone, nobody is signed in, or a limit is reached. That says nothing about the step, so it's no try.
     night.failures[agent] = night.failures.get(agent, 0) + 1 if result.get("failed") else 0
     if result["out_of_usage"] or result.get("failed"):
-        night.resting[agent] = time.time() + (REST if result["out_of_usage"] else min(REST, night.failures[agent] * SHORT_REST))
+        night.resting[agent] = find_reset(project, agent, 0.9) or time.time() + REST if result["out_of_usage"] else time.time() + min(REST, night.failures[agent] * SHORT_REST)
         if result["out_of_usage"] or minutes < LONG_TRY:
             for task_id in [own_task] if own_task in held and step == "build" and not result["out_of_usage"] else ():
                 night.quick[task_id] = night.quick.get(task_id, 0) + 1
