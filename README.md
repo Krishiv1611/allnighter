@@ -57,7 +57,7 @@ Some pages have parts of their own: **Plan** has Rules, Research and Idea, **Sco
 | Page | What it is for |
 | --- | --- |
 | **Now** | The time left, the next step, and what waits for you. Things that nobody has taken yet stand there too, and what your teammates have to do is folded. The sun moves along the horizon as the deadline gets closer, and the light grows while agents work. |
-| **Ask** | Ask a question, plan a change or give an agent work. Follow its steps, inspect changed files and undo a change when Allnighter can safely separate it from other edits. |
+| **Ask** | Ask a question, plan a change or give an agent work. Follow its steps, inspect changed files and undo a change when Allnighter can safely separate it from other edits. The agent that answers here leads the project: see [One agent leads](#one-agent-leads). |
 | **Rules** | Paste the hackathon's link. Then see how judges decide, what you must hand in and until when, also in earlier rounds, who may enter, and which sponsors' tools bring points. Before the start, nobody writes code unless you say that the rules allow it. If the organisers change their page, you hear it. |
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
@@ -350,6 +350,25 @@ When an agent has finished a task, and after each step that Allnighter starts, y
 
 If a push to `main` also puts your app online, each finished task goes online too. To decide yourself, turn off **Push finished work by itself** in **Settings → GitHub**, or with `allnighter push --off`. This counts for the whole team. `allnighter push --on` turns it on again, and `allnighter push` pushes right away.
 
+### One agent leads
+
+Agents that start fresh for each task are quick and cheap, but none of them knows why something was decided. So one agent leads: the one that you talk to under **Ask**.
+
+- **It remembers.** Its conversation goes on for the whole project. What counts longer than today, such as your wishes and corrections, what failed and what looks odd, it writes down. Every agent on every laptop reads that before its work. You see it on the page **People**, and you can remove a point that is wrong.
+- **It gives direction.** One or two sentences say what matters most now, and why. They stand on the page **Now**. For a single task it adds what only it knows.
+- **It doubts.** When an agent has found the rivals, made the plan, ranked you or built several tasks, the lead tries samples itself before others build on it. It repairs the plan, or sends the step back with a reason, at most once in six hours.
+- **It answers.** An agent that misses something in the middle of its work asks: `allnighter lead "CSV or JSON?"`.
+- **It keeps you informed.** After each look it tells you in plain words what is done, what comes next, and what it needs from you. While something gets finished, you hear from it at least about every two hours.
+
+All of it happens in the chat, so you can watch. If no agent can lead, for example because of a usage limit, the work goes on without it. Shortly before the deadline it checks nothing more, because time counts more then.
+
+```bash
+allnighter remember                 # what every agent must know
+allnighter recall "export format"   # searches everything that was said, decided, found and done
+```
+
+In a team, each person has a lead agent of their own, and all of them share one memory.
+
 ### Our rank
 
 ```bash
@@ -540,6 +559,9 @@ You don't need these every day.
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
 | `allnighter answer` | Lists the organisers' rules that an agent can still answer. With an ID and a text, it saves an answer, and a person confirms it |
 | `allnighter features-until 1` | New features stop this many hours before the deadline. `0`: they never do |
+| `allnighter lead "<question>"` | Asks the agent that leads the project |
+| `allnighter remember` | Shows what every agent must know. With a kind and a text, it adds a point |
+| `allnighter recall <words>` | Searches everything that was said, decided, found and done |
 | `allnighter host` | Puts the project online: plain pages of a public repository on GitHub Pages, everything else on Vercel. It asks first, and newer versions follow after each passed check |
 | `allnighter online <link>` | Saves the link that judges open, for the README and the answers |
 | `allnighter show idea` | Prints a part of the plan |

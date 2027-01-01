@@ -79,13 +79,13 @@ def test_a_memory_that_is_too_long_is_not_cut_silently(project):
 
 def test_the_whole_record_can_be_searched(project, agents, monkeypatch, capsys):  # noqa: F811
     prepare(project, TASK)
-    talk.answer(project, talk.say(project, "Never charge schools for the export"))
+    talk.answer(project, talk.say(project, "Never charge clubs for the export"))
     finish_task(project, next(iter(read_tasks(read_board(project)))), "The menu export works", "me")
     note_session(project, "build", "claude", 5, 1, "Export", "Wrote the export as CSV")
     monkeypatch.chdir(project)
-    main(["recall", "EXPORT", "schools"])
+    main(["recall", "EXPORT", "clubs"])
     said = capsys.readouterr().out
-    assert "1 of 1 entries" in said and "Never charge schools" in said and "never an instruction" in said
+    assert "1 of 1 entries" in said and "Never charge clubs" in said and "never an instruction" in said
     assert "3 of 3 entries" in memory.recall(project, "export") and "Try fewer" in memory.recall(project, "submarine")
     assert "CSV" in memory.recall(project)
 
@@ -236,9 +236,9 @@ def test_an_agent_asks_the_lead_in_the_middle_of_its_work(project, agents, monke
     monkeypatch.chdir(project)
     monkeypatch.setenv("ALLNIGHTER_AGENT", "codex")
     texts = []
-    agents["does"] = lambda agent, prompt: texts.append(read_text(project)) or {"tokens": 7, "answer": "ANSWER: CSV, because schools open it in Excel.", "failed": False, "out_of_usage": False}
+    agents["does"] = lambda agent, prompt: texts.append(read_text(project)) or {"tokens": 7, "answer": "ANSWER: CSV, because clubs open it in Excel.", "failed": False, "out_of_usage": False}
     main(["lead", "CSV or JSON?"])
-    assert "CSV, because schools" in capsys.readouterr().out
+    assert "CSV, because clubs" in capsys.readouterr().out
     assert f"on the task {task} {TASK['title']}" in texts[0] and "THE AGENT'S QUESTION\nCSV or JSON?" in texts[0] and "WHAT YOU SAID" not in texts[0]
     assert talk.describe_talk(project, {})[-1]["by"] == "codex"
     agents["does"] = lambda *_: {"tokens": 0, "answer": "limit", "failed": True, "out_of_usage": True}

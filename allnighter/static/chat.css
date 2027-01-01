@@ -25,6 +25,8 @@ body:has(> .panel:not([hidden])) .job details { display: none; } /* its long tex
 .message-steps:empty { display: none; }
 .said { align-self: flex-end; max-width: 85%; padding: 9px 14px; border-radius: 14px 14px 4px 14px; background: var(--link-soft); overflow-wrap: anywhere; white-space: pre-wrap; }
 .said small { display: block; color: var(--muted); white-space: normal; }
+/* The lead agent hears this from others, so it must not look as if the person had typed it. */
+.said.from-agents { align-self: stretch; max-width: none; padding: 6px 0 6px 12px; border-left: 2px solid var(--line); border-radius: 0; background: none; color: var(--muted); }
 .words-of-agent { display: grid; gap: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 .words-of-agent > * { min-width: 0; }
 .words-of-agent p { white-space: pre-line; }

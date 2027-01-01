@@ -103,3 +103,9 @@ label.row { font-weight: 400; cursor: pointer; }
   .keys > li { grid-template-columns: minmax(0, 1fr); }
   .keys .buttons { justify-content: start; }
 }
+
+/* ---------- What the agents remember ---------- */
+
+.memory-point { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.memory-point > button { flex: none; }
+#lead-direction { margin-top: 8px; }

@@ -138,6 +138,7 @@ function describeKind(message) {
 }
 
 function drawSaid(parts, message) {
+  parts.said.classList.toggle("from-agents", isFromAgents(message));
   redraw(`said-${message.id}`, [message.text, describeKind(message)], () => {
     const kind = describeKind(message), pictures = (message.pictures || []).map((_, number) => `/api/talk/${message.id}/picture/${number}`);
     return [...(kind ? [makeElement("small", "", kind)] : []), message.text, ...(pictures.length ? [makePictures(pictures.map((address, number) => {

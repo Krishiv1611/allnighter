@@ -58,9 +58,10 @@ function showMemory() {
   find("memory-box").hidden = !memory.length;
   find("memory-count").textContent = memory.length;
   redraw("memory", memory, () => shorten("memory", [...memory].reverse().map(({ id, kind, text }) => {
-    const item = makeElement("li", "", text), remove = makeButton("Remove", () => act("memory/forget", { id }), "quiet");
+    const item = makeElement("li", "memory-point"), words = makeElement("div", "", text), remove = makeButton("Remove", () => act("memory/forget", { id }), "quiet");
     remove.setAttribute("aria-label", `Remove: ${text}`);
-    item.append(makeElement("span", "detail", MEMORY_KINDS[kind] || kind), remove);
+    words.append(makeElement("span", "detail", MEMORY_KINDS[kind] || kind));
+    item.append(words, remove);
     return item;
   }), 5));
 }
