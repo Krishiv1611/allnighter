@@ -12,12 +12,27 @@ async function startFirst() {
   if (await askPerson("Go for first place?", "Go for it", `Autopilot finishes the plan, compares you with the rivals, and improves your weakest point until you lead in its own estimate. ${describeLimits("win")} Your team sees it, and can join.`)) await savePilot({ on: true, scope: "win", tokens, decides });
 }
 
+// What the strongest rivals show us, in at most three lines. The page Score has everything.
+function listRivalNews(ranking, leaders) {
+  if (!ranking) return [];
+  const [title, text] = findBiggestGap(ranking, ranking.judges_said.filter(Boolean)), taken = (leaders?.items || []).filter(({ verdict }) => verdict === "take");
+  return [`${title}. ${text}`, ...taken.map(({ feature, who }) => `We take from ${who[0]}: ${feature}`), ...ranking.missing.map((name) => `Strong rivals have this and we don't: ${name}`)].slice(0, 3);
+}
+
 function showFirst() {
-  const { goal, people, join, old, autopilot: pilot } = plan;
+  const { goal, people, join, old, autopilot: pilot, ranking, rivals } = plan, news = listRivalNews(ranking, plan.leaders_have);
   find("first-join").checked = Boolean(join.hours);
   find("first-join-row").hidden = Boolean(plan.solo) || !plan.has_team;
-  find("first").hidden = !goal;
-  if (!goal) return;
+  find("first").hidden = !goal && !rivals;
+  redraw("first-gaps", news, () => news.map((text) => makeElement("li", "", text)));
+  find("first-gaps").hidden = !news.length;
+  for (const element of [find("first-details"), firstMore]) element.hidden = !goal;
+  if (!goal) {
+    find("first-title").textContent = "You and your rivals";
+    find("first-text").textContent = ranking ? `Place ${(ranking.without_video || ranking).rank} of ${ranking.of}. It's an AI's estimate, not the jury's.` : `${rivals === 1 ? "1 rival" : `${formatNumber(rivals)} rivals`} found. Your agents compare you with them as soon as the main path works.`;
+    find("first-old").hidden = find("first-button").hidden = true;
+    return;
+  }
   find("first-title").textContent = { leading: "We lead, in our own estimate", stuck: "The agents are stuck", over: "The race for features is over" }[goal.state] || "On the way to first place";
   find("first-text").textContent = goal.text;
   const inIt = people.filter((person) => person.work.length).map((person) => describePerson(person.name));
@@ -36,7 +51,8 @@ async function stopFirst() {
 }
 
 find("first-button").addEventListener("click", () => startPilot("win"));
-find("first-head").append(makeMore("More about first place", () => [{ name: "Stop it for the whole team", icon: "stop", danger: true, work: stopFirst }]));
+const firstMore = makeMore("More about first place", () => [{ name: "Stop it for the whole team", icon: "stop", danger: true, work: stopFirst }]);
+find("first-head").append(firstMore);
 find("first-join").addEventListener("change", () => act("first/join", { on: find("first-join").checked, hours: 24, tokens: plan.autopilot.tokens }));
 
 // ---------- What agents do, in words ----------

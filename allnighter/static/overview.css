@@ -134,3 +134,30 @@
   .tokens-today { flex-basis: 100%; justify-items: start; }
 }
 
+
+/* What can't wait stands above everything else, so the time becomes small and the light comes closer. */
+.urgent { max-width: 680px; margin: 0 auto 40px; padding: 28px 28px 24px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 20px; background: color-mix(in srgb, var(--warn) 7%, var(--canvas)); }
+.urgent h2 { margin-top: 6px; font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.urgent > p { margin-top: 8px; }
+.urgent-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 20px; }
+.urgent-answer { display: flex; flex: 1 1 100%; gap: 8px; }
+.urgent-answer input { flex: 1; min-width: 0; }
+#urgent-more:empty { display: none; }
+.has-urgent .home h1 { font-size: 1.5rem; letter-spacing: -0.01em; }
+.has-urgent .hero { padding: 8px 0 150px; }
+
+/* What the person has in the end, and the field that is always there */
+.hero .now > .goal { margin-top: 10px; color: var(--text); text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.now-ask { display: flex; align-items: center; gap: 4px; max-width: 620px; margin: 28px auto 0 !important; padding: 4px 6px 4px 18px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--canvas) 82%, var(--control)); }
+.now-ask:focus-within { border-color: var(--link); }
+.now-ask input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 1rem; }
+#finished .when { flex: none; color: var(--muted); font-size: 0.8125rem; }
+#finished .words > a { color: var(--text); text-decoration: none; }
+#finished .words > a:hover { text-decoration: underline; }
+#finished .detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.urgent > p { margin-inline: auto; }
+@media (max-width: 760px) { .job-line > .job-last { display: none; } .job-line > b { flex: 1 1 0; min-width: 0; max-width: none; } }
+#first > :is(a.push, ul) { margin: 8px 0 0; }
+#first > a.push { display: inline-block; }
+#first > details > summary { font-size: 1rem; font-weight: 400; }
+#first-gaps li { padding: 10px 0; }

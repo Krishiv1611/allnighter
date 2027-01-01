@@ -2,6 +2,7 @@
 // News from another laptop takes about a minute, so each line says how old it is.
 
 const OLD_NEWS = 3 * 60; // seconds. Every minute is normal
+const FITTED_IN = 3 * 3600; // seconds in which Autopilot joins the same lines by itself
 
 // The text gets older by itself, without drawing the list again.
 function makeAge(time) {
@@ -83,7 +84,8 @@ function makeMate(person, mate) {
 }
 
 function showTogether() {
-  const { teammates, clashes, news, shares } = plan.together, minute = Math.floor(Date.now() / 60000);
+  const { teammates, news, shares } = plan.together, minute = Math.floor(Date.now() / 60000);
+  const clashes = plan.together.clashes.filter(({ saved }) => !plan.autopilot.on || Date.now() / 1000 - saved > FITTED_IN); // Autopilot's agents hear about it with their next step
   find("shares-row").hidden = !plan.has_team;
   find("shares").checked = shares;
   const isAskedFor = (clash) => plan.talk.some((message) => message.text === clash.wish && message.state === "working");
@@ -99,9 +101,9 @@ function showTogether() {
   find("together").hidden = Boolean(plan.solo) || (!clashes.length && !find("together-old").textContent);
 
   find("mates-block").hidden = !hasTeammates();
-  redraw("mates", [teammates, plan.people, minute], () => plan.people.map((person) => makeMate(person, teammates.find(({ name }) => name === person.name))));
+  redraw("mates", [teammates, plan.people, minute], () => plan.people.filter(({ name }) => name !== plan.me).map((person) => makeMate(person, teammates.find(({ name }) => name === person.name))));
   const doing = plan.people.find(({ name }) => name === plan.me)?.doing || "";
-  find("doing-open").textContent = doing ? "Change your status" : "Set your status";
+  find("doing-open").textContent = doing ? `Your status: ${doing}` : "Set your status"; // your own row isn't in the list
   find("doing-clear").hidden = !doing;
   showAges();
 }

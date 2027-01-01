@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from allnighter.secrets_filter import hide_secrets
+from allnighter.tasks import TALK_PROMPT
 
 MAX_OUTPUT = 2000  # errors are usually at the end, so we keep the end
 
@@ -95,6 +96,28 @@ def read_last_event(project, session_id):
     with closing(connect(project)) as connection:
         row = connection.execute("SELECT * FROM events WHERE session_id = ? ORDER BY id DESC LIMIT 1", (session_id,)).fetchone()
     return dict(row) if row else None
+
+
+def read_actions(project, agent, after=None):
+    """(what this agent did since the event with the id `after`, without the chat, and the newest id). With after=None only the id, for the start."""
+    if not database_path(project).exists():
+        return [], 0
+    with closing(connect(project)) as connection:
+        last = connection.execute("SELECT max(id) FROM events").fetchone()[0] or 0
+        if after is None or after >= last:
+            return [], last
+        rows = connection.execute("SELECT kind, text, session_id FROM events WHERE agent = ? AND id > ? AND kind IN ('command', 'edit') ORDER BY id", (agent, after)).fetchall()
+    return [{"kind": row["kind"], "text": row["text"]} for row in rows if not read_first_prompt(project, row["session_id"]).startswith(TALK_PROMPT)], last
+
+
+def read_last_actions(project, agents, most=3):
+    """The newest commands and edits of these agents, the newest last."""
+    if not database_path(project).exists():
+        return []
+    with closing(connect(project)) as connection:
+        marks = ", ".join("?" * len(agents))
+        rows = connection.execute(f"SELECT time, kind, text FROM events WHERE agent IN ({marks}) AND kind IN ('command', 'edit') ORDER BY id DESC LIMIT ?", (*agents, most)).fetchall()
+    return [dict(row) for row in reversed(rows)]
 
 
 def read_events(project):

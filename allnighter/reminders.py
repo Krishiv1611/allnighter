@@ -7,6 +7,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from allnighter.board import list_values
+from allnighter.questions import list_open
 from allnighter.settings import read_file, read_settings, write_file, write_settings
 
 COOLDOWN = 2 * 3600
@@ -66,8 +68,8 @@ def read_state(project):
         return {}
 
 
-def remember(project, name, now):
-    write_file(state_path(project), json.dumps({**read_state(project), name: now}))
+def remember(project, name, value):
+    write_file(state_path(project), json.dumps({**read_state(project), name: value}))
 
 
 def clean(text, length):
@@ -108,6 +110,36 @@ def maybe_notify(project, items, person, now=None, deadline=0, address="", notif
     if not (notifier or show_notification)("Allnighter needs you", name_item(top), f"{address}/#/{place}"):
         return False
     remember(project, "last_notified", now)
+    return True
+
+
+def list_alerts(board, person, job, pilot, since):
+    """What a person should hear about at once, and only once: an agent asks, or the work has stopped. since: what happened before the app was opened stands on the page."""
+    alerts = [{"id": f"question/{question['id']}", "title": "An agent asks you", "text": question["text"], "page": "tonight"} for question in list_open(board) if question["person"] in ("", person)]
+    if job and job.get("ended") and job["ended"] > since and job.get("result") == "failed":
+        reason = next((line.strip() for line in reversed(job.get("lines", [])) if line.strip()), "")
+        alerts.append({"id": f"job/{job['ended']}", "title": "Your agents stopped", "text": reason or "The last step didn't work.", "page": "tonight"})
+    if pilot and pilot["state"] == "limit":
+        alerts.append({"id": f"limit/{pilot['resets']}", "title": "Autopilot reached its limit for today", "text": "It goes on at midnight. You can raise the limit on the page Now.", "page": "tonight"})
+    alerts += [
+        {"id": f"yours/{task_id}", "title": "An agent needs your hands", "text": task["title"], "page": f"build/{task_id}"}
+        for task_id, task in list_values(board, "task").items() if task.get("given_up", 0) > since and f"result/{task_id}" not in board and task.get("person", "") in ("", person)
+    ]
+    if trouble := board.get("online_trouble"):
+        alerts.append({"id": f"online/{trouble['since']}", "title": "Judges can't open your project", "text": f"{trouble['link']} {trouble['text']}", "page": "check"})
+    return alerts
+
+
+def alert(project, alerts, now=None, deadline=0, address="", notifier=None):
+    """One notification for everything that is new. At night it waits until the morning. Returns True if it went out."""
+    now, told = now or time.time(), read_state(project).get("told", [])
+    new = [item for item in alerts if item["id"] not in told]
+    if not new or not read_settings(project)["remind_me"] or is_quiet_hour(now, deadline):
+        return False
+    title, text = (new[0]["title"], new[0]["text"]) if len(new) == 1 else (f"{len(new)} things need you", "; ".join(item["text"] for item in new))
+    if not (notifier or show_notification)(title, text, f"{address}/#/{new[0]['page'] if len(new) == 1 else 'tonight'}"):
+        return False
+    remember(project, "told", [*told, *(item["id"] for item in new)][-100:])
     return True
 
 

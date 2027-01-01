@@ -31,6 +31,13 @@ const STEPS = {
   stage: ["Prepare the live final", "An agent writes the pitch for it, and the hardest questions with honest answers. Then you rehearse."],
   over: ["The deadline has passed", "Judges may still open your links, so keep the project online. Then get some sleep."],
 };
+const GOALS = { // what stands on the page after the step
+  read: "You see the rules, how judges score, and every date.", hunt: "You see every project that takes part, and what the strongest do better than we.", research: "You know what won before, and what these judges care about.",
+  explore: "You see the best ideas in order, each with the reason.", idea: "Three ideas are left that were tested on real people, rivals and code.", council: "Each idea has its score, and the reasons why it could lose.",
+  answer: "Every doubt about the ideas is answered, or it is the first task.", plan: "Each of you has tasks that don't get in each other's way.", check: "You know if everything works, and what doesn't.", test: "Every bug that was found is in the list, and gets repaired.",
+  fix: "The tests pass again.", rank: "You see our place among the rivals, and what costs us points.", improve: "The next tasks are the ones that raise our place the most.", evidence: "You have the list of proofs that convince these judges.",
+  video: "You can watch the video.", submit: "Every answer of the form is written, ready to copy.", final: "You know what a judge would stumble over.", jury: "What would cost points is in the list, and gets repaired.",
+};
 const JOB_NAMES = {
   step: "An agent is doing this step", loop: "The agents are working alone", first: "Your agents go for first place", autopilot: "Autopilot", replan: "An agent makes the plan better", read: "Reading the hackathon", check: "Checking everything",
   rank: "Comparing us with the rivals", scan: "Looking for rivals", hunt: "An agent is looking for rivals", test: "Agents try to break the project", preview: "Making preview pictures", video: "Making the video",
@@ -253,7 +260,7 @@ function showReadForm() {
 }
 
 function showNow() {
-  const { step } = plan, { label: [word, tone, icon], title, text, lines } = describeCard();
+  const { step } = plan, { label: [word, tone, icon], title, text, lines, goal } = describeCard();
   redraw("now-state", [word, tone, icon], () => {
     const label = makeLabel(word, tone, icon === "turning" ? "" : icon);
     if (icon === "turning") label.prepend(makeElement("span", "turning"));
@@ -261,6 +268,9 @@ function showNow() {
   });
   find("now-title").textContent = title;
   find("now-text").textContent = text;
+  find("now-goal").hidden = !goal;
+  find("now-goal").textContent = goal ? `When it's done: ${goal}` : "";
+  find("now-ask").hidden = !getChosenAgent() || !plan.brief;
   redraw("now-list", lines, () => shorten("now-list", makeItems(lines), 3));
   showReadForm();
   showActs();
@@ -300,6 +310,9 @@ async function takeTask(task) {
 // One thing to press, whatever it is.
 function makeWaitingAct(item) {
   if (item.folder) return makeButton("Open it again", (button) => goBackTo(item.folder, button)); // work that we took over. Its conversation belongs to that folder, so the page Agents doesn't show it
+  if (item.yes) return makeButton("Yes, always", () => act(item.yes, {}));
+  if (item.agent) return makeButton(`Open ${getAgentName(item.agent)}`, () => openAgent({ agent: item.agent }));
+  if (item.link) return Object.assign(makeElement("a", "button", "Show what takes the space"), { href: item.link });
   const task = item.page === "build" && findWaitingTask(item), isTeam = !plan.solo && plan.people.length > 1;
   if (task?.person && task.person !== plan.me) return makeLabel(`Needs ${task.person}`);
   if (task) return !task.person && isTeam ? makeButton("I'll do it", () => takeTask(task)) : makeButton("Mark as done", () => finishByHand(task));
@@ -316,7 +329,7 @@ function isMineOrFree(item) {
 function makeWaitingMeta(item) {
   const parts = [];
   if (item.minutes) parts.push(`${item.minutes} min`);
-  if (item.until) parts.push(`until ${item.until}`);
+  if (item.due || item.until) parts.push(`until ${item.due ? formatDay(item.due) : item.until}`);
   return parts.join(", ");
 }
 
@@ -335,8 +348,72 @@ function makeWaiting(item) {
   return row;
 }
 
+// ---------- What can't wait ----------
+
+const AWAY = 10 * 60; // seconds without this page, after which it says what happened meanwhile
+let wasHereAt = 0; // when the person looked last, before this visit
+
+// An agent goes on meanwhile, so the answer can be short: a button, or a few words.
+function makeAnswer({ id, options }) {
+  const send = (answer) => act("question/answer", { id, answer }).then((isSaved) => isSaved && showToast("Your agents know it now."));
+  const form = makeElement("form", "urgent-answer"), field = makeElement("input");
+  Object.assign(field, { type: "text", maxLength: 1000, required: true, placeholder: options.length ? "Or something else" : "Your answer" });
+  field.setAttribute("aria-label", "Your answer");
+  form.append(field, makeElement("button", options.length ? "quiet" : "main", "Answer"));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    send(field.value);
+  });
+  return [...options.map((option, index) => makeButton(option, () => send(option), index ? "large" : "main large")), form];
+}
+
+// The one thing that comes first, large and with its button. Everything else stays in the list below.
+function showUrgent() {
+  const urgent = plan.waiting.filter((item) => item.urgent && isMineOrFree(item)), [item] = urgent;
+  find("urgent").hidden = !item;
+  find("page-tonight").classList.toggle("has-urgent", Boolean(item));
+  document.title = document.title.replace(/^(\(\d+\) )?/, urgent.length ? `(${urgent.length}) ` : "");
+  if (!item) return;
+  const { question } = item, [title, more] = describeWaiting(item), task = findWaitingTask(item), isLate = item.due && item.due * 1000 < Date.now();
+  find("urgent-label").textContent = question ? `${getAgentName(question.agent) || "An agent"} asks you` : isLate ? "This is late" : "Needs you now";
+  find("urgent-title").textContent = item.yes ? `${title}?` : title;
+  find("urgent-text").textContent = question ? `Until you answer: ${question.meanwhile}` : item.more || makeWaitingMeta(item) || more || "";
+  redraw("urgent-acts", [item.text, question?.id, task?.person], () => {
+    if (question) return makeAnswer(question);
+    if (item.yes || item.agent || item.link) {
+      const first = makeWaitingAct(item);
+      first.classList.add("main", "large");
+      return item.yes ? [first, makeButton("I do it myself", () => goTo(item.page, () => findWaiting(item)))] : [first];
+    }
+    const open = makeButton(task ? "Show me how" : `Open ${findPage(item.page).name}`, () => (task ? openTask(task.id) : goTo(item.page, () => findWaiting(item))), "main large");
+    return task ? [open, makeWaitingAct(item)] : [open];
+  });
+  find("urgent-more").textContent = urgent.length > 1 ? `Then ${urgent.length - 1} more, below` : "";
+}
+
+// What came out, in the agent's own words, so that nobody has to open a file: the newest three, or all that came while nobody looked.
+function showFinished() {
+  const now = Date.now() / 1000, last = Number(localStorage.getItem("seen")) || now;
+  if (now - last > AWAY) wasHereAt = last;
+  if (!document.hidden) localStorage.setItem("seen", now);
+  const done = plan.tasks.filter((task) => task.status === "done" && task.time).sort((a, b) => b.time - a.time), news = wasHereAt ? done.filter((task) => task.time > wasHereAt).length : 0;
+  find("finished-block").hidden = !done.length;
+  find("finished-new").textContent = news ? `${news} new since ${formatDay(wasHereAt)}` : "";
+  redraw("finished", [done.length, done[0]?.id, news, Math.floor(now / 60)], () => done.slice(0, Math.min(8, Math.max(3, news))).map((task) => {
+    const row = makeElement("li", "row"), words = makeElement("div", "words"), title = makeElement("a", "", task.title), icon = makeIcon("finished");
+    icon.classList.add("tone-good");
+    title.href = `#/build/${task.id}`;
+    words.append(title, makeElement("span", "detail", task.result || "No result was written down"));
+    row.append(icon, words, makeElement("span", "when", `${task.by && task.by !== plan.me ? `${describePerson(task.by)}, ` : ""}${describeAgo(task.time)}`));
+    return row;
+  }));
+}
+
 function showWaiting() {
-  const { waiting, tasks, people, solo, me } = plan;
+  const { tasks, people, solo, me } = plan, first = plan.waiting.find((item) => item.urgent && isMineOrFree(item));
+  const waiting = plan.waiting.filter((item) => item !== first); // that one stands above, in large
+  showUrgent();
+  showFinished();
   const mine = waiting.filter((item) => (item.person || findWaitingTask(item)?.person || "") === me);
   const free = waiting.filter((item) => !(item.person || findWaitingTask(item)?.person || ""));
   const others = waiting.filter((item) => {
@@ -348,7 +425,7 @@ function showWaiting() {
   find("waiting-count").textContent = ownCount || "";
   const owners = waiting.map((item) => [item.task, item.person || findWaitingTask(item)?.person || ""]);
   redraw("waiting", [waiting, owners, people.length, solo, me, tasks.length], () => {
-    if (!waiting.length) return [makeElement("li", "nobody", "Nothing right now. The agents have all they need.")];
+    if (!waiting.length) return [makeElement("li", "nobody", first ? "Nothing else. The agents have all they need." : "Nothing right now. The agents have all they need.")];
     const items = [];
     if (mine.length) {
       if (free.length) items.push(makeElement("li", "small hint", "You"));

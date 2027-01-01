@@ -1,5 +1,6 @@
 """The switch Autopilot: when it starts the agents, when it waits, and that it never goes round in circles."""
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -272,3 +273,20 @@ def test_stop_also_stops_what_waits_behind_autopilot(flight, project):  # noqa: 
     flight.worker.is_paused = True  # what the real stop() does
     flight.worker.end("stopped"), flight.worker.on_end()
     assert flight.worker.started is None and see(app)["line"]["is_paused"] and not read_pilot(project)["on"]
+
+
+def test_switched_on_again_in_a_terminal_it_starts_at_once(project, monkeypatch):
+    """Somebody switched it off and on again, and it said "It tries again at 21:24" for half an hour."""
+    worker = SimpleNamespace(job=None, waiting=[], is_paused=False)
+    pilot.turn_on(project)
+    ours = pilot.Pilot(project, worker)
+    ours.wake = ours.soon = time.time() + 1800
+    ours.look()
+    assert ours.wake > time.time(), "nothing has changed"
+    monkeypatch.setattr(pilot, "find_due", lambda *_: ("", "nothing"))
+    pilot.turn_off(project)
+    ours.look()
+    time.sleep(0.01)
+    pilot.turn_on(project)
+    ours.look()
+    assert ours.wake == ours.soon == 0

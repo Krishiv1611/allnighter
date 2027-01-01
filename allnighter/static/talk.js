@@ -194,6 +194,16 @@ async function sendMessage(text, mode = talkMode) {
   find("talk-text").focus();
 }
 
+// The same field as in the chat, on the page where a person looks first. The answer stands in the chat.
+find("now-ask").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const field = find("now-ask-text"), text = field.value.trim();
+  if (!text || !await act("talk", makeTalkData(text, "do"))) return;
+  field.value = "";
+  staysAtEnd = true;
+  goTo("chat");
+});
+
 function writeAgain(mode, placeholder) {
   setTalkMode(mode);
   find("talk-text").placeholder = placeholder;

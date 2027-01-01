@@ -28,7 +28,11 @@ def find_project(folder):
 def write_file(path, text):
     """Swap in a finished file, because an agent or a hook can read it at any moment. Windows refuses that while somebody has the old one open."""
     new_path = path.with_name(f"{path.name}-{time.time_ns()}.new")  # two programs can write at the same moment
-    new_path.write_text(text, encoding="utf-8")
+    try:
+        new_path.write_text(text, encoding="utf-8")
+    except OSError:  # the disk is full. An empty file must not stay behind each time
+        new_path.unlink(missing_ok=True)
+        raise
     for tries_left in reversed(range(WRITE_TRIES)):
         try:
             new_path.replace(path)

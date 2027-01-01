@@ -868,7 +868,7 @@ def test_every_page_shows_what_teammates_do_and_where_we_clash(real_page):
         assert page.locator("#clashes").inner_text() == "asha and you changed the same lines of menu.py: line 5. 2 min ago"
         assert "No contact with GitHub for 15 min" in page.locator("#together-old").inner_text()
     page.go("tonight")
-    asha, ravi = page.locator("#mates li").nth(1), page.locator("#mates li").nth(2)
+    asha, ravi = page.locator("#mates li").nth(0), page.locator("#mates li").nth(1)
     asha.locator("summary").click()
     page.evaluate("refresh()")
     seen = asha.inner_text()
@@ -890,8 +890,7 @@ def test_a_person_tells_the_team_what_they_do_by_hand_and_can_stop_sharing(proje
     page.get_by_role("button", name="Set your status").click()
     page.get_by_label("I'm working on").fill("The login <page>")
     page.get_by_role("button", name="Tell the team").click()
-    page.locator("#mates").get_by_text("By hand: The login <page>").wait_for()
-    page.get_by_role("button", name="Change your status").click()
+    page.get_by_role("button", name="Your status: The login <page>").click()
     page.get_by_role("button", name="I'm done with it").click()
     page.get_by_role("button", name="Set your status").wait_for()
     page.go("settings")

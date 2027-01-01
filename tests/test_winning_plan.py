@@ -184,18 +184,18 @@ def test_c1_gap_points_math_validation_and_priority(project):
 
 def test_c2_online_item_appears_after_main_path_and_clears_with_link(project):
     prepare(project, {**TASK, "title": "Main", "first": True})
-    assert not any("Put it online" in i["text"] for i in find_waiting(read_board(project), "v1"))
+    assert not any("online" in i["text"] for i in find_waiting(read_board(project), "v1"))
 
     tid = next(name for name, task in read_tasks(read_board(project)).items() if task["title"] == "Main")
     put(project, f"result/{tid}", {"status": "done", "result": "ok", "time": time.time()})
-    assert find_waiting(read_board(project), "v1")[0]["text"] == "Put it online. Judges can't try it yet."
+    assert find_waiting(read_board(project), "v1")[0]["text"] == "May your agents put the project online by themselves"
 
     put(project, "online", "https://example.github.io/app")
-    assert not any("Put it online" in i["text"] for i in find_waiting(read_board(project), "v1"))
+    assert not any("online" in i["text"] for i in find_waiting(read_board(project), "v1"))
 
     put(project, "online", None)
     put(project, "brief", {**get(project, "brief"), "frontend": False})
-    assert not any("Put it online" in i["text"] for i in find_waiting(read_board(project), "v1"))
+    assert not any("online" in i["text"] for i in find_waiting(read_board(project), "v1"))
 
 
 # ---------- C3: flat comparisons and updating doubt question ----------

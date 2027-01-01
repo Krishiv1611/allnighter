@@ -26,7 +26,7 @@ from allnighter.models import KINDS, STEPS as MODEL_STEPS
 from allnighter.dates import describe_due, format_date, get_begin, is_final_ahead, list_papers
 from allnighter.own_app import find_online
 from allnighter.pace import PACES, check_pace, get_pace
-from allnighter.people import describe_team_now, play_solo, play_together
+from allnighter.people import describe_team_now, play_solo, play_together, use_agents
 from allnighter.push import describe_problem, find_problem, get_newer_work, push_work, take_stuck_push
 from allnighter.research import VERDICTS, add_finding, ask_for_plan, decide, describe_finding, describe_findings, research, scout
 from allnighter.sessions import count_today
@@ -879,6 +879,13 @@ def run_push(project, options):
     share(project)
 
 
+def run_share_out(project, options):
+    from allnighter.plan_page import split_tasks
+
+    print(split_tasks(project, again=True))
+    share(project)
+
+
 def run_task(project, options):
     print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person, criterion=options.criterion, ready=options.ready, settles=[kind.strip() for kind in options.settles.split(",") if kind.strip()], by_hand=options.by_hand))
     share(project)
@@ -959,6 +966,24 @@ def run_tell(project, options):
     from allnighter.talk import tell
 
     print(tell(project, options.text))
+
+
+def run_now(project, options):
+    from allnighter.now import say_now
+
+    print(say_now(project).replace("**", ""))
+
+
+def run_use(project, options):
+    print(use_agents(project, leave_out(list_installed_agents()) if options.agents == ["all"] else options.agents))
+    share(project)
+
+
+def run_ask(project, options):
+    from allnighter.questions import ask_person
+
+    print(ask_person(project, options.text, options.meanwhile, options.options.split("|"), os.environ.get("ALLNIGHTER_AGENT", ""), get_person(project), options.task))
+    share(project)
 
 
 def run_note(project, options):
@@ -1268,6 +1293,11 @@ def add_commands(commands, get_project):
     handing_in.add_argument("--undo", action="store_true")
     add("show", run_show, "print a part of the plan, such as idea or brief").add_argument("part")
     add("how", run_how, "print how a step is done").add_argument("step", choices=sorted(path.stem for path in STEPS.glob("*.md")))
+    asking = add("ask", run_ask, "ask a person something, and go on meanwhile")
+    asking.add_argument("text", help="one question, in plain words")
+    asking.add_argument("--meanwhile", default="", help="what you go on with until somebody answers")
+    asking.add_argument("--options", default="", help='up to 4 answers to choose from, such as "Schools|Hospitals"')
+    asking.add_argument("--task", default="", help="the task that it is about")
     note = add("note", run_note, "tell every teammate's agents about a decision")
     note.add_argument("text")
     note.add_argument("--idea", action="store_true", help="it says that the idea itself is wrong, so a person must decide")
@@ -1323,6 +1353,10 @@ def add_commands(commands, get_project):
     solo = add("solo", run_solo, "play alone, with one of your agents")
     solo.add_argument("agent", nargs="?", choices=tuple(AGENTS))
     solo.add_argument("--off", action="store_true", help="let all of your agents work again, for example with a team")
+    add("share-out", run_share_out, "give everybody in the team the same number of open tasks. What somebody does right now stays with them")
+    add("now", run_now, "who works on what right now, what comes next, and what you must do")
+    use = add("use", run_use, "choose which of your agents work in this project")
+    use.add_argument("agents", nargs="+", choices=(*AGENTS, "all"), metavar="AGENT", help=f"{', '.join(AGENTS)}, or all")
     models = add("models", run_models, "choose the model and the effort of each agent, on this laptop")
     models.add_argument("agent", nargs="?", choices=tuple(AGENTS))
     models.add_argument("kind", nargs="?", choices=(*KINDS, *MODEL_STEPS), default="work", metavar="WHAT", help=f"think: deciding and testing. work: all other steps. quick: summaries. Or one step: {', '.join(MODEL_STEPS)}")

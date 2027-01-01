@@ -56,6 +56,9 @@ def join_goal(project, worker):
     worker.start("first", [make_command(join["hours"], join["tokens"])])
 
 
+NOT_COMPARED = "Your agents compare you with the strongest rivals as soon as the main path works, and again after every few finished tasks."
+
+
 def describe_goal(board):
     """For the page: how it goes, in one sentence."""
     goal, ranking = board.get("goal"), board.get("ranking")
@@ -69,5 +72,5 @@ def describe_goal(board):
     elif is_exhausted(board):
         state, text = "stuck", f"{count_idle_rounds(board)} rankings in a row brought no better score. Now it needs a person: talk about the user and the main path, then start again."
     else:
-        state, text = "climbing", f"Now: {place}. It's an AI's estimate, not the jury's."
+        state, text = "climbing", f"Now: {place}. It's an AI's estimate, not the jury's." if ranking else NOT_COMPARED
     return {**goal, "state": state, "text": text, "place": place, "ends": get_freeze_time(board["brief"]), "idle": count_idle_rounds(board), "findings": len(list_values(board, "finding"))}

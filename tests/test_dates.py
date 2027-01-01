@@ -7,6 +7,7 @@ import pytest
 
 from allnighter import dates
 from allnighter.board import get, put, read_board
+from allnighter.dates import read_until
 from allnighter.hack_commands import STEPS, make_step_text
 from allnighter.hackathon import HOUR, change_deadline, check_form, choose_step, list_waiting, read_tasks, save
 from allnighter.paper import count_pages, save_paper
@@ -187,3 +188,11 @@ def test_after_the_deadline_the_team_prepares_for_the_final(project):  # noqa: F
 def test_the_pages_are_watched_until_the_final():
     brief = {"deadline_time": 100, "final": {"time": 300}, "hand_ins": [{"due": 200}]}
     assert dates.get_last_date(brief) == 300 and dates.get_last_date({"deadline_time": 100}) == 100
+
+
+def test_a_date_in_words_counts_too():
+    """Agents write "until" in words, and nobody was ever reminded of it."""
+    near = datetime(2027, 1, 19, 21, 29).timestamp()
+    assert read_until("Fri 01 Jan, 23:00", near) == datetime(2027, 1, 1, 23, 0).timestamp()
+    assert read_until("30 December 9:05", near) == datetime(2026, 12, 30, 9, 5).timestamp(), "the year before is nearer"
+    assert read_until("before the video", near) == read_until("", near) == read_until("31 Feb, 10:00", near) == 0

@@ -5,6 +5,7 @@ before the start, or teams of our size. The hook uses this file, so it needs onl
 """
 import re
 import time
+from contextlib import suppress
 from datetime import datetime
 
 HOUR = 60 * 60
@@ -94,6 +95,22 @@ def list_papers(board, is_end=False, is_missing=lambda board, key: key not in bo
 
 def format_date(moment):
     return time.strftime("%a %d %b, %H:%M", time.localtime(moment))
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+UNTIL = re.compile(rf"\b(\d{{1,2}})\s+({'|'.join(MONTHS)})[a-z]*\.?,?\s+(\d{{1,2}}):(\d\d)", re.IGNORECASE)
+
+
+def read_until(text, near):
+    """The moment that "Fri 01 Jan, 23:00" means, or 0. near: a moment of this hackathon, because such a date has no year."""
+    if not (found := UNTIL.search(str(text or ""))):
+        return 0
+    day, month, hour, minute = int(found[1]), MONTHS.index(found[2].lower()) + 1, int(found[3]), int(found[4])
+    moments = []
+    for year in range(datetime.fromtimestamp(near).year - 1, datetime.fromtimestamp(near).year + 2):
+        with suppress(ValueError):  # 31 Feb, or 25:00
+            moments.append(datetime(year, month, day, hour, minute).timestamp())
+    return min(moments, key=lambda moment: abs(moment - near), default=0)
 
 
 def describe_due(due):

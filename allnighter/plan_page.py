@@ -17,6 +17,7 @@ from allnighter.adopt import hand_over
 from allnighter.activity import say_plainly
 from allnighter.agent_window import find_last_step, open_from_page
 from allnighter.agents import AGENTS, leave_out
+from allnighter.autopilot import load_limits
 from allnighter.board import ME, get, hide_words, list_values, make_board, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.competitors import get_own_name
@@ -32,7 +33,7 @@ from allnighter.hackathon import (
     HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, confirm_for_me, edit_task, find_holder, find_unchecked, find_waiting, follow_team, get_freeze_time, list_doubts, get_last_call, get_phase, get_start,
     has_flat_rankings, is_early, is_stuck, is_target_reached, leave_hackathon, list_gap_points, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
-from allnighter.hosting import describe_hosting
+from allnighter.hosting import allow_online, describe_hosting
 from allnighter.jobs import Worker
 from allnighter.judge import rate_without_video
 from allnighter.lessons import add_lesson, list_lessons
@@ -41,8 +42,9 @@ from allnighter.models import describe_models, save_choice
 from allnighter.naming import vote
 from allnighter.own_app import find_online
 from allnighter.pace import check_pace, describe_paces
-from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member, say_doing
-from allnighter.reminders import set_remind_me
+from allnighter.people import add_member, describe_people, find_old_versions, find_work, play_solo, play_together, read_usual_team, remove_member, say_doing, use_agent
+from allnighter.questions import answer_question
+from allnighter.reminders import is_urgent_item, set_remind_me
 from allnighter.repository import set_name
 from allnighter.research import add_finding, ask_for_plan, decide
 from allnighter.rival_lists import CLOSED
@@ -52,10 +54,11 @@ from allnighter.settings import read_settings, write_settings
 from allnighter.shared_keys import describe_settings, save_settings, share_settings, stop_sharing, use_theirs
 from allnighter.sources import complete_link, has_sources
 from allnighter.sponsors import COUNTS, get_share
-from allnighter.talk import describe_steps, describe_talk, find_files, list_messages, say, show_changes, stop_answer, undo_message
+from allnighter.talk import answer_at_once, describe_steps, describe_talk, find_files, list_messages, say, show_changes, stop_answer, undo_message
 from allnighter.team import describe_agreement, find_planned, list_unjoined, look_at_team
 from allnighter.team_sync import read_team
 from allnighter.testing import LOOKS
+from allnighter.trouble import find_blockers, read_troubles, say_trouble
 from allnighter.terminal import Terminal, Terminals, add_terminals
 from allnighter.together import describe_together
 from allnighter.voices import choose_voice, get_recording, list_scenes, make_sample, save_recording
@@ -186,6 +189,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
             owner = ""
     if worker.job and worker.job["ended"] and "can_ask" not in worker.job:
         worker.job["can_ask"] = bool(find_last_step(project, worker.job))
+    troubles, limits = read_troubles(project), load_limits(project)
     check, pictures, together = board.get("check"), find_pictures(project), describe_together(project, people)
     for mate in together["teammates"]:
         mate["planned"] = mate["task"] and find_planned(project, mate["goal"])  # the task of our plan that they left unfinished
@@ -211,7 +215,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "settings": describe_settings(project, rows, board, me),
         "lessons": list_lessons(board),
         "eyes": board.get("eyes", {}),
-        "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project), "left_out": details.get("left_out", False)} for agent, details in AGENTS.items()],
+        "agents": [{"id": agent, "name": details["name"], "here": agent in list_agents(project), "left_out": details.get("left_out", False), "trouble": say_trouble(troubles.get(agent, {}).get("kind"), details["name"]), "limits": limits.get(agent, {})} for agent, details in AGENTS.items()],
         "installed": leave_out(list_installed_agents()),
         "job": describe_job(worker),
         "line": describe_line(project, worker, board),
@@ -228,7 +232,7 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "waiting": [
             {"page": "agents", "folder": str(work["folder"]), "text": f"You went on with {work['person']}'s work, and it isn't in the project yet: {one_line(work['goal'])}. It's in the folder {work['folder'].name}.", "task": "", "person": me, "minutes": 0, "until": ""}
             for work in list_unjoined(project)
-        ] + find_waiting(board, version),
+        ] + find_blockers(project, {agent: AGENTS[agent]["name"] for agent in list_agents(project)}) + sorted(({**item, "urgent": is_urgent_item(item, time.time())} for item in find_waiting(board, version)), key=lambda item: not item["urgent"]),
         "has_sources": has_sources(project),
         "brief": brief and {**brief, "phase": get_phase(brief), "freeze_time": get_freeze_time(brief), "last_call": get_last_call(brief), "started": get_start(brief)},
         "sponsors": describe_sponsors(brief or {}),
@@ -465,10 +469,10 @@ def stop_job(project, worker, pilot):
     return worker.stop()
 
 
-def split_tasks(project):
+def split_tasks(project, again=False):
     """Only among people who are in the team already. Whoever is only invited can't do anything yet."""
     people = [person["name"] for person in describe_people(read_rows(project), read_board(project), get_person(project)) if person["status"] != "invited"]
-    given = share_out_tasks(project, people)
+    given = share_out_tasks(project, people, again)
     return f"{given} {'task has' if given == 1 else 'tasks have'} a person now." if given else "Every open task has a person already."
 
 
@@ -521,8 +525,12 @@ def start_talk(project, worker, talks, data):
     """Each message gets an agent of its own, so the answer doesn't wait for the step that runs."""
     if sum(not talk.job["ended"] for talk in talks.values()) >= MOST_TALKS:
         raise ValueError(f"{MOST_TALKS} agents work on your messages already. Wait for one of them, or stop one.")
+    if any(talk["state"] == "working" and talk["text"] == get_text(data, "text", 30_000) for talk in describe_talk(project, talks)):  # three agents once prepared the same task at the same time
+        raise ValueError("An agent works on exactly this already. Its answer comes on the page Ask.")
     chat = get_text(data, "chat", 20) if "chat" in data else None
     message = say(project, get_text(data, "text", 30_000), get_text(data, "page", 20), get_text(data, "agent", 20), get_text(data, "mode", 10) or "do", chat)
+    if answer_at_once(project, message):
+        return
     talks[message] = Worker(project, f"talk/{message}.log", beside="chat")
     talks[message].on_end = lambda: worker.on_end()  # a step can have waited for it
     talks[message].start("talk", [["talk", "--answer", message, *(["--busy"] if is_busy(worker) else [])]])
@@ -617,10 +625,11 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "line/leave": lambda data: leave_line(worker, data.get("id"), project),
         "line/go": lambda data: go_on(),
         "remind": lambda data: set_remind_me(project, bool(data.get("on"))),
+        "question/answer": lambda data: answer_question(project, get_text(data, "id", 40), get_text(data, "answer", 1000), get_person(project)),
         "stop": lambda data: stop_job(project, worker, pilot),
         "autopilot": lambda data: switch_autopilot(project, pilot, data),
         "pace": lambda data: put(project, "pace", check_pace(data.get("pace"))),
-        "tasks/split": lambda data: split_tasks(project),
+        "tasks/split": lambda data: split_tasks(project, bool(data.get("again"))),
         "task/next": lambda data: edit_task(project, get_text(data, "id", 40), is_next=True) and "",
         "first/stop": lambda data: stop_goal(project),
         "first/join": lambda data: join_by_itself(project, bool(data.get("on")), *get_limits(data, HOURS, TOKENS)),
@@ -644,6 +653,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "note": lambda data: add_note(project, get_text(data, "text"), "person"),  # also when an agent opened this app
         "evidence": lambda data: evidence.add(project, get_text(data, "claim", 300), get_text(data, "proof", 500), get_text(data, "task", 40)),
         "evidence/confirm": lambda data: evidence.confirm(project, get_text(data, "id", 40), get_person(project)),
+        "online/allow": lambda data: allow_online(project, get_person(project)),
         "online": lambda data: save_online(project, get_text(data, "link", 500)),
         "early": lambda data: put(project, "early_allowed", True if data.get("on") else None),
         "rule": lambda data: settle_rules(project, data.get("ids"), get_person(project), get_text(data, "why", 300), bool(data.get("undo"))),
@@ -657,6 +667,7 @@ def add_plan(app, project, worker, our_page_only, pilot):
         "team/look": lambda data: describe_agreement(*look_at_team(Path(project))[1:]),
         "member/add": lambda data: add_member(project, get_text(data, "name", 40)),
         "member/remove": lambda data: remove_member(project, get_text(data, "name", 40)),
+        "agents/use": lambda data: use_agent(project, get_text(data, "agent", 20), bool(data.get("on"))),
         "solo": lambda data: play_solo(project, get_text(data, "agent", 20)) if data.get("on") else play_together(project),
         "voice": lambda data: choose_voice(project, get_text(data, "voice", 60)),
         "voice/listen": lambda data: make_sample(project, get_text(data, "voice", 60)),

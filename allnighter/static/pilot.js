@@ -12,6 +12,7 @@ const SCOPE_TEXTS = {
 
 function getPilotState() {
   const { on, state } = plan.autopilot;
+  if (on && isJobRunning() && plan.job.name === "autopilot") return "working"; // also in the seconds before the app has looked
   return !on ? (isJobRunning() && plan.job.name === "autopilot" ? "ending" : "off") : PILOT_STATES[state] ? state : "waiting";
 }
 
@@ -22,11 +23,16 @@ function findOwnWork() {
 
 // ---------- The card while something runs ----------
 
+// What the person has when it's done. They shouldn't need to read a file to know it.
+function describeGoal({ step, title }) {
+  return step === "build" ? plan.tasks.find((task) => task.title === title && task.status === "open")?.done_when || "" : GOALS[step] || "";
+}
+
 function describeRunning(name) {
   const { job } = plan, isPilot = job.name === "autopilot", work = findOwnWork(), since = (time) => describeDuration(Date.now() / 1000 - time);
   if (isPilot) return {
     label: [name, getPilotState() === "ending" ? "warn" : "good", "turning"], lines: [], title: work ? nameWork(work) : "Choosing the next step",
-    text: work ? `${getAgentName(work.agent)}, for ${since(work.since)}. It goes on while Allnighter is open.` : "It looks at the plan. This takes a moment.",
+    text: work ? `${getAgentName(work.agent)}, for ${since(work.since)}` : "It looks at the plan. This takes a moment.", goal: work && describeGoal(work),
   };
   const title = job.step === "read" ? JOB_NAMES.read : STEPS[job.step]?.[0] || JOB_NAMES[job.name] || "Work in progress"; // the title of "read" is a question
   return { label: ["Working", "good", "turning"], lines: [], title, text: `For ${since(job.started)}. You can stop it at the bottom of this page.${plan.autopilot.on ? " Autopilot goes on after it." : ""}` };

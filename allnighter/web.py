@@ -34,10 +34,11 @@ from allnighter.laptops import share_key_names
 from allnighter.naming import follow_repositories, settle
 from allnighter.pilot import Pilot
 from allnighter.plan_page import add_plan, try_to
-from allnighter.reminders import maybe_notify
+from allnighter.reminders import alert, list_alerts, maybe_notify
 from allnighter.rules_watch import look_if_old
 from allnighter.shared_keys import receive_keys
 from allnighter.team_sync import fetch_everything, has_unsaved_changes, read_state, read_team, start_saving
+from allnighter.trouble import find_blockers
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 ASK_FIRST = {"Cache-Control": "no-cache"}  # the browser asks each time if a file has changed. Without this it kept the old pages after an update
@@ -48,6 +49,7 @@ SYNC_EVERY = 4  # seconds
 TEAM_EVERY = 20  # seconds
 VISIT_EVERY = 60 * 60  # seconds. The live project, as judges open it
 NAME_EVERY = 5 * 60  # seconds. A teammate can give the repository another name
+NEWS_EVERY = 20  # seconds between two looks for something that a person should hear at once
 REMIND_EVERY = 5 * 60  # seconds. How often we look; a notification comes at most every two hours
 
 
@@ -210,12 +212,21 @@ def look_after(server):
 def remind(project, address):
     """A notification about what can't wait and only this person can do. It decides itself how often."""
     board = read_board(project)
-    waiting = find_waiting(board, get_code_version(project))
+    waiting = [item for item in find_waiting(board, get_code_version(project)) if "question" not in item]  # alert() has told about those already
     maybe_notify(project, waiting, get_person(project), deadline=(board.get("brief") or {}).get("deadline_time", 0), address=address)
+
+
+def tell_news(project, server, since):
+    """An agent asks something, or the work has stopped: that can't wait for the next reminder."""
+    board, pilot = read_board(project), server.pilot and server.pilot.describe()
+    alerts = list_alerts(board, get_person(project), server.worker.describe() if server.worker else None, pilot, since)
+    alerts += [{"id": item["id"], "title": item["text"], "text": item["more"], "page": item["page"]} for item in find_blockers(project, {agent: AGENTS[agent]["name"] for agent in list_agents(project)})]
+    alert(project, alerts, deadline=(board.get("brief") or {}).get("deadline_time", 0), address=f"http://{THIS_COMPUTER}:{server.config.port}")
 
 
 def keep_in_sync(project, server):
     """Runs in the background while the page is open."""
+    opened = last_news = time.time()
     last_fetch = last_look = last_visit = 0
     last_reminder = time.time()  # whoever has just opened the page sees it there
     while not server.should_exit:
@@ -244,6 +255,9 @@ def keep_in_sync(project, server):
                 join_goal(project, server.worker)
                 if look_if_old(project):
                     share(project)
+            if time.time() - last_news > NEWS_EVERY:
+                last_news = time.time()
+                tell_news(project, server, opened)
             if time.time() - last_reminder > REMIND_EVERY:
                 last_reminder = time.time()
                 remind(project, f"http://{THIS_COMPUTER}:{server.config.port}")

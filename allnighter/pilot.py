@@ -7,8 +7,10 @@ left to do. So waiting costs no tokens, and the chat can change the project mean
 It never goes round in circles: after each run it waits until something has changed, or for a pause that doubles each time.
 The switch is kept in the project's settings on this laptop. So it is still on after the app or the laptop was closed.
 """
+import json
 import time
 from collections import Counter
+from pathlib import Path
 
 from allnighter.activity import list_doings
 from allnighter.autopilot import NO_PROGRESS, go_on_with_own_idea, needs_a_person
@@ -19,7 +21,7 @@ from allnighter.hack_commands import get_person, list_agents
 from allnighter.hackathon import add_note, choose_free_step, choose_idea, choose_own_step, get_phase
 from allnighter.people import find_old_versions
 from allnighter.sessions import count_today, find_midnight
-from allnighter.settings import read_settings, write_settings
+from allnighter.settings import read_file, read_settings, write_file, write_settings
 
 SCOPES = {"mine": "My tasks", "plan": "The whole plan", "win": "The whole plan, then keep improving"}
 TOKENS = 3_000_000  # new ones each day, if the person doesn't choose
@@ -125,14 +127,28 @@ def is_goal_free(rows, board, pilot, person):
 
 def make_stamp(project, rows, step):
     """Changes when there is something new to go by: other code, another step, or anything on the board that isn't only a sign of life."""
-    return step, get_code_version(project), max((row["time"] for key, row in rows.items() if not key.startswith(NO_PROGRESS)), default=0)
+    return step, get_code_version(project), max((row["time"] for key, row in rows.items() if not key.startswith(NO_PROGRESS) or key.startswith("question/") and "answer" in (row["value"] or {})), default=0)
 
 
 # ---------- The one that looks after it ----------
 
+def saying_path(project):
+    return Path(project) / ".allnighter" / "pilot.json"
+
+
+def read_saying(project):
+    """What the page says about Autopilot, for a program that isn't the app."""
+    try:
+        return json.loads(read_file(saying_path(project)) or "{}") | {}
+    except json.JSONDecodeError:
+        return {}
+
+
 class Pilot:
+    state = text = ""
+
     def __init__(self, project, worker):
-        self.project, self.worker = project, worker
+        self.project, self.worker, self.since = project, worker, read_pilot(project)["since"]
         self.forget()
 
     def forget(self):
@@ -143,6 +159,8 @@ class Pilot:
         self.say("waiting", "It starts in a few seconds.")
 
     def say(self, state, text):
+        if (state, text) != (self.state, self.text):  # other programs can't ask this one, and a person asks them why nothing happens
+            write_file(saying_path(self.project), json.dumps({"state": state, "text": text}))
         self.state, self.text = state, text
 
     def look(self, is_talking=False):
@@ -150,6 +168,9 @@ class Pilot:
         pilot, job = read_pilot(self.project), self.worker.job
         if not pilot["on"]:
             return self.say("off", "")
+        if pilot["since"] != self.since:  # switched on again, maybe in a terminal or by an agent. Nobody wants to wait for a pause from before
+            self.forget()
+            self.since = pilot["since"]
         if job and not job["ended"]:
             return self.say("working", "") if job["name"] == "autopilot" else self.say("waiting", "It goes on when what you started is done.")
         if self.worker.waiting and not self.worker.is_paused:

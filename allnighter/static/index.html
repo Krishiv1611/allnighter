@@ -48,12 +48,24 @@
     <div id="page-tonight" class="page" hidden>
       <div class="hero">
         <div id="horizon" class="horizon" aria-hidden="true"></div>
+        <section id="urgent" class="urgent" aria-labelledby="urgent-title" hidden>
+          <p id="urgent-label" class="small tone-warn"></p>
+          <h2 id="urgent-title"></h2>
+          <p id="urgent-text"></p>
+          <div id="urgent-acts" class="urgent-acts"></div>
+          <p id="urgent-more" class="small hint"></p>
+        </section>
         <header id="home" class="home">
           <p id="hack-name" class="small hack-name"></p>
           <h1 id="time-left"></h1>
           <div id="home-acts"></div>
         </header>
         <div class="now-slot"></div>
+        <form id="now-ask" class="now-ask" hidden>
+          <label for="now-ask-text" class="for-readers">Tell your agents something, or ask</label>
+          <input id="now-ask-text" name="text" maxlength="30000" autocomplete="off" placeholder="Tell your agents something, or ask" required>
+          <button class="icon-button" aria-label="Send"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#send"/></svg></button>
+        </form>
       </div>
       <div id="join-slot" class="team-slot"></div>
 
@@ -74,17 +86,24 @@
           <ul id="waiting" class="list"></ul>
         </section>
 
+        <section id="first" class="box" aria-labelledby="first-title" hidden>
+          <header id="first-head"><h2 id="first-title"></h2><button id="first-button" type="button" class="push">Join with my agents</button></header>
+          <p id="first-text"></p>
+          <ul id="first-gaps" class="list"></ul>
+          <a href="#/rank" class="push">See every rival</a>
+          <p id="first-old" class="notice" hidden></p>
+          <details id="first-details"><summary>All details</summary><div class="pad"><dl id="first-facts" class="facts"></dl></div></details>
+        </section>
+
+        <section id="finished-block" class="box" aria-labelledby="finished-title" hidden>
+          <header><h2 id="finished-title">Finished</h2><span id="finished-new" class="small hint"></span><a href="#/build" class="push">All tasks</a></header>
+          <ul id="finished" class="list"></ul>
+        </section>
+
         <section id="mates-block" class="box" aria-labelledby="mates-title" hidden>
           <header><h2 id="mates-title">Your team</h2></header>
           <ul id="mates" class="mates"></ul>
           <button id="doing-open" type="button" class="quiet"></button>
-        </section>
-
-        <section id="first" class="box" aria-labelledby="first-title" hidden>
-          <header id="first-head"><h2 id="first-title"></h2><button id="first-button" type="button" class="push">Join with my agents</button></header>
-          <p id="first-text"></p>
-          <p id="first-old" class="notice" hidden></p>
-          <details><summary>All details</summary><div class="pad"><dl id="first-facts" class="facts"></dl></div></details>
         </section>
 
         <!-- Kept hidden on Now; Activity shows the full log -->
@@ -775,6 +794,7 @@
       <div id="now-state"></div>
       <h2 id="now-title"></h2>
       <p id="now-text"></p>
+      <p id="now-goal" class="goal" hidden></p>
       <ul id="now-list" class="plain-list"></ul>
 
       <form id="read-form" hidden>

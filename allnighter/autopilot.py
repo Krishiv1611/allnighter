@@ -16,7 +16,7 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,7 +33,7 @@ from allnighter.final_check import describe_final, run_final_check
 from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import git, hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
-from allnighter.hack_commands import find_missing_work
+from allnighter.hack_commands import find_missing_work, list_agents
 from allnighter.hackathon import SKIPPABLE, TRIES, add_note, find_unchecked, choose_free_step, choose_idea, choose_own_step, get_freeze_time, get_last_call, get_phase, has_plan, is_exhausted, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.hosting import update_online
 from allnighter.judge import describe_ranking, rank, sort_judges
@@ -47,9 +47,11 @@ from allnighter.rules_watch import look_if_old
 from allnighter.sessions import find_midnight, note_session
 from allnighter.settings import get_saved_role, read_file, read_settings, write_file
 from allnighter.sources import has_sources
+from allnighter.storage import read_actions
 from allnighter.tasks import NAMES_STEP, RUN_PROMPT, name_step
 from allnighter.team_notes import allnighter_command
 from allnighter.team_sync import fetch_everything, read_team, start_saving
+from allnighter.trouble import LOW_DISK, NO_DISK, SIGNS, find_trouble, measure_disk, note_trouble, say_trouble
 
 STEP_TIMEOUT = 90 * 60  # seconds, for an agent that goes on working
 SILENT = 45 * 60  # seconds without a sign of life. The claim of its step lasts as long
@@ -67,9 +69,9 @@ TIMEOUT_TOKENS = 100_000  # shortcut: a guess, because a stopped agent doesn't s
 LOOK_AGAIN = 60  # seconds before we look again whether a teammate has finished
 LOOK_FOR_OWNER = 20  # seconds between two looks if a teammate has taken over what an agent of ours does
 SLEPT = 60  # seconds between two looks at a running agent. More means that the laptop slept
-OUT_OF_USAGE = re.compile(
-    r"(usage|session|weekly|rate).?limit|hit your .{0,20}limit|limit reached|out of .{0,20}usage|quota|credit balance|too many requests"
-    r"|resource.?exhausted|(error|status)\W{1,5}429", re.IGNORECASE)
+OUT_OF_USAGE = SIGNS["limit"]
+ONLY_WAITS = 20 * 60  # seconds without a sign of life, once Antigravity says that it only waits for a command in the background. One that hangs never ends
+WAITS = b"root agent idle; waiting for"
 NEEDS_A_PERSON = {
     "read": "Give me the hackathon's page first: allnighter read <link>",
     "choose": "Choosing the idea is your decision. Compare them with: allnighter open. Then choose one there, or with: allnighter choose \"<name>\"",
@@ -77,7 +79,7 @@ NEEDS_A_PERSON = {
 PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}{mine}\n"
     "This session is cut off at {end}, whatever you are doing then, so look at the clock. Commit each part that works and is tested. From {last_call} on, start nothing new: commit what works, say in a note what is missing, and finish the task if it is done.\n"
-    "Nobody is watching, so don't ask questions. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one sentence about the result.\n"
+    "Nobody is watching, so never wait for an answer. What only a person can decide, give or do, you ask, and then you go on: {command} ask \"<one question>\" --options \"A|B\" --meanwhile \"<what you go on with>\". Decide everything else yourself. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one plain sentence that says what a person has now that they didn't have before, without names of files.\n"
     + NAMES_STEP + "{name}"
 )
 
@@ -131,6 +133,15 @@ def read_result(output):
         item = data.get("item") or {}
         answer = data.get("result") or data.get("response") or item.get("text") or answer
     return tokens, str(answer)
+
+
+def find_reason(output):
+    """Why a program ended without an answer, as short as it says it itself."""
+    for line in reversed(output.splitlines()):
+        with suppress(ValueError, TypeError, AttributeError):
+            if error := json.loads(line).get("error"):
+                return one_line(error if isinstance(error, str) else json.dumps(error), 300)
+    return one_line(output[-300:])
 
 
 def read_limits(output):
@@ -202,6 +213,23 @@ def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change
     """One session without a person. Returns the same as run_agent. steps: where it writes what the agent does, for the page."""
     is_saving = name_pace(read_board(project)) == "saver"
     command, text = make_command(agent, prompt, step, *(["saver"] if is_saving else []), **({} if can_change else {"can_change": False}))
+    result = run_session(project, agent, command, text, should_stop, steps)
+    if result["trouble"] == "model" and (plain := drop_effort(agent, command)) != command and not should_stop():
+        print(f"{AGENTS[agent]['name']} refused the effort that is chosen for it, so it works with its usual one now.", flush=True)
+        result = run_session(project, agent, plain, text, should_stop, steps)
+    if result["trouble"] or not result["failed"]:  # one that was stopped says nothing about the agent
+        note_trouble(project, agent, result["trouble"])
+    return result
+
+
+def drop_effort(agent, command):
+    """The same command without its level of effort. The model that the person chose stays."""
+    option = AGENTS[agent]["choose"]["effort"]
+    start = next((place for place in range(len(command)) if command[place] == option[0] and re.fullmatch(re.escape(option[1]).replace(r"\{\}", r"\w+"), command[place + 1])), None)
+    return command if start is None else command[:start] + command[start + 2:]
+
+
+def run_session(project, agent, command, text, should_stop, steps):
     # A file and not a pipe: a server that the agent leaves running would keep a pipe open, and we would wait for it all night.
     # It is opened twice, because the agent's place for writing and our place for reading would be the same otherwise.
     ours, slept, is_taken, next_look = list_own(project, agent), 0, False, time.time() + LOOK_FOR_OWNER
@@ -216,7 +244,8 @@ def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change
         except OSError:
             pass  # it ended before it read anything, and its output says why
         began = last = sign = time.time()
-        limit, quiet, read = get_time_limit(project), STUCK if agent == "claude" else SILENT, 0
+        limit, quiet, read = get_time_limit(project), find_patience(agent), 0
+        seen = read_actions(project, agent)[1] if agent == "antigravity" and not steps else None
         try:
             while process.poll() is None and last - began - slept < limit and last - sign < quiet and not should_stop():
                 time.sleep(0.2)
@@ -224,11 +253,14 @@ def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change
                 gap, last = time.time() - last, time.time()
                 if reader.tell() > read:
                     read, sign = reader.tell(), last
+                    quiet = find_patience(agent, reader)
                 if gap > SLEPT:  # the laptop slept, and the agent goes on now. That isn't its fault
                     slept, sign = slept + gap, sign + gap
                     fetch_everything(project)
                 if gap > SLEPT or last > next_look:
                     next_look = last + LOOK_FOR_OWNER
+                    if seen is not None:
+                        seen = show_actions(project, agent, seen)
                     is_taken = any(is_lost(project, name) for name in ours)
                     if is_taken:
                         break
@@ -253,8 +285,34 @@ def run_prompt(project, agent, prompt, step, should_stop, steps=None, can_change
     if was_stopped:
         tokens = tokens or int(TIMEOUT_TOKENS * max(1, (last - began - slept) / SILENT))
         is_stuck = last - began - slept < limit
-        answer = "It was stopped." if should_stop() else "A teammate took this over, so it stops here." if is_taken else f"It did nothing for {quiet // 60} minutes, so it was stopped." if is_stuck else f"It didn't finish in {limit / 60:.0f} minutes."
-    return {"taken": is_taken, "tokens": tokens, "answer": answer or one_line(output[-300:]), "failed": failed, "slept": slept, "out_of_usage": failed and bool(OUT_OF_USAGE.search(output[-2000:]))}  # the end says why. Before it stands what the agent read and tested
+        answer = "It was stopped." if should_stop() else "A teammate took this over, so it stops here." if is_taken else f"It waited {quiet // 60} minutes for a command that didn't end, so it was stopped." if is_stuck and quiet == ONLY_WAITS else f"It did nothing for {quiet // 60} minutes, so it was stopped." if is_stuck else f"It didn't finish in {limit / 60:.0f} minutes."
+    trouble = find_trouble(output) if failed and not was_stopped else ""
+    return {
+        "taken": is_taken, "tokens": tokens, "answer": answer or say_trouble(trouble, AGENTS[agent]["name"]) or find_reason(output), "failed": failed, "slept": slept,
+        "trouble": trouble, "out_of_usage": trouble == "limit",
+    }
+
+
+def find_patience(agent, reader=None):
+    """How long an agent may give no sign of life."""
+    if agent == "claude":
+        return STUCK
+    if reader:
+        place = reader.tell()
+        reader.seek(max(0, place - 300))
+        only_waits = WAITS in reader.read(place)
+        reader.seek(place)
+        if only_waits:
+            return ONLY_WAITS
+    return SILENT
+
+
+def show_actions(project, agent, after):
+    """Antigravity prints nothing before its end, and looked as if it was stuck. Its hook tells what it does. Returns the newest event's id."""
+    actions, last = read_actions(project, agent, after)
+    for action in actions:
+        print("  " + one_line(f"> {action['text']}" if action["kind"] == "command" else f"Edit {action['text']}".replace(str(project) + os.sep, ""), 300), flush=True)
+    return last
 
 
 def needs_a_person(project, step):
@@ -289,7 +347,7 @@ def pick_tester(project, agents, resting):
     return min(sort_judges(project, ready), key=did.count, default=None)
 
 
-NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/", "hosting")
+NO_PROGRESS = ("claim/", "usage/", "note/", "active/", "person/", "push/", "repairing", "talk/", "finding/", "goal", "named/", "good", "found/", "did/", "hosting", "question/")
 
 
 def look(project):
@@ -344,7 +402,7 @@ def can_answer(agent):
 def set_aside(project, task_id, answer):
     """An agent tried this task twice. A person must look at it, and the others go on."""
     task = get(project, f"task/{task_id}")
-    put(project, f"task/{task_id}", {**task, "by_hand": True, "notes": f"{task.get('notes', '')} Several tries didn't finish it. The last one said: {one_line(answer)}".strip()})
+    put(project, f"task/{task_id}", {**task, "by_hand": True, "given_up": time.time(), "notes": f"{task.get('notes', '')} Several tries didn't finish it. The last one said: {one_line(answer)}".strip()})
     print(f"I leave this task to you, because two tries didn't finish it: {task['title']}")
 
 
@@ -457,8 +515,8 @@ def run(project, agents, person, rounds, hours, max_tokens, goal=0, skip=(), aut
     )
     if "claude" in builders and os.environ.get("ANTHROPIC_API_KEY"):
         print("ANTHROPIC_API_KEY is set on this laptop, so Claude Code charges that key and not your plan. If you don't want that, remove it and start again.", flush=True)
-    free = shutil.disk_usage(project).free / 1024 ** 3
-    if free < 5:
+    free = measure_disk(project)
+    if free < LOW_DISK:
         print(f"Only {free:.1f} GB are free on this disk. Builds, videos and the database can fail in the night, so make room now.", flush=True)
     with only_one(project), keep_awake(), scouting(project, night):
         while night.number < rounds:
@@ -492,6 +550,16 @@ def do_round(project, night):
         return "Autopilot was turned off, so it ends after this step."
     if night.auto and read_settings(project)["autopilot"].get("gives_way"):
         return "What you lined up comes first. Autopilot goes on after it."
+    if night.auto:  # it runs for a day, and the person can turn an agent on or off meanwhile
+        night.builders = [agent for agent in list_agents(project) if can_edit(project, get_saved_role(project, agent))] or night.builders
+    if measure_disk(project) < NO_DISK:
+        if night.rounds == 1:
+            return "The disk of this laptop is full. Make room, then start it again."
+        if night.waiting_for != "disk":
+            print("The disk of this laptop is full, so I wait until there is room again.", flush=True)
+            night.waiting_for = "disk"
+        pause(project, LOOK_AGAIN)
+        return ""
     board, skip = read_board(project), set(night.skip)
     if night.mine:
         step, owner = choose_own_step(board, get_code_version(project), night.person), ""
@@ -721,7 +789,7 @@ def let_agent_work(project, night, step, agent, started, name, own_task=""):
     if result["out_of_usage"] or result.get("failed"):
         night.resting[agent] = find_reset(project, agent, 0.9) or time.time() + REST if result["out_of_usage"] else time.time() + min(REST, night.failures[agent] * SHORT_REST)
         if result["out_of_usage"] or minutes < LONG_TRY:
-            for task_id in [own_task] if own_task in held and step == "build" and not result["out_of_usage"] else ():
+            for task_id in [own_task] if own_task in held and step == "build" and not result.get("trouble") and not result["out_of_usage"] else ():
                 night.quick[task_id] = night.quick.get(task_id, 0) + 1
                 if night.quick[task_id] >= 3 and can_answer(agent):  # so the task is what it can't do, and not the internet
                     set_aside(project, task_id, result["answer"])

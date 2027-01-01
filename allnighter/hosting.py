@@ -245,17 +245,24 @@ def put_online(project, person, keys=(), can_ask=False):
     return f"It is online: {address}. {said}"
 
 
+def allow_online(project, person, is_allowed=True):
+    """One yes of a person, and then agents put the project online and keep it new, from this person's laptop and account."""
+    put(project, "may_publish", {"by": person, "time": time.time()} if is_allowed else None)
+    return "Your agents put it online as soon as everything passes the tests." if is_allowed else "From now on, only a person puts it online."
+
+
 def update_online(project, person):
     """After each check. Only what passed it replaces what judges see. Returns what to tell, or ""."""
     board, head = read_board(project), get_head(project)
-    hosting = board.get("hosting") or {}
-    is_ours = hosting.get("host") == "vercel" and hosting.get("by") in (person, "me") and hosting.get("commit")
-    if not is_ours or "brief" not in board or head in (hosting["commit"], hosting.get("failed")) or board.get("good") != head or get_phase(board["brief"]) == "over":
+    hosting, allowed = board.get("hosting") or {}, board.get("may_publish") or {}
+    is_first = allowed.get("by") == person and not board.get("online") and not hosting.get("commit")
+    is_ours = is_first or hosting.get("host") == "vercel" and hosting.get("by") in (person, "me") and hosting.get("commit")
+    if not is_ours or "brief" not in board or head in (hosting.get("commit"), hosting.get("failed")) or board.get("good") != head or get_phase(board["brief"]) == "over":
         return ""
     try:
         return put_online(project, person)
     except ValueError as error:
-        put(project, "hosting", {**hosting, "failed": head, "problem": one_line(str(error), 400)})
+        put(project, "hosting", {**(get(project, "hosting") or {}), "failed": head, "problem": one_line(str(error), 400)})
         return f"The newest version isn't online. {error}"
 
 

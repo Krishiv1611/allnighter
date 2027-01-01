@@ -20,6 +20,7 @@ from allnighter.hack_commands import STEPS, get_person, list_agents, pick, to_te
 from allnighter.hackathon import choose_step, describe_freeze, describe_time, one_line, read_tasks
 from allnighter.live_steps import MARK, StepsFile, read_steps
 from allnighter.notes import told_folder
+from allnighter.now import FREE, is_asking, say_now
 from allnighter.people import describe_team_now, find_work, name_agent
 from allnighter.push import push_work
 from allnighter.safe_files import has_secret_name
@@ -78,6 +79,16 @@ def say(project, text, page="", agent="", mode="do", chat=None):
     more = {} if mode == "do" else {"alone": False}  # it changes nothing, so no step has to wait for it
     put(project, make_key(project, message), {"text": text.strip(), "page": page, "agent": agent or agents[0], "time": time.time(), "mode": mode, "chat": chat, **more})
     return message
+
+
+def answer_at_once(project, message_id):
+    """"What is happening?" needs no agent: Allnighter knows it, and the answer costs nothing. True if that was the question."""
+    key = make_key(project, message_id)
+    message = get(project, key)
+    if not is_asking(message["text"]):
+        return False
+    put(project, key, {**message, "agent": "allnighter", "answer": say_now(project) + FREE, "failed": False, "tokens": 0, "ended": time.time()})
+    return True
 
 
 def list_messages(project):
@@ -219,7 +230,7 @@ def tell(project, text):
 
 def describe_message(message):
     """What was said, short. A plan stays complete, because the next message is often "Do it"."""
-    said = f"\n  {AGENTS[message['agent']]['name']}: {one_line(message['answer'], 4000 if message.get('mode') == 'plan' else 600)}" if message.get("answer") and not message.get("failed") else "\n  (not answered)"
+    said = f"\n  {name_agent(message['agent'])}: {one_line(message['answer'], 4000 if message.get('mode') == 'plan' else 600)}" if message.get("answer") and not message.get("failed") else "\n  (not answered)"
     return f"- They: {one_line(message['text'], 600)}{said}{' (They took these changes back.)' if message.get('undone') else ''}"
 
 
@@ -236,8 +247,9 @@ def make_talk_text(project, message_id):
     return "\n\n".join(filter(None, [
         (STEPS / "talk.md").read_text(encoding="utf-8").strip(),
         MODES[mode] or (ALONE if message.get("alone") else BUSY.format(who=message.get("worker", "Another agent changes"))),
+        "NOW, as Allnighter sees it. This is complete, so don't look it up again\n" + say_now(project),
         "\n".join(filter(None, [
-            "NOW",
+            "THE PLAN",
             brief and f"{brief['name']}: {describe_time(brief)}. {describe_freeze(brief)}",
             idea and "Idea: " + to_text(pick(idea, "name", "one_line", "user", "main_path", "features")),
             f"The next step of the plan: {choose_step(board, get_code_version(project))}",

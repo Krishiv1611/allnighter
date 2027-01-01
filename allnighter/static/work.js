@@ -78,12 +78,11 @@ function makeTimelineItem(event) {
 
 let laptop = null; // the agents and the roles, from the last answer about this project
 
-// An agent's program says only when it's asked that nobody is signed in, or that its limit is used up. So the last failure counts, until the agent works again.
-function findTrouble(agent) {
-  const { job } = plan, last = job?.result === "failed" ? job.lines.findLast((line) => line.trim()) || "" : "";
-  if (!last.includes(agent.name) || agent.last_heard > job.ended) return "";
-  if (/sign(ed)? ?in|log(ged)? ?in|\bauth|401/i.test(last)) return "Needs you to sign in. Open it, and sign in there";
-  return /limit|quota|429/i.test(last) ? "Has used up its limit for now" : "";
+const WINDOWS = { five_hour: "5-hour limit", seven_day: "week's limit" };
+
+// How much of its plan is used, as its own program says it. Only Claude Code does.
+function describePlanLimits(limits) {
+  return Object.entries(limits || {}).filter(([name]) => WINDOWS[name]).map(([name, { used, resets }]) => `${Math.round(used * 100)}% of its ${WINDOWS[name]} used, new ${formatDay(resets)}`).join(". ");
 }
 
 // Returns [what a person has to know, its colour].
@@ -91,12 +90,13 @@ function describeAgent(agent) {
   if (!agent.here) {
     const others = plan.people.filter((person) => person.name !== plan.me && person.agents.includes(agent.id)).map((person) => person.name);
     if (plan.solo && plan.installed.includes(agent.id)) return ["Gets no work here, because you work alone with another agent", "muted"];
+    if (plan.installed.includes(agent.id)) return ["Turned off in this project", "muted"];
     if (agent.left_out) return ["Gets no steps for now, because it found far fewer mistakes than the others in our tests", "muted"];
     return [`Not installed here${others.length ? `. ${others.join(" and ")} ${others.length === 1 ? "has" : "have"} it` : ""}`, "muted"];
   }
-  const trouble = findTrouble(agent);
-  if (trouble) return [trouble, "warn"];
-  if (agent.last_heard) return [`Ready, last heard ${describeAgo(agent.last_heard)}`, "good"];
+  const { trouble, limits } = plan.agents.find(({ id }) => id === agent.id) || {}, used = describePlanLimits(limits);
+  if (trouble) return [[trouble, used].filter(Boolean).join(" "), "warn"];
+  if (agent.last_heard) return [[`Ready, last heard ${describeAgo(agent.last_heard)}`, used].filter(Boolean).join(". "), "good"];
   if (agent.id === "codex") return ["Needs one step from you. Open it, trust the folder, type /hooks and approve Allnighter", "warn"];
   return ["Ready, not used here yet", "good"];
 }
@@ -139,8 +139,10 @@ function makeAgent(agent, isFirstMissing) {
   if (agent.here) {
     if (agent.role !== "builder") row.append(makeLabel(agent.role[0].toUpperCase() + agent.role.slice(1)));
     addButton("Open", () => openAgent({ agent: agent.id }));
-    row.append(makeMore(`More for ${agent.name}`, () => listRoles(laptop.agents.find(({ id }) => id === agent.id))));
-  } else if (!agent.left_out && !plan.installed.includes(agent.id)) addButton("Install", () => installAgent(agent), isFirstMissing ? "main" : "");
+    const turnOff = { name: "Turn off in this project", detail: "Its tasks go to your other agents", icon: "stop", work: () => act("agents/use", { agent: agent.id, on: false }).then(refreshHere) };
+    row.append(makeMore(`More for ${agent.name}`, () => [...listRoles(laptop.agents.find(({ id }) => id === agent.id)), ...(plan.solo || laptop.agents.filter((other) => other.here).length < 2 ? [] : [turnOff])]));
+  } else if (!plan.solo && plan.installed.includes(agent.id)) addButton("Turn on", () => act("agents/use", { agent: agent.id, on: true }).then(refreshHere), "main");
+  else if (!agent.left_out && !plan.installed.includes(agent.id)) addButton("Install", () => installAgent(agent), isFirstMissing ? "main" : "");
   return row;
 }
 
@@ -148,7 +150,7 @@ function makeAgent(agent, isFirstMissing) {
 function showAgents() {
   if (!laptop) return;
   const { agents } = laptop, here = agents.filter((agent) => agent.here);
-  redraw("agents", [laptop, plan.people.map((person) => [person.name, person.agents]), plan.installed, plan.solo, plan.job?.ended, Math.floor(Date.now() / 60000)], () => agents.map((agent, index) => makeAgent(agent, !here.length && !index)));
+  redraw("agents", [laptop, plan.people.map((person) => [person.name, person.agents]), plan.installed, plan.solo, plan.agents, Math.floor(Date.now() / 60000)], () => agents.map((agent, index) => makeAgent(agent, !here.length && !index)));
   tellHead("agents", "Agents", here.length ? `${here.map((agent) => agent.name).join(" and ")} can work on this laptop` : "No agent can work on this laptop yet. Install one of them");
 }
 

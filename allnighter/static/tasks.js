@@ -441,8 +441,11 @@ document.addEventListener("keydown", (event) => {
 // ---------- Rare things behind the three dots, and the buttons ----------
 
 async function shareOutTasks() {
-  if (!await askPerson("Share out the free tasks?", "Share them out", "Each of you gets a fair part of the tasks without a name. Names that somebody chose stay, and you can change every one.")) return;
-  const said = (await act("tasks/split", {}))?.said;
+  const row = makeElement("label", "check"), box = makeElement("input");
+  box.type = "checkbox";
+  row.append(box, "Also deal out those that have a name already. What somebody does right now stays with them");
+  if (!await openDialog("Share out the tasks?", "Everybody gets the same number. You can change every one afterwards.", "Share them out", row)) return;
+  const said = (await act("tasks/split", { again: box.checked }))?.said;
   if (said) showToast(said);
 }
 
@@ -469,7 +472,7 @@ PAGE_MENUS.build = () => {
     !pilot.on && agent && free.length > 0 && { name: mine ? "Start Autopilot on my tasks" : "Start Autopilot on the tasks", detail: "One after the other, without you", icon: "moon", work: () => startPilot(mine ? "mine" : "plan") },
     // While a plan for proof or a name is still missing, building can go on already.
     agent && free.length > 0 && ["build", "evidence", "name"].includes(step) && { name: "Build only the next task", icon: "play", work: () => act("start", { what: "build", agent }) },
-    hasTeammates() && free.some((task) => !task.person) && { name: "Share out the tasks", detail: "Each of you gets a fair part", icon: "team", work: shareOutTasks },
+    hasTeammates() && free.length > 1 && { name: "Share out the tasks", detail: "Each of you gets a fair part", icon: "team", work: shareOutTasks },
     dropped.length > 0 && { name: "Show dropped tasks", icon: "delete", work: showDropped },
   ].filter(Boolean);
 };

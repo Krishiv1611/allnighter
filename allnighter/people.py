@@ -13,7 +13,7 @@ from contextlib import closing
 from pathlib import Path
 
 from allnighter import github
-from allnighter.agents import AGENTS
+from allnighter.agents import AGENTS, leave_out
 from allnighter.board import ACTIVE_LASTS, ME, get, list_values, open_board, put, read_board, read_rows
 from allnighter.git_tools import check_name
 from allnighter.hackathon import find_holder, one_line, read_tasks
@@ -63,7 +63,7 @@ def find_work(rows, board, name):
         said = sign["value"] if is_active(sign) and isinstance(sign["value"], dict) else {}
         agent = lane.partition("+")[0]
         work.append({
-            "agent": agent, "step": "build" if doing in tasks else doing, "title": tasks.get(doing, {}).get("title", ""), "beside": "+" in lane,
+            "agent": agent, "step": "build" if doing in tasks else doing, "title": tasks.get(doing, {}).get("title", ""), "beside": "+" in lane, "is_chat": lane.endswith("+chat"),
             "what": said.get("what", ""), "since": said.get("since") or (rows[f"claim/{doing}"]["time"] if doing else sign["time"]),
         })
     return work
@@ -233,6 +233,30 @@ def play_solo(project, agent):
     write_settings(project, {**read_settings(project), "agents": [agent]})
     put(project, "solo", agent)
     return f"You're playing solo with {AGENTS[agent]['name']}. Your other agents get no work here."
+
+
+def use_agents(project, agents):
+    """Only these agents of this laptop work in this project from now on. A running Autopilot hears it with its next step."""
+    from allnighter.hack_commands import list_installed_agents  # it needs this file
+
+    if get(project, "solo"):
+        raise ValueError("You play alone with one agent here. To change it: allnighter solo <agent>, or allnighter solo --off")
+    installed = list_installed_agents()
+    if missing := [AGENTS[agent]["name"] for agent in agents if agent not in installed]:
+        raise ValueError(f"Not installed on this laptop: {', '.join(missing)}")
+    if not agents:
+        raise ValueError("At least one agent has to work here. To stop all work, turn Autopilot off.")
+    is_usual = set(agents) == set(leave_out(installed))
+    write_settings(project, {**read_settings(project), "agents": [] if is_usual else list(agents)})
+    return f"{' and '.join(AGENTS[agent]['name'] for agent in agents)} {'work' if len(agents) > 1 else 'works'} here now, from the next step on."
+
+
+def use_agent(project, agent, is_on):
+    """One switch on the page."""
+    from allnighter.hack_commands import list_agents  # it needs this file
+
+    others = [other for other in list_agents(project) if other != agent]
+    return use_agents(project, [*others, agent] if is_on else others)
 
 
 def play_together(project):
