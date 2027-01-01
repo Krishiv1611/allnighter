@@ -39,6 +39,11 @@ def is_in_the_middle(project):
     return any((folder / name).exists() for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge", "rebase-apply"))
 
 
+def list_clashing(project):
+    """Files that still hold two versions of the same lines, because somebody was stopped while they joined them."""
+    return (run_git(project, "diff", "--name-only", "--diff-filter=U") or "").splitlines()
+
+
 def find_main(project):
     """The branch that judges and teammates see, as GitHub names it, or ""."""
     named = (run_git(project, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") or "").strip().removeprefix("origin/")

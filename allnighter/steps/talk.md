@@ -24,6 +24,7 @@ How to change things:
 - Something that you or they found out: allnighter research --add "<what, and where it stands>". Teammates and their agents see it at once.
 - A decision that everybody must follow: allnighter note "..."
 - Which agents work here ("use Claude now", "only Antigravity"): allnighter use claude antigravity, with exactly those that should work. Never edit .allnighter/settings.json yourself.
+- Put the project online, or its newest version: allnighter host. A person allows it once, and after that it also happens by itself.
 - Leave a step out: allnighter skip <step>. Do it after all: allnighter skip <step> --undo
 - Messages to real people: find the people and write the messages yourself, as in: allnighter how people
 - How a step is done well: allnighter how <read, idea, plan, build, test, evidence, improve, video or submit>

@@ -62,9 +62,9 @@ Some pages have parts of their own: **Plan** has Rules, Research and Idea, **Sco
 | **Research** | What your team found out, what past winners did, what most rivals build, what nobody solves, and every rival. |
 | **Idea** | Say which idea you have already, compare it with the best new ones, vote, and choose. You hear it if the chosen idea looks too weak. Later, agree on the product's name here. |
 | **Tasks** | Open a task beside the list to see its requirements, assign it or start an agent on that task. Use **Mine** to focus on your work. **Build** starts a task, also one that is a teammate's if you say so. While an agent works, **Put in line** queues the task at the bottom of the page. **Stop** pauses the queue until you press **Go on with these**. If you close the app, the queue waits for you, paused. |
-| **Tests** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. **Put it online** publishes the project on GitHub Pages or Vercel, and the agents put its link into the README and the answers. |
+| **Tests** | What works on the newest code, what doesn't, what the testers found, and pictures of the demo on a computer and a phone. Say once that your agents may publish it, and each version that passes all tests goes online by itself, on GitHub Pages or Vercel. |
 | **Proof** | Which proof was chosen for this project and why, what you have already, and what the rivals show. Pictures and files open here, because nobody should confirm what they haven't seen. |
-| **Rank** | Where points are missing, the biggest gap first, with the tasks that work on it. If there is none, an agent can plan one. Below it stand your place among all projects and how your score changed. All of it is an estimate by AI agents. After each comparison Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
+| **Rank** | Where points are missing, the biggest gap first, with the tasks that work on it. If there is none, an agent can plan one. Below it stand your place among all projects and how your score changed. All of it is an estimate by AI agents. The first comparison comes as soon as the main path works, the next ones after every eight finished tasks. After each one Allnighter opens the live demos of the five strongest rivals, and an agent reads their READMEs and code. The page shows what they do well, and what you take, have already or skip. |
 | **Video** | Review the video and its scenes. Open **⋯ → Choose a voice** to listen to a voice or record scenes yourself. |
 | **Entry** | Every rule you have to meet, sorted by who can settle it: you, the agents, or the video at the very end. An agent can answer what the project shows, and you confirm it. You can also leave a point out and say why. Below it stand the answers for the form, what a stranger would run into, and what our own jury says. If the rules want slides or a PDF, an agent makes them. Say here when the entry is handed in, because every page reminds you until then. If there is a live final, an agent prepares it. A rule counts as ready only if a person confirmed it, or if Python could open its link. |
 | **People** | Who is in and who is working right now with which agent. Here you add and remove teammates, put the project on GitHub or rename its repository, or switch to solo. It also keeps team decisions and lets you manage shared keys and settings. |
@@ -85,7 +85,11 @@ Turn it on, leave the laptop on, and go. Your agents do one step after another b
 - **It goes on by itself** after a crash, a usage limit, a restart of the laptop (as soon as you open Allnighter again) or a new task. After a step that brought nothing, it waits, and longer each time, so it never burns tokens in a circle.
 - **It waits only for a person's decision**, and says which one. If nobody chooses an idea for half an hour, it takes the agents' favourite, unless you switch that off. In a team it follows your votes, and never decides without them.
 - **It has a limit for each day**: 3 million new tokens on this laptop, if you don't change it. At midnight it goes on.
+- **It waits out trouble and says so**: a used-up limit until it resets, a lost connection for some minutes, a full disk until there is room again. None of that counts as a failed try.
+- **It asks without stopping.** If an agent needs your decision, the question stands on top of the page Now and in a notification. Until you answer, the agent goes on with something else.
 - **When you turn it off**, you choose whether the agent may finish its step. It never submits or posts anything.
+
+The page **Now** says what runs, what you will have when it's done, what comes next and what got finished. Write into the field below it to ask or to change something. "What is happening?" gets its answer at once and costs no tokens.
 
 It works while the laptop is awake and Allnighter is open. Turn off sleep in Windows' settings for the night. In a terminal: `allnighter autopilot on`, `off` or `status`, with `--mine`, `--improve` and `--tokens 2000000`.
 
@@ -106,7 +110,7 @@ Up to version 0.8, every project worked like "Thorough".
 
 ### Reminders
 
-Some things only a person can do: choose the idea, put the project online, hand in the entry. While the app is open, a Windows notification tells you about them, at most every two hours. It comes if others wait for you, or if a task is due within 12 hours. Between 11 PM and 8 AM it stays quiet, unless the deadline is less than 12 hours away. A click opens the task. The agent that you talk to also mentions the most important one, once a day. **Settings → Remind me** switches both off.
+Some things only a person can do: choose the idea, put the project online, hand in the entry. While the app is open, a Windows notification tells you about them, at most every two hours. It comes if others wait for you, or if a task is due within 12 hours. What stops your agents comes at once: a question of theirs, a full disk, or an agent that isn't signed in any more. Between 11 PM and 8 AM it stays quiet, unless the deadline is less than 12 hours away. A click opens the task. The agent that you talk to also mentions the most important one, once a day. **Settings → Remind me** switches both off.
 
 ### Chat with an agent
 
@@ -516,6 +520,10 @@ You don't need these every day.
 | `allnighter credits` | Shows how much of each API's limit your team has used |
 | `allnighter choose "Other idea" --change` | Builds another idea instead. The code stays, and the plan starts again |
 | `allnighter talk "..."` | Says something to an agent, also while another one works |
+| `allnighter now` | Says what runs, what comes next and what needs you, without an agent |
+| `allnighter ask "..." --options "A\|B"` | How an agent asks you something while it goes on |
+| `allnighter use claude antigravity` | Chooses which agents work in this project on your laptop |
+| `allnighter share-out` | Deals the open tasks out equally |
 | `allnighter task new --title "..." --done-when "..."` | Adds a task. With an ID instead of `new`, it changes one |
 | `allnighter answer` | Lists the organisers' rules that an agent can still answer. With an ID and a text, it saves an answer, and a person confirms it |
 | `allnighter features-until 1` | New features stop this many hours before the deadline. `0`: they never do |

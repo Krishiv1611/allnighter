@@ -114,7 +114,7 @@ def sign_in(project, can_ask):
     if is_signed_in(project):
         return
     if not can_ask:
-        raise ValueError("Nobody is signed in to Vercel on this laptop any more. Press \"Put it online\" on the page Check.")
+        raise ValueError("Nobody is signed in to Vercel on this laptop any more. Press \"Put it online\" on the page Tests.")
     from allnighter.agent_window import open_window
 
     print("Sign in to Vercel in the window that opens now. A free account is enough, and it needs no credit card.", flush=True)

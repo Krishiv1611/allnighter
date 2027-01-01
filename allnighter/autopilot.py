@@ -40,7 +40,7 @@ from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.locks import RENEW_AFTER, WORK_LASTS, is_lost, list_own
 from allnighter.models import find_kind, get_choice, make_options
 from allnighter.pace import name_pace
-from allnighter.push import is_in_the_middle, push_work
+from allnighter.push import is_in_the_middle, list_clashing, push_work
 from allnighter.research import find_angles
 from allnighter.roles import can_edit
 from allnighter.rules_watch import look_if_old
@@ -80,8 +80,9 @@ PROMPT = (
     RUN_PROMPT + ": {command} next {agent}{skipped}{mine}\n"
     "This session is cut off at {end}, whatever you are doing then, so look at the clock. Commit each part that works and is tested. From {last_call} on, start nothing new: commit what works, say in a note what is missing, and finish the task if it is done.\n"
     "Nobody is watching, so never wait for an answer. What only a person can decide, give or do, you ask, and then you go on: {command} ask \"<one question>\" --options \"A|B\" --meanwhile \"<what you go on with>\". Decide everything else yourself. Change files only in this folder. Never use git push: Allnighter pushes your commits after this step. Never publish or post anything. Finish with one plain sentence that says what a person has now that they didn't have before, without names of files.\n"
-    + NAMES_STEP + "{name}"
+    "{clash}" + NAMES_STEP + "{name}"
 )
+CLASH = "First of all: the last session was stopped while it joined two versions, and these files still hold both: {files}. Join them so that nothing of either is lost, look into `git stash list` too, and run their tests.\n"
 
 
 def share_board(project):
@@ -198,7 +199,7 @@ def run_agent(project, agent, skip, step="", name="", mine=False):
     """Let one agent do one step. mine: only the tasks with this person's name. Returns {"tokens", "answer", "failed", "out_of_usage"}."""
     skipped = f" --skip {','.join(sorted(skip))}" if skip else ""  # otherwise the agent would be sent back to that step
     end, last_call = (time.strftime("%H:%M", time.localtime(time.time() + get_time_limit(project) - early)) for early in (0, LAST_CALL))
-    prompt = PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, mine=" --mine" if mine else "", name=name)
+    prompt = PROMPT.format(end=end, last_call=last_call, command=allnighter_command(), agent=agent, skipped=skipped, mine=" --mine" if mine else "", name=name, clash=CLASH.format(files=", ".join(clashing)) if (clashing := list_clashing(project)) else "")
     return run_prompt(project, agent, prompt, step, stop_file(project).exists)
 
 

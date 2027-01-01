@@ -920,11 +920,11 @@ def run_online(project, options):
 def run_host(project, options):
     from allnighter.hosting import describe_hosting, is_agent, put_online
 
-    is_first = not (get(project, "hosting") or {}).get("commit")
+    is_first = not (get(project, "hosting") or {}).get("commit") and (get(project, "may_publish") or {}).get("by") != get_person(project)
     if is_first and (is_agent() or not options.yes):
         plan = describe_hosting(project)
         keys = f" These settings from .env are copied to your account there: {', '.join(plan['keys'])}." if plan["keys"] else ""
-        asks = "Only a person starts this. Tell the user: press \"Put it online\" on the page Check." if is_agent() else "If you want that: allnighter host --yes"
+        asks = "Only a person allows this, and once is enough. Tell the user: press \"Yes, always\" on the page Now." if is_agent() else "If you want that: allnighter host --yes"
         print(f"The project would go to {plan['name']}, and then everybody on the internet can open it.{keys} {asks}")
         return
     keys = [] if is_agent() else options.keys.split(",") if options.keys is not None else describe_hosting(project)["keys"]

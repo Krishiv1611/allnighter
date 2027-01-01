@@ -107,6 +107,9 @@ These files run a hackathon:
 | `research.py` | `allnighter research`: an agent finds something out on the web, and the whole team decides what becomes of it |
 | `autopilot.py` | `allnighter run`: does step after step with the agents that have usage left |
 | `pilot.py` | The switch Autopilot: decides every few seconds whether `allnighter run` starts again, or what it waits for |
+| `now.py` | What happens right now, in words and without an agent: for `allnighter now` and for the same question in the chat |
+| `trouble.py` | Why an agent couldn't work (limit, disk, model, network, sign-in), and which of it needs a person |
+| `questions.py` | `allnighter ask`: an agent asks the person something and goes on meanwhile |
 | `pace.py` | How careful the team is with tokens: how often agents test, compare and improve again |
 | `sessions.py` | One line for each session of an agent, for the daily limit and the page Activity |
 | `activity.py` | Says in plain words what an agent does: `> pytest` becomes "Runs the tests" |

@@ -271,3 +271,30 @@ def test_the_same_request_never_runs_twice_at_once(project, monkeypatch):
     next(iter(talks.values())).job["ended"] = 1.0
     plan_page.start_talk(project, worker, talks, asked)
     assert len(started) == 2
+
+
+def test_an_agent_hears_first_about_files_that_hold_two_versions(project, monkeypatch):
+    """A person pressed Stop while an agent joined two versions. Nobody told the next one."""
+    import subprocess
+
+    from allnighter import autopilot
+
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b.c", *args], cwd=project, capture_output=True, text=True)
+
+    asked = []
+    git("init")
+    monkeypatch.setattr(autopilot, "run_prompt", lambda project, agent, prompt, *args: asked.append(prompt))
+    for text, message in (("one", "first"), ("two", "second")):
+        (project / "shared.py").write_text(f"x = '{text}'\n")
+        git("add", "-A")
+        git("commit", "-m", message)
+    autopilot.run_agent(project, "claude", set(), "fix", "Fix it")
+    (project / "shared.py").write_text("x = 'mine'\n")
+    git("stash")
+    (project / "shared.py").write_text("x = 'theirs'\n")
+    git("commit", "-am", "theirs")
+    git("stash", "pop")
+    autopilot.run_agent(project, "claude", set(), "fix", "Fix it")
+    assert "First of all" not in asked[0]
+    assert "still hold both: shared.py" in asked[1] and asked[1].endswith("Fix it")

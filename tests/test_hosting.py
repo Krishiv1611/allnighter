@@ -181,7 +181,16 @@ def test_an_agent_cannot_say_the_first_yes(project, vercel, monkeypatch, capsys)
     monkeypatch.chdir(project)
     monkeypatch.setenv("ALLNIGHTER_AGENT", "claude")
     main(["host", "--yes"])
-    assert "Only a person starts this" in capsys.readouterr().out and not vercel.calls
+    assert "Only a person allows this" in capsys.readouterr().out and not vercel.calls
+    hosting.allow_online(project, hosting_person(project))
+    main(["host"])
+    assert LIVE in capsys.readouterr().out, "one yes in the app is enough"
+
+
+def hosting_person(project):
+    from allnighter.hack_commands import get_person
+
+    return get_person(project)
 
 
 def test_github_pages_waits_until_a_stranger_can_open_it(project, monkeypatch):
