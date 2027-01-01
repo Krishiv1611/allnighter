@@ -37,6 +37,7 @@ PULL_REQUEST = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 LASTED = re.compile(rf"({NUMBER.pattern})[\s-]*(day|hour|minute)", re.IGNORECASE)  # shortcut: "six hours" in words isn't noticed, add words if somebody writes them
 IN_HOURS = {"day": 24, "hour": 1, "minute": 1 / 60}
+LONGEST = 10  # hours. shortcut: also for a server that is never switched off, make it a setting when a team has one
 SAVE_EVERY = 60  # seconds
 HANGS = 60  # seconds that a repeated command may always take
 ENOUGH = 0.9  # of repeated runs must pass. The number of failures is always shown
@@ -312,7 +313,9 @@ def start_in_background(project, arguments):
 
 
 def check_time(claim, hours):
-    """A run of a minute can't show that something works for 6 hours."""
+    """A run of a minute can't show that something works for 6 hours, and no laptop stays on for days."""
+    if hours > LONGEST:
+        raise ValueError(f"A run lasts at most {LONGEST} hours at a time, because nobody can leave a laptop on for longer. Do several shorter runs on different days, and add up what they really did.")
     for number, unit in LASTED.findall(claim):
         claimed = float(number.replace(",", "")) * IN_HOURS[unit.lower()]
         if claimed * 0.99 > hours:  # as in save_run

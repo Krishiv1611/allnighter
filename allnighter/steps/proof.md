@@ -4,6 +4,7 @@ HOW TO RECORD PROOF
 - Compare with the simple alternative on the same examples, for example a keyword search or the model without our code.
 - A benchmark is a program in the project that anyone can start again. Let it print every number, and put the summary on its last line. Then: allnighter evidence measure "17 of 20 real menus right, a keyword search 9" --task <id> -- python evidence/benchmark.py
 - A long run goes on without you: allnighter evidence run "Ran alone for 6 hours" --hours 6 --background --task <id> -- python agent.py
+  At most 10 hours at a time. What needs longer saves each result at once, and goes on where it stopped.
   To try something again and again, such as a public address every minute: --every 60 -- curl -fsS https://our-app
   First run the command once for a minute yourself. If a long run fails, it becomes a task with its last output.
 - A page, a file or a merged pull request: allnighter evidence add "5 parents tried it" evidence/parents.md --task <id>

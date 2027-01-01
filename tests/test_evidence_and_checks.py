@@ -109,7 +109,7 @@ def test_a_long_run_records_what_really_happened(project, code, every, verified,
 
 
 @pytest.mark.parametrize("claim, hours, is_fine", [
-    ("Ran alone for 6 hours without a crash", SECOND, False), ("A 6-hour run", 5.9, False), ("Up for 2 days", 47, False), ("Ran 90 minutes", 1, False),
+    ("Ran alone for 6 hours without a crash", SECOND, False), ("A 6-hour run", 5.9, False), ("Up for 2 days", 9, False), ("Ran 90 minutes", 1, False),
     ("Ran alone for 6 hours", 6, True), ("Ran 90 minutes", 1.5, True), ("Ran 20 minutes", 0.333333, True), ("Answers 500 questions without a crash", SECOND, True), ("Works in 3 hospitals", SECOND, True),
 ])
 def test_a_run_must_last_as_long_as_its_claim_says(claim, hours, is_fine):
@@ -117,6 +117,13 @@ def test_a_run_must_last_as_long_as_its_claim_says(claim, hours, is_fine):
         return evidence.check_time(claim, hours)
     with pytest.raises(ValueError, match="change the claim"):
         evidence.check_time(claim, hours)
+
+
+def test_no_run_needs_a_laptop_for_longer_than_ten_hours(project):
+    with pytest.raises(ValueError, match="several shorter runs"):
+        evidence.run_long(project, "Ran alone for 48 hours", [sys.executable, "-c", "open('started.txt', 'w')"], 48)
+    assert not (project / "started.txt").exists()
+    evidence.check_time("Ran alone for 10 hours", 10)
 
 
 def test_a_claim_of_hours_is_refused_before_the_run_starts(project):
