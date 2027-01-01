@@ -875,7 +875,7 @@ def test_a_program_that_is_left_running_does_not_hold_up_the_work(project, monke
         "import json, subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'])\nprint(json.dumps({'result': 'ok', 'usage': {'input_tokens': 7}}))")
     monkeypatch.setattr(autopilot, "make_command", lambda agent, prompt, step: ([sys.executable, "agent.py"], prompt))
     started = time.time()
-    assert autopilot.run_agent(project, "claude", set()) == {"taken": False, "tokens": 7, "answer": "ok", "failed": False, "slept": 0, "trouble": "", "out_of_usage": False}
+    assert autopilot.run_agent(project, "claude", set()) == {"taken": False, "tokens": 7, "answer": "ok", "failed": False, "slept": 0, "trouble": "", "out_of_usage": False, "cut": False}
     assert checks.run_command(project, [sys.executable, "agent.py"]) == "" and time.time() - started < 15
 
 
@@ -918,7 +918,7 @@ sys.stdout.flush()
 time.sleep(0.6)
 print('"input": {{"file_path": ' + json.dumps(os.path.join(os.getcwd(), "app.py")) + '}}}}]}}}}')
 print(json.dumps({{"type": "result", "result": "seen" if os.path.exists("seen.txt") else "nobody saw it", "usage": {{"input_tokens": 7}}}}))""")
-    assert result == {"taken": False, "tokens": 7, "answer": "seen", "failed": False, "slept": 0, "trouble": "", "out_of_usage": False}
+    assert result == {"taken": False, "tokens": 7, "answer": "seen", "failed": False, "slept": 0, "trouble": "", "out_of_usage": False, "cut": False}
     assert said == ["  I read the menu", "  Edit app.py"]
 
 
