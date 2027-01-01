@@ -13,8 +13,8 @@ from allnighter.board import ME, book_spent, get, list_values, put, read_board, 
 from allnighter.code_version import get_code_version, list_project_files, run_git
 from allnighter.credits import describe_credits
 from allnighter.hackathon import (
-    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, is_forgettable, is_main_path_late,
-    has_frontend, hunt_again, leave_hackathon, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_more, take_next,
+    NO_MONEY, NOT_BLOCKING, PLATEAU, SAVE_KINDS, SKIPPABLE, TASK_KINDS, add_note, ask_about_idea, check_brief, choose_idea, count_idle_rounds, describe_doubts, describe_freeze, describe_idea_time, describe_status, describe_time, edit_task, find_holder, finish_task, get_freeze_time, is_forgettable, is_main_path_late,
+    has_frontend, hunt_again, leave_hackathon, list_doubts, list_open_tasks, list_waiting, one_line, read_tasks, runs_already, save, set_features_until, skip_step, take_more, take_next,
 )
 from allnighter.entry import answer_rule, list_settled, list_unanswered
 from allnighter.first_place import HOURS, start_goal, stop_goal
@@ -137,6 +137,33 @@ def describe_idea(project, board):
     ])
 
 
+def describe_answer(project, board):
+    """Everything about the ideas and what the council says against each."""
+    from allnighter.competitors import mark_as_data
+    from allnighter.council import describe_council
+    from allnighter.explore import describe_longlist
+
+    return "\n".join(filter(None, [
+        f"Time for the idea: {describe_idea_time(board['brief'])}. If nobody is watching, save the ideas before the last 10 minutes of your session.",
+        "Brief: " + to_text(pick(board["brief"], "criteria", "must", "tracks", "frontend", "old_code")),
+        describe_sponsors(board["brief"]),
+        describe_judges(board),
+        "The ideas as they are now: " + to_text(board["ideas"]),
+        "What the council says:\n" + mark_as_data(describe_council(board["council"])),
+        "To replace one:\n" + mark_as_data(describe_longlist(board)) if board.get("longlist") else "",
+        describe_findings(board),
+    ]))
+
+
+def describe_settling(board, task):
+    """The agent that settles a doubt must want the truth, and not a green tick."""
+    doubts = [f'"{doubt["title"]}": {doubt["words"]}' for doubt in list_doubts(board) if doubt["kind"] in task.get("settles", [])]
+    return (
+        "THIS TASK SETTLES WHAT THE COUNCIL SAYS AGAINST THE IDEA\n- " + "\n- ".join(doubts) + "\nFind out if it's true, and don't defend the idea. Say in the result what you saw, with numbers and links. "
+        'If the council is right, don\'t build around it. Tell the team at once, and a person decides: allnighter note --idea "what shows it, and what you would change"'
+    ) if doubts else ""
+
+
 def describe_choice(project, board):
     from allnighter.council import describe_council
 
@@ -171,6 +198,7 @@ def describe_plan(project, board):
         "Idea: " + to_text(board.get("idea")),
         *([describe_ours(board), "Keep what works. Plan only what is missing, broken, or weaker than the strongest rivals. " + (
             'The main path works, so no task needs "first".' if runs_already(board) else "The first task finishes the main path with the code that exists.")] if "ours" in board else []),
+        *filter(None, [describe_doubts(board)]),
         describe_criteria(board),
         "Prizes and old code: " + to_text(pick(board["brief"], "tracks", "old_code")),
         *filter(None, [describe_sponsors(board["brief"])]),
@@ -271,6 +299,7 @@ def describe_improve(project, board):
         describe_sponsors(board["brief"]),
         f"{hours:.0f} hours until new features stop, so one change may take at most {max(0.5, hours / 4):.1f} hours.",
         mark_as_data(describe_ranking(board["ranking"], criteria=board["brief"]["criteria"], has_video=bool(board.get("video")))) if board.get("ranking") else "No ranking yet, so go by the findings and by what you see in the project.",
+        describe_doubts(board),
         describe_leaders(project, board),
         describe_rounds(board),
         compare_memory(board),
@@ -458,7 +487,7 @@ def describe_stage(project, board):
 
 
 FACTS = {
-    "paper": describe_paper, "stage": describe_stage, "reread": describe_reread, "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
+    "paper": describe_paper, "stage": describe_stage, "reread": describe_reread, "adopt": describe_adopt, "explore": describe_explore, "hunt": describe_hunt, "research": describe_research, "idea": describe_idea, "answer": describe_answer, "choose": describe_choice, "plan": describe_plan, "build": describe_build, "fix": describe_problems,
     "evidence": describe_evidence_step, "name": describe_name, "test": describe_test, "improve": describe_improve, "video": describe_video, "submit": describe_submit, "jury": describe_jury,
 }
 
@@ -533,6 +562,7 @@ def make_step_text(project, agent, take=False, skip=(), mine=False):
         if task["kind"] == "evidence":
             parts.append((STEPS / "proof.md").read_text(encoding="utf-8").strip())
         parts.append(f"NOW\nYour task: {to_text(pick(task, 'id', 'title', 'done_when', 'kind', 'files', 'notes'))}\n{describe_build(project, board)}")
+        parts.append(describe_settling(board, task))
         if more := take_more(project, person, agent, task, mine):
             parts.append(
                 "AFTER THAT, IN THIS SESSION\nThese small repairs are yours too, because you know the project now. Do them one after another, each with its own test, commit and `allnighter done`. "
@@ -612,9 +642,10 @@ def run_save(project, options):
         print(describe_similar(value, get(project, "rivals", [])))
     if options.kind == "submission":
         print(describe_unproven_numbers(project, (get(project, "submission") or {}).get("text", ""), make_readme(project)))
-    claim = read_rows(project).get(f"claim/{STEP_OF.get(options.kind)}")
-    if claim and claim["value"] and claim["person"] == ME:  # a teammate may have taken over while this laptop slept
-        put(project, f"claim/{STEP_OF[options.kind]}", "")  # the step is finished, so nobody has to wait for it
+    for step in (STEP_OF.get(options.kind), *(["answer"] if options.kind == "ideas" else [])):
+        claim = read_rows(project).get(f"claim/{step}")
+        if claim and claim["value"] and claim["person"] == ME:  # a teammate may have taken over while this laptop slept
+            put(project, f"claim/{step}", "")  # the step is finished, so nobody has to wait for it
     if missing:
         print("Check these with the user, because the saved sources don't confirm them:\n- " + "\n- ".join(missing))
     share(project)
@@ -849,7 +880,7 @@ def run_push(project, options):
 
 
 def run_task(project, options):
-    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person, criterion=options.criterion))
+    print(edit_task(project, options.task, options.drop, options.next, title=options.title, done_when=options.done_when, kind=options.kind, notes=options.notes, person=options.person, criterion=options.criterion, settles=[kind.strip() for kind in options.settles.split(",") if kind.strip()]))
     share(project)
 
 
@@ -1218,6 +1249,7 @@ def add_commands(commands, get_project):
     changing.add_argument("--notes")
     changing.add_argument("--person", help="who of the team does it")
     changing.add_argument("--criterion", help="which of the judges' criteria it brings points for")
+    changing.add_argument("--settles", default="", help="which of the council's points it settles, such as pays,loses. Also for a task that is done")
     changing.add_argument("--next", action="store_true", help="before the other tasks")
     changing.add_argument("--drop", action="store_true", help="take it off the plan")
     add("features-until", run_features_until, "choose when new features stop").add_argument("hours", type=float, help="this many hours before the deadline. 0: build them up to the end")

@@ -12,7 +12,7 @@ import time
 from allnighter.agents import AGENTS
 from allnighter.board import book_spent, list_values, put, read_board, read_rows, say_active, say_done
 from allnighter.competitors import mark_as_data
-from allnighter.hackathon import describe_time, find_holder, get_phase, list_open_findings, one_line
+from allnighter.hackathon import describe_doubts, describe_time, find_holder, get_phase, list_open_findings, one_line
 from allnighter.locks import take
 from allnighter.sponsors import describe_sponsors
 
@@ -24,6 +24,7 @@ VERDICTS = {"use": "in the plan", "park": "for later", "reject": "left out"}
 # What the agents look into by themselves on the way to first place. Each needs only the web, and each earned its place:
 # a list of features that nobody has yet, for example, only makes a project broad and weak.
 ANGLES = {
+    "payer": "Who pays today for the closest thing to what we build, or for the hours that the problem costs: which organisations, how much, and who decides there? If our first user doesn't pay, who else has the same problem and does? Look for prices, budgets, tenders and contracts.",
     "users": "What do the people who have this problem say about it in their own words, in forums, reviews, issues and videos? What do they do today, what annoys them most about it, and what would make them change at once?",
     "gap": "How do the best products anywhere solve our weakest point? Look at what they do exactly, and which small part of it a team could build in a few hours.",
     "judges": "Who judges this hackathon, and what do they and the organiser reward? Look for talks, posts, and projects that they chose or praised before. What does that mean for ours?",
@@ -54,6 +55,7 @@ def describe_us(board):
         brief and f"The hackathon: {brief['name']}, {describe_time(brief)}. Judges look at: {', '.join(item['name'] for item in brief['criteria'])}.",
         brief and describe_sponsors(brief),
         f"What the team builds: {idea['one_line']} For: {idea['user']}. Main path: {idea['main_path']}" if idea else "The team has no idea yet.",
+        describe_doubts(board),
         ranking and f"Our weakest point, compared with the rivals: {ranking['gaps'][0]['criterion']}. Judges said: {'; '.join(filter(None, ranking['judges_said']))[:600]}",
         f"Known already, so don't repeat it: {'; '.join(known)}" if known else "",
     ]))
@@ -142,6 +144,7 @@ def ask_for_plan(project):
     if "idea" not in board and "ideas" not in board:
         raise ValueError("The agent that looks for the best ideas reads these findings anyway. So go on with the next step.")
     put(project, "replan", time.time())
+    put(project, "answered", None)  # the council attacks the new ideas too
 
 
 def describe_findings(board):

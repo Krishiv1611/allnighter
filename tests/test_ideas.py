@@ -12,7 +12,7 @@ from allnighter.hack_commands import make_step_text
 from allnighter.hackathon import HOUR, choose_idea, choose_step, follow_team, leave_hackathon, list_open_tasks, read_tasks, save, skip_step, take_next
 from allnighter.settings import read_settings
 from tests.helpers import run_git
-from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, WINNERS
+from tests.test_hackathon import BRIEF, IDEA, PROPOSED, TASK, WINNERS, attack
 from tests.test_plan_page import open_app
 from tests.test_hackathon import project as project_with_code  # noqa: F401 (the fixture)
 
@@ -102,6 +102,7 @@ def test_a_stronger_version_must_beat_the_teams_own_idea(project):
     with pytest.raises(ValueError, match="Missing: changes"):
         save(project, "ideas", [PROPOSED, mine])
     save(project, "ideas", [{**PROPOSED, "changes": "keeps the photo part"}, {**mine, "changes": "nothing"}])
+    attack(project, SafePlate=70, MenuMate=60)
     choose_idea(project, "SafePlate", "Asha")
     assert step(project) == "plan"  # what worked before is no plan
     text = make_step_text(project, "claude")
@@ -113,6 +114,8 @@ def test_a_team_that_keeps_its_idea_goes_on_right_away(project):
     hand_over(project, "An app that reads menus")
     assert "The idea stays MenuMate" in save(project, "ours", {**OURS, "keep": True, "runs": True})
     finish_research(project)
+    assert step(project) == "council", "nobody has looked yet why it could lose"
+    put(project, "idea", {**get(project, "idea"), "council": IDEA["council"]})
     assert step(project) == "plan" and "keep" not in get(project, "idea")
     save(project, "tasks", [TASK])  # the main path works, so no task has to build it
     put(project, "proof_plan", {"seen": [], "chosen": [], "others": []})
@@ -154,7 +157,8 @@ def test_the_night_goes_on_with_the_teams_own_idea(project, monkeypatch):
     finish_research(project)
     put(project, "longlist", [])
     save(project, "ideas", [{**PROPOSED, "changes": "all new"}, {**PROPOSED, "name": "MenuMate", "changes": "nothing"}])
-    put(project, "council", {"SafePlate": {"total": 71, "said": []}, "MenuMate": {"total": 60, "said": []}})
+    attack(project, SafePlate=71, MenuMate=60)
+    put(project, "answered", 1)
     steps = []
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: steps.append(step(project)) or {"tokens": 1, "answer": "ok", "failed": False, "out_of_usage": False})
     autopilot.run(project, ["claude"], "me", 2, 1, 1000)
@@ -282,6 +286,7 @@ def test_each_quote_is_looked_up(monkeypatch):
 
 @pytest.mark.parametrize("change, words", [
     ({"need": [{"quote": "one", "source": "https://a.example"}]}, "must quote 2 real people"), ({"tried": ""}, "try its riskiest part"),
+    ({"payer": {}}, "find out who would pay"), ({"payer": {"who": "schools", "quote": "They would love it"}}, "say so honestly instead"), ({"payer": {"who": "schools", "none": "nothing found"}}, "say so honestly instead"),
 ])
 def test_an_idea_needs_real_people_and_a_first_try(project, change, words):
     save(project, "brief", BRIEF)
@@ -320,7 +325,8 @@ def test_the_council_judges_a_changed_idea_again(project):
     put(project, "longlist", [])
     other = {**PROPOSED, "name": "Other"}
     save(project, "ideas", [PROPOSED, other])
-    put(project, "council", {"SafePlate": {"total": 50}, "Other": {"total": 40}})
+    attack(project, SafePlate=50, Other=40)
+    put(project, "answered", 1)
     assert step(project) == "choose"
     save(project, "ideas", [{**PROPOSED, "user": "A parent of a child with a nut allergy, on holiday"}, other])
     assert step(project) == "council" and [*get(project, "council")] == ["Other"]

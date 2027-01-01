@@ -974,6 +974,7 @@ def test_a_person_chooses_the_idea(project, monkeypatch, clock, capsys):
     put(project, "rivals", [])
     save(project, "winners", WINNERS)
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
+    put(project, "answered", 1)
     monkeypatch.setattr(autopilot, "run_agent", lambda *_: pytest.fail("no agent may choose the idea"))
     monkeypatch.setattr("allnighter.agent_model.ask_agent", lambda agent, question, **_: json.dumps(
         {number: {"scores": {"Impact": 9, "Quality": 4}, "loses": "ten others built it", "test_first": "read a menu"} for number in "12"}))

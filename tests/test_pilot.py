@@ -10,7 +10,7 @@ from allnighter.hack_commands import make_step_text
 from allnighter.hackathon import choose_own_step, finish_task, read_tasks, save, share_out_tasks, skip_step, take_next
 from allnighter.pilot import Pilot, read_pilot, turn_off, turn_on
 from allnighter.sessions import note_session
-from tests.test_hackathon import BRIEF, PROPOSED, TASK, WINNERS, prepare
+from tests.test_hackathon import BRIEF, PROPOSED, TASK, WINNERS, attack, prepare
 from tests.test_plan_page import FakeWorker, open_app, press, project, see  # noqa: F401 (a fixture)
 
 
@@ -116,7 +116,8 @@ def test_nobody_has_to_choose_the_idea_but_everybody_can(project, monkeypatch): 
     skip_step(project, "adopt")  # the folder has code already
     save(project, "winners", WINNERS)
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "NightNurse"}])
-    put(project, "council", {PROPOSED["name"]: {"total": 50, "human": 60}, "NightNurse": {"total": 70, "human": 60}})
+    attack(project, **{PROPOSED["name"]: 50, "NightNurse": 70})
+    put(project, "answered", 1)
     turn_on(project)
     flight, start = Pilot(project, FakeWorker(project)), time.time()
     flight.look()

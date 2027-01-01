@@ -1,4 +1,7 @@
+import re
 import subprocess
+from collections import Counter
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -145,3 +148,11 @@ def test_other_websites_cannot_read_the_record(project):
     # A harmful website could point its own address at this computer.
     stranger = TestClient(create_app(project), base_url="http://evil.example")
     assert stranger.get("/api/project").status_code == 400
+
+
+def test_no_two_scripts_of_the_page_use_the_same_name():
+    """All scripts share one space, so the second function with a name silently replaces the first, and a page breaks."""
+    static = Path(__file__).parent.parent / "allnighter" / "static"
+    scripts = re.findall(r'src="/static/(\w+\.js)"', (static / "index.html").read_text(encoding="utf-8"))
+    names = Counter(name for script in scripts for name in re.findall(r"^(?:async )?(?:function|const|let) (\w+)", (static / script).read_text(encoding="utf-8"), re.MULTILINE))
+    assert len(names) > 300 and [name for name, count in names.items() if count > 1] == []

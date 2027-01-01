@@ -52,7 +52,7 @@ function describeCouncil(name) {
   const council = plan.council[name];
   const join = (word) => [...new Set((council?.said || []).map((said) => said[word]?.replace(/\.$/, "")).filter(Boolean))].join("; ");
   const each = (council?.said || []).filter((said) => said.total !== undefined).map((said) => `${getAgentName(said.agent)} ${Math.round(said.total)}`);
-  return { total: council?.total, rules: council?.rules, human: council?.human ?? undefined, each: each.join(", "), loses: join("loses"), exists: join("exists"), test_first: join("test_first"), retell: join("retell"), doubt: join("doubt") };
+  return { total: council?.total, rules: council?.rules, human: council?.human ?? undefined, each: each.join(", "), loses: join("loses"), exists: join("exists"), test_first: join("test_first"), retell: join("retell"), doubt: join("doubt"), pays: join("pays") };
 }
 
 // Real people's words with their links. Python looked for each one on its page.
@@ -93,13 +93,26 @@ function makeVoters(voters) {
   return box;
 }
 
+// Agents begin with one of these words, so that Python can read it. People get plain ones.
+const FOUND = { YES: "Yes", UNSURE: "Not sure", NOBODY: "Nobody found", CHANGED: "Changed", SHOWN: "Shown", OPEN: "Still open" };
+const sayPlainly = (text) => text.replace(/\b(YES|UNSURE|NOBODY|CHANGED|SHOWN|OPEN)\b:/g, (_, word) => `${FOUND[word]}:`);
+
+// Who would pay, as one sentence. The council has checked what the team believes, so its words come first.
+function describePayer(idea, council) {
+  return sayPlainly(council.pays).replace(/\s*\(?https?:\/\/\S+/g, "") || (idea.payer ? [idea.payer.who, idea.payer.now || idea.payer.none].filter(Boolean).join(": ") : "");
+}
+
 async function chooseIdea(idea) {
   if (await askPerson(`Build "${idea.name}"?`, "Choose this", "The agents will plan the work for it next.")) act("choose", { name: idea.name });
 }
 
 // One button for each idea. Alone it chooses. In a team everybody votes first, and then the idea with the most votes can be chosen.
 function makeIdeaButtons(idea, voters) {
-  const choose = (className) => makeButton("Choose this", () => chooseIdea(idea), className);
+  const choose = (className) => {
+    const button = makeButton("Choose this", () => chooseIdea(idea), className);
+    button.disabled = plan.unchecked.includes(idea.name);
+    return button;
+  };
   if (!hasOthers()) return [choose(""), null];
   const isMine = voters.includes(plan.me), vote = makeButton(isMine ? "Your vote" : "Vote for this", () => act("vote", { name: idea.name }));
   vote.setAttribute("aria-pressed", isMine);
@@ -132,6 +145,7 @@ function makeIdea(idea) {
   card.append(
     head, makeElement("p", "", idea.one_line), makeIdeaLine("tone-muted", "person", "For", idea.user),
     makeIdeaLine("tone-good", "done", "Could win:", idea.different || idea.moment), makeIdeaLine("tone-warn", "warn", "Could lose:", council.loses || idea.risk),
+    makeIdeaLine("tone-muted", "person", "Who pays:", describePayer(idea, council)),
     buttons, makeIdeaDetails(idea, council, other),
   );
   return card;
@@ -146,15 +160,21 @@ function makeIdeaDetails(idea, council, otherButton) {
   facts.append(...makeFacts([
     ["The agents' points", describeEstimate(council)], ["For", idea.user], ["How it helps", idea.main_path], ["What judges see first", idea.moment], ["A judge would tell the others", council.retell], ["Time to a working version", idea.hours && `${idea.hours} hours`],
     ["Sponsors' tools", describeUses(idea.sponsors)], ["What changes for you", idea.changes], ["Why nobody asked for it", idea.wonder && "It wants to astonish and solves no problem. An agent has seen its moment work."], ["What rivals can't do", idea.different], ["Closest rivals", describeClosest(idea)],
-    ["Exists already", council.exists], ["What we tried", idea.tried], ["Biggest risk", idea.risk], ["Why it could lose", council.loses], ["What a judge would doubt", council.doubt], ["Test this first", council.test_first], ["Proof we can get", idea.evidence.join("; ")],
+    ["Exists already", council.exists], ["What we tried", idea.tried], ["Biggest risk", idea.risk], ["Why it could lose", council.loses], ["What a judge would doubt", council.doubt], ["Test this first", council.test_first], ["Our answer", describeOurAnswers(idea)], ["Proof we can get", idea.evidence.join("; ")],
   ]));
   more.append(makeElement("summary", "", "All details"), facts);
   if (idea.need?.length) more.append(makeElement("h4", "", "Who has this problem"), makeProofOfNeed(idea));
+  if (idea.payer?.quote) more.append(makeElement("h4", "", "Who pays for this"), makeProofOfNeed({ need: [{ ...idea.payer, who: "" }] }));
   if (otherButton) more.append(otherButton);
   return more;
 }
 
+function describeOurAnswers(idea) {
+  return Object.values(idea.answers || {}).map(sayPlainly).join(" ");
+}
+
 function describeChoice() {
+  if (plan.unchecked.length) return "The agents attack these ideas first, and look for somebody who would pay. Then you choose.";
   const totals = plan.ideas.map(({ name }) => plan.council[name]?.total).filter((total) => total !== undefined).sort((a, b) => b - a);
   const isClose = totals.length > 1 && totals[0] - totals[1] < SAME_POINTS;
   return `${hasOthers() ? "Each of you votes on your own laptop. Then one of you chooses." : "Take your time. No other choice matters as much."}${isClose ? " The points are close, so the reasons count more." : ""}`;
@@ -175,13 +195,24 @@ function showIdeas() {
   showNoIdeas();
   find("ideas-block").hidden = Boolean(idea) || ideas.length === 0;
   find("ideas-hint").textContent = describeChoice();
-  redraw("ideas", [ideas, plan.votes, plan.council, plan.solo, plan.people.length, plan.me, plan.ours?.name, hasNextStep("idea") && !find("start").hidden], () => ideas.map(makeIdea));
+  redraw("ideas", [ideas, plan.votes, plan.council, plan.solo, plan.people.length, plan.me, plan.ours?.name, plan.unchecked, hasNextStep("idea") && !find("start").hidden], () => ideas.map(makeIdea));
   find("chosen").hidden = find("chosen-more").hidden = !idea;
+  find("doubts-block").hidden = !plan.doubts.length;
+  redraw("doubts", plan.doubts, () => plan.doubts.map(makeDoubt));
   if (idea) showChosen();
   else tellHead("idea", "Idea", findPage("idea").lead);
 }
 
 // ---------- The chosen idea ----------
+
+// One point of the council, and what the team has found out about it.
+function makeDoubt({ title, words, tasks }) {
+  const row = makeElement("li", "row"), text = makeElement("div", "words"), done = tasks.filter(({ status }) => status === "done"), isSettled = done.length > 0 && done.length === tasks.length;
+  text.append(makeElement("b", "", title), makeElement("span", "detail", capitalise(sayPlainly(words))));
+  for (const task of tasks) text.append(makeElement("span", "detail", task.status === "done" ? `Found out: ${task.result || task.title}` : `Task: ${task.title}`));
+  row.append(text, isSettled ? makeLabel("Settled", "good", "done") : tasks.length ? makeLabel("Being settled", "link") : makeLabel("No task yet", "warn"));
+  return row;
+}
 
 function showChosen() {
   const { idea, title } = plan;
@@ -195,7 +226,7 @@ function showChosen() {
     ["Chosen by", idea.approved_by === plan.me ? "You" : idea.approved_by], ["Its first name", title && title !== idea.name && idea.name], ["The agents' points", describeEstimate(council)], ["Who judges it", judges],
     ["A judge would tell the others", council.retell], ["Features", idea.features.join("; ")], ["What rivals can't do", idea.different], ["Sponsors' tools", describeUses(idea.sponsors)], ["Closest rivals", describeClosest(idea)],
     ["What the AI does", idea.ai_role], ["Built with", Array.isArray(idea.stack) ? idea.stack.join(", ") : idea.stack], ["Proof we can get", idea.evidence.join("; ")],
-    ["Why it could lose", council.loses], ["What a judge would doubt", council.doubt], ["Exists already", council.exists], ["Test this first", council.test_first],
+    ["Exists already", council.exists], ["Our answer to the agents", describeOurAnswers(idea)],
   ]));
   const others = listOtherIdeas();
   redraw("other-ideas", [others, idea.name], () => others.map(makeOtherIdea));

@@ -54,7 +54,7 @@ IDEA_QUESTION = """You look for the idea that wins this hackathon. Suggest {coun
 
 START HERE: {start}
 
-What wins: one specific user with one painful problem, one main path that really works by the deadline, an AI with a limited role that code can check, a result that a judge repeats in one sentence, and proof from real use.
+What wins: one specific user with one painful problem, somebody who would pay for it or adopt it, one main path that really works by the deadline, an AI with a limited role that code can check, a result that a judge repeats in one sentence, and proof from real use.
 What loses: a chat window around a model, a platform with many parts, a problem that nobody has, a demo that needs an explanation, and anything that the team would have to pay for beyond the sponsors' credits.
 
 Hackathon: {name}. Time left: {time}
@@ -354,7 +354,7 @@ def describe_longlist(board, count=BEST):
         lines += [f"  exists already: {exists}"] if exists else []
         lines += [f"  the judges don't agree: {', '.join(f'{vote:.0f}' for vote in votes)}. One would fight for it"] if votes and max(votes) - min(votes) > SAME else []
         lines += [f"  {idea['came_up']} of our own searches had this idea, so other teams have it too"] if idea.get("came_up", 1) > 1 else []
-        lines += [f"  {said}" for said in describe_memory(idea)]
+        lines += [f"  {words}" for words in describe_memory(idea)]
         lines += [f'  look for the same thing with: allnighter scan "{idea["search"]}"'] if idea["search"] else []
     return "\n".join(lines)
 
@@ -377,7 +377,7 @@ def check_needs(ideas):
     from allnighter.sources import download, is_page, read_html, simplify
 
     def look(item):
-        if item.get("who"):
+        if not item.get("source"):
             return {**item, "seen": "yes"}  # Python has compared it with that person's own words already
         item = {**item, "source": find_real_address(item["source"])}
         try:
@@ -390,12 +390,15 @@ def check_needs(ideas):
         return {**item, "seen": "closed" if not words else "yes" if simplify(item["quote"]) in simplify(words) else "no"}
 
     with ThreadPoolExecutor(8) as workers:
-        return [{**idea, "need": list(workers.map(look, idea.get("need", [])))} for idea in ideas]
+        return [
+            {**idea, "need": list(workers.map(look, idea.get("need", []))), **({"payer": look(idea["payer"])} if (idea.get("payer") or {}).get("quote") else {})}
+            for idea in ideas
+        ]
 
 
 DOUBTS = {"no": "the page has no such words", "gone": "this link doesn't open, so find the right one", "closed": "the site lets no program read it"}
 
 
 def describe_needs(ideas):
-    doubtful = [f"- {idea['name']}: \"{one_line(item['quote'], 100)}\" ({item['source']}, {DOUBTS[item['seen']]})" for idea in ideas for item in idea.get("need", []) if item["seen"] != "yes"]
+    doubtful = [f"- {idea['name']}: \"{one_line(item['quote'], 100)}\" ({item['source']}, {DOUBTS[item['seen']]})" for idea in ideas for item in [*idea.get("need", []), *([idea["payer"]] if (idea.get("payer") or {}).get("seen") else [])] if item["seen"] != "yes"]
     return "I couldn't find these quotes on their pages. Open each link and correct it, or tell the user that nobody confirmed it:\n" + "\n".join(doubtful) if doubtful else "Every quote was found on its page."

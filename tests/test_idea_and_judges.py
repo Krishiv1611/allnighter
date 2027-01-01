@@ -17,7 +17,7 @@ ABOUT = "My daughter has a nut allergy, so I carry a card in four languages."
 
 
 def judged(human, total=60):
-    return {"total": total, "rules": 60, "human": human, "said": [{"agent": "claude", "total": total, "loses": "too common", "exists": "", "test_first": "x", "retell": "another form", "doubt": ""}]}
+    return {"total": total, "rules": 60, "human": human, "said": [{"agent": "claude", "total": total, "loses": "too common", "exists": "", "test_first": "x", "retell": "another form", "doubt": "", "pays": ""}]}
 
 
 @pytest.fixture
@@ -38,6 +38,7 @@ def set_time_gone(project, share, hours=24):  # noqa: F811
 # ---------- A person hears it ----------
 
 def test_a_choice_that_nobody_makes_is_the_first_thing_on_the_list(ready):
+    put(ready, "answered", 1)
     put(ready, "council", {name: judged(70) for name in ("SafePlate", "Other")})
     for share, is_late in ((0.02, False), (0.5, True), (0.93, True)):
         set_time_gone(ready, share)

@@ -60,7 +60,7 @@ def save_ours(project, ours):
     if ours["runs"] and ours.get("frontend", board["brief"]["frontend"]) and "demo" not in board:
         raise ValueError("The main path works, so save its demo steps first: allnighter save demo .allnighter/demo.json. Then Python can check it after every change.")
     put(project, "ours", ours)
-    for key in ("longlist", "ideas", "council"):  # they were found without it
+    for key in ("longlist", "ideas", "council", "answered"):  # they were found without it
         put(project, key, None)
     keeps = ours.get("keep") is True
     if keeps or get_phase(board["brief"]) != "build":

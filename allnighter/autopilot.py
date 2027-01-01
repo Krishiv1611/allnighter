@@ -34,7 +34,7 @@ from allnighter.fresh_eyes import describe_eyes, look_with_fresh_eyes
 from allnighter.git_tools import git, hold_lock, keep_awake, stop
 from allnighter.find_rivals import scan, scan_if_old
 from allnighter.hack_commands import find_missing_work
-from allnighter.hackathon import SKIPPABLE, TRIES, add_note, choose_free_step, choose_idea, choose_own_step, get_freeze_time, get_last_call, get_phase, has_plan, is_exhausted, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
+from allnighter.hackathon import SKIPPABLE, TRIES, add_note, find_unchecked, choose_free_step, choose_idea, choose_own_step, get_freeze_time, get_last_call, get_phase, has_plan, is_exhausted, is_last_call, is_missing, is_target_reached, list_open_tasks, name_problem, one_line, read_tasks, take_next
 from allnighter.hosting import update_online
 from allnighter.judge import describe_ranking, rank, sort_judges
 from allnighter.locks import RENEW_AFTER, WORK_LASTS, is_lost, list_own
@@ -480,7 +480,7 @@ def do_round(project, night):
         return ""
     if night.goal and not board.get("goal"):
         return "Somebody stopped this for the whole team."
-    if step == "choose" and night.rounds > 1 and (own := get(project, "ours")):
+    if step == "choose" and night.rounds > 1 and (own := get(project, "ours")) and own["name"] not in find_unchecked(board):
         go_on_with_own_idea(project, own["name"], night.person)
         return ""
     if needs_a_person(project, step) and (step != "choose" or night.rounds == 1 or night.auto):
@@ -506,6 +506,9 @@ def do_round(project, night):
         if night.waiting_for != "choose":
             print(NEEDS_A_PERSON["choose"] + ". I wait, and go on by myself then.", flush=True)
             night.waiting_for = "choose"
+        if find_unchecked(board) and "council" not in night.left_out:  # nobody may choose before the council, so try it again
+            night.skip.discard("council")
+            night.tries.clear()
         pause(project, LOOK_AGAIN)
         fetch_everything(project)
         return ""

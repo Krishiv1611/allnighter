@@ -29,7 +29,7 @@ from allnighter.find_rivals import count_rivals, describe_coverage
 from allnighter.first_place import BUILDS_WITH, HOURS, TOKENS, describe_goal, join_by_itself, make_command, stop_goal
 from allnighter.hack_commands import get_person, list_agents, list_installed_agents, share
 from allnighter.hackathon import (
-    HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, confirm_for_me, edit_task, find_holder, find_waiting, follow_team, get_freeze_time, get_last_call, get_phase, get_start,
+    HOUR, SKIPPABLE, add_note, change_deadline, choose_free_step, choose_idea, choose_own_step, choose_step, confirm_for_me, edit_task, find_holder, find_unchecked, find_waiting, follow_team, get_freeze_time, list_doubts, get_last_call, get_phase, get_start,
     has_flat_rankings, is_early, is_stuck, is_target_reached, leave_hackathon, list_gap_points, list_open_tasks, list_own_tasks, list_skipped, needs_fresh_eyes, one_line, read_tasks, save_tasks, set_features_until, share_out_tasks, skip_step,
 )
 from allnighter.hosting import describe_hosting
@@ -65,7 +65,7 @@ MAX_RIVALS = 60  # that the page lists
 DECIDED = {"use": "put this into the plan", "park": "kept this for later", "reject": "left this out"}
 MAX_WORDS = 8000  # characters of a text that a person writes. They still fit into one command on Windows
 MOST_TALKS = 3  # messages that agents answer at the same moment, and as many questions that they look into
-PART_OF = {"reread": "read", "adopt": "idea", "explore": "idea", "council": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit", "paper": "submit", "stage": "submit", "early": "build"}  # small steps inside a big one
+PART_OF = {"reread": "read", "adopt": "idea", "explore": "idea", "council": "idea", "answer": "idea", "choose": "idea", "name": "idea", "fix": "check", "test": "check", "improve": "rank", "final": "submit", "jury": "submit", "paper": "submit", "stage": "submit", "early": "build"}  # small steps inside a big one
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PICTURES = {
     "video": "video/final.mp4", "overview": "video/overview.png", "desktop": "check/desktop.png", "phone": "check/phone.png",
@@ -241,6 +241,8 @@ def describe_plan(project, worker, talks={}, searches={}, pilot=None):  # noqa: 
         "longlist": [{name: idea[name] for name in ("name", "one_line", "user", "total", "from")} for idea in board.get("longlist") or []],
         "ideas": board.get("ideas", []),
         "council": board.get("council", {}),
+        "unchecked": find_unchecked(board),
+        "doubts": list_doubts(board),
         "votes": list_values(board, "vote"),
         "idea": board.get("idea"),
         "tasks": describe_tasks(rows, board),

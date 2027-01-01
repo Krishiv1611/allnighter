@@ -35,7 +35,7 @@ EARLY_CHECK = 2 * HOUR  # while tasks are still open, so that a broken main path
 NOT_BLOCKING = ("evidence", "name", "video", "reread", "paper")  # one agent is enough for these, and the others go on with what comes next
 BESIDE = {"adopt": ("hunt", "research"), "hunt": ("research",), "submit": ("build", "check", "fix"), "fix": ("video",)}  # what else can go on while a teammate does a step. Without an entry the others wait, because what comes next needs its result
 SEARCHES = 3  # members who can look for ideas at the same moment
-SKIPPABLE = ("reread", "adopt", "hunt", "research", "explore", "council", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury", "paper", "stage")
+SKIPPABLE = ("reread", "adopt", "hunt", "research", "explore", "council", "answer", "evidence", "name", "test", "eyes", "rank", "improve", "video", "jury", "paper", "stage")
 FEWEST_TRIES = 5  # searches of its own, before an agent may say that it has looked for rivals
 IDEA_TIME = 0.12  # the share of all time that may go into finding the idea. Nothing else decides as much
 NO_MONEY = (
@@ -118,6 +118,16 @@ def check_need(idea, about):
         raise ValueError(f"{idea['name']}: \"need\" must quote 2 real people or studies that show the problem, each with its link. One of them can be a teammate who has it: {{\"quote\": \"...\", \"who\": \"name\"}}. If you find none, nobody misses this product, so replace the idea.")
 
 
+def check_payer(idea):
+    """Somebody who complains isn't somebody who pays. Hackathons ask for it, and no later step can repair it."""
+    payer = idea.get("payer")
+    if not isinstance(payer, dict) or not payer.get("who"):
+        raise ValueError(f'{idea["name"]}: find out who would pay for it, or adopt it where nobody pays for such things: "payer": {{"who": "who decides and pays", "now": "what they pay or do today", "quote": "exact words that show it", "source": "https://..."}}')
+    has_proof = len(str(payer.get("quote") or "").split()) >= 4 and re.match(r"https?://", str(payer.get("source")))
+    if not has_proof and len(str(payer.get("none") or "").split()) < 6:
+        raise ValueError(f'{idea["name"]}: show in "payer" that they pay or adopt something like it today, with a whole sentence or price as "quote" and its "source". If you found nothing, say so honestly instead: "none": "where you looked, and what you didn\'t find". Then it is one of the first things to find out.')
+
+
 def simplify(text):
     return re.sub(r"\W+", " ", str(text)).lower().strip()
 
@@ -125,6 +135,7 @@ def simplify(text):
 def check_research(idea, has_rivals, is_first, about):
     """An idea starts with real people who have the problem and with what exists already, not with a nice thought."""
     check_need(idea, about)
+    check_payer(idea)
     need_list(idea.get("rivals", []), dict, "rivals", '[{"name": "owner/project", "does": "what it does well", "lacks": "what it can\'t do"}]')
     if has_rivals and not any(item.get("name") and item.get("lacks") for item in idea.get("rivals", [])):
         raise ValueError(f"{idea['name']}: open the code or README of the closest rival, and say in \"rivals\" what it does and what it lacks.")
@@ -288,12 +299,15 @@ def add_tasks(project, tasks):
             raise ValueError(f"The proof_kind of a task is one of: {', '.join(KINDS)}")
         if task.get("criterion"):
             task["criterion"] = find_criterion(brief, task["criterion"])
+        check_settles(task.get("settles", []))
     names = [secrets.token_hex(3) for _ in tasks]  # random, because two laptops can add tasks at the same moment
     idea = (get(project, "idea") or {}).get("name", "")
     for number, (name, task) in enumerate(zip(names, tasks)):
         extra = {}
         if task.get("by_hand") and not task.get("until") and brief.get("deadline_time"):
             target = (get_start(brief) + get_total_time(brief) / 2) if task.get("first") else get_freeze_time(brief)
+            if task.get("settles"):  # the answer can change the idea, and that is possible only early
+                target = min(target, max(get_start(brief) + get_total_time(brief) / 4, time.time() + HOUR))
             extra["until"] = format_date(target)
         if task.get("everyone"):
             extra["confirmed_by"] = list(task.get("confirmed_by") or [])
@@ -410,6 +424,10 @@ def save(project, kind, value, is_same=False):
             if not any(isinstance(task, dict) and task.get("first") for task in value):
                 raise ValueError('A plan needs one task with "first": true: the ugly but complete main path on one laptop. Nothing else is worth much without it.')
             check_first_task(value, get(project, "idea") or {}, brief)
+        if isinstance(value, list) and not has_plan(board):
+            check_settled(value, board)
+            if all(isinstance(task, dict) for task in value):
+                value = sorted(value, key=lambda task: (not task.get("first"), not task.get("settles")))
         if has_plan(board):
             put(project, "improved", time.time())
         result = save_tasks(project, value)
@@ -438,6 +456,9 @@ def save(project, kind, value, is_same=False):
         value = check_idea(value)
     elif kind == "ideas":
         value = check_ideas(value, brief, bool(get(project, "rivals")), get(project, "ours"), list_values(read_board(project), "about"))
+        if needs_answers(read_board(project)):
+            check_answers(value, get(project, "council", {}))
+            put(project, "answered", time.time())
         before = {idea["name"]: idea for idea in get(project, "ideas", [])}
         unchanged = [idea["name"] for idea in value if before.get(idea["name"]) == idea]
         put(project, "council", {name: said for name, said in get(project, "council", {}).items() if name in unchanged})  # it judged the older words
@@ -516,13 +537,19 @@ def choose_idea(project, name, person, change=False):
                 raise ValueError(
                     f"You are building {now}. A change drops its open tasks and starts the plan, proof, rank and video again. "
                     f'The code stays. If the whole team wants that: allnighter choose "{idea["name"]}" --change')
+            if idea["name"] in find_unchecked(read_board(project)):
+                raise ValueError(
+                    f"No agent has attacked {idea['name']} yet and looked for somebody who would pay for it, so nobody can choose it. "
+                    "Let the council do that now: allnighter council. If no agent can work, leave that step out, and then choose: allnighter skip council")
             if now:
                 leave_idea(project, now)
             council = get(project, "council", {}).get(idea["name"], {})
             if not str(idea.get("tried", "")).startswith("OK"):
                 add_first_test(project, idea)
             answer = save(project, "idea", {**idea, "approved_by": person, "council": council.get("said", [])})
-            if is_forgettable(council):
+            if finds_no_payer(council):
+                ask_about_idea(project, f"The council found nobody who would pay for it or adopt it: {one_line(council['said'][0]['pays'], 200)}")
+            elif is_forgettable(council):
                 ask_about_idea(project, f"The council thinks that judges forget it ({council['human']:.0f} of 100). One of them would say: {one_line(council['said'][0].get('retell') or council['said'][0].get('loses') or '', 150)}")
             return answer
     raise ValueError(f'No proposed idea is called "{name}".')
@@ -531,6 +558,96 @@ def choose_idea(project, name, person, change=False):
 def is_forgettable(council):
     """shortcut: 40 is our guess for "nobody argues for it", so change it when we know how the council scores real winners."""
     return bool(council) and council.get("human") is not None and council["human"] < 40
+
+
+# ---------- What the council says against an idea ----------
+
+DOUBTS = {"pays": "Who would pay for it", "loses": "Why it could lose", "doubt": "What a judge would doubt", "test_first": "The riskiest part"}  # the first tasks settle them
+
+
+def finds_no_payer(council):
+    said = (council or {}).get("said") or []
+    return bool(said) and all(str(item.get("pays")).startswith("NOBODY") for item in said)
+
+
+def find_unchecked(board):
+    """Ideas that nobody may choose yet, because no council has attacked them. An older version didn't ask who would pay, so its council doesn't count."""
+    if "brief" not in board or "council" in list_skipped(board) or get_phase(board["brief"]) != "build":
+        return []
+    council = board.get("council") or {}
+    return [idea["name"] for idea in board.get("ideas") or [] if not is_attacked((council.get(idea["name"]) or {}).get("said"))]
+
+
+def is_attacked(said):
+    return any("pays" in item for item in said or [])
+
+
+def join_words(said, kind):
+    """What the agents of the council say about one thing. They often agree, and then it stands there once."""
+    return " / ".join(dict.fromkeys(str(item[kind]) for item in said or [] if item.get(kind)))
+
+
+def needs_answers(board):
+    """Once, and while there is still time for the idea, an agent answers the council before the team chooses. Then the council judges again."""
+    return bool(
+        "brief" in board and "idea" not in board and not board.get("answered") and time.time() < get_idea_end(board["brief"]) and not find_unchecked(board)
+        and any(is_attacked(result.get("said")) for result in (board.get("council") or {}).values())
+    )
+
+
+def check_answers(ideas, council):
+    """An agent likes its idea, so it would leave out the point that hurts most."""
+    for idea in ideas:
+        answers = idea.get("answers") if isinstance(idea.get("answers"), dict) else {}
+        said = (council.get(idea["name"]) or {}).get("said")  # nothing about an idea that replaces another one
+        for kind in DOUBTS:
+            words = join_words(said, kind)
+            if words and not (re.match(r"(CHANGED|SHOWN|OPEN)\b", str(answers.get(kind))) and len(str(answers[kind]).split()) >= 6):
+                raise ValueError(
+                    f"{idea['name']}: answer what the council says about \"{kind}\" ({DOUBTS[kind]}): {words}\n"
+                    f'Write "answers": {{"{kind}": "..."}}, and begin with CHANGED (what is different in the idea now), SHOWN (what you tried or opened that proves the opposite) or OPEN (what has to be found out first).')
+
+
+def list_doubts(board):
+    """What the council holds against the chosen idea, and the tasks that settle it: [{"kind", "title", "words", "tasks"}]"""
+    idea = board.get("idea") or {}
+    tasks = [task for task in read_tasks(board).values() if task["status"] != "dropped" and task.get("idea", idea.get("name")) == idea.get("name")]
+    return [
+        {"kind": kind, "title": title, "words": words, "tasks": [{name: task.get(name, "") for name in ("title", "status", "result")} for task in tasks if kind in task.get("settles", [])]}
+        for kind, title in DOUBTS.items() if (words := join_words(idea.get("council"), kind))
+    ]
+
+
+def describe_doubts(board):
+    """For the agents that plan, build and search. Without it, each of them believes in the idea."""
+    lines = []
+    for doubt in list_doubts(board):
+        done = [f"settled by \"{task['title']}\": {one_line(task['result'], 300)}" for task in doubt["tasks"] if task["status"] == "done"]
+        still = [f"the task \"{task['title']}\" is open" for task in doubt["tasks"] if task["status"] == "open"]
+        lines.append(f"- \"{doubt['kind']}\" ({doubt['title']}): {doubt['words']}. {('; '.join(done + still) or 'NO TASK SETTLES THIS YET').rstrip('.')}.")
+    return "\n".join(["WHAT THE COUNCIL SAYS AGAINST OUR IDEA. Judges will think the same, so take each point as true until something real shows the opposite:", *lines,
+        "If a task above or below has settled one of them already, say so instead of planning it again: allnighter task <ID> --settles pays,doubt",
+    ]) if lines else ""
+
+
+def check_settled(tasks, board):
+    """The plan begins with what could make us lose, while the idea can still change."""
+    settled = {kind for task in tasks if isinstance(task, dict) for kind in make_list(task.get("settles"))}
+    missing = [f'- "{doubt["kind"]}" ({doubt["title"]}): {doubt["words"]}' for doubt in list_doubts(board) if doubt["kind"] not in settled and not doubt["tasks"]]
+    if missing:
+        raise ValueError(
+            "The council says this against the idea, and no task finds out if it's true:\n" + "\n".join(missing)
+            + '\nGive the task that settles it "settles": ["pays"], with a "done_when" that says which result would prove the council right. One task can settle several. They come first, right after the main path.')
+
+
+def check_settles(kinds):
+    need_list(kinds, str, "settles", '["pays"]')
+    if unknown := {*kinds} - {*DOUBTS}:
+        raise ValueError(f"A task settles one or more of: {', '.join(DOUBTS)}. Not: {', '.join(sorted(unknown))}")
+
+
+def make_list(value):
+    return value if isinstance(value, list) else []
 
 
 def ask_about_idea(project, why):
@@ -649,7 +766,8 @@ def edit_task(project, task_id, drop=False, is_next=False, **changes):
     task = read_tasks(board).get(task_id)
     if task is None:
         raise ValueError(f"There is no task {task_id}.")
-    if task["status"] != "open":
+    check_settles(changes.get("settles", []))
+    if task["status"] != "open" and {*changes} != {"settles"}:  # a finished task can have settled a point of the council
         raise ValueError(f"Task {task_id} is {task['status']} already. Make a new one: allnighter task new")
     if drop and (holder := find_holder(read_rows(project), task_id)):
         raise ValueError(f"{holder} is doing task {task_id} right now, so it can't be dropped. Tell the user, or make a task that changes the result.")
@@ -914,7 +1032,7 @@ def list_open_tasks(board, person="", agent="", beside=False):
         other_agent = task.get("agent", "") not in ("", agent)
         unassigned = not task.get("person") and not task.get("agent")
         gap_rank = -task_gap_points(task, ranking) if not task.get("first") else 0.0
-        return task["id"] != chosen, other_person, other_agent, unassigned, gap_rank, task["order"]
+        return task["id"] != chosen, other_person, not task.get("settles"), other_agent, unassigned, gap_rank, task["order"]
 
     return sorted(tasks, key=distance)
 
@@ -1034,10 +1152,14 @@ def list_due_steps(board, version):
                 yield "idea"
             if is_replan_due(board):  # a person asked for better ideas
                 yield "idea"
-            if any(idea["name"] not in board.get("council", {}) for idea in board["ideas"]):  # also after an idea was changed
+            if find_unchecked(board):  # also after an idea was changed
                 yield "council"
+            if needs_answers(board):
+                yield "answer"
             yield "choose"
         if not has_plan(board):
+            if "idea" in board and not is_attacked(board["idea"].get("council")):  # the team brought it, or an older version judged it
+                yield "council"
             yield "plan"
         if is_replan_due(board):  # a person asked for it
             yield "improve"
@@ -1172,7 +1294,7 @@ def find_waiting(board, version):
     if changed := board.get("rules_changed"):
         news = [*(f"“{line}”" for line in changed["new"][:2]), *(f"{name} isn't there any more as we read it" for name in changed["lost"][:3])]
         waiting.insert(0, _waiting_item("rules", f"The organisers changed their page: {one_line('; '.join(news), 400)}. Read it yourself too"))
-    if board.get("ideas") and "idea" not in board and all(idea["name"] in board.get("council", {}) for idea in board["ideas"]) and phase != "over":
+    if board.get("ideas") and "idea" not in board and not find_unchecked(board) and not needs_answers(board) and phase != "over":
         late = " It should have been chosen by now, and each hour is missing later" if get_idea_end(board["brief"]) < time.time() else ""
         waiting.insert(0, _waiting_item("idea", f"Choose the idea. Every agent waits for it.{late}", first=True))
     if is_main_path_late(board, tasks) and phase != "over":

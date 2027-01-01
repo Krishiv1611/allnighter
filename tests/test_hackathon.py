@@ -26,10 +26,12 @@ BRIEF = {
 IDEA = {
     "name": "SafePlate", "one_line": "Parents see what is safe to eat.", "user": "a parent", "main_path": "paste a menu",
     "features": ["Menu check"], "different": "any menu", "evidence": ["5 parents"], "approved_by": "Asha",
+    "council": [{"agent": "claude", "pays": ""}],  # attacked, and nothing is left to settle
 }
 PROPOSED = {
     **IDEA, "moment": "the photo of a menu turns red where the nuts are", "hours": 10, "risk": "menus as photos", "scores": {"Impact": 8, "Quality": 6},
     "need": [{"quote": "I read every label twice", "source": "https://forum.example/1"}, {"quote": "The menu never says it", "source": "https://forum.example/2"}],
+    "payer": {"who": "school kitchens", "now": "120 euros a month for allergen lists", "quote": "The licence costs 120 euros a month", "source": "https://kitchen.example/prices"},
     "rivals": [{"name": "asha/menu-app", "does": "lists dishes", "lacks": "allergens"}], "tried": "OK: read one menu, 9 of 10 dishes right",
 }
 WINNERS = {
@@ -51,6 +53,11 @@ def project(tmp_path):
 def list_work(project):
     """The team's tasks, without what the rules ask of people."""
     return [task for task in read_tasks(shared.read_board(project)).values() if task["kind"] != "submit"]
+
+
+def attack(project, **points):
+    """The council has judged these ideas."""
+    shared.put(project, "council", {name: {"total": total, "rules": 60, "human": 60, "said": [{"agent": "claude", "total": total, "loses": "ten others have it", "pays": "UNSURE: no price found"}]} for name, total in points.items()})
 
 
 def prepare(project, *tasks):
@@ -225,7 +232,9 @@ def test_the_steps_come_in_order(project):
     assert step() == "idea"
     save(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
     assert step() == "council"
-    shared.put(project, "council", {"SafePlate": {}, "Other": {}})
+    attack(project, SafePlate=60, Other=50)
+    assert step() == "answer", "no idea goes on before an agent has answered the council"
+    shared.put(project, "answered", 1)
     assert step() == "choose"
     save(project, "idea", IDEA)
     assert step() == "plan"
@@ -408,6 +417,7 @@ def test_an_idea_that_nobody_tried_begins_with_trying_it(project):
         save(project, "ideas", [{**PROPOSED, "tried": "No API key yet"}, {**PROPOSED, "name": "B"}])
     save(project, "ideas", [{**PROPOSED, "name": "A", "tried": "NOT YET: no API key"}, {**PROPOSED, "name": "B"}])
     shared.put(project, "idea", None)
+    attack(project, A=60, B=50)
     choose_idea(project, "A", "me")
     first = find_waiting(shared.read_board(project), "v1")[0]["text"]
     assert first.startswith("Find out first if this works: menus as photos") and "NOT YET: no API key" in first and "Until: " in first
@@ -600,6 +610,9 @@ def test_another_idea_starts_its_own_plan_and_keeps_the_old_work(project):
     assert "already building" in choose_idea(project, "SafePlate", "me")
     with pytest.raises(ValueError, match="--change"):
         choose_idea(project, "Other", "me")
+    with pytest.raises(ValueError, match="No agent has attacked Other yet"):
+        choose_idea(project, "Other", "me", change=True)
+    attack(project, Other=60)
     choose_idea(project, "Other", "me", change=True)
     board = shared.read_board(project)
     assert board["idea"]["name"] == "Other" and "video" not in board and board["old/SafePlate/video"] == {"file": "a.mp4"}

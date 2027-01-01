@@ -43,7 +43,7 @@
 
 /* All cards share their rows, so that each line stands beside the same line of the others. */
 .ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-top: 12px; }
-.idea { display: grid; grid-row: span 7; grid-template-rows: subgrid; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.idea { display: grid; grid-row: span 8; grid-template-rows: subgrid; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .idea-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .idea-head .name { flex: 1 1 0; min-width: min-content; }
 .idea-head .label { order: 1; }

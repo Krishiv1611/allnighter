@@ -22,7 +22,7 @@ from allnighter.tasks import RUN_PROMPT
 from allnighter.team_sync import fetch_everything, save_for_team
 from allnighter.web import create_app
 from tests.helpers import record
-from tests.test_hackathon import BRIEF, PROPOSED, TASK, WINNERS, prepare
+from tests.test_hackathon import BRIEF, PROPOSED, TASK, WINNERS, attack, prepare
 from tests.test_team import api, both_in_team, sync  # noqa: F401 (fixtures)
 
 IDEAS = [PROPOSED, {**PROPOSED, "name": "NightNurse"}]
@@ -150,6 +150,8 @@ def test_the_team_votes_and_then_chooses(project):
     press(app, "vote", name="NightNurse")
     assert see(app)["votes"] == {"me": "NightNurse"}
     assert "No proposed idea" in press(app, "choose", 400, name="Something else")["detail"]
+    assert "NightNurse" in see(app)["unchecked"] and "looked for somebody who would pay" in press(app, "choose", 400, name="NightNurse")["detail"]
+    attack(project, NightNurse=60)
     press(app, "choose", name="NightNurse")
     assert get(project, "idea")["name"] == "NightNurse"
 
@@ -596,6 +598,7 @@ def test_two_teammates_see_the_same_plan(both_in_team, repositories, monkeypatch
     krishs_page, ashas_page = open_app(krish), open_app(asha)
     save(krish, "brief", BRIEF)
     save(krish, "ideas", IDEAS)
+    attack(krish, SafePlate=60, NightNurse=60)
     press(krishs_page, "vote", name="SafePlate")
     sync(asha, repositories)
     press(ashas_page, "vote", name="NightNurse")
@@ -690,6 +693,7 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project, monkeypatc
     save(project, "winners", WINNERS)
     put(project, "rivals", [])
     save(project, "ideas", [{**PROPOSED, "one_line": "<img src=x onerror=alert(1)>"}, IDEAS[1]])
+    attack(project, SafePlate=60, NightNurse=60)
     port = web.find_free_port(8970)
     server = uvicorn.Server(uvicorn.Config(create_app(project), port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()
@@ -725,6 +729,7 @@ def test_a_person_can_click_from_the_idea_to_a_finished_task(project, monkeypatc
             idea.get_by_role("button", name="Choose this").click()
             answer(page, "Choose this")
             page.locator("#chosen").wait_for()
+            page.locator("#doubts li", has_text="Not sure: no price found").get_by_text("No task yet").wait_for()
             page.get_by_label("More on the page Idea").click()
             page.get_by_role("button", name="Build another idea instead").click()
             page.get_by_role("button", name="Build this instead").first.click()

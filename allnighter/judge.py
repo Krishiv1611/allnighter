@@ -69,7 +69,7 @@ def read_answer(text, letters, criteria, words=("best", "gap"), needed=None):
     for letter, name in letters.items():
         try:
             scores = {item["name"]: min(10, max(0, float(str(answer[letter]["scores"][item["name"]]).partition("/")[0]))) for item in criteria}
-            found[name] = {"scores": scores, **{word: str(answer[letter].get(word) or "")[:200] for word in words}}
+            found[name] = {"scores": scores, **{word: str(answer[letter].get(word) or "")[:300] for word in words}}
         except (KeyError, TypeError, ValueError, AttributeError):
             if needed is None or name in needed:
                 raise ValueError(f"The judge's answer has no complete scores for {name}. Please run it again.")

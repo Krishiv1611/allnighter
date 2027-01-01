@@ -10,6 +10,7 @@ A higher score is only a sign. What wins is a product that one user understands 
 2. Compare us with them, in this order:
    - Safety: can someone read another user's data, call our AI for free, or make it follow a text they typed? Check the routes that take input.
    - Hidden failures: an empty catch, a made-up answer when the AI or an API fails, a button that only looks finished. Judges read the code, so show the error honestly instead.
+   - What the council says against the idea (see below). A point that no task settles comes before any new feature: give the task that finds it out "settles": ["<the point>"].
    - The biggest gap in the table, times its weight.
    - The people who judge (see below): do they reach the idea's "moment" within 30 seconds, and could they retell it in one sentence?
    - Features: what do two or more leaders have that our user really needs?

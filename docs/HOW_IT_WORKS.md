@@ -223,7 +223,7 @@ Every save already holds the complete folder of a teammate. So Git can compare: 
 ## How a hackathon runs
 
 ```text
-read -> (adopt) -> hunt -> research -> explore -> idea -> council -> choose -> plan -> evidence
+read -> (adopt) -> hunt -> research -> explore -> idea -> council -> answer -> council -> choose -> plan -> evidence
 
 build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> jury
   ^        |        |                |                                 |        |
@@ -286,6 +286,7 @@ build -> check -> test -> eyes -> rank -> video -> eyes -> submit -> final -> ju
 - **Why does the project have two addresses?** The demo's own address is on the laptop, because the check must try the newest code and not what was put online yesterday. The link that judges open is saved beside it (`online` on the board). `check --final` opens it like a stranger, and reports it if the README or the answers don't name it. An agent repairs that by itself.
 - **What changes in solo mode?** One value on the board, and one setting that lists the allowed agents. The plan's facts then say "one person, alone with Claude Code", and the council asks this agent twice, with the ideas in another order.
 - **Why a council?** The agent that has an idea likes it. So other sessions judge it without seeing the scores it gave itself. It may look things up on the web first, because an objection without a source is only an opinion.
+- **What happens with the council's criticism?** An agent would like to leave out the point that hurts most, so Python asks for each one. The step `answer` can save the ideas only with an answer to all four points: who would pay, why it could lose, what a judge would doubt, and what to test first. It runs once, so it can't go on for ever, and the council judges the changed ideas again. Later, the first plan is refused until every point has a task that `settles` it. These tasks come right after the main path, because the idea can still change then. Agents that plan, improve or search see what is settled and what isn't (`describe_doubts`).
 - **Why is the judge fair?** Projects are called A, B and C, in small mixed groups, and the judge is the agent that edited our code least. It gives points for each criterion, and Python calculates the total with the hackathon's weights.
 - **Which model does an agent use?** There are three kinds of work: deciding and testing, all other steps, and small questions such as summaries. Whatever decides the result gets high effort. Each has a default in `agents.py`. A person's own choice is in `~/.allnighter/models.json`, because it depends on their accounts and not on the hackathon. It is tried with one question first. The menus get the exact versions from the agents' own programs, so they are never out of date. With more effort, an answer also gets three times as long.
 - **What keeps an agent inside the project?** Every edit goes through the hook. If Allnighter started the session, the hook compares the file's real place with the project's folder and the temporary folder, and refuses everything else. `..` and links don't get around it, because the real place counts. A command could still write elsewhere, so the step's text forbids that too.

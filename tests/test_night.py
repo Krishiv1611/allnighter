@@ -9,7 +9,7 @@ from allnighter.board import get, put, read_board, read_rows
 from allnighter.code_version import get_code_version
 from allnighter.hackathon import HOUR, add_tasks, choose_idea, finish_task, list_due_steps, list_waiting, read_tasks, save, take_next
 from tests.test_evidence_and_checks import clock, run_stand_in  # noqa: F401
-from tests.test_hackathon import BRIEF, PROPOSED, TASK, TESTED, WINNERS, prepare, project  # noqa: F401
+from tests.test_hackathon import BRIEF, PROPOSED, TASK, TESTED, WINNERS, attack, prepare, project  # noqa: F401
 
 
 def at(hours):
@@ -97,7 +97,8 @@ def test_the_night_goes_on_after_a_person_chose_the_idea(project, world, monkeyp
     save(project, "brief", {**BRIEF, "deadline": at(30)})
     save(project, "winners", WINNERS)
     put(project, "ideas", [PROPOSED, {**PROPOSED, "name": "Other"}])
-    put(project, "council", {"SafePlate": {"total": 70, "said": []}, "Other": {"total": 60, "said": []}})
+    attack(project, SafePlate=70, Other=60)
+    put(project, "answered", 1)
     goal = first_place.start_goal(project, "me")
     begin = world.clock["now"]
 
