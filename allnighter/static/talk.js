@@ -444,8 +444,8 @@ find("talk-agent").addEventListener("click", () => openMenu(find("talk-agent"), 
 find("chat-more").addEventListener("click", () => openMenu(find("chat-more"), [
   { name: "Add a picture", detail: "Or paste it on any page", icon: "plus", work: () => find("talk-files").click() },
   { name: "Mention a file", detail: "Or type @", icon: "file", work: () => typeHint("@") },
-  { name: "Use a command", detail: "Or type / at the start", icon: "terminal", work: () => { find("talk-text").value = ""; typeHint("/"); } },
-  { name: "Make a rule for every agent", detail: "Or type # at the start", icon: "team", work: () => { find("talk-text").value = ""; typeHint("# "); } },
+  { name: "Use a command", detail: "Or type / at the start", icon: "terminal", work: () => { find("talk-text").setSelectionRange(0, 0); typeHint("/"); } },
+  { name: "Make a rule for every agent", detail: "Or type # at the start", icon: "team", work: () => { find("talk-text").setSelectionRange(0, 0); typeHint("# "); } },
 ]));
 for (const [id, icon] of [["talk-expand", "expand"], ["talk-close", "close"], ["chat-more", "plus"]]) find(id).append(makeIcon(icon));
 find("talk-text").placeholder = PLACEHOLDER;

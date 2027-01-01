@@ -199,6 +199,15 @@ def test_a_rule_needs_no_agent_and_reaches_every_agent(project):
     assert note["text"] == "Testing comes after the features" and note["by"] == "person" and note["text"] in make_board_note(project, "claude")
 
 
+def test_the_menu_keeps_what_somebody_has_typed(project, real_page):  # noqa: F811
+    page = real_page
+    page.go("chat")
+    page.fill("#talk-text", "Short sentences only")
+    page.locator("#chat-more").click()
+    page.get_by_text("Make a rule for every agent").click()
+    assert page.locator("#talk-text").input_value() == "# Short sentences only"
+
+
 def test_an_agent_sees_the_pictures_of_a_message(project, monkeypatch):
     message = talk.say(project, "Why is it red?", agent="claude", pictures=talk.read_pictures([PICTURE]))
     assert f".allnighter/talk/{message}-0.png" in talk.make_talk_text(project, message)
